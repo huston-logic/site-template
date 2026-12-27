@@ -127,7 +127,7 @@ test("a medium ask is said back, costs 1 until Build, and Build costs 4 more and
   const built = await build(r);
   assert.equal(built.status, 200);
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
-  assert.equal(built.body.message, "Done: 3 changes, not yet published.");
+  assert.equal(built.body.message, "Changed: 3 things, not yet published.");
   assert.equal(built.body.changed?.length, 2);
   assert.equal(built.body.did?.length, 1);
   assert.equal(built.body.credits?.left, 95);
@@ -141,7 +141,7 @@ test("a medium ask is said back, costs 1 until Build, and Build costs 4 more and
 
   const after = await stateOf(r);
   assert.equal(after.draft.count, 3);
-  assert.equal(after.history.undo, "your ask: make the whole guide friendlier");
+  assert.equal(after.history.undo, "3 changes you asked for");
   assert.deepEqual(after.draft.lastAsk, { count: 3 });
 
   const undo = await post<{ ok: boolean }>(r, "/owner/edit/history", { action: "undo" });
@@ -257,7 +257,7 @@ test("sections and new pages land through the tap's own methods", async () => {
   const built = await build(r);
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
   assert.equal(built.body.did?.length, 3);
-  assert.equal((await stateOf(r)).history.undo, "your ask: add steps and a pricing page");
+  assert.equal((await stateOf(r)).history.undo, "3 changes you asked for");
   await post(r, "/owner/edit/history", { action: "undo" });
   assert.equal((await stateOf(r)).draft.count, 0);
 });
@@ -498,12 +498,13 @@ test("big and Huston Logic asks are said back, then sent as one write-up, under 
 
   for (let n = 2; n < 5; n += 1) {
     r.queue.push(() => toolReply(SIZE_TOOL, { size: "huston", understood: ["You want payments taken."], needs: "A payment account.", pages: [], photos: [] }));
-    const h = await ask(r, "take card payments");
+    // Different words each time: the same words inside ten minutes are one request (build 13).
+    const h = await ask(r, `take card payments, plan ${n}`);
     assert.equal(h.body.outcome, "big");
     assert.equal((await post<{ ok: boolean }>(r, "/owner/edit/ask/send", {})).status, 200);
   }
   r.queue.push(() => toolReply(SIZE_TOOL, { size: "huston", understood: ["You want payments taken."], needs: "A payment account.", pages: [], photos: [] }));
-  await ask(r, "take card payments");
+  await ask(r, "take card payments, one more");
   const capped = await post<{ ok: boolean; message: string }>(r, "/owner/edit/ask/send", {});
   assert.equal(capped.status, 429);
   assert.match(capped.body.message, /You've sent 5 requests to Huston Logic today/);

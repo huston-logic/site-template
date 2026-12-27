@@ -103,7 +103,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     expectNoWrites(seen);
   });
 
-  test("a fixed image offers Send this to Huston Logic, and nothing is sent", async ({ page }, testInfo) => {
+  test("a fixed image offers Send to a person, and nothing is sent", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     await page.goto("/?try-it");
@@ -123,11 +123,10 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await press(img, touch);
-    const send = await openScreen(page, sheet(page, "Part of the design"), "Send this to Huston Logic", touch);
+    const send = await openScreen(page, sheet(page, "Part of the design"), "Send to a person", touch);
     await expect(send.getByText("On your own site, this sends your request to Huston Logic.")).toBeVisible();
-    await send.getByLabel("What would you like Huston Logic to do?").fill("Change this picture, please.");
-    await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
-    await send.getByRole("button", { name: "Skip", exact: true }).click();
+    await send.getByLabel("What do you need? Say it in your own words.").fill("Change this picture, please.");
+    await send.getByRole("button", { name: "Send to a person" }).click();
     await expect(send.getByRole("status")).toContainText("On your own site");
     await axeClean(page);
     expectNoWrites(seen);

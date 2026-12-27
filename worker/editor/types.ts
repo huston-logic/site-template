@@ -71,7 +71,7 @@ export interface Editor extends DraftMethods {
   /** `rows` adds `changes` to the data: what the undo does, one row per thing in the owner's words (Edit mode's review). The chat never asks for it. */
   undo(change: number, owner: Owner, options?: { rows?: boolean }): Promise<ToolResult>;
   discard(proposalId: string): Promise<ToolResult>;
-  requestFeature(input: { request: string; laneReason: string }, owner: Owner): Promise<ToolResult>;
+  requestFeature(input: { request: string; laneReason: string; fromSheet?: boolean }, owner: Owner): Promise<ToolResult>;
   waiting(): Promise<ToolResult<ProposalView[]>>;
   /** The owner's uploads, newest first (data: UploadView[]). */
   uploads(): Promise<ToolResult<UploadView[]>>;

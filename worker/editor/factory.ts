@@ -13,6 +13,7 @@ import { createCertificateDesk, type CertificateDesk } from "./certificates.ts";
 import type { BigBuildRunner } from "./edit-mode/ask/big-build.ts";
 import { createAsk, type AskService } from "./edit-mode/ask/service.ts";
 import { createGitHub } from "./github.ts";
+import { requestNotifier } from "./request-email.ts";
 import { createEditor } from "./service.ts";
 import { stoppedNotifier } from "./stopped-email.ts";
 import type { Editor } from "./types.ts";
@@ -50,6 +51,7 @@ export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, d
     settings: config.editor.ask,
     timeZone: config.timeZone,
     env,
+    notify: requestNotifier(config, env),
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
     ...(deps.now ? { now: deps.now } : {}),
     ...(deps.bigRunner ? { bigRunner: deps.bigRunner } : {}),

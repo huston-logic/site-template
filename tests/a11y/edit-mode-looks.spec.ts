@@ -56,8 +56,8 @@ test.describe("Edit mode build 8: Looks for the owner, at 390 wide", () => {
     await expect(cards.first()).toHaveAttribute("aria-pressed", "true");
     await axeClean(page);
     await expectTargets(group);
-    await press(group.getByRole("button", { name: "Ask for a new look" }), isTouch(testInfo));
-    await expect(sheet(page, "Send this to Huston Logic").getByLabel("What would you like Huston Logic to do?")).toHaveValue("A new look: ");
+    await press(group.getByRole("button", { name: "Send to a person" }), isTouch(testInfo));
+    await expect(sheet(page, "Send to a person").getByLabel("What do you need? Say it in your own words.")).toHaveValue("A new look: ");
   });
 
   test("trying a look changes the colors and fonts on every page, and Take it back puts them back", async ({ page }, testInfo) => {

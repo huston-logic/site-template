@@ -13,11 +13,11 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 /** The editor's own words: its screens and its buttons. A new one is added here, where a review sees it. */
 const EDITOR_WORDS = new Set([
-  "Done", "Bold", "Cancel", "Format", "Italic", "Link", "Accent", "List", "New line", "Take the link off", "Ask", "More", "Back", "Close", "Quick changes", "Shorten it for me",
+  "Done", "Bold", "Cancel", "Format", "Italic", "Link", "Accent", "List", "New line", "Take the link off", "Ask", "Ask AI", "More", "Back", "Close", "Quick changes", "Shorten it for me",
   "More things you can do", "Everything else",
   "Choose a photo", "Add photos", "Choose what shows", "Describe it", "Pick from your files",
   "Move up", "Move down", "Hide", "Remove", "Give it a last day", "Change the last day", "Next", "Save", "Take back", "Put them back in order", "How this part looks", "Change the address",
-  "Section", "Catalog", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send this to Huston Logic", "Item in this list", "Phone, email and address", "Social media links", "Towns and areas you serve", "How your site sounds", "Make the page", "Logo",
+  "Section", "Catalog", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send to a person", "Item in this list", "Phone, email and address", "Social media links", "Towns and areas you serve", "How your site sounds", "Make the page", "Logo",
   "Change its name in the menu", "Name in the menu", "Add a part to this page",
   "A day off or different hours", "Same as the day above", "Closed", "Open different hours", "Closed or different hours", "Save", "Change", "Take it down", "Show until",
 ]);
@@ -204,7 +204,7 @@ test("Quick changes reads in the jobs' words and the editor's own", async ({ pag
   const jobWords = new Set(JOBS.map((job) => job.words));
   // A job is said in full, so a long one takes two lines; nothing else does. The ask line's buttons are its own.
   expect(seen.wrapped.map((name) => name.replace(/ \(at 320\)$/, "")).filter((name) => !jobWords.has(name))).toEqual([]);
-  expect(seen.buttons.filter((name) => !jobWords.has(name) && !known(name) && name !== "Speak your ask" && name !== "Send")).toEqual([]);
+  expect(seen.buttons.filter((name) => !jobWords.has(name) && !known(name) && name !== "Speak your ask" && name !== "Ask AI")).toEqual([]);
 });
 
 test("the sweep sees what it is for: a design's name, a field's label, an unknown button and a wrapped one", () => {

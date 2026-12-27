@@ -4,6 +4,7 @@
 // GET /owner/edit sets the hl_edit cookie (and refuses a cross-site request), and GET /owner/edit/state and /status may
 // tidy the owner's own draft (a published change that has finished is dropped from it).
 import { quickCardJobs } from "../../src/edit-mode/capabilities.ts";
+import type { RequestNotify } from "./request-email.ts";
 import type { EditorConfig } from "../config.ts";
 import { BASE_HEADERS, jsonResponse } from "../http.ts";
 import { readBody } from "../read-body.ts";
@@ -69,6 +70,8 @@ export interface OwnerContext {
   assets?: AssetsLike;
   /** EDITOR_KV, for Edit mode's daily count of requests to Huston Logic. */
   kv?: KVNamespace;
+  /** Emails a request to Huston Logic and a copy to the owner (request-email.ts). */
+  notify?: RequestNotify;
   /** What the Connections page reads: settings only. Absent means every row is off. */
   connections?: ConnectionsConfig;
   /** The names (never values) of the Worker secrets that exist and are not empty. */
@@ -149,7 +152,7 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
 
   const url = new URL(request.url);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}), ...(ctx.kv ? { kv: ctx.kv } : {}), ...(ctx.now ? { now: ctx.now } : {}), ...(ctx.fetch ? { fetch: ctx.fetch } : {}) }, owner, {
+  const edit = await handleEditMode(request, path, { editor, config, theme: ctx.theme, ...(ctx.ask ? { ask: ctx.ask } : {}), ...(ctx.assets ? { assets: ctx.assets } : {}), ...(ctx.kv ? { kv: ctx.kv } : {}), ...(ctx.notify ? { notify: ctx.notify } : {}), ...(ctx.now ? { now: ctx.now } : {}), ...(ctx.fetch ? { fetch: ctx.fetch } : {}) }, owner, {
     notFound: () => message("Page not found", "There is nothing at this address.", 404),
     crossSite: (to, job) => {
       const query = [to === null ? "" : `to=${encodeURIComponent(to)}`, job].filter((part) => part !== "").join("&");

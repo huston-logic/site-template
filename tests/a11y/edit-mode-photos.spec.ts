@@ -73,7 +73,7 @@ test("six photos in three taps: one Add, Describe them for me, Save: one request
   const view = sheet(page, "Your new photos");
   await expect(boxes(page)).toHaveCount(6);
   expect(sent).toHaveLength(6);
-  await expect(view.getByText(/^Uses 1 of your AI asks\. \d+ left this month\.$/)).toBeVisible();
+  await expect(view.getByText(/^This uses 1 of your asks\. \d+ left this month\.$/)).toBeVisible();
   // Off, with its reason, until every photo has words.
   await expect(save(page)).toHaveAttribute("aria-disabled", "true");
   await expect(view.getByText("Each photo needs a few words for people who can't see it.")).toBeVisible();
@@ -412,7 +412,7 @@ test("waiting photos can be dropped; a closed screen spends no further ask, and 
   await start(page, browserName, 4, {});
   await choose(page, touch, files(8));
   await expect(boxes(page)).toHaveCount(8);
-  await expect(sheet(page).getByText(/^Uses 2 of your AI asks\./)).toBeVisible();
+  await expect(sheet(page).getByText(/^This uses 2 of your asks\./)).toBeVisible();
   const answer = await holdBack(page, "**/owner/edit/ask/describe");
   await activate(page, sheet(page).getByRole("button", { name: "Describe them for me" }), touch);
   await page.keyboard.press("Escape");
@@ -423,7 +423,7 @@ test("waiting photos can be dropped; a closed screen spends no further ask, and 
   await activate(page, add(page), touch);
   await expect(boxes(page).nth(5)).toHaveValue(/sixth shelf$/);
   await expect(boxes(page).nth(6)).toHaveValue("");
-  await expect(sheet(page).getByText(/^Uses 1 of your AI asks\./)).toBeVisible();
+  await expect(sheet(page).getByText(/^This uses 1 of your asks\./)).toBeVisible();
   await activate(page, sheet(page).getByRole("button", { name: "Leave them all out" }), touch);
   await closed(page);
   const chooser = page.waitForEvent("filechooser");

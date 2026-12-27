@@ -225,8 +225,8 @@ function asking(data: GuideData): string {
       : "The ask box is not switched on for your site yet, so asks go to Huston Logic (section 6). Here is what you can ask once it is on.";
   const credits =
     data.credits !== null
-      ? `Your plan has ${data.credits} AI credits a month. A small ask uses 1 credit. A medium ask uses 5.`
-      : "Your plan's AI credits a month are listed in section 8.";
+      ? `Your plan has ${data.credits} asks a month. A small ask uses 1 ask. A medium ask uses 5.`
+      : "Your plan's asks a month are listed in section 8.";
   const ask = (title: string, a: { say: string; what: string }): string =>
     `<div class="ask"><h3>${esc(title)}</h3><q>${esc(a.say)}</q><p>${esc(a.what)}</p></div>`;
   return `<section id="asking" aria-labelledby="h-ask"><h2 id="h-ask">4. Asking</h2>
@@ -236,7 +236,7 @@ ${ask("A medium ask", data.asks.medium)}
 ${ask("A big ask", data.asks.big)}
 ${data.asks.more.length > 0 ? `<h3>More that fit your site</h3>${data.asks.more.map((a) => ask("An ask for your site", a)).join("")}` : ""}
 <p>${esc(credits)}</p>
-<p>When the credits run out, the ask box stops until next month. Tapping still works, and you can send a request to Huston Logic.</p>
+<p>When your asks run out, the ask box stops until next month. Tapping still works, and you can send a request to Huston Logic.</p>
 </section>`;
 }
 
@@ -252,15 +252,14 @@ function onlyUs(data: GuideData): string {
   rows.push(["Your domain and hosting", "They are set up in accounts that Huston Logic looks after for you."]);
   rows.push(["New kinds of sections, and new features", "The site has a fixed set of section designs. A new one has to be built and checked first."]);
   return `<section id="only-us" aria-labelledby="h-us"><h2 id="h-us">5. What only Huston Logic changes on your site</h2>
-<p>For these, use Send this to Huston Logic (section 6).</p>
+<p>For these, use Send to a person (section 6).</p>
 <dl>${rows.map(([what, why]) => `<dt>${esc(what)}</dt><dd>${esc(why)}</dd>`).join("")}</dl></section>`;
 }
 
 function sendIt(data: GuideData): string {
-  const who = data.facts.fromName !== "" ? data.facts.fromName : "Huston Logic";
-  return `<section id="send" aria-labelledby="h-send"><h2 id="h-send">6. Send this to Huston Logic</h2>
+  return `<section id="send" aria-labelledby="h-send"><h2 id="h-send">6. Send to a person</h2>
 <p>Use it when you want something that section 5 lists, when the editor says it cannot do something, or when you are not sure.</p>
-${ol(["Open any screen in the editor. It ends with Send this to Huston Logic.", "Type what you want, in your own words.", "Press the button. You can add a note for " + who + ", or press Skip.", "Press Send."])}
+${ol(["Open any screen in the editor. It ends with Send to a person.", "Say what you need, in your own words.", "Press Send to a person. You get a copy by email."])}
 <h3>What happens next</h3>
 ${data.facts.both.length > 0 ? ul(data.facts.both) : "<p>Huston Logic reads it and answers you.</p>"}
 </section>`;
@@ -298,7 +297,7 @@ function card(data: GuideData): string {
   const where = `Sign in at ${data.host}/owner.`;
   const from = [data.facts.fromName, data.facts.fromBusiness].filter((part) => part !== "").join(", ");
   return `<section id="card" class="card" aria-labelledby="h-card"><h2 id="h-card">The five things you'll do most</h2>
-<ol>${[where, "Tap what you want to change.", "Press Publish, read the list, then Publish again.", "Press Undo if something is wrong.", "Ask in the ask box, or use Send this to Huston Logic."].map(li).join("")}</ol>
+<ol>${[where, "Tap what you want to change.", "Press Publish, read the list, then Publish again.", "Press Undo if something is wrong.", "Ask in the ask box, or use Send to a person."].map(li).join("")}</ol>
 ${from !== "" ? `<p>Questions? ${esc(from)}.</p>` : ""}
 </section>`;
 }

@@ -23,7 +23,7 @@ const line = (page: Page) => {
   const dlg = sheet(page);
   return {
     box: dlg.getByRole("textbox", { name: "Ask for a change" }),
-    send: dlg.getByRole("button", { name: "Send", exact: true }),
+    send: dlg.getByRole("button", { name: "Ask AI", exact: true }),
     mic: dlg.getByRole("button", { name: "Speak your ask", exact: true }),
     clear: dlg.getByRole("button", { name: "Ask about the whole page instead", exact: true }),
     status: dlg.locator("#hl-line-status"),
@@ -96,7 +96,7 @@ test("a tap, then an ask about it: the fake AI sees which field was tapped, and 
   await l.box.fill("make this shorter");
   await activate(page, l.send, touch);
   await expect(headline(page)).toHaveText("A shorter headline");
-  await expect(bar.getByText("Done: 1 change, not yet published.")).toBeAttached();
+  await expect(bar.getByText("Changed: headline on Home, not yet published.")).toBeAttached();
 
   expect(posted).toHaveLength(1);
   expect(posted[0]).toMatchObject({ page: "/", block: 0, ask: "make this shorter", answering: false });
@@ -128,8 +128,8 @@ test("a small ask applies at once with the note, and Undo takes it back", async 
   else await line(page).box.press("Enter");
   await expect(sheet(page)).toBeHidden();
   await expect(headline(page)).toHaveText("A shorter headline");
-  await expect(bar.getByText("Done: 1 change, not yet published.")).toBeAttached();
-  const undo = bar.getByRole("button", { name: /^Undo: your ask: make this shorter/ });
+  await expect(bar.getByText("Changed: headline on Home, not yet published.")).toBeAttached();
+  const undo = bar.getByRole("button", { name: /^Undo: headline on Home$/ });
   await expect(undo).toBeVisible();
   await activate(page, undo, touch);
   await expect(headline(page)).toHaveText(original);
@@ -145,7 +145,7 @@ test("a medium ask is said back first, the line waits read-only, and nothing cha
   await activate(page, line(page).send, touch);
   const view = sheet(page);
   await expect(view.getByText("Here is what I think you want:")).toBeVisible();
-  await expect(view.getByText("This uses 5 of your credits. Build it?")).toBeVisible();
+  await expect(view.getByText("This uses 5 of your asks. Build it?")).toBeVisible();
   await expect(line(page).box).toHaveAttribute("readonly", "");
   await expect(line(page).status).toHaveText("Build, change or cancel this ask first.");
   await expect(headline(page)).toHaveText(original);
@@ -170,7 +170,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await expect(headline(page)).toHaveText(original);
   // The page may have changed under the chip, so the sheet closes and the bar says what was undone, then that it was free.
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Undid: .*\. Done\. That one didn't use a credit\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Undid: .*\. Done\. That one didn't use an ask\.$/)).toBeVisible();
   // With nothing left to undo it says why, still free.
   await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await line(page).box.fill("undo");
@@ -185,7 +185,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await line(page).box.fill("Please hide this.");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Hid the section: .+\. Done\. That one didn't use a credit\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Hid the section: .+\. Done\. That one didn't use an ask\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toBeVisible();
 
   // Show it again, from a sheet opened on something else: the last thing hidden comes back.
@@ -198,7 +198,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await line(page).box.fill("show it again");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Showed the section: .+ again\. Done\. That one didn't use a credit\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Showed the section: .+ again\. Done\. That one didn't use an ask\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toHaveCount(0);
 
   expect(await credits(page)).toEqual(before);
@@ -298,7 +298,7 @@ test("Move this down from the line says why when the section cannot move (the te
   await activate(page, line(page).send, touch);
   // The reason is the Section screen's own for its Move down button, said in the line; no AI is asked and nothing moves.
   await expect(line(page).status).toHaveText(/\S/);
-  await expect(line(page).status).not.toHaveText("Done. That one didn't use a credit.");
+  await expect(line(page).status).not.toHaveText("Done. That one didn't use an ask.");
   await expect(line(page).box).toHaveValue("move this down");
   expect(await order(page)).toEqual(before);
   expect(rig.requests).toHaveLength(0);
@@ -314,7 +314,7 @@ test("the box is described by its chip and its Enter hint, and a free take-out n
   await line(page).box.fill("take this out");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Took out the section: .+\. Done\. That one didn't use a credit\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Took out the section: .+\. Done\. That one didn't use an ask\.$/)).toBeVisible();
   expect(rig.requests).toHaveLength(0);
 });
 

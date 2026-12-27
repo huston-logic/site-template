@@ -708,23 +708,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     openSheet(sectionCtx(wrap, String(found.block)));
     newView(sh.ctx);
   }
-  /* Sending the part for Huston Logic goes through the same optional note step as every request: it opens in the sheet, and the answer is said in the note. */
-  function tourSend(sendIt, tell) {
-    var status = el("p", "snote");
-    status.setAttribute("role", "status");
-    var step = noteStep(function (note) {
-      return Promise.resolve(sendIt(note)).then(function (r) {
-        if (r && r.ok) { closeSheet({ noFocus: true }); tell(r.message || "Sent."); return true; }
-        status.textContent = (r && r.message) || "That could not be sent. Try again.";
-        return false;
-      }).catch(function (err) {
-        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else status.textContent = NETWORK;
-        return false;
-      });
-    });
-    openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Send this to Huston Logic", note: "", sectionKey: null, sectionName: "", href: "", bare: true });
-    showView({ id: "tour-send", title: "Send this to Huston Logic", nodes: [step.node, status], focus: null });
-    step.open();
+  /* The part an ask left for a person: the one request screen, in a sheet of its own, holding that part's words. */
+  function tourSend(wordsLeft, send) {
+    openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: PERSON, note: "", sectionKey: null, sectionName: "", href: "", bare: true });
+    sendView(sh.ctx, "", wordsLeft, send);
   }
   /* What an ask offers after its changes (data only, kept with the tour): the ask box and the demo each fill this in. */
   var tourChoicesFor = function () { return []; };
@@ -1057,7 +1044,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".askstatus{margin:12px 0 0}",
       ".askstatus p{margin:0 0 6px}",
       ".askstatus ul{margin:0 0 6px;padding-left:1.25rem}",
-      ".sendus{margin:4px 0 8px}",
+      ".personbox{margin:4px 0 8px}",
       ".sayback{margin:12px 0 0}",
       ".sayback p{margin:0 0 6px}",
       ".sayback ul{margin:0 0 6px;padding-left:1.25rem}",
@@ -3102,7 +3089,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (sh.open && f && f.isConnected) f.focus({ preventScroll: true });
   }
   function sendRow(parent, ctx) {
-    var send = button("Send this to Huston Logic", "act askrow", function () { sh.lastAct = "send"; sh.tile = "send"; sendView(ctx); });
+    var send = personButton("act askrow", function () { sh.lastAct = "send"; sh.tile = "send"; sendView(ctx); });
     send.setAttribute("data-act", "send");
     parent.appendChild(send);
   }
@@ -3345,18 +3332,23 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* ---------- the ask line: one box, on the Ask screen and the screen of what came back (build 11, moved in build 12) ---------- */
 
   /*HL_FREE*/
+  /* One name for each thing (build 13): "Ask AI" sends an ask; "Send to a person" reaches Huston Logic. Where both are on one screen, each has its line. */
+  var ASK_AI = "Ask AI";
+  var PERSON = "Send to a person";
+  var AI_LINE = "The AI changes your draft. Nothing is live until you publish.";
+  var PERSON_LINE = "Goes to Grant at Huston Logic. He replies by email within two business days.";
   var LINE_PLACE = "Ask for a change…";
   var LINE_LABEL = "Ask for a change";
   var LINE_ANSWER = "Your answer";
   var LINE_WHOLE = "About the whole page";
-  var FREE_DONE = "Done. That one didn't use a credit.";
+  var FREE_DONE = "Done. That one didn't use an ask.";
   var MIC_HELP = "Use the microphone key on your keyboard to speak.";
   var NO_ASKBOX = "That needs the ask box, which isn't on for this site.";
   var LOCK_WORDS = "Build, change or cancel this ask first.";
   var ANSWER_FIRST = "Answer the question first, then change what the ask is about.";
   var LINE_HINT = "Enter sends. Shift+Enter starts a new line.";
   var BUSY_WORDS = "One moment, then try again.";
-  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, locked: false, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, hint: null };
+  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, usWrap: null, aiNote: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, locked: false, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, hint: null };
   /* Sample asks that sit under the line on the Ask screen: a function of what was tapped that returns their node, or null (only the demo sets it). */
   var SAMPLES = null;
 
@@ -3386,17 +3378,22 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.mic.setAttribute("aria-label", "Speak your ask");
     line.mic.setAttribute("aria-pressed", "false");
     line.mic.appendChild(icon("mic"));
-    line.send = button("Send", "primary", function () { lineSend(); });
+    line.send = button(ASK_AI, "primary", function () { lineSend(); });
     line.send.setAttribute("data-act", "line-send");
     [line.label, line.box, line.mic, line.send].forEach(function (n) { row.appendChild(n); });
+    line.aiNote = el("p", "help", AI_LINE);
+    line.aiNote.hidden = true;
     line.status = el("p", "linestatus");
     line.status.id = "hl-line-status";
     line.status.setAttribute("role", "status");
     line.count = el("p", "linecount");
-    line.us = button("Send this to Huston Logic", "", function () { sendView(sh.ctx || lineCtx(), null, line.box.value.trim()); });
-    line.us.hidden = true;
+    line.us = personButton("", function () { sendView(sh.ctx || lineCtx(), null, line.box.value.trim()); });
+    line.usWrap = el("div", "");
+    line.usWrap.appendChild(line.us);
+    line.usWrap.appendChild(el("p", "help", PERSON_LINE));
+    line.usWrap.hidden = true;
     line.chipWrap = chipRow;
-    [chipRow, row, line.hint, line.count, line.status, line.us].forEach(function (n) { wrap.appendChild(n); });
+    [chipRow, row, line.aiNote, line.hint, line.count, line.status, line.usWrap].forEach(function (n) { wrap.appendChild(n); });
     line.box.addEventListener("input", function () {
       line.box.removeAttribute("aria-invalid");
       lineGrow();
@@ -3410,6 +3407,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* A sheet opened with no tap behind it (the bar's count) still has a context. */
   function lineCtx() {
     return { node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "This page", note: "", sectionKey: null, sectionName: "", href: "", bare: true };
+  }
+  /* The one way to a person, the same button wherever it stands. */
+  function personButton(cls, run) {
+    var b = button(PERSON, cls, run);
+    b.setAttribute("data-act", "person");
+    return b;
+  }
+  /* Ask AI says what it does only while a way to a person is on the same screen. */
+  function lineBoth(on) {
+    if (line.aiNote) line.aiNote.hidden = !on;
   }
   /* The line is on two screens only: Ask, and what came back from it. */
   function lineHere() {
@@ -3429,7 +3436,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function lineSay(text, good) {
     if (!line.status) return;
     line.status.textContent = text || "";
-    line.us.hidden = true;
+    line.usWrap.hidden = true;
+    lineBoth(false);
     line.status.setAttribute("data-good", good ? "1" : "");
     if (text && !line.status.hasAttribute("role")) announce(text);
   }
@@ -3652,7 +3660,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (EXTRA.noAsk) lineSay(EXTRA.noAsk);
       else if (!ASKHOOK) {
         lineSay(NO_ASKBOX);
-        line.us.hidden = false;
+        line.usWrap.hidden = false;
+        lineBoth(true);
       } else if (askOn() && !askLeft()) {
         var c = askCredits();
         lineSay(c ? "Asks are back " + c.renews + "." : "Asking isn't available right now.");
@@ -3948,7 +3957,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (c.canAdd) addAct(host, "Add " + withA(c.word), function () { addDocView(c); }, why, "doc-add");
       else {
         addAct(host, "Add " + withA(c.word), null, c.why || "That can't be added here.", "doc-add");
-        if (c.kind === "testimonials") addAct(host, "Send this to Huston Logic", function () { sendView(ctx); }, "", "doc-send");
+        if (c.kind === "testimonials") addAct(host, PERSON, function () { sendView(ctx); }, "", "doc-send");
       }
     });
     if (BOOT.catalog) {
@@ -5481,7 +5490,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     group.appendChild(status);
     group.appendChild(grid);
-    addAct(group, "Ask for a new look", function () { sendView(ctx, undefined, "A new look: "); }, "", "look-ask");
+    addAct(group, PERSON, function () { sendView(ctx, undefined, "A new look: "); }, "", "look-ask");
     host.appendChild(group);
   }
   /* Your style now: each brand color and each font in plain words, with where it shows. No design terms, at most twelve words a line. */
@@ -5908,81 +5917,24 @@ export const RAW_SCRIPT = String.raw`"use strict";
     showView({ id: "pickalt", title: "Describe the photo", sub: quoted(slot), nodes: [prev].concat(block.nodes, [err, acts]), focus: block.alt });
   }
 
-  /* ---------- Send this to Huston Logic: a short request that reaches a person, never changes the site ---------- */
+  /* ---------- Send to a person: one screen, one button; it reaches Huston Logic and never changes the site (build 13) ---------- */
 
-  var SEND_HELP = "Huston Logic reads it and replies. Nothing on your site changes.";
+  var SEND_HELP = "Goes to Grant at Huston Logic. He replies by email within two business days.";
   var SEND_MAX = 1000;
-  function sendRequest(text, what, note) {
-    var body = { words: text, page: pagePath, what: what };
-    if (note) body.note = note;
-    return api("POST", "/owner/edit/request", body);
+  function sendRequest(text, what) {
+    return api("POST", "/owner/edit/request", { words: text, page: pagePath, what: what });
   }
-  /* One more step before a request goes (build 10, B1): an optional note for Grant, with Send and Skip (both send). go(note) sends and
-     answers a promise of true once it went; the step hides itself then, and the caller puts its own screen back. A failure leaves the step open. */
-  var SEND_NOTE_MAX = 500;
-  var noteSeq = 0;
-  function noteStep(go, onOpen) {
-    noteSeq += 1;
-    var wrap = el("div", "notestep");
-    wrap.hidden = true;
-    var label = el("label", "fld", "Anything else you want Grant to know? (optional)");
-    var ta = el("textarea", "");
-    ta.id = "hl-note-text-" + noteSeq;
-    ta.setAttribute("maxlength", String(SEND_NOTE_MAX));
-    ta.setAttribute("rows", "3");
-    ta.setAttribute("aria-describedby", ta.id + "-count");
-    label.setAttribute("for", ta.id);
-    var count = el("p", "help");
-    count.id = ta.id + "-count";
-    var level = 0;
-    ta.addEventListener("input", function () {
-      var n = ta.value.length;
-      count.textContent = n >= SEND_NOTE_MAX * 0.8 ? n + " of " + SEND_NOTE_MAX : "";
-      var now = n >= SEND_NOTE_MAX ? 2 : n >= SEND_NOTE_MAX * 0.8 ? 1 : 0;
-      if (now > level) announce(now === 2 ? "That's the most you can write." : n + " of " + SEND_NOTE_MAX + " characters.");
-      level = now;
-    });
-    var busy = false;
-    var buttons = [];
-    function run(note) {
-      if (busy) return;
-      busy = true;
-      buttons.forEach(function (b) { b.setAttribute("aria-disabled", "true"); });
-      Promise.resolve(go(note)).then(function (ok) {
-        busy = false;
-        buttons.forEach(function (b) { b.removeAttribute("aria-disabled"); });
-        if (ok) { wrap.hidden = true; ta.value = ""; count.textContent = ""; level = 0; lineHide(!lineHere()); }
-      });
-    }
-    var sendNow = button("Send", "primary", function () { run(ta.value.trim()); });
-    var skip = button("Skip", "", function () { run(""); });
-    buttons.push(sendNow, skip);
-    var acts = el("div", "acts");
-    acts.appendChild(sendNow);
-    acts.appendChild(skip);
-    wrap.appendChild(label);
-    wrap.appendChild(ta);
-    wrap.appendChild(count);
-    wrap.appendChild(acts);
-    return {
-      node: wrap,
-      open: function () {
-        if (onOpen) onOpen();
-        lineHide(true);
-        wrap.hidden = false;
-        ta.focus({ preventScroll: true });
-      }
-    };
-  }
-  function sendView(ctx, whatOverride, prefill) {
+  /* The one request screen, from every way in: a box with the words (the ask, or the part that was left) and one button. Once sent,
+     the box and the button give way to what the answer says. send(words, what) replaces the sheet's own request route for an ask. */
+  function sendView(ctx, whatOverride, prefill, send) {
     var what = whatOverride || whatOf(ctx);
     var box = el("textarea", "");
     box.id = "hl-send-text";
     box.setAttribute("maxlength", String(SEND_MAX));
     box.setAttribute("rows", "4");
     box.setAttribute("aria-describedby", "hl-send-help hl-send-count");
-    if (prefill) box.value = prefill;
-    var label = el("label", "fld", "What would you like Huston Logic to do?");
+    if (prefill) box.value = prefill.slice(0, SEND_MAX);
+    var label = el("label", "fld", "What do you need? Say it in your own words.");
     label.setAttribute("for", box.id);
     var help = el("p", "help", SEND_HELP);
     help.id = "hl-send-help";
@@ -6001,30 +5953,37 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (now > level) announce(now === 2 ? "That's the most you can send." : n + " of " + SEND_MAX + " characters.");
       level = now;
     });
-    var held = "";
+    var busy = false;
     var acts = el("div", "acts");
-    var shown = function (on) { [label, box, help, count, acts].forEach(function (n) { n.hidden = !on; }); };
-    var step = noteStep(function (note) {
-      err.textContent = "";
-      return sendRequest(held, what, note).then(function (res) {
-        if (res && res.ok) { status.textContent = res.message || "Sent."; box.value = ""; count.textContent = ""; shown(true); box.focus({ preventScroll: true }); return true; }
-        err.textContent = (res && (words(res.problems, res.message))) || "That could not be sent. Try again.";
-        return false;
-      }).catch(function (e) {
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
-        return false;
-      });
-    }, function () { shown(false); });
-    var send = button("Send this to Huston Logic", "primary", function () {
+    /* The answer is said once, by the status line, and the keyboard goes to it. */
+    function sent(message) {
+      [label, box, help, count, acts].forEach(function (n) { n.hidden = true; });
+      status.textContent = message || "Sent to Huston Logic.";
+      status.setAttribute("tabindex", "-1");
+      status.focus({ preventScroll: true });
+    }
+    var go = personButton("primary", function () {
+      if (busy) return;
       var text = box.value.trim();
-      status.textContent = "";
       err.textContent = "";
       if (text.length < 1 || text.length > SEND_MAX) { err.textContent = "Type what you need, in up to " + SEND_MAX + " characters."; box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
-      held = text;
-      step.open();
+      busy = true;
+      go.setAttribute("aria-disabled", "true");
+      status.textContent = "Sending";
+      var done = function () { busy = false; go.removeAttribute("aria-disabled"); };
+      (send ? send(text, what) : sendRequest(text, what)).then(function (res) {
+        done();
+        if (res && res.ok) { sent(res.message); return; }
+        status.textContent = "";
+        err.textContent = (res && words(res.problems, res.message)) || "That could not be sent. Try again.";
+      }).catch(function (e) {
+        done();
+        status.textContent = "";
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+      });
     });
-    acts.appendChild(send);
-    showView({ id: "send", title: "Send this to Huston Logic", sub: what, nodes: [label, box, help, count, status, err, step.node, acts], focus: box });
+    acts.appendChild(go);
+    showView({ id: "send", title: PERSON, sub: what, nodes: [label, box, acts, help, count, status, err], focus: box });
     if (prefill) box.setSelectionRange(box.value.length, box.value.length);
   }
 
@@ -6522,7 +6481,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var here = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
     return api("POST", "/owner/edit/history", expect ? { action: action, expect: expect } : { action: action }).then(function (res) {
       if (!res.ok) { result.message = res.message || "That could not be changed."; say(result.message); return refresh().then(function () { afterStep(pressed); }); }
-      var text = (action === "undo" ? "Undid: " : "Redid: ") + res.label + ".";
+      var text = HLSteps.stepSentence(action === "undo" ? "Undid" : "Redid", res.label);
       return refresh().then(function () {
         var still = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
         if (here && !still) {

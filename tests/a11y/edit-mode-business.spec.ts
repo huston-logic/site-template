@@ -203,7 +203,7 @@ test("how the site sounds is saved, and the next ask carries the voice and the f
   await openAsk(page, headline(page), touch);
   const ask = sheet(page);
   await ask.getByLabel("Ask for a change").fill("make the headline shorter");
-  await activate(page, ask.getByRole("button", { name: "Send", exact: true }), touch);
+  await activate(page, ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
   await expect(headline(page)).toHaveText("A shorter headline");
   const body = JSON.stringify(requests[requests.length - 1]);
   expect(body).toContain("<owner_voice>");

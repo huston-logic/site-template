@@ -25,7 +25,7 @@ async function bigAsk(page: Page, touch: boolean): Promise<Locator> {
   await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   const view = sheet(page);
   await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
-  await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
+  await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
   await expect(view.getByText("This needs Huston Logic to build.")).toBeVisible();
   return view;
 }
@@ -34,13 +34,13 @@ const touchOf = (testInfo: { project: { name: string } }): boolean => testInfo.p
 const SLOW = { timeout: 15_000 };
 
 test.describe("big builds, signed in, at 390 wide", () => {
-  test("off: the big say-back only offers Send this to Huston Logic", async ({ page, context, browserName }, testInfo) => {
+  test("off: the big say-back only offers Send to a person", async ({ page, context, browserName }, testInfo) => {
     const touch = touchOf(testInfo);
     const runner = await start(page, context, browserName, 0);
     const view = await bigAsk(page, touch);
     await expect(view.getByRole("button", { name: "Build a preview" })).toHaveCount(0);
     await expect(view.getByText(/big builds this month/)).toHaveCount(0);
-    await expect(view.getByRole("button", { name: "Send this to Huston Logic" })).toHaveCount(1);
+    await expect(view.getByRole("button", { name: "Send to a person" })).toHaveCount(1);
     expect(runner.calls).toEqual([]);
   });
 
@@ -50,8 +50,8 @@ test.describe("big builds, signed in, at 390 wide", () => {
     const runner = await start(page, context, browserName, 2);
     const view = await bigAsk(page, touch);
     await expect(view.getByText("This uses 1 of your 2 big builds this month. You have 2 left.")).toBeVisible();
-    await expect(view.getByRole("button", { name: "Send this to Huston Logic" })).toHaveCount(1);
-    for (const name of ["Build a preview", "Send this to Huston Logic", "Change my ask"]) expect((await view.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(view.getByRole("button", { name: "Send to a person" })).toHaveCount(1);
+    for (const name of ["Build a preview", "Send to a person", "Change my ask"]) expect((await view.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await view.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.7);
     await axeClean(page);
 
@@ -78,7 +78,7 @@ test.describe("big builds, signed in, at 390 wide", () => {
     expect(runner.calls.some((call) => call.startsWith("accept:"))).toBe(true);
     expect(runner.started[0]?.ask).toBe("add a calculator that works out my prices");
     await activate(page, view.getByRole("button", { name: "Done", exact: true }), touch);
-    await expect(view.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   });
 
   test("selfServe on: Accept says it goes live once every check passes", async ({ page, context, browserName }, testInfo) => {
@@ -112,7 +112,7 @@ test.describe("big builds, signed in, at 390 wide", () => {
     await expect(view.getByRole("link", { name: /Open the preview/ })).toHaveCount(0);
     await axeClean(page);
     await activate(page, view.getByRole("button", { name: "Done", exact: true }), touch);
-    await expect(view.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   });
 
   test("with no big builds left the say-back says when they renew and Build a preview stays described and aria-disabled", async ({ page, context, browserName }, testInfo) => {
@@ -124,7 +124,7 @@ test.describe("big builds, signed in, at 390 wide", () => {
     await activate(page, view.getByRole("button", { name: "Drop", exact: true }), touch);
     await activate(page, view.getByRole("button", { name: "Done", exact: true }), touch);
     await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
-    await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
+    await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
     await expect(view.getByText(/^You have used all 1 big builds this month\. They renew on [A-Z][a-z]+ 1\.$/)).toBeVisible(SLOW);
     const build = view.getByRole("button", { name: "Build a preview", exact: true });
     await expect(build).toHaveAttribute("aria-disabled", "true");

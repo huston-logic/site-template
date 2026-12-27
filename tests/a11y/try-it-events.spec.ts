@@ -31,7 +31,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await expect(say.getByText("Here is what I think you want:")).toBeVisible();
     await expect(say.getByText("I can build the events page now.")).toBeVisible();
     await expect(say.getByText("Connecting your calendar needs a one-time setup with Huston Logic.")).toBeVisible();
-    await expect(say.getByText("The page uses 5 of your credits. Build it?")).toBeVisible();
+    await expect(say.getByText("The page uses 5 of your asks. Build it?")).toBeVisible();
     await axeClean(page);
     await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);
 
@@ -40,21 +40,23 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await expect(changed).toBeVisible();
     await expect(page.getByRole("heading", { name: "A short heading that introduces the events" })).toBeVisible();
     for (const name of ["Open evening", "Saturday workshop", "Spring showcase"]) await expect(page.getByRole("heading", { name })).toBeVisible();
-    for (const name of ["Add my events myself", "Ask Huston Logic to connect my calendar", "Drop it", "Undo", "Done"]) {
+    for (const name of ["Add my events myself", "Send to a person", "Drop it", "Undo", "Done"]) {
       await expect(changed.getByRole("button", { name, exact: true })).toBeVisible();
       expect((await changed.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     await expect(bar.getByText(/\d+ changes?/)).toBeVisible();
-    await expect(bar.getByRole("button", { name: /^Undo: your ask: Make me an events page/ })).toBeVisible();
+    await expect(bar.getByRole("button", { name: /^Undo: \d+ changes you asked for$/ })).toBeVisible();
     await axeClean(page);
 
-    // Ask Huston Logic says nothing is sent.
-    await activate(page, changed.getByRole("button", { name: "Ask Huston Logic to connect my calendar", exact: true }), touch);
-    await activate(page, sheet(page, "Send this to Huston Logic").getByRole("button", { name: "Skip", exact: true }), touch);
-    await expect(changed.getByText("On your own site, this sends your request to Huston Logic.")).toBeVisible();
+    // Send to a person says nothing is sent.
+    await activate(page, changed.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    const person = sheet(page, "Send to a person");
+    await activate(page, person.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    await expect(person.getByRole("status")).toHaveText("On your own site, this sends your request to Huston Logic.");
+    await activate(page, person.getByRole("button", { name: "Close", exact: true }), touch);
 
     // Add my events myself opens New on the events list.
-    const before = await bar.getByRole("button", { name: /\d+ changes?/ }).innerText();
+    const before = await bar.getByRole("button", { name: /^\d+ changes?$/ }).innerText();
     await activate(page, changed.getByRole("button", { name: "Add my events myself", exact: true }), touch);
     const news = sheet(page, "New");
     await expect(news).toBeVisible();
@@ -67,7 +69,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await form.getByLabel("Description (optional)", { exact: true }).fill("Bring a friend and make a bowl.");
     await activate(page, form.getByRole("button", { name: "Save", exact: true }), touch);
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect(await bar.getByRole("button", { name: /\d+ changes?/ }).innerText()).not.toBe(before);
+    expect(await bar.getByRole("button", { name: /^\d+ changes?$/ }).innerText()).not.toBe(before);
 
     // Drop it is one Undo step for the build (the added event goes first, then the build).
     await activate(page, changed.getByRole("button", { name: "Drop it", exact: true }), touch);

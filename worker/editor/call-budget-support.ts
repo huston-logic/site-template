@@ -5,6 +5,7 @@
 // per request, and builds a fresh editor for each request the way worker/index.ts does. It also holds `bigSite()`, a site of
 // 40 pages, 60 items and 10 forms with every settings file, and the table of routes the budget test drives.
 import { createHash } from "node:crypto";
+import { requestNotifier } from "./request-email.ts";
 import { COLLECTION_KINDS } from "../../src/collections/schema.ts";
 import { REGISTRY_PATH, registrySource } from "../../src/forms/registry.ts";
 import type { WorkerConfig } from "../config.ts";
@@ -435,7 +436,7 @@ export interface WorldOptions {
   catalog?: boolean;
   /** The owner may add a review (`editor.editMode.reviews`). */
   reviews?: boolean;
-  /** What the email service answers with: the site has its key and address then. Missing, no email can be sent. */
+  /** What the email service answers with (200 by default). The site always has its key and address, as in production. */
   mail?: number;
   /** Turns the editor's cache of blob texts off, so a request starts with nothing cached (the default: cold). */
   files?: Record<string, string>;
@@ -461,7 +462,7 @@ export class World {
   readonly env: EditorEnv;
   readonly fetch: typeof fetch;
   private readonly http: GitHubHttp;
-  private readonly mail: number | undefined;
+  private readonly mail: number;
   private readonly files: Record<string, string>;
 
   constructor(options: WorldOptions = {}) {
@@ -484,14 +485,16 @@ export class World {
       workersSubdomain: "acct",
       dailyChangeLimit: 50,
     });
-    this.mail = options.mail;
-    this.config = { workerName: "example-site", timeZone: "UTC", editor, ...(options.mail ? { siteEmail: OWNER_EMAIL, fromName: "Example Co" } : {}) } as unknown as WorkerConfig;
+    this.mail = options.mail ?? 200;
+    this.config = { workerName: "example-site", timeZone: "UTC", siteEmail: "hello@fake.example", fromName: "Example Site", editor } as unknown as WorkerConfig;
     this.env = {
       EDITOR_KV: this.kv.asNamespace(),
       ASSETS: this.assets as unknown as Fetcher,
       GITHUB_APP_PRIVATE_KEY: APP_KEY_PEM,
       ANTHROPIC_API_KEY: "sk-test-key",
-      ...(options.mail ? { RESEND_API_KEY: "re_test" } : {}),
+      // Requests, stopped changes and builds send emails in production only.
+      SITE_ENV: "production",
+      RESEND_API_KEY: "re_test",
       UPLOADS: counted(r2.bucket, this.counter, "r2"),
       IMAGES: counted(images.images, this.counter, "images"),
     };
@@ -507,6 +510,10 @@ export class World {
       if (url.host === "api.github.com") {
         const bearer = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
         return this.http.handle(request.method, url, bearer, text === "" ? undefined : (JSON.parse(text) as unknown));
+      }
+      if (url.host === "api.resend.com") {
+        this.counter.fetched(url.host, "emails");
+        return Response.json({ id: "sent" }, { status: this.mail });
       }
       if (url.host === "api.anthropic.com") {
         this.counter.fetched(url.host, "messages");
@@ -531,17 +538,14 @@ export class World {
     }) as typeof fetch;
   }
 
-  /** Emails go through the runtime's own fetch (email.ts): while `work` runs, they are answered here and counted. */
-  async withMail<T>(work: () => Promise<T>): Promise<T> {
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      this.counter.fetched(new URL(input instanceof Request ? input.url : input).host, "email");
-      return new Response("{}", { status: this.mail });
-    }) as typeof fetch;
+  /** Runs work with the fake internet as the runtime's own `fetch`, which the email sender uses (email.ts). */
+  async asRuntime<T>(work: () => Promise<T>): Promise<T> {
+    const own = globalThis.fetch;
+    globalThis.fetch = this.fetch;
     try {
       return await work();
     } finally {
-      globalThis.fetch = real;
+      globalThis.fetch = own;
     }
   }
 
@@ -587,7 +591,7 @@ export class World {
     this.begin();
     const { editor } = this.build();
     const request = new Request(`${RIG_SITE}/mcp`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
-    const response = await handleMcp(request, { editor, email: OWNER_EMAIL, config: this.config.editor });
+    const response = await this.asRuntime(() => handleMcp(request, { editor, email: OWNER_EMAIL, config: this.config.editor }));
     const result = ((await response.json()) as { result?: { isError?: boolean; content?: { text?: string }[] } }).result;
     return { status: response.status, body: { isError: result?.isError === true, text: result?.content?.[0]?.text ?? "" } };
   }
@@ -612,9 +616,10 @@ export class World {
       }
     }
     const request = new Request(`${RIG_SITE}${path}`, { method, headers, ...(payload === undefined ? {} : { body: payload }) });
-    const response = await handleOwner(request, {
+    const response = await this.asRuntime(() => handleOwner(request, {
       editor,
       config: this.config.editor,
+      notify: requestNotifier(this.config, this.env),
       oauth: {} as OAuthHelpersLike,
       theme: THEME,
       ...(ask ? { ask } : {}),
@@ -624,7 +629,7 @@ export class World {
       secrets: new Set(["ANTHROPIC_API_KEY"]),
       // index.ts passes no fetch, so the Access certs come through the runtime's own fetch: the fake internet answers it.
       fetch: this.fetch,
-    });
+    }));
     const type = response.headers.get("content-type") ?? "";
     return { status: response.status, body: type.includes("json") ? ((await response.json()) as unknown) : await response.text() };
   }

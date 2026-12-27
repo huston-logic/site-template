@@ -668,7 +668,7 @@ export function renderConnections(data: ConnectionsData): string {
     .map((row) => `<li class="row" data-state="${row.connected ? "connected" : "not-connected"}"><h2>${e(row.name)}</h2><p><span class="tag">${row.connected ? "Connected" : "Not connected"}</span></p><p>${e(row.line)}</p></li>`)
     .join("\n");
   const body = `<h1>Connections</h1>
-<p>This page only shows what is connected. To connect something, use Send this to ${e(AGENCY_NAME)} or write to ${e(AGENCY_NAME)}.</p>
+<p>This page only shows what is connected. To connect something, use Send to a person or write to ${e(AGENCY_NAME)}.</p>
 <div class="panel">
 <ul class="plain" role="list">
 ${rows}

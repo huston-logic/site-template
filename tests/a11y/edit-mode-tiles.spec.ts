@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, fillNewItem, fromChanges, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openMore, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, startWords, tile, webkitHeaders, changeFooterPhone, openThing } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
-// the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
+// the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send to a person. Every
 // /owner/** request is answered by the real Worker route code over the editor's fakes.
 const EVERY = "This shows on every page. A change here changes them all.";
 
@@ -184,7 +184,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
   });
 
-  test("a fixed image offers Send this to Huston Logic, and the answer shows", async ({ page }, testInfo) => {
+  test("a fixed image offers Send to a person, and the answer shows", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await ready(page);
     await page.evaluate(() => {
@@ -203,12 +203,11 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await (touch ? img.tap() : img.click());
     const dlg = sheet(page, "Part of the design");
     await expect(tile(dlg, "Choose a photo")).toHaveCount(0);
-    const send = await openScreen(page, dlg, "Send this to Huston Logic", touch);
-    await expect(send.getByText("Huston Logic reads it and replies. Nothing on your site changes.")).toBeVisible();
+    const send = await openScreen(page, dlg, "Send to a person", touch);
+    await expect(send.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.").filter({ visible: true })).toBeVisible();
     await axeClean(page);
-    await send.getByLabel("What would you like Huston Logic to do?").fill("Please change this picture to our shop front.");
-    await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
-    await send.getByRole("button", { name: "Skip", exact: true }).click();
+    await send.getByLabel("What do you need? Say it in your own words.").fill("Please change this picture to our shop front.");
+    await send.getByRole("button", { name: "Send to a person" }).click();
     await expect(send.getByRole("status")).not.toBeEmpty();
     await axeClean(page);
   });
@@ -383,7 +382,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     // The site never takes a [[placeholder]].
     await page.keyboard.type("[[Ask Sam]]");
     await press(card.getByRole("button", { name: "Done", exact: true }), touch);
-    await expect(card.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send this to Huston Logic.");
+    await expect(card.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send to a person.");
     await press(card.getByRole("button", { name: "Cancel", exact: true }), touch);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(0);
   });

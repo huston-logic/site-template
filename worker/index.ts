@@ -13,6 +13,7 @@ import { plainText } from "./http.ts";
 import { handleMcp } from "./editor/mcp.ts";
 import { handleOwner } from "./editor/owner-routes.ts";
 import { scheduledTick } from "./editor/watch.ts";
+import { requestNotifier } from "./editor/request-email.ts";
 import { comesDownOnItsOwn } from "./timed.ts";
 
 type ProviderEnv = EditorEnv & { OAUTH_PROVIDER?: OAuthHelpers };
@@ -68,6 +69,7 @@ function createProvider(origin: string): OAuthProvider<ProviderEnv> {
           ...(ask ? { ask } : {}),
           ...(env.ASSETS ? { assets: env.ASSETS } : {}),
           ...(env.EDITOR_KV ? { kv: env.EDITOR_KV } : {}),
+          notify: requestNotifier(workerConfig, env),
           connections: workerConfig,
           secrets: presentSecretNames(env),
           timedAuto: comesDownOnItsOwn(workerConfig, env),

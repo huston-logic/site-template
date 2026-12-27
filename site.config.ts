@@ -225,8 +225,8 @@ export const siteConfig = {
     /** Pull request checks that never count when judging whether a change is stuck. */
     ignoredChecks: ["change-report", "change-scope", "Workers Builds"] as string[],
     /**
-     * Where Huston Logic is emailed when a published change is stopped before it goes live (docs/EDITING.md, "How a change goes
-     * live"). Null sends it to the site's own address (`contact.siteEmail`), which on a client's site is the client's inbox:
+     * Where Huston Logic is emailed: a published change was stopped before it went live, or the owner pressed Send to a person
+     * (docs/EDITING.md, "How a change goes live" and "Send to a person"). Null sends both to the site's own address (`contact.siteEmail`), which on a client's site is the client's inbox:
      * `npm run check:config` warns while the editor is on and this is null. After a change run `npm run sync:config`.
      */
     agencyEmail: null as string | null,

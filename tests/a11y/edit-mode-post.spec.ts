@@ -257,7 +257,7 @@ test("Tidy it up fills the title, the summary and the body for two asks, and Put
   const layouts = sent(page, "/owner/edit/layout");
   await openNew(page, browserName, touch, { ai: { monthlyCredits: 3 } });
   const tidy = view(page).getByRole("button", { name: "Tidy it up" });
-  await expect(view(page).getByText("Turns your notes into a post in your site's voice. Uses 2 of your AI asks. 3 left this month.", { exact: true })).toBeVisible();
+  await expect(view(page).getByText("Turns your notes into a post in your site's voice. This uses 2 of your asks. 3 left this month.", { exact: true })).toBeVisible();
   await activate(page, tidy, touch);
   await expect(view(page).getByRole("alert")).toHaveText("Type your notes first, then tidy them up.");
   await expect(body(page)).toBeFocused();

@@ -611,7 +611,7 @@ function contactPathProblems(c) {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** `editor.agencyEmail`: null, or where "a change was stopped" is emailed (worker/editor/stopped-email.ts). */
+/** `editor.agencyEmail`: null, or where Huston Logic is emailed about a stopped change or a request (worker/editor/stopped-email.ts, request-email.ts). */
 function agencyEmailProblems(c) {
   const email = c.editor?.agencyEmail;
   if (email === undefined || email === null || (typeof email === "string" && EMAIL_RE.test(email.trim()))) return [];
@@ -621,7 +621,7 @@ function agencyEmailProblems(c) {
 /** Worth saying, and no failure. */
 export function configWarnings(c) {
   if (c.editor?.enabled !== true || c.editor.agencyEmail) return [];
-  return ["site.config.ts  editor.agencyEmail is null, so when a published change is stopped the email goes to the site's own address (contact.siteEmail). Set it to Huston Logic's address"];
+  return ["site.config.ts  editor.agencyEmail is null, so the emails about a stopped change and about a request go to the site's own address (contact.siteEmail). Set it to Huston Logic's address"];
 }
 
 /** One plain line per problem; an empty array means the config passes. */

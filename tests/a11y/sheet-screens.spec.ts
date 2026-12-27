@@ -136,7 +136,7 @@ async function walk(page: Page, prefix: string, t: Targets, ask: boolean, file: 
   const fixed = page.locator("#fixed-test-img");
   dlg = await openThing(page, fixed, true);
   await snap("09-fixed");
-  await openScreen(page, dlg, "Send this to Huston Logic", true);
+  await openScreen(page, dlg, "Send to a person", true);
   await snap("10-send");
   await leave();
   await fixed.evaluate((n) => n.remove());

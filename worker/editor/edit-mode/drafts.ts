@@ -2,6 +2,7 @@
 // list of edits, never a proposal: each save runs the editor's own build (the same operations, validator and change list as
 // the chat tools) and stores nothing but the draft. Review stores an ordinary proposal; publishing goes through the editor.
 import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition, type BodyPart, fileForPath } from "../../../src/blocks/schema.ts";
+import { askStepLabel, stepSentence } from "../../../src/edit-mode/step-words.ts";
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX, vagueLinkProblem, validateFields } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
@@ -728,6 +729,8 @@ export interface EditApplyData {
   count: number;
   /** The fields the ask actually changed. */
   changed: { pointer: string; label: string }[];
+  /** The page they are on, by the name the owner knows it by; absent when nothing changed. */
+  where?: string;
 }
 
 export interface EditReviewData {
@@ -807,9 +810,9 @@ export interface DraftMethods {
   editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown; end?: unknown; endsOn?: unknown; consent?: unknown; spot?: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
-  editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[], options?: { label?: string }): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
+  editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[]): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
   /** A day off or different hours, and the announcement when asked or when no page shows the hours: one step of history (build 12, 6.3). `fromAsk` makes it the last ask, so it can be dropped. */
-  saveClosure(owner: Owner, input: ClosureInput, options?: { fromAsk?: boolean; label?: string }): Promise<ToolResult<ClosureSaveData | { problems: string[] } | null>>;
+  saveClosure(owner: Owner, input: ClosureInput, options?: { fromAsk?: boolean }): Promise<ToolResult<ClosureSaveData | { problems: string[] } | null>>;
   /** What Undo and Redo would do now, in plain words: one read of the draft, no site read (build 9, F1). */
   historyLabels(owner: Owner): Promise<HistoryLabels>;
   /** Undo or Redo the newest step of the draft's history (build 9, F1). `expect` is the stamp (`undoAt` or `redoAt`) of the step the owner saw; another step on top is refused. */
@@ -821,7 +824,7 @@ export interface DraftMethods {
   /** Puts back what the last ask replaced (no build needed: it only restores earlier draft edits). */
   editDropAsk(owner: Owner): Promise<ToolResult<EditSaveData | null>>;
   /** Adds, moves, removes or takes back a section (design S8). `fromAsk` makes it the last ask, so it can be dropped. Nothing is stored unless the whole draft builds. */
-  layoutSave(owner: Owner, input: LayoutInput, options?: { fromAsk?: boolean; label?: string }): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>>;
+  layoutSave(owner: Owner, input: LayoutInput, options?: { fromAsk?: boolean }): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>>;
   /** Starts a new page with a hero whose headline is its name. */
   pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string; first: string } | { problems: string[] } | null>>;
   /** Adds a collection item (`add-doc`: `kind` and `values` from the kind's short form), gives one added in this draft new answers (`change-doc`: `key` and `values`), takes a live one out (`remove-doc`) or takes it back (`restore-doc`): `item` is "<kind>/<slug>". */
@@ -848,7 +851,7 @@ export interface DraftMethods {
    * Runs a plan's steps through `ops` (the same methods a tap uses, over one read of the site) and makes them one step of history and one
    * "last ask". `run` says how many steps landed; with none, the draft and its history are left as they were.
    */
-  planApply<V>(owner: Owner, label: string, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number } | null>>;
+  planApply<V>(owner: Owner, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number } | null>>;
   /**
    * Where else on the site the words `value` stand exactly (after trimming): the live pages' text fields as the draft has them, and the
    * business details. `page` and `pointer` name the place being changed, which is left out (build 10, E1). At most SAME_MAX places are
@@ -892,7 +895,7 @@ function deadLinks(problems: readonly string[], pages: ReadonlyMap<string, strin
   if (holders.length === 0 || holders.includes(undefined)) return null;
   const names = [...new Set(holders.map((file) => pages.get(file ?? "")))];
   const many = holders.length > 1;
-  if (names.includes(undefined)) return `This would leave ${many ? "links" : "a link"} on your site leading nowhere. Send this to Huston Logic.`;
+  if (names.includes(undefined)) return `This would leave ${many ? "links" : "a link"} on your site leading nowhere. Send to a person.`;
   const said = names.map((name) => `\u201c${name}\u201d`);
   const where = said.length === 1 ? `the page ${said[0]}` : `the pages ${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}`;
   return `This would leave ${many ? "links" : "a link"} on ${where} leading nowhere. Change ${many ? "those links" : "that link"} first.`;
@@ -3195,6 +3198,16 @@ function build(deps: DraftDeps): Built {
     return `${label} on ${whereWords(page, names)}`;
   }
 
+  /** What a plan's one step of history is called: its one change by name where it was a text or photo, else how many landed. */
+  function planLabel(before: Draft, after: Draft, landed: number, snapshot: Snapshot): string {
+    const was = rowSigs(before);
+    const now = rowSigs(after);
+    const changed = [...new Set([...was.keys(), ...now.keys()])].filter((id) => was.get(id) !== now.get(id));
+    const only = changed.length === 1 ? /^e:([^|]*)\|(.*)$/.exec(changed[0] ?? "") : null;
+    const value = only ? edited(after, only[1] ?? "", only[2] ?? "")?.value : undefined;
+    return askStepLabel(landed, only ? editLabel(before, after, only[1] ?? "", only[2] ?? "", namesFor(snapshot, after), value) : "");
+  }
+
   function layoutLabel(input: LayoutInput, data: unknown, names: ReadonlyMap<string, string>): string {
     const where = whereWords(pageOf(input.page), names);
     const shown = isObject(data) ? data : {};
@@ -3260,7 +3273,7 @@ function build(deps: DraftDeps): Built {
       else delete draft.top;
       await write(owner, draft);
       await saveHistory(owner, kept);
-      return { text: `${action === "undo" ? "Undid" : "Redid"}: ${step.label}.`, data: { count: countOf(draft), label: step.label, history: nextLabels(draft.top) } };
+      return { text: stepSentence(action === "undo" ? "Undid" : "Redid", step.label), data: { count: countOf(draft), label: step.label, history: nextLabels(draft.top) } };
     }, { problems: [GITHUB_DOWN] });
   }
 
@@ -3690,7 +3703,7 @@ function build(deps: DraftDeps): Built {
         draft.edits = edits;
         draft.lastAsk = { items: changed };
         await write(owner, draft);
-        return { text: countText(draft), data: { count: countOf(draft), changed: labels } };
+        return { text: countText(draft), data: { count: countOf(draft), changed: labels, where: whereWords(page, namesFor(snapshot, draft)) } };
       }, { problems: [GITHUB_DOWN] });
     },
 
@@ -4187,8 +4200,8 @@ function build(deps: DraftDeps): Built {
     return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined).filter((list) => !list.row) : [] };
   }
 
-  /** Runs `run` over one read of the site and makes what it landed one step of history. With `asAsk` it is also the "last ask". */
-  async function applyAsOne<V>(owner: Owner, label: string, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean): Promise<ToolResult<{ value: V; count: number } | null>> {
+  /** Runs `run` over one read of the site and makes what it landed one step of history. With `asAsk` it is also the "last ask". A null `label` is an ask's: the step is named for what it changed. */
+  async function applyAsOne<V>(owner: Owner, label: string | null, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean): Promise<ToolResult<{ value: V; count: number } | null>> {
     let snapshot: Snapshot;
     try {
       snapshot = await deps.readSite();
@@ -4210,7 +4223,8 @@ function build(deps: DraftDeps): Built {
       return { text: "Nothing changed.", data: { value: done.value, count: countOf(after) } };
     }
     const at = new Date().toISOString();
-    const kept = trimmedHistory({ undo: pushed(history.undo, { label: label.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
+    const named = label ?? planLabel(start, after, done.landed, snapshot);
+    const kept = trimmedHistory({ undo: pushed(history.undo, { label: named.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
     after.top = topOf(kept);
     if (asAsk) after.lastAsk = { items: [], plan: { step: at, count: done.landed } };
     const flat = new BufferedKv(kv);
@@ -4369,7 +4383,7 @@ function build(deps: DraftDeps): Built {
         };
         return { text: "What the site's questions look at.", data: site };
       }, null),
-    planApply: (owner, label, run) => applyAsOne(owner, label, run, true),
+    planApply: (owner, run) => applyAsOne(owner, null, run, true),
     async editWords(owner) {
       const draft = await load(owner);
       const worded = draftWords(registry, draft);
@@ -4477,10 +4491,15 @@ function build(deps: DraftDeps): Built {
           return `took back ${lowerFirst(edit?.label ?? "a change")}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), names)}` : ""}`;
         },
       ),
-    editApplyAsk: (owner, page, items, options = {}) => tracked(owner, pageOf(page), (m) => m.editApplyAsk(owner, page, items, options), () => options.label ?? "your ask"),
+    editApplyAsk: (owner, page, items) =>
+      tracked(owner, pageOf(page), (m) => m.editApplyAsk(owner, page, items), (before, after, result, names) => {
+        const changed = result.data !== null && "changed" in result.data ? (result.data as unknown as EditApplyData).changed : [];
+        const first = changed[0]?.pointer ?? "";
+        return askStepLabel(changed.length, changed.length === 1 ? editLabel(before, after, pageOf(page), first, names, edited(after, pageOf(page), first)?.value) : "");
+      }),
     editDropAsk: (owner) => tracked(owner, "/", (m) => m.editDropAsk(owner), () => "dropped your last ask"),
-    saveClosure: (owner, input, options = {}) => tracked(owner, "/", (m) => m.saveClosure(owner, input, options), (_before, _after, result) => options.label ?? (isObject(result.data) && "closure" in result.data ? String(result.data.closure) : "different hours")),
-    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result, names) => options.label ?? layoutLabel(input, result.data, names)),
+    saveClosure: (owner, input, options = {}) => tracked(owner, "/", (m) => m.saveClosure(owner, input, options), (_before, _after, result) => (isObject(result.data) && "closure" in result.data ? String(result.data.closure) : "different hours")),
+    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result, names) => layoutLabel(input, result.data, names)),
     pageSave: (owner, input) => tracked(owner, "/", (m) => m.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
     itemSave: (owner, input) =>
       tracked(owner, "/", (m) => m.itemSave(owner, input), (_before, after, result) => {

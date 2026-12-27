@@ -321,7 +321,7 @@ test("Shorten it for me uses an ask and says so; the version picked is one step 
   await page.route("**/owner/edit/ask/suggest", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, outcome: "options", options: ["Slow bread and strong coffee", "Bread, coffee and a warm seat"], message: "" }) }));
   await publish(page, touch);
   const fit = warning(page, "fit");
-  await expect(fit.getByText(/^Uses 1 of your AI asks\. \d+ left this month\.$/)).toBeVisible();
+  await expect(fit.getByText(/^This uses 1 of your asks\. \d+ left this month\.$/)).toBeVisible();
   await activate(page, fit.getByRole("button", { name: /^Shorten it for me/ }), touch);
   // Refused, or with no connection: the cursor stays on this warning, on a button that shows.
   await page.route("**/owner/edit/draft", (route) => route.abort());

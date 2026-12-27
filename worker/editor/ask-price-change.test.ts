@@ -107,7 +107,7 @@ test("a choice change is said back in the Worker's lines with the count, Build a
 
   const done = await build(r);
   assert.equal(done.body.outcome, "done", done.body.message);
-  assert.equal(done.body.message, "Done: 14K gold prices up 5%, not yet published.");
+  assert.equal(done.body.message, "Changed: 14K gold prices up 5%, not yet published.");
   assert.equal(done.body.credits?.left, 95, "a medium build, 5 in all");
   assert.equal(r.requests.length, 1, "only the first call: no plan call");
   assert.deepEqual(done.body.tour, [{ page: "/catalog", label: "14K gold prices up 5%" }]);
@@ -141,7 +141,7 @@ test("a base change with a filter value changes only those pieces, and says the 
   assert.deepEqual(said.body.understood, ["Every design's base price (Type: Band): up 10%", "This changes the price of 1 design."]);
   const done = await build(r);
   assert.equal(done.body.outcome, "done", done.body.message);
-  assert.equal(done.body.message, "Done: design base prices (Type: Band) up 10%, not yet published.");
+  assert.equal(done.body.message, "Changed: design base prices (Type: Band) up 10%, not yet published.");
   assert.deepEqual(await draftValue(r, "item:catalog/plain-band", "/price"), { low: 440, high: 660 });
   assert.deepEqual(await draftValue(r, "item:catalog/slim-band", "/price"), { low: 330, high: 550 });
   assert.equal(await draftValue(r, "item:catalog/oval-halo-ring", "/price"), undefined);

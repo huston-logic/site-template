@@ -251,7 +251,7 @@ export const endsNote = (day: string, today: string, timed: boolean): string => 
 
 export const EMPTY_LINE = "This line can't be empty.";
 /** What the owner reads when a check refuses a change in words meant for the people who build the site. */
-export const UNFIT = "Something in this change doesn't fit. Send this to Huston Logic.";
+export const UNFIT = "Something in this change doesn't fit. Send to a person.";
 
 /** The field a pointer names in a definition: through objects, the items of lists, and an action's own parts. */
 function fieldAt(fields: Fields, pointer: string): Field | undefined {

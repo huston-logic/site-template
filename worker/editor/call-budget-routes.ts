@@ -53,7 +53,7 @@ const openChange = async (w: World): Promise<number> => {
 /** The 5-minute timer's look (watch.ts): no request, so the editor is built and asked. */
 const watched = async (w: World): Promise<Settled> => {
   w.begin();
-  await w.build().editor.watchChange();
+  await w.asRuntime(() => w.build().editor.watchChange());
   return { status: 200, body: {} };
 };
 
@@ -82,7 +82,7 @@ const brandColor = async (w: World): Promise<void> => {
   if (!jsonOk(colored)) throw new Error(`prep: color failed: ${JSON.stringify(colored.body).slice(0, 300)}`);
 };
 /** A review, with the email service down: what it would cost to tell Huston Logic from here. */
-const reviewNow = (w: World) => w.withMail(() => w.owner("POST", "/owner/edit/review", {}));
+const reviewNow = (w: World) => w.owner("POST", "/owner/edit/review", {});
 const madePreview = (a: Settled): boolean => jsonOk(a) && (a.body as { preview?: unknown }).preview !== undefined;
 
 /** A change that has merged and whose deploy is not confirmed yet (the worst case for a status read). */
@@ -224,7 +224,7 @@ export const scenarios: Scenario[] = [
       const owed = Array.from({ length: OWED_MAX }, (_, i) => ({ change: 900 + i, title: "Edit mode: 1 change", reasons: ["closed by someone"], url: "https://github.com/fake/fake/pull/900" }));
       await w.quietly(() => w.kv.put(OWED_KEY, JSON.stringify(owed)));
     },
-    run: (w) => w.withMail(() => watched(w)),
+    run: watched,
     ok: httpOk,
   },
   { name: "mcp list_uploads", prep: uploaded, run: (w) => w.mcp("list_uploads"), ok: mcpOk },
@@ -362,6 +362,8 @@ export const scenarios: Scenario[] = [
     ok: jsonOk,
   },
   { name: "POST /owner/edit/request", run: (w) => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE, what: "the headline" }), ok: jsonOk },
+  // The same words again: no issue, no email, only the sent answer (build 13).
+  { name: "POST /owner/edit/request (a repeat)", prep: (w) => w.quietly(() => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE })), run: (w) => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE }), ok: jsonOk },
   { name: "POST /owner/edit/review", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/review", {}), ok: jsonOk },
   {
     name: "POST /owner/edit/publish",
@@ -428,7 +430,7 @@ export const scenarios: Scenario[] = [
       await publishDraft(w, "closed");
       return id(await w.quietly(() => w.owner("POST", "/owner/edit/review", {})), "proposal");
     },
-    run: (w, proposal) => w.withMail(() => w.owner("POST", "/owner/edit/publish", { proposal })),
+    run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }),
     ok: jsonOk,
   },
   { name: "POST /owner/edit/undo (merged change touching 20 files)", prep: bigChangeMerged, run: (w) => w.owner("POST", "/owner/edit/undo", {}), ok: jsonOk },
@@ -444,7 +446,7 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/ask/describe (6 photos)", prep: sixPhotos, run: (w, uploads) => w.owner("POST", "/owner/edit/ask/describe", { uploads }), ok: (a) => jsonOk(a) && (a.body as { descriptions?: unknown[] }).descriptions?.length === 6 },
   { name: "POST /owner/edit/ask/tidy", run: (w) => w.owner("POST", "/owner/edit/ask/tidy", { title: "Holiday hours", notes: "Open late in December.\nClosed on the 25th." }), ok: jsonOk },
   { name: "POST /owner/edit/ask/drop", prep: (w) => w.quietly(() => askWords(w, "Please change the headline.")), run: (w) => w.owner("POST", "/owner/edit/ask/drop", {}), ok: jsonOk },
-  // An ask the sections cannot do is held for "Send this to Huston Logic".
+  // An ask the sections cannot do is held for "Send to a person".
   { name: "POST /owner/edit/ask/send", prep: (w) => w.quietly(() => askWords(w, "I want payments on my site")), run: (w) => w.owner("POST", "/owner/edit/ask/send", {}), ok: jsonOk },
   { name: "POST /owner/edit/ask/cancel", prep: (w) => w.quietly(() => askWords(w, "Make over the home page for me.", "/")), run: (w) => w.owner("POST", "/owner/edit/ask/cancel", {}), ok: jsonOk },
   // The big build runs on the mock runner, as the tests do; the Worker has no real runner yet, so these routes answer 404 in production.

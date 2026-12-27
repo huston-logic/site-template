@@ -167,6 +167,8 @@ export interface AskAnswer {
   question?: string;
   /** needs-us: the AI's reason, as text. */
   reason?: string;
+  /** needs-us and big: the owner's words the held write-up carries, for the request screen's box. */
+  words?: string;
   /** refused: the site's checks, in plain words. */
   problems?: string[];
   /** say-back and big: what the AI understood, one plain line each. */

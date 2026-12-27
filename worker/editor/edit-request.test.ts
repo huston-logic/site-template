@@ -23,7 +23,7 @@ test("a request records one labelled issue with the page and the tap, mentions d
   const done = await send(r, good);
   assert.equal(done.status, 200);
   assert.equal(done.body.ok, true);
-  assert.match(String(done.body.message), /Recorded for Huston Logic as request 1/);
+  assert.equal(done.body.message, "Sent to Huston Logic. Grant replies within two business days.");
   assert.equal(done.body.left, 4);
   assert.equal(r.t.github.issues.length, 1);
   const [issue] = r.t.github.issues;
@@ -43,7 +43,8 @@ test("an empty `what` is written as nothing named", async () => {
 
 test("the sixth send in a day is a 429 and opens no issue", async () => {
   const r = await rig();
-  for (let i = 1; i <= 5; i += 1) assert.equal((await send(r, good)).body.left, 5 - i);
+  // Different words each time: the same words inside ten minutes are one request (build 13).
+  for (let i = 1; i <= 5; i += 1) assert.equal((await send(r, { ...good, words: `${good.words}, ${i}` })).body.left, 5 - i);
   const sixth = await send(r, good);
   assert.equal(sixth.status, 429);
   assert.deepEqual(sixth.body, { ok: false, message: "You've sent 5 requests to Huston Logic today. Send more tomorrow.", left: 0 });
@@ -175,4 +176,18 @@ test("a note over 500 characters, or not text, is a 400 that costs nothing; 500 
   assert.equal(r.t.github.issues.length, 0);
   assert.equal([...r.t.kv.store.keys()].filter((key) => key.startsWith("editrequest:")).length, 0);
   assert.equal((await send(r, { ...good, note: "y".repeat(500) })).status, 200);
+});
+
+test("F4: the same words sent again within ten minutes open nothing, and the same sent answer comes back", async () => {
+  const r = await makeOwnerRig({}, { strictKv: true });
+  const first = await send(r, good);
+  assert.equal(first.status, 200);
+  const again = await send(r, { ...good, words: "  ADD a booking page, ask @someone  " });
+  assert.equal(again.status, 200);
+  assert.deepEqual(again.body, first.body);
+  assert.equal(r.t.github.issues.length, 1, "one issue, however often the button is pressed");
+  assert.equal([...r.t.kv.store.entries()].find(([key]) => /^editrequest:[^:]+:\d/.test(key))?.[1].value, "1", "one of the five, not two");
+  const last = [...r.t.kv.store.keys()].find((key) => key.startsWith("editrequest-last:"));
+  assert.ok(last);
+  assert.equal(r.t.kv.ttlOf(last), 600);
 });

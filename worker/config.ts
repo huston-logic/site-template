@@ -73,7 +73,7 @@ export interface EditorSiteConfig {
   workersSubdomain: string | null;
   dailyChangeLimit: number;
   ignoredChecks: string[];
-  /** Where "a change was stopped" is emailed; missing or null means the site's own address. */
+  /** Where Huston Logic is emailed (a stopped change, a request); missing or null means the site's own address. */
   agencyEmail?: string | null;
   /** Optional so an older fixture still compiles; missing means the spec defaults with `enabled` false. */
   uploads?: UploadsConfig;
@@ -116,7 +116,7 @@ export interface EditorConfig {
   workersSubdomain: string | null;
   dailyChangeLimit: number;
   ignoredChecks: string[];
-  /** `editor.agencyEmail`: where "a change was stopped" is emailed. Null or missing means the site's own address (stopped-email.ts). */
+  /** `editor.agencyEmail`: where Huston Logic is emailed about a stopped change (stopped-email.ts) or a request (request-email.ts). Null or missing means the site's own address. */
   agencyEmail?: string | null;
   productionBranch: string;
   uploads: UploadsConfig;

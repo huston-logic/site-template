@@ -46,7 +46,7 @@ Edit mode is on only once Huston Logic has turned it on for your site.
 3. The box sorts what you asked into one of three sizes:
    - **Small:** the changes show on the page at once, not yet live. This uses 1 ask.
    - **Medium** (many changes, on many sections or pages): the box first says back what it thinks you want, with **Build**, **Change my ask** and **Cancel**. Nothing more is used until you press **Build**; a medium ask uses 5 asks in all. Then every change shows on the page, not yet live, and **Undo** takes all of them back in one go. If part of it could not be done, the box lists what was left.
-   - **Big, or one that needs Huston Logic** (something that does not exist yet, or accounts, payments or outside systems): the box says what it understood and offers **Send this to Huston Logic**, with the write-up filled in for you.
+   - **Big, or one that needs Huston Logic** (something that does not exist yet, or accounts, payments or outside systems): the box says what it understood and offers **Send to a person**, with the write-up filled in for you.
    Or the box asks you one question.
    (Big builds, a preview of a new section design you accept or drop, are off and not built yet; see "Big builds (off)" in docs/EDITING.md.)
 4. Tap the count in the bar, then **Drop last ask**: it takes those changes back.
