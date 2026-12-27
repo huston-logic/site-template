@@ -11,7 +11,7 @@ import { GIFT_CARD_BLOCK } from "@/gift-cards/schema";
 import { getShowcaseCatalog } from "@/lib/catalog";
 import { getShowcaseBooking } from "@/lib/booking";
 import { getShowcaseGiftCards } from "@/lib/gift-cards";
-import { exampleBusiness, showcase, showcaseRowButtons } from "@/content/showcase";
+import { exampleBusiness, marksExample, showcase, showcaseRowButtons } from "@/content/showcase";
 
 const heroBlock: BlockInstance = { type: "hero", content: { title: showcase.title, intro: showcase.intro } };
 
@@ -42,6 +42,21 @@ function rowContent(def: AnyBlockDefinition): Record<string, unknown> {
 }
 
 const lastLibraryType = libraryBlocks.at(-1)?.type;
+
+/** The text section once more, with every mark in it. Outside the numbered blocks, so no field test counts it twice. */
+function MarksExample() {
+  return (
+    <>
+      <Container className="mt-16">
+        <p className="text-small text-ink-2">
+          {showcase.blockWord}: prose · {showcase.marksWord}
+        </p>
+        <FadingDivider className="mt-2" />
+      </Container>
+      <BlockView block={{ type: "prose", anchor: "showcase-marks", content: marksExample }} index={1} primary={false} />
+    </>
+  );
+}
 
 /** Every registered block in every variant, built from its own example content by the same wrapper pages use. A list block shows its kind's example items, so the page does not change when real items are added. */
 export function ShowcaseBlocks() {
@@ -112,6 +127,7 @@ export function ShowcaseBlocks() {
                 primary={false}
                 {...given(def)}
               />
+              {def.type === "prose" ? <MarksExample /> : null}
             </div>
           );
         }),

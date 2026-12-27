@@ -3,7 +3,7 @@
 // the chat tools) and stores nothing but the draft. Review stores an ordinary proposal; publishing goes through the editor.
 import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition, type BodyPart, fileForPath } from "../../../src/blocks/schema.ts";
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
-import { MENU_LABEL_MAX, validateFields } from "../../../src/blocks/validate.ts";
+import { MENU_LABEL_MAX, vagueLinkProblem, validateFields } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
 import { blocksShowHours, businessState, drawsHours, googleProfile, type BusinessState } from "../../../src/edit-mode/business-state.ts";
 import { quickJobs, quickOrder, siteViewOf, type QuickJob } from "../../../src/edit-mode/capabilities.ts";
@@ -18,6 +18,7 @@ import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../.
 import { tidyAddress, tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
+import { ALL_MARKS, markProblems, tokenize, visibleLength } from "../../../src/lib/marks.ts";
 import { byItsWords, AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
@@ -1138,7 +1139,7 @@ function normalizeImage(value: Record<string, unknown>, current: unknown): Recor
 }
 
 /** Words are tidied before they are judged and stored; words left exactly as they were stay as they were, however untidy. */
-const tidied = (value: string, current: unknown): string => (value === current ? value : tidyWords(value));
+const tidied = (value: string, current: unknown, lines = false): string => (value === current ? value : tidyWords(value, lines));
 
 /** A day, or a day and a time where the field takes one; null takes an optional one out. */
 function checkDate(field: EditableDate, value: unknown): { ok: true; value: unknown } | { ok: false; problem: string } {
@@ -1148,12 +1149,27 @@ function checkDate(field: EditableDate, value: unknown): { ok: true; value: unkn
   return field.kind === "datetime" && isDayAndTime(value) ? { ok: true, value } : { ok: false, problem: PICK_DAY };
 }
 
-function checkShape(field: EditableField, value: unknown, current: unknown): { ok: true; value: unknown } | { ok: false; problem: string } {
+/** A link written in words whose words say nothing about where it goes, as the content check judges it. */
+const vagueLinks = (text: string): string[] =>
+  tokenize(text, ALL_MARKS).flatMap(function links(token): string[] {
+    if (token.kind === "list") return token.items.flatMap((item) => item.flatMap(links));
+    if (token.kind !== "link") return [];
+    const problem = vagueLinkProblem(token.children.map((child) => ("value" in child ? child.value : "")).join(""), "The link");
+    return problem === null ? [] : [problem];
+  });
+
+/** `judge` is true where the content check holds the field to its marks (a page's section, or a document field that offers a row). */
+function checkShape(field: EditableField, value: unknown, current: unknown, judge = false): { ok: true; value: unknown } | { ok: false; problem: string } {
   if (field.kind === "date" || field.kind === "datetime") return checkDate(field, value);
   const thing = thisThing(field.word ?? field.label);
   if (field.kind === "text") {
     if (typeof value !== "string") return { ok: false, problem: `${thing} only take${thing.startsWith("These") ? "" : "s"} words.` };
-    const words = field.pointer.endsWith("/href") ? value : tidied(value, current);
+    // A long text keeps its new lines and lists; every other line is one line.
+    const words = field.pointer.endsWith("/href") ? value : tidied(value, current, field.format?.includes("newline") === true);
+    if (judge && words !== current) {
+      const problems = [...markProblems(words, field.format ?? [], () => null), ...vagueLinks(words)];
+      if (problems.length > 0) return { ok: false, problem: problems.join(" ") };
+    }
     // An optional line may be emptied (the editor then removes it); a required one keeps some text.
     if (field.required && words.trim() === "") return { ok: false, problem: EMPTY_LINE };
     return { ok: true, value: words.trim() === "" ? "" : words };
@@ -1235,11 +1251,12 @@ function checkedText(field: EditableText, value: unknown, current: unknown): Loc
 }
 
 /** A block's or a document's own field: its shape, and for words their length, in the owner's words, before the build runs. The words are kept as typed. */
-function checkedField(field: EditableField, value: unknown, current: unknown): Located {
-  const shaped = checkShape(field, value, current);
+function checkedField(field: EditableField, value: unknown, current: unknown, judge = false): Located {
+  const shaped = checkShape(field, value, current, judge);
   if (!shaped.ok) return { ok: false, problem: shaped.problem };
   if (field.kind === "text" && typeof shaped.value === "string") {
-    const long = tooLong(field.word ?? field.label, shaped.value.length, field.max);
+    // The limit counts the words a visitor reads, as the content check does.
+    const long = tooLong(field.word ?? field.label, visibleLength(shaped.value, field.format ?? []), field.max);
     if (long !== null) return { ok: false, problem: long };
   }
   // An optional day that is not there yet has no value to go back to; null is what a stored draft can hold.
@@ -1633,7 +1650,7 @@ function locateDocField({ snapshot, page, pointer, value, edits }: Asked): Locat
   if (found.kind === "body") return locateBody(found, value, current);
   // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
   if (isPieceTarget(page) && found.kind === "text") return checkedText(found, value, current);
-  const checked = checkedField(found, value, current);
+  const checked = checkedField(found, value, current, found.kind === "text" && found.format !== undefined);
   return checked.ok && endsTooSoon(page, pointer, checked.value, doc, edits) ? { ok: false, problem: END_TOO_SOON } : checked;
 }
 
@@ -1660,7 +1677,7 @@ export const POINTER_FAMILIES = {
     takes: () => true,
     find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => {
       const where = pageField(registry, snapshot, page, pointer, layouts, lists);
-      return where && checkedField(where.field, value, where.current);
+      return where && checkedField(where.field, value, where.current, true);
     },
   },
 } satisfies Record<string, PointerFamily>;

@@ -1,3 +1,4 @@
+import { plainText } from "@/lib/marks";
 import { ArrowLabel } from "@/components/hl/Arrow";
 import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
@@ -63,7 +64,7 @@ export function EpisodeListBlock({ content, variant, anchor, headingId, labelId,
                         href={audio.listenUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        aria-label={fillCopy(playerCopy.listenLinkLabel, { title, provider: audio.providerName })}
+                        aria-label={fillCopy(playerCopy.listenLinkLabel, { title: plainText(title), provider: audio.providerName })}
                         className="inline-flex min-h-11 shrink-0 items-center font-ui font-medium text-green"
                       >
                         <ArrowLabel>{fillCopy(playerCopy.listenLink, { provider: audio.providerName })}</ArrowLabel>

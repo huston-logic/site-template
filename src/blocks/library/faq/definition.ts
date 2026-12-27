@@ -17,7 +17,7 @@ export const faqDefinition = defineBlock({
         label: "Question",
         fields: {
           question: { kind: "text", label: "Question", max: 140 },
-          answer: { kind: "text", label: "Answer", max: 900 },
+          answer: { kind: "text", label: "Answer", max: 900, format: "paragraph" },
         },
       },
     },

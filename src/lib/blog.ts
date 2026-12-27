@@ -1,5 +1,6 @@
 // Pure blog rules: how posts split into index pages, how a date reads and the post's structured data. Import-free apart
 // from type imports, so Node scripts (routes.ts), Next and the tests share it.
+import { plainText } from "./marks.ts";
 import type { BodyPart } from "../blocks/schema.ts";
 import type { LoadedItem } from "../collections/schema.ts";
 
@@ -59,7 +60,7 @@ export function postJsonLd(input: { url: string; title: string; date: string; up
   return {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
-    headline: input.title,
+    headline: plainText(input.title),
     datePublished: input.date,
     ...(input.updated !== undefined && input.updated !== "" ? { dateModified: input.updated } : {}),
     url: input.url,

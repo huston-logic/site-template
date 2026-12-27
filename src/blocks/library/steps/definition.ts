@@ -17,7 +17,7 @@ export const stepsDefinition = defineBlock({
         label: "Step",
         fields: {
           lead: { kind: "text", label: "Bold opening words", max: 80 },
-          body: { kind: "text", label: "Text", max: 400 },
+          body: { kind: "text", label: "Text", max: 400, format: "paragraph" },
         },
       },
     },

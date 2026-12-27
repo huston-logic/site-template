@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import { extraPageNumbers, formatDate, indexPath, postJsonLd, postPages } from "./blog.ts";
 
 const posts = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
@@ -50,4 +50,9 @@ describe("postJsonLd", () => {
   it("has none while the title is a placeholder", () => {
     assert.equal(postJsonLd({ url: "u", title: "[[Post title]]", date: "2026-03-27" }), null);
   });
+});
+
+test("a post's structured data reads the title's words, not its marks", () => {
+  const data = postJsonLd({ url: "https://example.com/blog/a", title: "A ==new== **year**", date: "2026-12-01" });
+  assert.equal(data?.headline, "A new year");
 });

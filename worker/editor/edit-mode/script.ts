@@ -178,22 +178,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (res && res.history && typeof res.history === "object" && st) { st.history = res.history; update(); }
   }
 
-  /* ---------- text: ** runs are bold ---------- */
+  /* ---------- text: how words are drawn and read is in layers/format.ts ---------- */
 
-  function renderText(node, raw) {
-    clear(node);
-    var parts = String(raw).split("**");
-    if (parts.length % 2 === 0) {
-      node.appendChild(document.createTextNode(raw));
-      return;
-    }
-    parts.forEach(function (part, i) {
-      if (part === "") return;
-      if (i % 2 === 1) node.appendChild(el("strong", "", part));
-      else node.appendChild(document.createTextNode(part));
-    });
-  }
-  /* The words as they will look (build 10, T6): bold is drawn bold, never as **. The typing areas hold text and <strong> only; one reader turns them back into the ** the page file stores. */
   function selRange(node) {
     var sel = window.getSelection();
     if (!sel) return null;
@@ -211,122 +197,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!r || !node.contains(r.startContainer) || !node.contains(r.endContainer)) return null;
     return r;
   }
-  function plainAt(node, container, offset) {
-    var pre = document.createRange();
-    pre.selectNodeContents(node);
-    pre.setEnd(container, offset);
-    return pre.toString().length;
-  }
-  /* The selection as offsets into the words as shown (no ** in them), or null when it is not inside the node. */
-  function offsets(node) {
-    var r = selRange(node);
-    if (!r) return null;
-    return { start: plainAt(node, r.startContainer, r.startOffset), end: plainAt(node, r.endContainer, r.endOffset) };
-  }
-  function setOffsets(node, start, end) {
-    var sel = window.getSelection();
-    if (!sel) return;
-    var r = document.createRange();
-    var pos = 0;
-    var from = false;
-    var to = false;
-    var last = null;
-    var walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      var t = walker.currentNode;
-      var len = t.nodeValue.length;
-      if (!from && start <= pos + len) { r.setStart(t, start - pos); from = true; }
-      if (!to && end <= pos + len) { r.setEnd(t, end - pos); to = true; break; }
-      pos += len;
-      last = t;
-    }
-    if (!from) { r.selectNodeContents(node); r.collapse(false); }
-    else if (!to) r.setEnd(last, last.nodeValue.length);
-    sel.setBaseAndExtent(r.startContainer, r.startOffset, r.endContainer, r.endOffset);
-  }
-  /* What a typing area holds, as the page file stores it: bold runs inside **, one line, plain text. */
-  function readRaw(node) {
-    var out = "";
-    var walk = function (n, bold) {
-      for (var c = n.firstChild; c; c = c.nextSibling) {
-        if (c.nodeType === 3) out += c.nodeValue;
-        else if (c.nodeType === 1) {
-          if (c.tagName === "BR") { out += " "; continue; }
-          var weight = c.style ? c.style.fontWeight : "";
-          var strong = c.tagName === "STRONG" || c.tagName === "B" || weight === "bold" || (/^[6-9]00$/).test(weight);
-          if (strong && !bold) { out += "**"; walk(c, true); out += "**"; } else walk(c, bold);
-        }
-      }
-    };
-    walk(node, false);
-    return out.replace(/\*\*\*\*/g, "").replace(/[\r\n\u00a0]+/g, " ");
-  }
-  /* The words with one flag a character: true where they are bold. */
-  function boldCells(raw) {
-    var parts = String(raw).split("**");
-    var cells = { text: "", bold: [] };
-    if (parts.length % 2 === 0) {
-      cells.text = String(raw);
-      for (var k = 0; k < cells.text.length; k++) cells.bold.push(false);
-      return cells;
-    }
-    parts.forEach(function (part, i) {
-      cells.text += part;
-      for (var k = 0; k < part.length; k++) cells.bold.push(i % 2 === 1);
-    });
-    return cells;
-  }
-  function rawOfCells(cells) {
-    var out = "";
-    var i = 0;
-    while (i < cells.text.length) {
-      var j = i;
-      while (j < cells.text.length && cells.bold[j] === cells.bold[i]) j++;
-      var run = cells.text.slice(i, j);
-      out += cells.bold[i] && run.trim() !== "" ? "**" + run + "**" : run;
-      i = j;
-    }
-    return out;
-  }
-  function bolds(slot) {
-    return !!slot.field.format && slot.field.format.indexOf("bold") >= 0;
-  }
-  /* Bold on the selected words, or off when they are all bold already; with nothing selected, the word at the caret. Returns "on", "off" or a sentence that says why not. */
-  function toggleBold(node, slot, sel) {
-    var cells = boldCells(readRaw(node));
-    var n = cells.text.length;
-    var o = offsets(node) || sel || { start: n, end: n };
-    var a = Math.min(o.start, o.end);
-    var b = Math.max(o.start, o.end);
-    if (a === b) {
-      while (a > 0 && !/\s/.test(cells.text.charAt(a - 1))) a--;
-      while (b < n && !/\s/.test(cells.text.charAt(b))) b++;
-    }
-    if (a === b) return { err: "Select the words you want to make bold." };
-    var all = true;
-    for (var i = a; i < b; i++) if (!cells.bold[i]) all = false;
-    for (var j = a; j < b; j++) cells.bold[j] = !all;
-    var next = rawOfCells(cells);
-    renderText(node, next);
-    node.focus({ preventScroll: true });
-    setOffsets(node, a, b);
-    return { done: all ? "off" : "on" };
-  }
-  /* Pasted or dropped words go in as plain text on one line. More than the field holds is let in: the count says how many letters too many. */
-  function insertPlain(node, text) {
-    var clean = String(text).replace(/\s+/g, " ").slice(0, PASTE_MAX);
-    var r = selRange(node);
-    var o = offsets(node) || { start: node.textContent.length, end: node.textContent.length };
-    var live = document.createRange();
-    if (r) { live.setStart(r.startContainer, r.startOffset); live.setEnd(r.endContainer, r.endOffset); }
-    else { live.selectNodeContents(node); live.collapse(false); }
-    live.deleteContents();
-    live.insertNode(document.createTextNode(clean));
-    Array.prototype.forEach.call(node.querySelectorAll("strong:empty,b:empty"), function (gone) { gone.remove(); });
-    node.normalize();
-    setOffsets(node, o.start + clean.length, o.start + clean.length);
-  }
-
   /* ---------- images ---------- */
 
   function previewUrl(src) {
@@ -412,7 +282,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A name the page gives the words, or the link around them, that holds the old words ("Example Bakery, home") says the new ones while they show. */
   function relabel(slot, value) {
-    var plain = function (v) { return String(v || "").replace(/\*\*/g, "").trim(); };
+    var plain = function (v) { return HLMarks.plainText(String(v || "")).trim(); };
     var was = plain(slot.field.value);
     if (was === "") return;
     if (!slot.names) {
@@ -870,6 +740,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         slot.lookClass = anchor.className;
       }
     }
+    if (field.kind === "text") formatBox(node, field);
     if (field.kind !== "image") slot.orig = Array.prototype.map.call(node.childNodes, function (child) { return child.cloneNode(true); });
     slots.push(slot);
     if (field.kind === "text") makeEditable(slot);
@@ -915,11 +786,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (!field) return;
       /* A new section is drawn from its example; show the words the draft holds for it. */
       if (index.charAt(0) !== "@" && field.kind === "text" && /^\/[^\/]+\/@\d+(\/|$)/.test(pointer) && typeof field.value === "string") {
+        formatBox(node, field);
         var arrow2 = node.getAttribute("data-hl-arrow") || "";
         if (field.value === "") clear(node);
         else renderText(node, arrow2 ? field.value.slice(0, -1).trimEnd() : field.value);
       }
       if (index.charAt(0) === "@" && field.kind === "text" && typeof field.value === "string" && field.value !== "") {
+        formatBox(node, field);
         var arrow = node.getAttribute("data-hl-arrow") || "";
         renderText(node, arrow ? field.value.slice(0, -1).trimEnd() : field.value);
       }
@@ -1236,6 +1109,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "dialog.card .ed{font-size:16px;min-height:4.5rem;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + ";overflow-wrap:anywhere;outline:none}",
       "dialog.card .ed:focus-visible{outline:3px solid " + A + ";outline-offset:3px}",
       "dialog.card .acts button,.tb button{white-space:nowrap}",
+      ".fmt{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px}",
+      ".fmt[hidden],.selrow[hidden]{display:none}",
+      ".selrow{position:absolute;width:max-content;max-width:calc(100vw - 16px);box-sizing:border-box;z-index:2147483000;display:flex;flex-wrap:wrap;gap:8px;padding:8px;background:" + C.white + ";border:2px solid " + A + ";border-radius:16px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(31,27,45,.25)}",
+      ".fmt button[aria-pressed=true],.selrow button[aria-pressed=true]{box-shadow:inset 0 0 0 2px " + A + ";font-weight:700}",
+      "dialog.card .ed p,dialog.card .ed ul{margin:0}",
+      "dialog.card .ed.hl-rich>*+*{margin-top:.75em}",
+      "dialog.card .ed ul{list-style:disc;padding-left:1.25em}",
+      "dialog.card .ed li+li{margin-top:.25em}",
+      "dialog.card .ed a{color:inherit;text-decoration:underline}",
+      "dialog.card .ed em{font-style:italic}",
+      "dialog.card .ed .hl-accent{font-family:var(--font-voice);font-style:italic;font-weight:400}",
       "button.goesbtn{flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis}",
       ".count.bad{color:" + C.warn + ";font-weight:600}",
       ".tb .count{margin:0;min-width:8.5rem}",
@@ -1704,22 +1588,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
         return;
       }
       if (session.card) return;
-      if (e.key === "Enter") { e.preventDefault(); finishEdit(true); }
+      if (e.key === "Enter") { if (!formatEnter(e)) { e.preventDefault(); finishEdit(true); } }
       else if (e.key === "Escape") { e.preventDefault(); finishEdit(false); }
       else if (e.key === "Tab" && !e.shiftKey && ui.tbFirst) { e.preventDefault(); ui.tbFirst.focus(); }
-      else if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")) { e.preventDefault(); makeBold(); }
-      else if ((e.ctrlKey || e.metaKey) && (e.key === "i" || e.key === "I" || e.key === "u" || e.key === "U")) e.preventDefault();
+      else formatKey(e);
     });
     /* Letting go of Space (or Enter) in words inside a summary or a button presses it, in some browsers. It has no part in typing. */
     node.addEventListener("keyup", function (e) {
       if (session && session.slot === slot && (e.key === " " || e.key === "Enter")) e.preventDefault();
     });
     node.addEventListener("beforeinput", function (e) {
-      if (!session || session.slot !== slot) return;
-      var type = e.inputType || "";
-      if (type === "insertParagraph" || type === "insertLineBreak") { e.preventDefault(); return; }
-      /* Only what the field allows: no italic, underline or other format, and no bold where bold is not offered. */
-      if (type.indexOf("format") === 0 && (type !== "formatBold" || !bolds(slot))) e.preventDefault();
+      if (session && session.slot === slot) formatInput(e);
     });
     node.addEventListener("input", function () {
       if (!session || session.slot !== slot) return;
@@ -1761,15 +1640,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     node.setAttribute("contenteditable", "true");
     if (/^(DIV|P|SPAN)$/.test(node.tagName)) node.setAttribute("role", "textbox");
     node.setAttribute("aria-label", slot.field.word);
+    node.setAttribute("aria-multiline", String(longText(node)));
     node.setAttribute("aria-describedby", "hl-edit-left");
     node.scrollIntoView({ block: "center" });
     node.focus({ preventScroll: true });
-    var r = document.createRange();
-    r.selectNodeContents(node);
-    r.collapse(false);
-    var sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(r);
+    setOffsets(node, 1e9, 1e9);
+    session.raw = readRaw(node);
     openToolbar();
     update();
   }
@@ -1783,6 +1659,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     node.removeAttribute("role");
     if (named === null) node.removeAttribute("aria-label"); else node.setAttribute("aria-label", named);
     node.removeAttribute("aria-invalid");
+    node.removeAttribute("aria-multiline");
     /* The count was for the typing; what the thing is described by is painted on its stop, which can be the link around it. */
     node.removeAttribute("aria-describedby");
     node.removeAttribute("data-hl-editing");
@@ -1806,15 +1683,18 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* What to post for the words typed: blank is an emptied line, and a button's arrow goes back on the end. */
   function postedFor(slot, raw) {
-    var blank = raw.replace(/\s/g, "") === "";
-    return blank ? "" : slot.arrow ? raw.trimEnd() + " " + slot.arrow : raw;
+    var clean = fmClean(raw);
+    var blank = clean.replace(/\s/g, "") === "";
+    return blank ? "" : slot.arrow ? clean.trimEnd() + " " + slot.arrow : clean;
   }
   function checkWords(slot, raw) {
     var field = slot.field;
-    var blank = raw.replace(/\s/g, "") === "";
+    var clean = fmClean(raw);
+    var blank = clean.replace(/\s/g, "") === "";
+    var read = HLMarks.visibleLength(clean, marksOf(field));
     if (blank && field.required) return "This line can't be empty.";
-    if (raw.length > room(slot)) return TOO_LONG;
-    if (!blank && raw.length < field.min) return "Use at least " + plural(field.min, "character") + ".";
+    if (read > room(slot)) return TOO_LONG;
+    if (!blank && read < field.min) return "Use at least " + plural(field.min, "character") + ".";
     if (session && session.tick && !session.tick.checked) return CONSENT_OFF;
     return "";
   }
@@ -1840,14 +1720,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
       failed(err, toolbarError);
     });
   }
-  function makeBold() {
-    if (!session || !bolds(session.slot)) return;
-    var r = toggleBold(session.slot.node, session.slot, session.sel);
-    if (r.err) { toolbarError(r.err); return; }
-    toolbarError("");
-    updateCounter();
-  }
-
   /* ---------- the floating toolbar ---------- */
 
   function openToolbar() {
@@ -1861,7 +1733,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     session.lim = limitParts();
     ui.tbFirst = done;
     tb.appendChild(session.lim.count);
-    wordActs(tb, session.slot, done, button("Cancel", "", function () { finishEdit(false); }), makeBold);
+    wordActs(tb, session.slot, done, button("Cancel", "", function () { finishEdit(false); }));
     tb.appendChild(quietRow(null, leaveWords));
     tb.appendChild(ui.tbErr);
     tb.appendChild(session.lim.over);
@@ -1936,7 +1808,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!session || !session.lim) return;
     var lim = session.lim;
     var max = room(session.slot);
-    var left = max - readRaw(wordsNode()).length;
+    /* The words a visitor reads are counted, not the marks or a link's address. */
+    var left = max - HLMarks.visibleLength(fmClean(readRaw(wordsNode())), marksOf(session.slot.field));
     /* Nobody counts the letters of a price, a phone number or an email address: there the count shows only when it is too long. */
     var quiet = left >= 0 && (session.slot.field.word === "Price" || session.slot.field.word === "Phone number" || session.slot.field.word === "Email address");
     lim.count.textContent = quiet ? "" : lettersLeft(left);
@@ -1960,7 +1833,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var node = wordsNode();
     renderText(node, raw);
     node.focus({ preventScroll: true });
-    setOffsets(node, node.textContent.length, node.textContent.length);
+    setOffsets(node, 1e9, 1e9);
     if (session.card) { session.err.textContent = ""; cardPaint(); cardPlace(); } else { toolbarError(""); updateCounter(); }
   }
   /* Up to three shorter versions of the words in the box, each one tap from being in it. Nothing is saved until Done. */
@@ -1992,12 +1865,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var fits = [];
       (res && res.outcome === "options" && Array.isArray(res.options) ? res.options : []).forEach(function (o) {
         var one = typeof o === "string" ? stripArrow(slot, o) : "";
-        if (one !== "" && one.length <= room(slot) && fits.indexOf(one) < 0 && fits.length < 3) fits.push(one);
+        if (one !== "" && HLMarks.visibleLength(one, marksOf(slot.field)) <= room(slot) && fits.indexOf(one) < 0 && fits.length < 3) fits.push(one);
       });
       if (fits.length === 0) { tell(res && res.outcome !== "options" && res.message ? res.message : "No shorter version fit. Shorten it yourself, or try again."); place(); return; }
       if (SHORTEN) lim.list.appendChild(el("p", "help", SAMPLE_ANSWER));
       fits.forEach(function (one) {
-        var b = button(one.replace(/\*\*/g, ""), "opt2", function () { putWords(one); });
+        var b = button(HLMarks.plainText(one), "opt2", function () { putWords(one); });
         b.setAttribute("data-act", "shorter");
         lim.list.appendChild(b);
       });
@@ -2008,15 +1881,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (isSignin(err)) signedOut(); else tell(NETWORK);
     });
   }
-  /* What stands beside Done and Cancel: Bold between them where bold is allowed, or, for a button, a row of its own that says where it goes. */
-  function wordActs(host, slot, done, cancel, bold) {
+  /* What stands beside Done and Cancel: Format between them where the field takes marks (layers/format.ts), or, for a button, a row of its own that says where it goes. */
+  function wordActs(host, slot, done, cancel) {
     host.appendChild(done);
-    if (!linkable(slot) && bolds(slot)) {
-      var one = button("Bold", "", bold);
-      one.setAttribute("data-act", "bold");
-      host.appendChild(one);
-    }
+    var marks = linkable(slot) ? null : formatActs(host, slot);
     host.appendChild(cancel);
+    if (marks) host.appendChild(marks);
     if (!linkable(slot)) return;
     var goes = button("Where it goes: " + placeOf(currentHref(slot) || ""), "goesbtn", function () { leaveWords("goes"); });
     goes.setAttribute("data-act", "goes");
@@ -2091,7 +1961,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ta.setAttribute("enterkeyhint", "done");
     ta.setAttribute("autocapitalize", "sentences");
     ta.setAttribute("aria-describedby", "hl-words-count hl-card-err");
+    formatBox(ta, slot.field);
     renderText(ta, raw);
+    if (longText(ta)) { ta.setAttribute("aria-multiline", "true"); ta.setAttribute("enterkeyhint", "enter"); }
     var err = el("p", "err");
     err.id = "hl-card-err";
     err.setAttribute("role", "alert");
@@ -2100,7 +1972,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var cancel = button("Cancel", "", function () { cardCancel(); });
     session = { slot: slot, raw: raw, saving: false, card: d, ta: ta, err: err, live: null, done: done, measure: true, off: [], sel: null };
     var lim = session.lim = limitParts();
-    wordActs(acts, slot, done, cancel, function () { cardBold(); });
+    wordActs(acts, slot, done, cancel);
     var live = el("div", "sr");
     live.setAttribute("aria-live", "polite");
     session.live = live;
@@ -2117,15 +1989,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       cardPlace();
     });
     ta.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); cardDone(); }
-      else if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")) { e.preventDefault(); cardBold(); }
-      else if ((e.ctrlKey || e.metaKey) && (e.key === "i" || e.key === "I" || e.key === "u" || e.key === "U")) e.preventDefault();
+      if (e.key === "Enter" && !e.isComposing) { if (!formatEnter(e)) { e.preventDefault(); cardDone(); } }
+      else formatKey(e);
     });
-    ta.addEventListener("beforeinput", function (e) {
-      var type = e.inputType || "";
-      if (type === "insertParagraph" || type === "insertLineBreak") { e.preventDefault(); return; }
-      if (type.indexOf("format") === 0 && (type !== "formatBold" || !bolds(slot))) e.preventDefault();
-    });
+    ta.addEventListener("beforeinput", formatInput);
     ta.addEventListener("paste", function (e) {
       e.preventDefault();
       insertPlain(ta, (e.clipboardData && e.clipboardData.getData("text/plain")) || "");
@@ -2143,7 +2010,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     session.off.push(function () { document.removeEventListener("selectionchange", remember); });
     cardUp(d);
     ta.focus({ preventScroll: true });
-    setOffsets(ta, ta.textContent.length, ta.textContent.length);
+    setOffsets(ta, 1e9, 1e9);
+    session.raw = readRaw(ta);
     cardPaint();
     update();
     window.requestAnimationFrame(cardPlace);
@@ -2242,15 +2110,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function cardCancel() {
     if (!session || !session.card || session.saving) return;
     closeCard();
-  }
-  function cardBold() {
-    if (!session || !session.card || !bolds(session.slot)) return;
-    var r = toggleBold(session.ta, session.slot, session.sel);
-    if (r.err) { session.err.textContent = r.err; return; }
-    session.err.textContent = "";
-    announce(r.done === "on" ? "Bold on." : "Bold off.");
-    cardPaint();
-    cardPlace();
   }
   function cardDone(next) {
     if (!session || !session.card || session.saving) return;
@@ -2799,17 +2658,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var BLOCK_WORDS = "p,h1,h2,h3,h4,h5,h6,li,figcaption,blockquote,dt,dd";
   /* A mark on a wrapper (a card, a link around a card) holds words that are not its own field: a tap on those words is not a tap on the wrapper (build 10, T2). */
   function holdsOther(node, t) {
-    if (t === node) return false;
+    if (t === node || node.classList.contains("hl-rich")) return false;
     var inner = t.closest(BLOCK_WORDS);
     return !!inner && inner !== node && node.contains(inner) && inner.textContent.trim() !== "";
   }
   function cut(text, n) {
-    var w = String(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+    var w = HLMarks.plainText(String(text)).replace(/\s+/g, " ").trim();
     return w.length > n ? w.slice(0, n - 1).trimEnd() + "…" : w;
   }
   /* Words cut back to a whole word, with one ellipsis character and no stray full stop before it. */
   function cutWords(text, n) {
-    var w = String(text).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+    var w = HLMarks.plainText(String(text)).replace(/\s+/g, " ").trim();
     if (w.length <= n) return w;
     var head = w.slice(0, n - 1);
     var at = head.lastIndexOf(" ");
@@ -2889,7 +2748,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       return ctx;
     }
     var link = t.closest("a[href]");
-    var sameLink = link && sameSite(link) ? link : null;
+    var sameLink = link && sameSite(link) && !(slot && slot.node !== link && slot.node.contains(link)) ? link : null;
     var hours = t.closest('[data-hl-doc="settings:business"] [data-hl-f="/hours"],[data-hl-doc="settings:business"] [data-hl-f="/specialHours"]');
     /* A logo picture can have the business name in words beside it, as a field of its own: those words are typed like any others. */
     if (link && link.hasAttribute("data-hl-logo") && link.querySelector("img") && brandOf() && (!slot || slot.node === link)) {
@@ -3992,7 +3851,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* A screen names the words it is about, or what its photo shows. */
   function quoted(slot) {
     var v = slot.field.kind === "text" ? visible(slot, shown(slot)) : (shown(slot) || {}).alt || "";
-    var w = String(v).replace(/\*\*/g, "").trim();
+    var w = HLMarks.plainText(String(v)).trim();
     return w === "" ? slot.field.word : "\u201c" + (w.length > 48 ? w.slice(0, 47).trimEnd() + "\u2026" : w) + "\u201d";
   }
   function currentHref(slot) {
@@ -4002,13 +3861,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* Where a button goes: one of this site's pages or a web address, saved as a draft change of the button's link. */
   function linkView(ctx) {
     var slot = ctx.slot;
-    var now = currentHref(slot) || "";
+    /* A link in words brings its own address and its own saving (layers/format.ts, askWhere). */
+    var own = ctx.words || null;
+    var now = own ? own.now : currentHref(slot) || "";
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     var go = el("p", "snote", /^(tel|mailto):/i.test(now) ? placeOf(now) + "." : "Goes to: " + placeOf(now));
     var host = el("div", "");
     var save = function (value, control) {
       err.textContent = "";
+      if (own) { own.pick(value, control, err); return; }
       if (control) control.setAttribute("aria-disabled", "true");
       api("POST", "/owner/edit/draft", { page: slot.target, pointer: hrefPointer(slot), value: value }).then(function (res) {
         if (control) control.removeAttribute("aria-disabled");
@@ -4067,7 +3929,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     host.appendChild(ulab);
     host.appendChild(url);
     host.appendChild(acts);
-    showView({ id: "goes", title: "Change where it goes", sub: quoted(slot), nodes: [go, host, err] });
+    go.hidden = !!own && now === "";
+    showView({ id: "goes", title: own && now === "" ? "Where it goes" : "Change where it goes", sub: own ? own.sub : quoted(slot), nodes: [go, host, err] });
   }
   function newView(ctx) {
     var host = el("div", "");
@@ -6238,7 +6101,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* Every save of words goes through here, so the offer follows wherever they are typed. */
   function commitText(slot, typed) {
     /* The words are shown as they are kept: tidied, unless they are what the site has now (the draft route does the same). */
-    var posted = typed === slot.field.value ? typed : HLPristine.tidyWords(typed);
+    var posted = typed === slot.field.value ? typed : HLPristine.tidyWords(typed, marksOf(slot.field).indexOf("newline") >= 0);
     var current = edits[slot.full] ? edits[slot.full].value : pubs[slot.full] ? pubs[slot.full].value : slot.field.value;
     return commitTextOne(slot, posted, session && session.tick ? { consent: session.tick.checked } : null).then(function (r) {
       /* Words in an item or section the owner added start as a copy, so the copy's own words are never asked about. The offer waits a moment: the words are still open now. */
@@ -6299,7 +6162,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       res.options.forEach(function (o) {
         if (typeof o !== "string") return;
         var words2 = stripArrow(slot, o);
-        if (words2 === "" || words2 === now || words2.length > room(slot) || opts.indexOf(words2) >= 0) return;
+        if (words2 === "" || words2 === now || HLMarks.visibleLength(words2, marksOf(slot.field)) > room(slot) || opts.indexOf(words2) >= 0) return;
         opts.push(words2);
       });
       if (opts.length === 0) { status.textContent = "Those suggestions didn't fit here. Try another."; return; }
@@ -8160,6 +8023,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
 
 /*HL_ASK*/
+/*HL_FORMAT*/
 /*HL_QUICK*/
 /*HL_HOURS*/
 /*HL_LISTS*/

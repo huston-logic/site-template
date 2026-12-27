@@ -1,5 +1,6 @@
 import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
+import { RichText } from "@/components/ui/RichText";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
@@ -16,9 +17,9 @@ export function ProseBlock({ content, anchor, headingId, labelId }: BlockProps<C
         {buttonsUnder(
           <div className="mt-8 max-w-measure space-y-5 text-body">
             {content.paragraphs.map((paragraph, index) => (
-              <p key={index} {...field(`/paragraphs/${index}/text`)}>
-                <Text>{paragraph.text}</Text>
-              </p>
+              <RichText key={index} as="p" mark={field(`/paragraphs/${index}/text`)}>
+                {paragraph.text}
+              </RichText>
             ))}
           </div>,
           content.buttons,

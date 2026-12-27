@@ -1,16 +1,7 @@
-import { Fragment } from "react";
-import { tokenize } from "@/lib/placeholders";
-import { Placeholder } from "./Placeholder";
+import { INLINE_MARKS, tokenize } from "@/lib/marks";
+import { Marks } from "./Marks";
 
-/** Renders a content string as React text, with **bold** runs and visible [[placeholders]]. */
+/** Renders a content string as React text: **bold**, *italic*, links, ==accent== and visible [[placeholders]] (src/lib/marks.ts). */
 export function Text({ children }: { children: string }) {
-  return (
-    <>
-      {tokenize(children).map((token, i) => {
-        if (token.kind === "bold") return <strong key={i}>{token.value}</strong>;
-        if (token.kind === "placeholder") return <Placeholder key={i}>{token.value}</Placeholder>;
-        return <Fragment key={i}>{token.value}</Fragment>;
-      })}
-    </>
-  );
+  return <Marks tokens={tokenize(children, INLINE_MARKS)} />;
 }

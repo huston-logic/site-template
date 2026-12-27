@@ -1,6 +1,7 @@
 // The questions the site asks its owner (build 12, 8.2): a pure function of the site's own files, the owner's draft and what is remembered.
 // No AI, no clock of its own (today is passed in), and a nudge never changes the site by itself. The Worker, the demo and the monthly note
 // share it. It imports only import-free rules, and its own names start with "nudge", so scripts/shared-rules.mjs can put these files in one scope (`HLNudges` in the editor).
+import { plainText } from "../lib/marks.ts";
 import { checkHours, formatHours, type Hours } from "../settings/business-facts.ts";
 import { currentSpecialHours, dayAfter, formatDates, isDay, shortDate, weekdayName } from "../settings/special-hours.ts";
 import { datesInWords } from "./dates-in-words.ts";
@@ -113,7 +114,7 @@ function nudgeDraft({ now, draft }: NudgeInput): Nudge[] {
 
 /** The words around the date, short enough for one question: whole when they are short, else cut at a space on each side. */
 function nudgeQuote(text: string, words: string): string {
-  const tidy = (value: string): string => value.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  const tidy = (value: string): string => plainText(value).replace(/\s+/g, " ").trim();
   const whole = tidy(text);
   const date = tidy(words);
   const at = whole.indexOf(date);

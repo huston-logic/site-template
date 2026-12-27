@@ -52,6 +52,9 @@ const BUSINESS_FIELDS: Fields = {
   hoursNote: { kind: "text", label: BUSINESS_LABELS.hoursNote, max: 120, required: false },
 };
 
+/** The one field of each kind of item that takes Format. */
+const SENTENCES: Partial<Record<CollectionKind, string>> = { testimonials: "/quote", team: "/bio", episodes: "/summary", events: "/description" };
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The parts of the pricing table the Prices screen changes, each whole (catalog editing, D4); the site's own keys (a tax rate) are never written. */
@@ -108,10 +111,11 @@ export function docEditableFields(key: string, doc: unknown): (NamedField | Edit
   if (!fields) return [];
   // Every voice field is offered, even one the file leaves out: it is empty until the owner writes it.
   const found = target.type === "settings" && target.name === "voice" ? editableFields(fields, Object.fromEntries(VOICE_KEYS.map((name) => [name, typeof doc[name] === "string" ? doc[name] : ""]))) : editableFields(fields, doc);
-  // A document's words are drawn without `Text` (phone, hours, voice) or are not offered a format here: the typing card shows no Format button.
+  // Format is offered for the sentences a list section draws through `Text` (a quote, a bio, an episode's summary, an event's
+  // description). Names and titles go into search data and the feed as written, and phone, hours and voice are not drawn that way.
   const out: (NamedField | EditableBody)[] = distinctNames(found.map((entry) => {
     const named = { ...entry, ...ownerNames(entry, fields, { target: key }, valueAt(doc, entry.pointer)) };
-    if (named.kind === "text") delete named.format;
+    if (named.kind === "text" && !(target.type === "item" && SENTENCES[target.kind] === entry.pointer)) delete named.format;
     // The voice screen shows each of its boxes under its own label.
     if (key === VOICE_KEY) named.row = entry.label;
     return named;

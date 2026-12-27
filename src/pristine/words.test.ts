@@ -141,3 +141,8 @@ test("the capitals fix leaves a number's own letters alone: no capital straight 
     assert.equal(wordsWarnings(typed, "Headline")[0]?.fix?.value, fixed);
   }
 });
+
+test("a long text keeps its new lines and list, each line tidied, with no more than one empty line", () => {
+  assert.equal(tidyWords("\n  One  two \r\n- a  b\n\n\n\nThree\t\n", true), "One two\n- a b\n\nThree");
+  assert.equal(tidyWords("One\nTwo"), "One Two");
+});

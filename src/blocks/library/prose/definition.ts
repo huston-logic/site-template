@@ -7,7 +7,7 @@ export const proseDefinition = defineBlock({
   source: "library",
   fields: {
     heading: { kind: "text", label: "Heading", max: 90 },
-    paragraphs: { kind: "list", label: "Paragraphs", min: 1, max: 8, of: { kind: "object", label: "Paragraph", fields: { text: { kind: "text", label: "Paragraph", max: 900 } } } },
+    paragraphs: { kind: "list", label: "Paragraphs", min: 1, max: 8, of: { kind: "object", label: "Paragraph", fields: { text: { kind: "text", label: "Paragraph", max: 900, format: "paragraph" } } } },
   },
   buttons: "row",
   variants: [{ name: "default", description: "Paragraphs in a comfortable reading width." }],

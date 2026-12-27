@@ -17,7 +17,7 @@ export const hiringDefinition = defineBlock({
         kind: "object",
         label: "Job",
         fields: {
-          title: { kind: "text", label: "Name", max: 80 },
+          title: { kind: "text", label: "Name", max: 80, format: "none" },
           detail: { kind: "text", label: "Line under the name", max: 200, required: false },
         },
       },

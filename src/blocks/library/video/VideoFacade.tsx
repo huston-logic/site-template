@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Glow } from "@/components/hl/Glow";
 import { Text } from "@/components/ui/Text";
+import { plainText } from "@/lib/marks";
 import type { FieldMark } from "@/edit-mode/markers";
 import { videoCopy } from "@/content/video";
 import { embedUrl, watchUrl, type VideoRef } from "@/blocks/embeds";
@@ -53,7 +54,7 @@ export function VideoFacade({ video, title, caption, poster, large = false, mark
           <iframe
             ref={player}
             src={embedUrl(video)}
-            title={title}
+            title={plainText(title)}
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
@@ -66,7 +67,7 @@ export function VideoFacade({ video, title, caption, poster, large = false, mark
           target="_blank"
           rel="noopener noreferrer"
           onClick={press}
-          aria-label={fill(interactive ? videoCopy.playLabel : videoCopy.playLabelNewTab, title, provider)}
+          aria-label={fill(interactive ? videoCopy.playLabel : videoCopy.playLabelNewTab, plainText(title), provider)}
           className={`group ${FRAME}`}
           {...marks?.poster}
         >
