@@ -140,11 +140,13 @@ interface Shown {
 export function buildContext(input: ContextInput): BuiltContext {
   const { outline, choices } = input;
   const { site } = outline;
+  // A field that was tapped is in a section, whether or not the chip named it.
+  const block = input.block ?? (input.tapped === undefined ? null : (/^\/blocks\/(\d+|@[a-z0-9]{6})\/content\//.exec(input.tapped)?.[1] ?? null));
   const post = outline.docs.find((doc) => doc.kind === "posts" && input.page === `/blog/${doc.key.slice("posts/".length)}`);
   const inMenu = new Map((site.menu ?? []).map((entry) => [entry.path, entry]));
   const map: AskMap = {
     page: input.page, pages: new Map(), fields: new Map(), photos: new Map(), buttons: new Map(), lists: new Map(), docs: new Map(), places: new Map(), files: new Map(), looks: new Map(), choices, site, shows: new Map(),
-    tapped: { section: input.block === null ? null : String(input.block), target: null, id: null },
+    tapped: { section: block === null ? null : String(block), target: null, id: null },
   };
   // The announcement and the hours are settings with no id of their own: a tap on one is still a tap.
   if (input.tapped !== undefined && /^settings:notice\//.test(input.tapped)) map.tapped.target = input.tapped.replace("/", "|/");
