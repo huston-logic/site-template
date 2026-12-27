@@ -96,6 +96,7 @@ test("a button on the page has Remove under its words, and Where it goes offers 
   const touch = isTouch(testInfo);
   await openOwnerDemo(page, browserName, ["steps"], {});
   const seen = watch(page);
+  await expect(count(page, "No changes yet")).toBeVisible();
   const words = block(page, "steps").locator('[data-hl-f="/buttons/0/action/label"]');
   await activate(page, words, touch);
   await activate(page, page.getByRole("button", { name: /^Where it goes: / }), touch);

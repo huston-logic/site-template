@@ -5,6 +5,8 @@
 export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the demo: the sample's own pages, a spot on this page, a number, an address, the demo, a web address. */
   var tryPageNow = null;
   function tryPlaceHref(value) {
+    /* A PDF the visitor added stays in this tab. */
+    if (/^upload:/.test(value)) return T.files.some(function (f) { return "upload:" + f.id === value && f.kind === "pdf"; }) ? { value: value } : { problem: "That file isn't in your files any more." };
     if (/^tel:\+?[0-9]{7,}$/.test(value) || /^mailto:/.test(value) && HLPristine.isEmail(value.slice(7)) || value === "/?try-it") return { value: value };
     var known = ((st && st.pages) || []).concat(PLACES).some(function (p) { return p.path === value.replace(/#.*$/, ""); });
     if (value.charAt(0) === "/") return known ? { value: value } : { problem: "That page isn't on your site. Pick one of your pages." };

@@ -1,7 +1,7 @@
 // The demo's buttons (build 13, pull request 2): a button added under a section's words, sent to a spot on the page, its words changed and
 // taken out again, all in the tab: nothing is sent and nothing is asked of /owner/.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, isTouch, openMore, openTryDemo, sheet, SITE, watch } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, isTouch, chooseFile, openMore, openTryDemo, PDF, press, sheet, SITE, watch } from "./edit-sheet-support";
 
 const block = (page: Page, type: string): Locator => page.locator(`[data-block="${type}"]`);
 
@@ -62,5 +62,29 @@ test("a page moves in the demo's menu and comes out of it, kept in the tab", asy
   await expect(page.getByRole("region", { name: "Edit mode" }).getByText("1 change", { exact: true })).toBeAttached();
   await activate(page, menu.getByRole("switch").and(menu.locator('[aria-checked="true"]')).first(), touch);
   await expect(menu.locator('[role="switch"][aria-checked="false"]').first()).toBeVisible();
+  expectNoWrites(seen);
+});
+
+test("a PDF added in the demo can be where a button goes, kept in the tab", async ({ page, browserName }, testInfo) => {
+  test.slow();
+  const touch = isTouch(testInfo);
+  await openTryDemo(page, browserName, ["steps"]);
+  const seen = watch(page);
+  // Nothing is tapped before the editor is up: a press on the button before then would follow its link.
+  await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
+  await activate(page, block(page, "steps").locator('[data-hl-f="/buttons/0/action/label"]'), touch);
+  await activate(page, page.getByRole("button", { name: /^Where it goes: / }), touch);
+  await activate(page, sheet(page, "Change where it goes").getByRole("button", { name: "One of your files", exact: true }), touch);
+  await activate(page, sheet(page, "One of your files").getByRole("button", { name: "Add a file", exact: true }), touch);
+  const chooser = page.waitForEvent("filechooser");
+  await press(sheet(page, "Files").getByRole("button", { name: "Add a photo or file" }), touch);
+  await chooseFile(page, await chooser, { name: "Price list.pdf", mimeType: "application/pdf", buffer: PDF });
+  await expect(sheet(page, "Files").getByText("Price list.pdf").first()).toBeVisible();
+  await activate(page, sheet(page, "Files").getByRole("button", { name: "Close", exact: true }), touch);
+  await activate(page, block(page, "steps").locator('[data-hl-f="/buttons/0/action/label"]'), touch);
+  await activate(page, page.getByRole("button", { name: /^Where it goes: / }), touch);
+  await activate(page, sheet(page, "Change where it goes").getByRole("button", { name: "One of your files", exact: true }), touch);
+  await activate(page, sheet(page, "One of your files").getByRole("button", { name: "Price list.pdf", exact: true }), touch);
+  await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("1 change", { exact: true })).toBeAttached();
   expectNoWrites(seen);
 });
