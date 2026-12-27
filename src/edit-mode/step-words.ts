@@ -29,7 +29,7 @@ export interface LeftPart {
 
 /**
  * The screen for the parts that could not be done, and the one place that decides its buttons: **Send to a person** always, with
- * those parts' words, and **Build it for me** before it only where a part needs building and the site has builds on.
+ * those parts' words, and the offer to build it before that only where a part needs building and the site has builds on.
  */
 export function leftView(left: LeftPart[], buildsOn: boolean): { head: string; parts: string[]; build: boolean; words: string } {
   const parts = left.map((part) => part.what.trim()).filter((what) => what !== "").map((what) => (/[.!?…]$/.test(what) ? what : `${what}.`));

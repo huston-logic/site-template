@@ -3516,7 +3516,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       chip.on = false;
       chip.text = LINE_WHOLE;
       chip.block = null;
-      chip.tapped = null;
+      /* A document's words (a post's title, the phone number): the chip stays on the page, and the ask still says what was tapped. */
+      chip.tapped = slot && /^(item|settings):/.test(String(slot.full)) ? slot.full : null;
     } else {
       chip.on = true;
       chip.text = "About " + String(ctx.heading || PART).toLowerCase() + (ctx.kind === "section" && ctx.sectionName ? ": " + ctx.sectionName : "");
@@ -3552,7 +3553,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return line.chip.on && sh.ctx ? aimFor(sh.ctx) : { block: null, text: LINE_WHOLE };
   }
   function lineChipNow() {
-    return { block: line.chip.on ? line.chip.block : null, tapped: line.chip.on ? line.chip.tapped : null };
+    return { block: line.chip.on ? line.chip.block : null, tapped: line.chip.tapped };
   }
   /* Put away everything the line holds: when the sheet closes, the next sheet starts empty. */
   function lineReset() {

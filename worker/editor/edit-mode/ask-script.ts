@@ -77,7 +77,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     });
   }
 
-  /* The ask screen, as a view in the sheet: what comes back from the ask line's words (status, say-back, question, needs-us). The words and
+  /* The ask screen, as a view in the sheet: what comes back from the ask line's words (status, say-back, question, what could not be done). The words and
      their Send are the line at the top of the sheet; the section (block is its page-file index) or whole page they are about is its chip. */
   function askView(aim) {
     ask.answering = false;
@@ -94,15 +94,8 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     var busy = false;
     var reqNow = null;
     /* The one way to a person, shown only after a "can't" (build 13), with its line. */
-    var askedWords = "";
     /* The owner's own words, with the answers to any question back: what Change my ask puts in the box again. */
     var myWords = "";
-    var personBtn = personButton("primary", function () { openPerson(askedWords); });
-    personBtn.setAttribute("aria-describedby", "hl-ask-status");
-    var personBox = el("div", "personbox");
-    personBox.appendChild(personBtn);
-    personBox.appendChild(el("p", "help", PERSON_LINE));
-    personBox.hidden = true;
     /* The say-back, the big view and the partial message (build 9): one block under the status line, in place of the acts. */
     var sayBox = el("div", "sayback");
     sayBox.hidden = true;
@@ -377,10 +370,6 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       lineBoth(true);
       head.focus();
     }
-    function removePerson() {
-      personBox.hidden = true;
-      lineBoth(false);
-    }
     /* current: this answer is for the newest request of this screen. An older one still lands a change that was made (the draft has it), but never touches the screen or the question back of a newer ask. */
     function onAnswer(res, current) {
       if (res.credits) { ask.credits = res.credits; askRender(); }
@@ -431,12 +420,6 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
           return;
         }
         show([res.question || res.message]);
-      } else if (res.outcome === "needs-us") {
-        show(["That needs something Edit mode can't do yet.", res.reason || res.message]);
-        askedWords = res.words || box.value.trim();
-        personBox.hidden = false;
-        lineBoth(true);
-        focusOn = personBtn;
       } else if (res.outcome === "refused") {
         show([res.message], res.problems);
       } else {
@@ -454,7 +437,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         return;
       }
       if (text.length < 2) { show(["Type what you would like to change first."]); box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
-      removePerson();
+      lineBoth(false);
       clear(sayBox);
       sayBox.hidden = true;
       box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status hl-ask-status");
@@ -483,7 +466,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       id: "ask",
       title: title,
       sub: aim.text,
-      nodes: [status, personBox, sayBox].concat(EXTRA.nodes()),
+      nodes: [status, sayBox].concat(EXTRA.nodes()),
       focus: box,
       go: send,
       onLeave: function () {

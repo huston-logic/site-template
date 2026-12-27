@@ -102,8 +102,8 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     host.appendChild(group);
     return head;
   }
-  /* The parts no step could do. on: { said: what did change, note, offer: Build it for me (or null), started(), send(words), done() or null }.
-     HLSteps.leftView decides the buttons: one way to a person, and Build it for me before it where a part needs building. */
+  /* The parts no step could do. on: { said: what did change, note, offer: the offer to build it (or null), started(), send(words), done() or null }.
+     HLSteps.leftView decides the buttons: one way to a person, and the offer to build it before that where a part needs building. */
   function askLeftDraw(host, res, on) {
     clear(host);
     if (on.said) host.appendChild(el("p", "", on.said));
