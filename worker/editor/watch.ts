@@ -28,13 +28,15 @@ export async function watchChanges(env: EditorEnv, config: WorkerConfig, deps: {
 
 /**
  * Moves the builds in flight along (Build it for me): opens a pull request that is due, notes ready or failed, merges an accepted one.
- * With big builds off it does nothing at all; with none in flight it reads one key and asks GitHub nothing.
+ * Where no build could run (builds off, the ask box off, a setting missing) it does nothing at all; with none in flight it reads one key
+ * and asks GitHub nothing. It never asks whether the site's GitHub setup is there (ask/big-ready.ts): that is asked for an owner only.
  */
 export async function advanceBigRuns(env: EditorEnv, config: WorkerConfig, deps: { fetch?: typeof fetch; now?: () => Date } = {}): Promise<void> {
-  if (!config.editor.enabled || config.editor.ask.bigAsks.perMonth < 1 || env.SITE_ENV !== "production" || !env.EDITOR_KV || missingBindings(config, env).length > 0) return;
+  if (!config.editor.enabled || env.SITE_ENV !== "production" || !env.EDITOR_KV || missingBindings(config, env).length > 0) return;
   try {
-    if ((await env.EDITOR_KV.get(RUNS_KEY, "text")) === null) return;
-    await buildBigDesk(config, env, deps)?.advance();
+    const desk = buildBigDesk(config, env, deps);
+    if (!desk || (await env.EDITOR_KV.get(RUNS_KEY, "text")) === null) return;
+    await desk.advance();
   } catch {
     log("big_advance_failed");
   }

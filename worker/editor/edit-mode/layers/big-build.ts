@@ -44,7 +44,16 @@ export const BIG_BUILD_SCRIPT = `
         err.textContent = words1;
         go.focus();
       };
+      /* The site can build nothing right now: the offer goes, its reason stays, and the way to a person is what is left. */
+      var gone = function (words1) {
+        big.busy = false;
+        go.remove();
+        line1.remove();
+        err.textContent = words1;
+        if (person) { person.className = "primary"; person.focus(); }
+      };
       api("POST", "/owner/edit/ask/big/start", {}).then(function (r) {
+        if (r.gone) { gone(r.message); return; }
         if (!r.ok) { again(r.message || "That could not be started. Try again."); return; }
         big.busy = false;
         bigHear(r);

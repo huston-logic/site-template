@@ -37,6 +37,10 @@ export interface CheckRun {
   /** When it finished, and its page on GitHub; absent or null when GitHub does not say. */
   completedAt?: string;
   url?: string;
+  /** A later check has a higher id. */
+  id?: number;
+  /** The short name of the GitHub App that made it: "github-actions" for a workflow's job. */
+  app?: string;
 }
 
 export interface Issue {
@@ -526,6 +530,8 @@ export function createGitHub(opts: GitHubOptions): GitHub {
           conclusion: strOrNull(run.conclusion),
           ...(typeof run.completed_at === "string" ? { completedAt: run.completed_at } : {}),
           ...(typeof run.html_url === "string" ? { url: run.html_url } : {}),
+          ...(typeof run.id === "number" ? { id: run.id } : {}),
+          ...(typeof asJson(run.app).slug === "string" ? { app: str(asJson(run.app).slug) } : {}),
         };
       });
     },

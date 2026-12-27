@@ -54,6 +54,20 @@ test("off (perMonth 0): the say-back carries no allowance and every big route is
   assert.equal(said.body.message, "This needs Huston Logic to build.");
 });
 
+test("on, and the site's GitHub setup is not there: nothing is offered, start is refused with nothing counted, and the screen is told", async () => {
+  const runner = mockRunner({ notReady: true });
+  const r = await rig(2, runner);
+  const said = await bigAsk(r);
+  assert.equal(said.body.message, "This needs Huston Logic to build.");
+  assert.equal("bigBuild" in said.body, false);
+  const refused = await start(r);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.gone, true);
+  assert.deepEqual(runner.calls, []);
+  runner.setup.there = true;
+  assert.equal((await bigAsk(r)).body.bigBuild?.left, 2);
+});
+
 test("on without a runner (the editor's GitHub settings or the preview address missing): the routes are 404 and nothing is offered", async () => {
   const r = await rig(2);
   const said = await bigAsk(r);

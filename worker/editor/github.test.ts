@@ -262,7 +262,7 @@ test("compare, checkRuns, pullFiles, listPulls and openIssue use the right reque
   const { calls, fetcher } = mock({
     ...TOKEN_ROUTE,
     "GET /repos/acme/site/compare/a...b": { json: { status: "ahead" } },
-    "GET /repos/acme/site/commits/b/check-runs?per_page=100": { json: { check_runs: [{ name: "check", status: "completed", conclusion: "success" }, { name: "a11y", status: "in_progress", conclusion: null }] } },
+    "GET /repos/acme/site/commits/b/check-runs?per_page=100": { json: { check_runs: [{ name: "check", status: "completed", conclusion: "success" }, { name: "a11y", status: "in_progress", conclusion: null, id: 7, app: { slug: "github-actions" } }] } },
     "GET /repos/acme/site/pulls/5/files?per_page=100": { json: [{ filename: "x.json", status: "modified" }] },
     "GET /repos/acme/site/pulls?state=all&sort=created&direction=desc&per_page=100&page=1": { json: [] },
     "POST /repos/acme/site/issues": { status: 201, json: { number: 9, html_url: "https://github.com/acme/site/issues/9" } },
@@ -271,7 +271,7 @@ test("compare, checkRuns, pullFiles, listPulls and openIssue use the right reque
   assert.equal(await gh.compare("a", "b"), "ahead");
   assert.deepEqual(await gh.checkRuns("b"), [
     { name: "check", status: "completed", conclusion: "success" },
-    { name: "a11y", status: "in_progress", conclusion: null },
+    { name: "a11y", status: "in_progress", conclusion: null, id: 7, app: "github-actions" },
   ]);
   assert.deepEqual(await gh.pullFiles(5), [{ path: "x.json", status: "modified" }]);
   assert.deepEqual(await gh.listPulls("all"), []);

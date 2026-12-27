@@ -196,11 +196,13 @@ export const siteConfig = {
         monthlyCredits: 100,
         dailyCredits: 30,
         /**
-         * Big builds (docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md): a big ask can be built as a preview the owner
-         * accepts or drops. `perMonth` is 0 to 10 (0 is off); above 0 it needs the ask box on. `selfServe` stays false until
-         * Huston Logic has reviewed the first ten builds. Setup: docs/proposals/big-ask-files/README.md.
+         * Build it for me (docs/EDITING.md, that part): a section that does not exist yet, built as a preview the owner accepts or
+         * drops. On by default: `perMonth` is how many a month, 0 to 10. The owner sees the offer only once the ask box is on, the
+         * GitHub settings and `workersSubdomain` above are set, and the site's repository has proved its own setup
+         * (docs/proposals/big-ask-files/README.md has the steps); until then nothing about it shows. 0 turns it off for good.
+         * `selfServe` stays false until Huston Logic has reviewed the first ten builds.
          */
-        bigAsks: { perMonth: 0, selfServe: false },
+        bigAsks: { perMonth: 2, selfServe: false },
       },
       /**
        * Try-it mode (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md): a visitor with no account opens any

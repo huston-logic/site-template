@@ -14,7 +14,7 @@ export interface AskSettings {
   planModel: AskModel;
   monthlyCredits: number;
   dailyCredits: number;
-  /** Big builds (a new section design built in the open; design 2026-12-13-edit-mode-big-asks-design.md). `perMonth` 0 is off. */
+  /** Big builds (a new section design built in the open; design 2026-12-13-edit-mode-big-asks-design.md). `perMonth` 0 is off; above it the offer still waits for the site's GitHub setup (ask/big-ready.ts). */
   bigAsks: BigAsksSettings;
 }
 
@@ -24,7 +24,7 @@ export interface BigAsksSettings {
   selfServe: boolean;
 }
 
-export const DEFAULT_BIG_ASKS: BigAsksSettings = { perMonth: 0, selfServe: false };
+export const DEFAULT_BIG_ASKS: BigAsksSettings = { perMonth: 2, selfServe: false };
 
 export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claude-haiku-5-5", planModel: "claude-sonnet-5-5", monthlyCredits: 100, dailyCredits: 30, bigAsks: DEFAULT_BIG_ASKS };
 
@@ -183,7 +183,7 @@ export interface AskAnswer {
   cost?: number;
   /** big: what would need building, as text. */
   needs?: string;
-  /** big, only while big builds are on and a runner is wired: the month's allowance, for the Build it for me offer. */
+  /** big, only while a build could start (a runner is wired and GitHub's setup is proved): the month's allowance, for the Build it for me offer. */
   bigBuild?: { perMonth: number; left: number; renews: string };
   /** done and partial after a plan: where each change is, in order, for the tour that shows them one by one. */
   tour?: AskTarget[];
@@ -219,7 +219,7 @@ export interface AskState {
 /** The boot line's `ask` key, only while the ask box is on. */
 export interface AskBoot {
   maxAskChars: number;
-  /** True only while big builds are on and a runner is wired: an ask that needs something new built then offers Build it for me. */
+  /** True only while big builds are on and a runner is wired. Whether one is offered is each answer's own `bigBuild`. */
   big?: true;
 }
 
@@ -361,4 +361,6 @@ export interface BigAnswer {
   previewUrl?: string;
   /** start and status: the month's allowance after this answer. */
   bigBuild?: { perMonth: number; left: number; renews: string };
+  /** start, refused because the site's GitHub setup is no longer there: the screen takes the offer away. */
+  gone?: true;
 }

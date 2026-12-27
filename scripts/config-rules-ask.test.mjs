@@ -99,10 +99,12 @@ describe("configProblems: editor.editMode.ai.bigAsks", () => {
     assert.match(configProblems(site({ enabled: true, ai: ai({ bigAsks: [] }) }))[0], /bigAsks must be \{ perMonth, selfServe \}/);
   });
 
-  test("perMonth above 0 is refused while the ask box is off", () => {
-    const problems = configProblems(site({ enabled: true, ai: ai({ enabled: false, bigAsks: { perMonth: 2, selfServe: false } }) }));
-    assert.equal(problems.length, 1);
-    assert.match(problems[0], /perMonth is 2, but the ask box \(editor\.editMode\.ai\.enabled\) is off/);
+  test("the default, 2 a month, is no problem and no warning while the ask box or the editor is off", () => {
+    const off = ai({ enabled: false, bigAsks: { perMonth: 2, selfServe: false } });
+    for (const c of [site({ enabled: true, ai: off }, { agencyEmail: "hello@agency.example" }), site({ enabled: true, ai: off }, { enabled: false, workersSubdomain: null })]) {
+      assert.deepEqual(configProblems(c), []);
+      assert.deepEqual(configWarnings(c), []);
+    }
   });
 });
 
@@ -119,11 +121,13 @@ describe("Build it for me: its other settings", () => {
     for (const requiredChecks of [undefined, ["check", "a11y"]]) assert.deepEqual(configProblems(site({ enabled: true, ai: on }, { requiredChecks })), []);
     for (const requiredChecks of [[], "check", [""], [" check"], [1], null]) assert.match(configProblems(site({ enabled: true, ai: on }, { requiredChecks }))[0], /editor\.requiredChecks must be a list of check names/);
   });
-  test("on with no preview address is worth saying", () => {
+  test("a missing setting it waits for is one warning, not a failure of its own", () => {
     const agencyEmail = "hello@agency.example";
     assert.deepEqual(configWarnings(site({ enabled: true, ai: on }, { agencyEmail })), []);
-    assert.match(configWarnings(site({ enabled: true, ai: on }, { agencyEmail, workersSubdomain: null }))[0], /Build it for me is not offered/);
-    assert.deepEqual(configWarnings(site({ enabled: true, ai: ai() }, { agencyEmail, workersSubdomain: null })), []);
+    const github = { owner: "example-org", repo: "example-site", appId: "12345", installationId: "67890", botLogin: null };
+    assert.deepEqual(configWarnings(site({ enabled: true, ai: on }, { agencyEmail, workersSubdomain: null })), ["site.config.ts  Build it for me stays hidden until editor.workersSubdomain is set"]);
+    assert.deepEqual(configWarnings(site({ enabled: true, ai: on }, { agencyEmail, workersSubdomain: null, github })), ["site.config.ts  Build it for me stays hidden until editor.workersSubdomain and editor.github.botLogin are set"]);
+    assert.deepEqual(configWarnings(site({ enabled: true, ai: ai({ bigAsks: { perMonth: 0, selfServe: false } }) }, { agencyEmail, workersSubdomain: null })), []);
   });
   test("turning it on changes nothing in wrangler.jsonc", () => {
     assert.equal(wranglerText(site({ enabled: true, ai: on })), wranglerText(site({ enabled: true, ai: ai() })));

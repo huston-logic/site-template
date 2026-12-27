@@ -375,7 +375,7 @@ class GitHubHttp {
     }
     if (method === "GET" && (m = /^\/commits\/([^/]+)\/check-runs$/.exec(rest))) {
       op("check runs");
-      return reply(200, { check_runs: await this.github.checkRuns(decodeURIComponent(m[1])) });
+      return reply(200, { check_runs: (await this.github.checkRuns(decodeURIComponent(m[1]))).map(({ app, ...run }) => ({ ...run, app: { slug: app ?? "github-actions" } })) });
     }
     if (method === "GET" && (m = /^\/compare\/(.+)\.\.\.(.+)$/.exec(rest))) {
       op("compare");

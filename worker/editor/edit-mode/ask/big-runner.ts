@@ -12,9 +12,10 @@ import { GitHubError, type CheckRun, type GitHub, type Pull } from "../../github
 import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
 import { FAILED } from "../../status.ts";
-import type { AcceptResult, BigBuildRunner, BigStatus } from "./big-build.ts";
+import { readEntries, RUNS_KEY, type AcceptResult, type BigBuildRunner, type BigStatus } from "./big-build.ts";
 import { BIG_ASK_FENCE, fenceProblems } from "./big-fence.ts";
 import { ISSUE_TITLE, issueBody, pullText, pullTitle } from "./big-issue.ts";
+import { createBigReady, REVIEW_CHECK } from "./big-ready.ts";
 
 export const BIG_LABELS = { ask: "big-ask", running: "big-ask-running", built: "big-ask-built", failed: "big-ask-failed", dropped: "big-ask-dropped", accepted: "owner-accepted" } as const;
 export const BUILD_BRANCH = (issue: number | string): string => `build/ask-${issue}`;
@@ -24,6 +25,8 @@ export const DEFAULT_REQUIRED_CHECKS = ["check", "a11y", "lighthouse", "dependen
 /** With `selfServe` on nobody looks before the merge, so the repository's own copy of the fence must have passed too. */
 export const SELF_SERVE_CHECK = "big-ask-scope";
 
+/** No big-ask-running label this long after the start, with nothing in the way: GitHub never started the workflow. */
+export const START_MINUTES = 10;
 /** No big-ask-built label this long after the start: the workflow never ran, or never ended. */
 export const BUILD_MINUTES = 60;
 /** Checks and preview not all there this long after the pull request opened. */
@@ -64,6 +67,9 @@ interface Rec {
 }
 
 const recordKey = (id: string): string => `bigbuild:${id}`;
+/** There for as long as a build dropped while it was being written may still be running on GitHub, where one at a time runs. */
+const BUSY_KEY = "bigbusy";
+const NOT_STARTED = "GitHub did not start the build. Check the variables BIG_ASKS and EDITOR_BOT_LOGIN and that big-ask.yml is on main.";
 const isPhase = (value: unknown): value is Phase => PHASES.some((phase) => phase === value);
 const PASSED = (run: CheckRun): boolean => run.status === "completed" && (run.conclusion === "success" || (run.conclusion === "neutral" && run.name === "CodeQL"));
 const BROKEN = (run: CheckRun): boolean => run.status === "completed" && run.conclusion !== null && [...FAILED, "startup_failure", "stale"].includes(run.conclusion);
@@ -83,6 +89,7 @@ export function createBigRunner({ github, config, kv, now, selfServe, fetch: giv
   const doFetch = given ?? fetch;
   const required = [...new Set([...(config.requiredChecks ?? DEFAULT_REQUIRED_CHECKS), ...(selfServe ? [SELF_SERVE_CHECK] : [])])];
   const ignored = (name: string): boolean => config.ignoredChecks.some((entry) => name === entry || name.startsWith(`${entry}:`) || name.startsWith(`${entry} `));
+  const ready = createBigReady({ github, now, review: required.includes(REVIEW_CHECK) });
   const minutesSince = (iso: string | undefined): number => (iso === undefined ? 0 : (now().getTime() - Date.parse(iso)) / 60_000);
   const previewOrigin = (id: string): string => `https://build-ask-${id}-${config.workerName}.${config.workersSubdomain}.workers.dev`;
   const previewUrl = (id: string, rec: Rec): string => `${previewOrigin(id)}${rec.path ?? "/"}`;
@@ -207,6 +214,11 @@ export function createBigRunner({ github, config, kv, now, selfServe, fetch: giv
     return fail(id, rec, ["someone closed it on GitHub"]);
   }
 
+  /** Another build has the workflow, or may have: this one waits its turn. */
+  async function inTheWay(id: string): Promise<boolean> {
+    return (await kv.get(BUSY_KEY, "text")) !== null || readEntries(await kv.get(RUNS_KEY, "json")).some((entry) => entry.id !== id && !entry.rests);
+  }
+
   /** From the start to the pull request. */
   async function building(id: string, rec: Rec): Promise<Rec> {
     const issue = await github.getIssue(Number(id));
@@ -214,7 +226,14 @@ export function createBigRunner({ github, config, kv, now, selfServe, fetch: giv
     if (issue.labels.includes(BIG_LABELS.failed)) return fail(id, rec, ["the build itself failed: see the big-ask run under Actions"], { branch: true });
     if (!issue.labels.includes(BIG_LABELS.built)) {
       if (minutesSince(rec.startedAt) > BUILD_MINUTES) return fail(id, rec, [`it was not built within ${BUILD_MINUTES} minutes`], { branch: true });
-      if (rec.running || !issue.labels.includes(BIG_LABELS.running)) return rec;
+      if (rec.running) return rec;
+      if (!issue.labels.includes(BIG_LABELS.running)) {
+        if (minutesSince(rec.startedAt) <= START_MINUTES || (await inTheWay(id))) return rec;
+        // The issue is closed with it, so a workflow that starts after all stops at its first step.
+        const ended = await fail(id, rec, [NOT_STARTED], { branch: true });
+        await ready.lost(kv).catch(() => log("big_save_failed"));
+        return ended;
+      }
       const next = { ...rec, running: true };
       await save(id, next);
       return next;
@@ -254,6 +273,8 @@ export function createBigRunner({ github, config, kv, now, selfServe, fetch: giv
   };
 
   return {
+    ready,
+
     async start(input) {
       const issue = await github.openIssue({ title: ISSUE_TITLE, body: issueBody(input), labels: [] });
       const id = String(issue.number);
@@ -338,6 +359,7 @@ export function createBigRunner({ github, config, kv, now, selfServe, fetch: giv
       await github.closeIssue(Number(id));
       if (pull?.state === "open") await github.closePull(pull.number);
       await github.deleteBranch(BUILD_BRANCH(id));
+      if (rec.phase === "building") await kv.put(BUSY_KEY, id, { expirationTtl: BUILD_MINUTES * 60 });
       await enter(id, rec, { phase: "dropped" });
     },
   };
