@@ -10,6 +10,7 @@ export const testimonialsDefinition = defineBlock({
     heading: { kind: "text", label: "Heading", max: 90 },
     count: { kind: "number", label: "How many", min: 1, max: 12, required: false, help: "The first this many quotes are shown. All of them (up to twelve) when left empty." },
   },
+  buttons: "row",
   variants: [
     { name: "grid", description: "The quotes sit in cards, two across on tablets and three across on wide screens (one column on phones)." },
     { name: "feature", description: "The first quote is large, in the accent serif. Any others sit in a row beneath it." },

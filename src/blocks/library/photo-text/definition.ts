@@ -11,6 +11,7 @@ export const photoTextDefinition = defineBlock({
     paragraphs: { kind: "list", label: "Paragraphs", min: 1, max: 4, of: { kind: "object", label: "Paragraph", fields: { text: { kind: "text", label: "Paragraph", max: 600 } } } },
     action: { kind: "action", label: "Button", labelMax: 40, required: false },
   },
+  buttons: "row",
   variants: [
     { name: "photo-start", description: "The photo sits on the left on wide screens, the text on the right. On phones the photo is above the text." },
     { name: "photo-end", description: "The photo sits on the right on wide screens, the text on the left. On phones the photo is above the text." },

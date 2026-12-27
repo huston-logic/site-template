@@ -22,6 +22,7 @@ export const faqDefinition = defineBlock({
       },
     },
   },
+  buttons: "row",
   variants: [{ name: "default", description: "Questions open and close one by one; works without JavaScript." }],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   motion: { entrance: "default" },

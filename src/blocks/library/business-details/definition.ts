@@ -9,6 +9,7 @@ export const businessDetailsDefinition = defineBlock({
   fields: {
     heading: { kind: "text", label: "Heading", max: 90 },
   },
+  buttons: "row",
   variants: [
     { name: "columns", description: "Address, contact and hours side by side on wide screens, stacked on phones." },
     { name: "compact", description: "Address, contact and hours in one narrow column." },

@@ -17,6 +17,7 @@ export const contactFormDefinition = defineBlock({
       help: "Visitors see this instead of a working button until the site's booking link is set up.",
     },
   },
+  buttons: { none: "Its form and booking button are the action; another button would compete with them." },
   variants: [{ name: "default", description: "The booking column on the left, the form on the right (stacked on phones)." }],
   placement: { position: "any", maxPerPage: 1, rhythm: "compact", joinsHero: true },
   notInPicker: "It needs the contact form set up with Huston Logic.",

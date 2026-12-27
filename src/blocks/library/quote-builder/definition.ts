@@ -13,6 +13,7 @@ export const quoteBuilderDefinition = defineBlock({
     intro: { kind: "text", label: "Introduction", max: 280, required: false },
     item: { kind: "catalog-item", label: "Piece", required: false, help: "The piece to preselect. Leave empty to let the visitor choose." },
   },
+  buttons: { none: "The quote form's own button is the action; another would compete with it." },
   variants: [
     { name: "panel", description: "One centred panel with the heading and introduction above the builder." },
     { name: "beside", description: "The heading and introduction on the left, the builder panel on the right (stacked on phones)." },

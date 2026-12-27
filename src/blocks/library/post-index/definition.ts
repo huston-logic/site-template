@@ -9,6 +9,7 @@ export const postIndexDefinition = defineBlock({
   fields: {
     emptyText: { kind: "text", label: "Text while there are no posts", max: 160, help: "Shown on the blog page when no post is live yet." },
   },
+  buttons: { none: "A paged list of posts is read through; each post is its own link." },
   variants: [
     { name: "list", description: "Each post is a row with its date, title and summary, divided by soft lines." },
     { name: "cards", description: "The posts are cards in a grid, each with its photo on top (a tinted panel with the date when it has no photo)." },

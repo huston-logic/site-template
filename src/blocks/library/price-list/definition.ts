@@ -25,6 +25,7 @@ export const priceListDefinition = defineBlock({
     },
     note: { kind: "text", label: "Line at the end", max: 160, required: false },
   },
+  buttons: "row",
   variants: [
     { name: "list", description: "One column of rows: the name and its line on the left, the price on the right, with soft dividers. On wide screens the headline sits beside the rows." },
     { name: "two-column", description: "The rows sit in two columns on wide screens and tablets, read down one and then the other, and in one column on phones." },
