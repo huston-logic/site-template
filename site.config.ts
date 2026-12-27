@@ -198,7 +198,7 @@ export const siteConfig = {
         /**
          * Big builds (docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md): a big ask can be built as a preview the owner
          * accepts or drops. `perMonth` is 0 to 10 (0 is off); above 0 it needs the ask box on. `selfServe` stays false until
-         * Huston Logic has reviewed the first ten builds. Without a build runner wired into the Worker the routes answer 404.
+         * Huston Logic has reviewed the first ten builds. Setup: docs/proposals/big-ask-files/README.md.
          */
         bigAsks: { perMonth: 0, selfServe: false },
       },
