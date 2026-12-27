@@ -251,7 +251,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
 
     // Send this to Huston Logic, from a picture the editor cannot change.
     await page.evaluate(() => {
-      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]")[1]!;
+      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]:not([data-hl-gone])")[1]!;
       const img = document.createElement("img");
       img.id = "fixed-test-img";
       img.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
@@ -337,7 +337,7 @@ test.describe("the demo on a computer, at 1280 wide", () => {
 
     // Send this to Huston Logic.
     await page.evaluate(() => {
-      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]")[1]!;
+      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]:not([data-hl-gone])")[1]!;
       const img = document.createElement("img");
       img.id = "fixed-test-img";
       img.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";

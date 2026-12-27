@@ -30,7 +30,7 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const before = await order(page);
     expect(before[0]).toBe(HEADLINE.block);
-    expect(before[before.length - 1]).toBe(HOME_LAST);
+    expect(before.filter((type) => type !== "").at(-1)).toBe(HOME_LAST);
 
     // The top section cannot move or go, and says why.
     const heroHeading = page.locator(HEADLINE.selector).first();

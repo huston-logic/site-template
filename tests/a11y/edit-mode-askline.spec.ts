@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, openSheet, order, ownerSession, SECOND_TEXT, sheet, tile, type OwnerRig, openAsk, startWords } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, openSheet, order, ownerSession, SECOND_LINKED, SECOND_TEXT, sheet, tile, type OwnerRig, openAsk, startWords } from "./edit-sheet-support";
 
 // Ask from anywhere (Edit mode, build 11): one line, on the Ask screen of whatever was tapped (build 12), signed in as the owner, at 390 wide on a
 // phone and at 1280 on a desktop. The built site, every /owner/** request answered by the real Worker routes over the editor's fakes,
@@ -305,6 +305,7 @@ test("Move this down from the line says why when the section cannot move (the te
 });
 
 test("the box is described by its chip and its Enter hint, and a free take-out names what it took out", async ({ page, context, browserName }, testInfo) => {
+  test.skip(SECOND_LINKED, "every part of Home the specs know is linked to, so none can be taken out");
   const touch = isTouch(testInfo);
   const { bar, rig } = await start(page, context, browserName, touch);
   const second = page.locator(SECOND_TEXT.selector).first();
