@@ -245,6 +245,20 @@ export function scripted(body: unknown): Response {
   const [first, second] = demo ? ["f1", "f2"] : headlineAndNext(body);
   if (userMessageOf(body).includes("<earlier>")) return toolsReply([callOf.words([first, "Closed on the days you named"])]);
   // Build 13: several steps in one reply, a part no step can do beside one that lands, and one alone.
+  if (ask.includes("eight things")) {
+    const { sections } = pageOf(body);
+    const [roomy] = sections.filter((section) => Number(section.room_for_buttons) > 0).map((section) => Number(section.section));
+    return toolsReply([
+      callOf.words([first, "A new headline"]),
+      callOf.section({ section: 2, do: "hide" }),
+      callOf.button({ section: roomy ?? 1, words: "Get in touch", goes_to: "/contact" }),
+      closureCall(body, "closed that week"),
+      ["set_announcement", { do: "put_up", text: "New hours in March.", last_day: "" }],
+      ["set_social", { network: "instagram", address: "https://www.instagram.com/example" }],
+      callOf.doc({ name: "Open evening", start: "2099-03-27T18:30", place: "At the shop", description: "Come and look around." }),
+      callOf.words([second, "And a new line under it."]),
+    ]);
+  }
   if (ask.includes("closing early")) return toolsReply([closureCall(body, ask), ...(ask.includes("button") ? [buttonCall(body, ask)] : [])]);
   if (ask.includes("online ordering")) return toolsReply([callOf.words([first, "A punchier headline"]), callOf.left("Online ordering needs to be set up by a person.")]);
   if (ask.includes("countdown")) return toolsReply([callOf.left("A countdown clock needs a new part built for your site.", "build")]);

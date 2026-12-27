@@ -1,0 +1,9 @@
+{
+  "extends": "../../worker/tsconfig.json",
+  "compilerOptions": {
+    "types": ["../../worker/worker-configuration.d.ts", "node"],
+    "jsx": "react-jsx",
+    "paths": { "@/*": ["../../src/*"] }
+  },
+  "include": ["./*.ts"]
+}

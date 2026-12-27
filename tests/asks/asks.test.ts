@@ -4,12 +4,12 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
-import { CHECKS } from "../../tests/asks/checks.ts";
-import { readCorpus } from "../../tests/asks/corpus.ts";
-import { judge, requestOf, type ToolCall } from "../../tests/asks/judge.ts";
-import { STEP_TOOLS } from "./edit-mode/ask/tools.ts";
+import { CHECKS } from "./checks.ts";
+import { readCorpus } from "./corpus.ts";
+import { judge, requestOf, type ToolCall } from "./judge.ts";
+import { STEP_TOOLS } from "../../worker/editor/edit-mode/ask/tools.ts";
 
-const ANSWERS = new URL("../../tests/asks/answers/", import.meta.url);
+const ANSWERS = new URL("./answers/", import.meta.url);
 const answers = (model: string, id: string): ToolCall[] => JSON.parse(readFileSync(new URL(`${model}/${id}.json`, ANSWERS), "utf8")) as ToolCall[];
 const corpus = readCorpus();
 

@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ABILITIES, abilitiesFor } from "../../src/edit-mode/abilities.ts";
+import { STEP_TOOLS, askTools } from "./edit-mode/ask/tools.ts";
 import { POINTER_FAMILIES } from "./edit-mode/drafts.ts";
+import { FREE_SCRIPT } from "./edit-mode/free-commands.ts";
 import { ASK_POSTS, POSTS } from "./edit-mode/routes.ts";
 import { DRAFT_BODY, FAMILY_TAPS, NOT_TAPS, TAP_KEYS, TAP_ROUTES, tapKeyOf } from "./edit-mode/tap-keys.ts";
 import { BY_CHAT } from "./busy-owner/recipes.ts";
@@ -28,6 +30,25 @@ test("every ability has a recipe that exists, or a reason of at least 20 letters
     assert.deepEqual(recipesAsked(session).filter((name) => !played.includes(name)), [], `the ${session} session has no recipe of this name (recipes.ts, SESSIONS)`);
     assert.deepEqual(played.filter((name) => name !== BY_CHAT && !recipesAsked(session).includes(name)), [], `no ability asks the ${session} session for this recipe`);
   }
+});
+
+test("whatever an owner can tap, they can ask for: a tool that exists, words that need no AI, or a reason of at least 20 letters", () => {
+  const offered = [...askTools({ menu: true, style: true, files: true, catalog: true }), ...askTools({ menu: true, style: true, files: true, catalog: true }, true)] as { name: string; input_schema: { properties: { do?: { enum: string[] } } } }[];
+  const freeMatch = new Function(`${FREE_SCRIPT}\nreturn freeMatch;`)() as (words: string, pages: unknown[]) => unknown;
+  for (const { id, ask } of ABILITIES) {
+    if ("never" in ask) assert.ok(ask.never.length >= 20, `${id}: say why the AI never does it.`);
+    else if ("free" in ask) assert.ok(freeMatch(ask.free, []), `${id}: "${ask.free}" is not a plain command (free-commands.ts)`);
+    else {
+      const found = offered.find((entry) => entry.name === ask.tool);
+      assert.ok(found, `${id}: no tool is called ${ask.tool} (ask/tools.ts)`);
+      const does = found.input_schema.properties.do?.enum;
+      assert.equal(ask.does !== undefined, does !== undefined, `${id}: say which of ${ask.tool}'s own words it is`);
+      if (ask.does !== undefined) assert.ok(does?.includes(ask.does), `${id}: ${ask.tool} has no "${ask.does}"`);
+    }
+  }
+  // And every tool that changes something is on the list, so a tool with no tap behind it is seen.
+  const used = ABILITIES.flatMap(({ ask }) => ("tool" in ask ? [ask.tool] : []));
+  assert.deepEqual(STEP_TOOLS.filter((name) => !used.includes(name)), []);
 });
 
 test("every route that takes a post is a tap, or says why it is not", () => {

@@ -638,9 +638,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const unique = (list: unknown[], ok: (value: string) => boolean, max: number): string[] => [...new Set(list.filter((item): item is string => typeof item === "string" && ok(item)))].slice(0, max);
     const listed = unique(pages, (value) => PAGE_PATH_RE.test(value), ASK_LIMITS.maxPlanPages);
     // A price_change that cannot be read is told to the owner in sizeOutcome, never built as a plain medium ask.
-    const wanted = withCatalog && size === "medium" && isObject(input.price_change) && input.price_change.target !== "none" ? Object.fromEntries(Object.entries(input.price_change).filter(([, value]) => value !== "" && value !== null)) : null;
-    const priceAsked = wanted !== null;
-    const priceChange = wanted ? parsePriceChange(wanted) : null;
+    const given = withCatalog && size === "medium" ? (input.price_change ?? null) : null;
+    const priceAsked = given !== null && !(isObject(given) && given.target === "none");
+    const priceChange = priceAsked && isObject(given) ? parsePriceChange(Object.fromEntries(Object.entries(given).filter(([, value]) => value !== "" && value !== null))) : null;
     return {
       ...(priceAsked ? { priceAsked: true as const } : {}),
       ...(priceChange ? { priceChange } : {}),

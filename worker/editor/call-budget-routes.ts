@@ -179,6 +179,9 @@ const NEW_YEAR = "holiday:new-years-day:2026";
 /** Words the scripted AI answers with a one-line change. */
 const askWords = (w: World, words: string, page = PAGE) => w.owner("POST", "/owner/edit/ask", { page, block: null, ask: words });
 
+const early = (w: World) => askWords(w, "We're closing early this Saturday, and add a button");
+/** The site has opening hours, so the ask can offer times. */
+const withHours = async (w: World) => void (await w.quietly(() => w.owner("POST", "/owner/edit/draft", { page: "settings:business", pointer: "/hours", value: Object.fromEntries(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [day, { opens: "09:00", closes: "17:00" }])) })));
 const bigAsk = (w: World) => w.quietly(() => askWords(w, "add a pricing calculator with my own design"));
 const CHECKS = ["check", "a11y", "lighthouse", "dependency-review", "CodeQL", "design-review", "big-ask-scope"];
 const started = async (w: World): Promise<number> => {
@@ -471,6 +474,11 @@ export const scenarios: Scenario[] = [
   // ------------------------------------------------------------------------------------------------- the ask box (the scripted AI)
   { name: "POST /owner/edit/ask", run: (w) => askWords(w, "Please change the headline."), ok: jsonOk },
   { name: "POST /owner/edit/ask (a closure)", run: (w) => askWords(w, "we're closed the week of the 4th"), ok: jsonOk },
+  // Eight steps of every kind in one reply, the most one ask does; then the named sentence of build 13, said back and then done.
+  { name: "POST /owner/edit/ask (eight steps, said back)", run: (w) => askWords(w, "Please do eight things here."), ok: (a) => jsonOk(a) && (a.body as { lines?: string[] }).lines?.length === 8 },
+  { name: "POST /owner/edit/ask/do (eight steps)", prep: (w) => w.quietly(() => askWords(w, "Please do eight things here.")), run: (w) => w.owner("POST", "/owner/edit/ask/do", {}), ok: (a) => jsonOk(a) && (a.body as { outcome?: string }).outcome === "done" },
+  { name: "POST /owner/edit/ask (held, one time left open)", prep: withHours, run: early, ok: (a) => jsonOk(a) && (a.body as { outcome?: string }).outcome === "say-back" },
+  { name: "POST /owner/edit/ask/do", prep: async (w) => (await withHours(w), w.quietly(() => early(w))), run: (w) => w.owner("POST", "/owner/edit/ask/do", { answer: "14:00" }), ok: (a) => jsonOk(a) && (a.body as { outcome?: string }).outcome === "done" },
   { name: "POST /owner/edit/ask/build", prep: (w) => w.quietly(() => askWords(w, "Make over the home page for me.", "/")), run: (w) => w.owner("POST", "/owner/edit/ask/build", {}), ok: jsonOk },
   { name: "POST /owner/edit/ask/suggest", run: (w) => w.owner("POST", "/owner/edit/ask/suggest", { page: PAGE, pointer: "/blocks/1/content/heading", style: "shorter" }), ok: jsonOk },
   { name: "POST /owner/edit/ask/describe (6 photos)", prep: sixPhotos, run: (w, uploads) => w.owner("POST", "/owner/edit/ask/describe", { uploads }), ok: (a) => jsonOk(a) && (a.body as { descriptions?: unknown[] }).descriptions?.length === 6 },

@@ -505,8 +505,11 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
     if (step.do !== "words" && step.do !== "photo") run.did.push(stepLine(step, site.today));
     if (tour) run.tour.push(tour);
   };
-  /** Where a document's change shows, for the tour: on the page the ask was made on. */
-  const docStop = (target: string, pointer: string, label: string): AskTarget => ({ page: outline.pages.find((page) => Object.values(page.shows).some((shown) => target.startsWith(`item:${shown.kind}/`)))?.path ?? "/", pointer: `${target}${pointer}`, label });
+  /** Where a document's change shows, for the tour: on the first page that shows its kind, and nowhere while none does. */
+  const docStop = (target: string, pointer: string, label: string): AskTarget | undefined => {
+    const page = target.startsWith("item:") ? outline.pages.find((entry) => Object.values(entry.shows).some((shown) => target.startsWith(`item:${shown.kind}/`)))?.path : "/";
+    return page === undefined ? undefined : { page, pointer: `${target}${pointer}`, label };
+  };
 
   for (const step of steps) {
     const label = stepLine(step, site.today);
@@ -763,7 +766,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         const { path, first } = saved.data;
         fresh = { path, name: oneLine(step.name, 60), keys: [first] };
         if (menuFixed) run.left.push(person(`${quote(step.name)} in the menu (${MENU_FIXED_MESSAGE.replace(/\.$/, "")})`));
-        land(step, { page: path, label });
+        const added = menuFixed ? { ...step, menu: false } : step;
+        land(added, { page: path, label: stepLine(added, site.today) });
         break;
       }
     }
