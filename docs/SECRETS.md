@@ -141,4 +141,4 @@ and writes no row, so the other secrets can be dummy values such as `x`.
 
 ## GitHub Actions secret (not a Worker secret)
 
-Only for "Build it for me", which is off (docs/EDITING.md, that part; steps in `docs/proposals/big-ask-files/README.md`): `ANTHROPIC_API_KEY` as a repository secret on GitHub (Settings, Secrets and variables, Actions), from an Anthropic workspace of its own with a monthly spend limit. It has the same name as the ask box's Worker secret and is another key. The Worker never has it, and builds use no other new secret.
+Only for "Build it for me" (docs/EDITING.md, that part; steps in `docs/proposals/big-ask-files/README.md`). It is on by default and stays hidden until this secret and the two variables beside it, `BIG_ASKS` and `EDITOR_BOT_LOGIN` (neither is secret), are there: `ANTHROPIC_API_KEY` as a repository secret on GitHub (Settings, Secrets and variables, Actions), from an Anthropic workspace of its own with a monthly spend limit. It has the same name as the ask box's Worker secret and is another key. The Worker never has it, and builds use no other new secret.
