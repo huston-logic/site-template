@@ -160,8 +160,19 @@ export function createEditor(deps: EditorDeps): Editor {
       log("editor_stop_failed", { step: "mark" });
     }
   };
-  /** The change the timer keeps an eye on. Never throws: a publish that went through must not fail for this. */
-  const inFlightNow = async (change: number): Promise<void> => {
+  /**
+   * The change the timer keeps an eye on. The one before it is looked at first: closed, with nobody having read it since, it would
+   * never be told. Its email is owed to the timer, so a publish makes no call for it. Never throws: a publish that went through must
+   * not fail for this.
+   */
+  const inFlightNow = async (change: number, pulls: Pull[]): Promise<void> => {
+    try {
+      const flight = await kv.get(FLIGHT_KEY, "text");
+      const before = pulls.find((pull) => String(pull.number) === flight && pull.number !== change);
+      if (before && before.state !== "open" && !before.merged) await watch.look(await statuses.read(before, deployed()), before.url, true);
+    } catch {
+      log("editor_watch_failed", { change });
+    }
     try {
       await kv.put(FLIGHT_KEY, String(change), { expirationTtl: WATCH_TTL });
     } catch {
@@ -418,7 +429,8 @@ export function createEditor(deps: EditorDeps): Editor {
   }
 
   async function publishChange(proposal: Proposal, confirmation: string, opened: { value: boolean }): Promise<ToolResult> {
-    const today = madeToday(await editorPulls(github, config, "all"));
+    const pulls = await editorPulls(github, config, "all");
+    const today = madeToday(pulls);
     if (today >= config.dailyChangeLimit) return error(`This site has had ${today} changes today, the daily limit. Try again tomorrow, or ask ${AGENCY_NAME}.`);
     const [inFlight] = await editorPulls(github, config, "open");
     if (inFlight) {
@@ -468,7 +480,7 @@ export function createEditor(deps: EditorDeps): Editor {
       if (queued === "clean") {
         // Merging by hand here would skip the checks, so the pull request stays open for the owner of the repository.
         await kv.delete(`proposal:${proposal.id}`);
-        await inFlightNow(pull.number);
+        await inFlightNow(pull.number, pulls);
         log("editor_no_required_checks", { change: pull.number });
         return error(`This site's required checks aren't set up, so the change was not published. It is waiting for ${AGENCY_NAME}.`, { change: pull.number });
       }
@@ -478,7 +490,7 @@ export function createEditor(deps: EditorDeps): Editor {
       throw caught;
     }
     await kv.delete(`proposal:${proposal.id}`);
-    await inFlightNow(pull.number);
+    await inFlightNow(pull.number, pulls);
     log("editor_publish", { change: pull.number });
     return {
       text: `Published as change ${pull.number}. It goes live after the site's checks pass, usually in about 5 minutes. It is not live yet.`,
@@ -750,13 +762,18 @@ export function createEditor(deps: EditorDeps): Editor {
     },
 
     async watchChange() {
-      const flight = Number(await kv.get(FLIGHT_KEY, "text"));
-      if (!isCount(flight)) return;
-      const pull = await github.getPull(flight);
-      if (!pull || !isEditorPull(pull, config) || pull.merged) return kv.delete(FLIGHT_KEY);
-      const view = await watch.look(await statuses.read(pull, deployed()), pull.url, true);
-      // A closed one is done with, unless its email is still to be sent.
-      if (pull.state !== "open" && (view.closedByOther !== true || view.told !== false)) await kv.delete(FLIGHT_KEY);
+      await watch.sweep(async (forget) => {
+        const flight = Number(await kv.get(FLIGHT_KEY, "text"));
+        if (!isCount(flight)) return;
+        const pull = await github.getPull(flight);
+        if (!pull || !isEditorPull(pull, config) || pull.merged) {
+          if (pull?.merged) forget(flight);
+          return kv.delete(FLIGHT_KEY);
+        }
+        const view = await watch.look(await statuses.read(pull, deployed()), pull.url);
+        // A closed one is done with, unless its email is still to be sent.
+        if (pull.state !== "open" && (view.closedByOther !== true || view.told !== false)) await kv.delete(FLIGHT_KEY);
+      });
     },
 
     async recent(): Promise<ToolResult<ChangeView[]>> {
