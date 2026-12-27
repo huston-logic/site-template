@@ -91,6 +91,22 @@ A list taken from a collection (posts, team, testimonials) is not this: its item
 `npm run report:lists` lists every block (and every repeat in the `/blocks` showcase whose marks carry no list index) that breaks
 the rule. It is a report, not a gate; the template's own blocks come out clean.
 
+## A row of buttons
+
+The owner can add buttons under the words of a section that says it takes them. In the definition write `buttons: "row"` (or
+`buttons: { none: "why not" }`, 20 characters or more, when your section should not have any). `"row"` adds an optional list
+field, `buttons`, of at most two, or one where the section already has an `action` field, so no section shows more than two.
+In the component, wrap the section's last element with `buttonsUnder` from `@/components/hl/ButtonRow`:
+
+```tsx
+{buttonsUnder(<div className="mt-8">...</div>, content.buttons)}
+```
+
+It hands back that element untouched when there are no buttons, so put it on an element inside the text column, not after the
+section. A section with its own button wraps that button with `buttonsBeside(<ActionLink ... />, content.buttons)` instead.
+The row marks each button's words itself. `npm run report:buttons` lists your sections that say neither; it is a report, not
+a gate.
+
 ## Say which jobs your section answers
 
 Quick changes, **New** and the owner home offer a job only where the site has the thing. They know the library's sections by type and
