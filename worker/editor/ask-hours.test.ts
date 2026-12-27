@@ -80,10 +80,10 @@ test("the ask: the tool and today's date are offered in the first call, and the 
   assert.equal(sent.tools.length, 8);
 
   assert.deepEqual(done.body.changed?.map((item) => item.pointer), ["settings:business/specialHours"]);
-  assert.match(done.body.message, /^Done: closed .+ to .+, not yet published\.$/);
+  assert.match(done.body.message, /^Changed: closed .+ to .+, not yet published\.$/);
   const state = await stateOf(rig);
   assert.deepEqual(state.business?.facts.specialHours, [{ from: dayAfter(TODAY, 7), to: dayAfter(TODAY, 13), closed: true }]);
-  assert.match(state.history.undo ?? "", /^your ask: we're closed/);
+  assert.match(state.history.undo ?? "", /^closed .+ to /);
   assert.deepEqual(state.draft.lastAsk, { count: 1 });
   const dropped = await send(rig, "POST", "/owner/edit/ask/drop", {});
   assert.equal(dropped.body.count, 0);
@@ -108,7 +108,7 @@ test("different hours with no times ask back; the answer goes with the first ask
   const done = await ask(rig, "10 to 2", { answering: true });
   assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
   assert.match(userMessageOf(rig.requests[1]), /<earlier>.*open late next week/);
-  assert.match(done.body.message, /^Done: open .+, 10 am to 2 pm, not yet published\.$/);
+  assert.match(done.body.message, /^Changed: open .+, 10 am to 2 pm, not yet published\.$/);
   assert.equal(done.body.credits?.left, 98);
 });
 

@@ -132,7 +132,7 @@ test("a look, a brand change and the business facts are steps too, in their own 
   assert.equal((await state(t)).draft.count, 0);
 });
 
-test("an ask is one step, whatever it changes, labelled with its first words", async () => {
+test("an ask is one step, whatever it changes, named for what it changed and never for its words", async () => {
   const t = make();
   const result = await t.editor.editApplyAsk(
     owner,
@@ -141,12 +141,11 @@ test("an ask is one step, whatever it changes, labelled with its first words", a
       { pointer: TITLE, value: "Friendly help" },
       { pointer: "/blocks/0/content/eyebrow", value: "Ask us anything" },
     ],
-    { label: "your ask: make Help friendlier" },
   );
   ok(result);
   const s = await state(t);
   assert.equal(s.draft.count, 2);
-  assert.equal(s.history.undo, "your ask: make Help friendlier");
+  assert.equal(s.history.undo, "2 changes you asked for");
   ok(await undo(t));
   const after = await state(t);
   assert.equal(after.draft.count, 0, "both changes go in one undo");

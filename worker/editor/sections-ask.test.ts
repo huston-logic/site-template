@@ -78,7 +78,7 @@ test("an ask adds a section, and Drop last ask puts the page back", async () => 
   const done = await ask(r, "add a how it works section after the text");
   assert.equal(done.status, 200, JSON.stringify(done.body));
   assert.equal(done.body.outcome, "done");
-  assert.match(done.body.message, /^Done: added a .* section, not yet published\.$/);
+  assert.match(done.body.message, /^Changed: added a .* section, not yet published\.$/);
   assert.equal(done.body.layout?.action, "add");
   assert.match(done.body.layout?.id ?? "", /^@[a-z0-9]{6}$/);
   assert.equal(done.body.layout?.position, 3);

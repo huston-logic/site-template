@@ -127,7 +127,7 @@ test("a medium ask is said back, costs 1 until Build, and Build costs 4 more and
   const built = await build(r);
   assert.equal(built.status, 200);
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
-  assert.equal(built.body.message, "Done: 3 changes, not yet published.");
+  assert.equal(built.body.message, "Changed: 3 things, not yet published.");
   assert.equal(built.body.changed?.length, 2);
   assert.equal(built.body.did?.length, 1);
   assert.equal(built.body.credits?.left, 95);
@@ -141,7 +141,7 @@ test("a medium ask is said back, costs 1 until Build, and Build costs 4 more and
 
   const after = await stateOf(r);
   assert.equal(after.draft.count, 3);
-  assert.equal(after.history.undo, "your ask: make the whole guide friendlier");
+  assert.equal(after.history.undo, "3 changes you asked for");
   assert.deepEqual(after.draft.lastAsk, { count: 3 });
 
   const undo = await post<{ ok: boolean }>(r, "/owner/edit/history", { action: "undo" });
@@ -257,7 +257,7 @@ test("sections and new pages land through the tap's own methods", async () => {
   const built = await build(r);
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
   assert.equal(built.body.did?.length, 3);
-  assert.equal((await stateOf(r)).history.undo, "your ask: add steps and a pricing page");
+  assert.equal((await stateOf(r)).history.undo, "3 changes you asked for");
   await post(r, "/owner/edit/history", { action: "undo" });
   assert.equal((await stateOf(r)).draft.count, 0);
 });

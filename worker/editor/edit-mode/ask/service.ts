@@ -1,6 +1,7 @@
 // The ask box (design A3 to A11): one owner ask in, one outcome out. The AI only ever picks offered field ids; the Worker maps them
 // to build 1's pointers and saves them through the draft path (`editApplyAsk`), so it has no route to publish, to another page, to a
 // pointer the field list did not offer or to any tool beyond the three. Credits are taken before the call and checked in code.
+import { changedLine } from "../../../../src/edit-mode/step-words.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
 import { formatDates, isDay } from "../../../../src/settings/special-hours.ts";
 import { todayIn } from "../../../../src/settings/notice.ts";
@@ -9,7 +10,7 @@ import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
 import type { Editor, Owner } from "../../types.ts";
 import { GITHUB_DOWN } from "../../types.ts";
-import { CATALOG_WARN_PIECES, type ClosureSaveData, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
+import { CATALOG_WARN_PIECES, type ClosureSaveData, type EditApplyData, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
 import { BASE_PIECES_MAX, parsePriceChange, possessive, sayBackLines, type AskCatalog, type PriceChange } from "../price-change.ts";
 import type { RequestNotify } from "../../request-email.ts";
 import { cleanNote, noteLine, REQUEST_NOTE_MAX, REQUEST_WHAT_MAX, REQUEST_WORDS_MAX, sendRequest } from "../request.ts";
@@ -503,12 +504,6 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     });
   }
 
-  /** The history step an ask makes: "your ask: <the first words>". */
-  const askLabel = (text: string): string => {
-    const one = text.replace(/\s+/g, " ").trim();
-    return `your ask: ${one.length > 40 ? `${one.slice(0, 39).trimEnd()}\u2026` : one}`;
-  };
-
   async function outcome(
     owner: Owner,
     key: string,
@@ -551,7 +546,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       pointer: field.pointer,
       value: field.kind === "image" ? (isObject(field.current) ? { ...field.current, alt: text } : null) : text,
     }));
-    const applied = await editor.editApplyAsk(owner, body.page, items, { label: askLabel(body.ask) });
+    const applied = await editor.editApplyAsk(owner, body.page, items);
     if (applied.isError) {
       const problems = isObject(applied.data) && Array.isArray(applied.data.problems) ? applied.data.problems.map(String) : [applied.text];
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) {
@@ -560,9 +555,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return reply(200, { ok: false, outcome: "refused", message: "That change can't be made as asked, so nothing changed.", problems });
     }
     await kv.delete(`askq:${key}`);
-    const done = applied.data !== null && "changed" in applied.data ? applied.data : { count: 0, changed: [] };
+    const done: EditApplyData = applied.data !== null && "changed" in applied.data ? applied.data : { count: 0, changed: [] };
     const { changed } = done;
-    const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : `Done: ${plural(changed.length, "change", "changes")}, not yet published.`;
+    const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : changedLine(changed.map((item) => item.label), done.where ?? "");
     await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
   }
@@ -595,7 +590,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       const days = isDay(from) && isDay(to) && from <= to ? ` on ${formatDates(from, to, today())}` : "";
       return askBack(key, body, earlier, `What time do you open and close${days}?`);
     }
-    const saved = await editor.saveClosure(owner, { entry: closed ? { from, to, closed: true } : { from, to, opens, closes }, ...(announce === true ? { announce: {} } : {}) }, { fromAsk: true, label: askLabel(body.ask) });
+    const saved = await editor.saveClosure(owner, { entry: closed ? { from, to, closed: true } : { from, to, opens, closes }, ...(announce === true ? { announce: {} } : {}) }, { fromAsk: true });
     if (saved.isError || saved.data === null || !("closure" in saved.data)) {
       const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) return reply(502, { ok: false, outcome: "unavailable", message: GITHUB_DOWN });
@@ -606,7 +601,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // Each change by the key the editor knows a document's field by ("settings:business/specialHours"); the announcement's words and last day are one.
     const changed = done.changed.filter((item) => !(item.pointer === "/endsOn" && done.changed.some((other) => other.pointer === "/text"))).map((item) => ({ pointer: `${item.page}${item.pointer}`, label: item.label }));
     const said = !done.announced ? "" : done.showsHours ? " The announcement at the top of your site says so too." : " Your site doesn't show opening hours, so the announcement at the top says it.";
-    const message = changed.length === 0 ? "Your site already says that, so nothing changed." : `Done: ${done.closure}, not yet published.${said}`;
+    const message = changed.length === 0 ? "Your site already says that, so nothing changed." : `Changed: ${done.closure}, not yet published.${said}`;
     await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
   }
@@ -637,7 +632,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       await kv.delete(`askq:${key}`);
       return reply(200, { ok: true, outcome: "done", message: "That section is already there, so nothing changed.", count: 0, changed: [] });
     }
-    const saved = await editor.layoutSave(owner, { ...input, page: body.page }, { fromAsk: true, label: askLabel(body.ask) });
+    const saved = await editor.layoutSave(owner, { ...input, page: body.page }, { fromAsk: true });
     if (saved.isError) {
       const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) return reply(502, { ok: false, outcome: "unavailable", message: GITHUB_DOWN });
@@ -650,7 +645,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       ...(done.id === undefined ? {} : { id: done.id }),
       ...(done.position === undefined ? {} : { position: done.position, total: done.total ?? 0 }),
     };
-    const message = `Done: ${action.words}, not yet published.`;
+    const message = `Changed: ${action.words}, not yet published.`;
     await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed: [], layout });
   }
@@ -780,7 +775,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // A part only Huston Logic can do stays on offer, as after any Build: Send uses the same held write-up.
     if (ends.hustonPart !== "") await kv.put(`askout:${key}`, JSON.stringify({ page: ends.page, ask: ends.asked, understood: ends.understood, needs: ends.hustonPart, where: `${ends.page}, and the catalog's prices` }), { expirationTtl: ASK_LIMITS.holdSeconds });
     await meter.recordEnd("done");
-    return reply(200, { ok: true, outcome: "done", message: `Done: ${found.label}, not yet published.`, count: found.count ?? 0, changed: [], ...(tour.length > 0 ? { tour } : {}), ...(ends.hustonPart === "" ? {} : { hustonPart: ends.hustonPart, addedEvents: false }) });
+    return reply(200, { ok: true, outcome: "done", message: `Changed: ${found.label}, not yet published.`, count: found.count ?? 0, changed: [], ...(tour.length > 0 ? { tour } : {}), ...(ends.hustonPart === "" ? {} : { hustonPart: ends.hustonPart, addedEvents: false }) });
   }
 
   async function build(owner: Owner, chosen?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {
@@ -876,7 +871,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         log("plan_empty");
         return reply(200, { ok: false, outcome: "refused", message: NOTHING_LANDED, ...(plan.notDone.length > 0 ? { problems: plan.notDone } : {}) });
       }
-      const applied = await editor.planApply(owner, askLabel(asked), async (ops) => {
+      const applied = await editor.planApply(owner, async (ops) => {
         const run = await runPlan(ops, owner, plan, ctx);
         return { landed: run.landed, value: run };
       });
@@ -902,7 +897,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         return reply(200, { ok: true, outcome: "partial", message: `I couldn't do ${plural(run.notDone.length, "part", "parts")}:`, count, changed: run.changed, did: run.did, tour: run.tour, notDone: run.notDone, ...huston });
       }
       await meter.recordEnd("done");
-      return reply(200, { ok: true, outcome: "done", message: `Done: ${plural(run.landed, "change", "changes")}, not yet published.`, count, changed: run.changed, did: run.did, tour: run.tour, ...huston });
+      return reply(200, { ok: true, outcome: "done", message: `Changed: ${plural(run.landed, "thing", "things")}, not yet published.`, count, changed: run.changed, did: run.did, tour: run.tour, ...huston });
     } catch {
       await giveBack();
       await failed(false);

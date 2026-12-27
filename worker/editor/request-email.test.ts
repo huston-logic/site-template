@@ -49,7 +49,7 @@ test("a request emails Huston Logic and copies the owner, each quoting what was 
   assert.equal(done.body.emailed, true);
   assert.deepEqual(sent, [
     {
-      key: "fake-site-request-1-team",
+      key: "fake-site-request-1-agency",
       from: "Fake Site <hello@fake.example>",
       to: ["team@agency.example"],
       reply_to: "owner@example.test",

@@ -29,7 +29,7 @@ export function requestNotifier(config: WorkerConfig, env: EditorEnv): RequestNo
     const from = `${fromName} <${siteEmail}>`;
     const full = { siteName: config.editor.siteName, siteUrl: config.editor.siteUrl, ...values };
     const key = `${workerName}-request-${request}`;
-    const sent = await sendEmail(env.RESEND_API_KEY, { from, to: team, replyTo: values.ownerEmail, ...teamRequestEmail(full) }, `${key}-team`, "request_team");
+    const sent = await sendEmail(env.RESEND_API_KEY, { from, to: team, replyTo: values.ownerEmail, ...teamRequestEmail(full) }, `${key}-agency`, "request_agency");
     const copied = await sendEmail(env.RESEND_API_KEY, { from, to: values.ownerEmail, replyTo: team, ...ownerRequestEmail(full) }, `${key}-owner`, "request_owner");
     if (!sent || !copied) log("edit_request_email_failed", { request });
     return sent;

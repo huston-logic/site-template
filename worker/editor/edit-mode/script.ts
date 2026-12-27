@@ -6642,7 +6642,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var here = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
     return api("POST", "/owner/edit/history", expect ? { action: action, expect: expect } : { action: action }).then(function (res) {
       if (!res.ok) { result.message = res.message || "That could not be changed."; say(result.message); return refresh().then(function () { afterStep(pressed); }); }
-      var text = (action === "undo" ? "Undid: " : "Redid: ") + res.label + ".";
+      var text = HLSteps.stepSentence(action === "undo" ? "Undid" : "Redid", res.label);
       return refresh().then(function () {
         var still = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
         if (here && !still) {
