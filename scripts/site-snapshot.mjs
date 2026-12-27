@@ -19,8 +19,11 @@ export const SNAPSHOT_DIR = "tests/site-snapshot";
  */
 export const SNAPSHOT_PLACES = [...OWNER_WRITABLE_DIRS.filter((dir) => dir.startsWith("src/content/")).map((dir) => dir.slice(0, -1)), ...OWNER_WRITABLE_FILES.filter((path) => !GENERATED_BRAND_FILES.includes(path) && path !== REGISTRY_PATH)];
 
+/** Whether a path from the root is a file a snapshot holds. */
+export const inSnapshot = (path) => path.endsWith(".json") && SNAPSHOT_PLACES.some((place) => path === place || path.startsWith(`${place}/`));
+
 /** The files a snapshot of `root` holds. */
-export const snapshotFiles = (root) => siteFilesOf(root).filter((path) => path.endsWith(".json") && SNAPSHOT_PLACES.some((place) => path === place || path.startsWith(`${place}/`)));
+export const snapshotFiles = (root) => siteFilesOf(root).filter(inSnapshot);
 
 /** Writes the snapshot of `root` into `target`, over an older one. Answers how many files. */
 export function writeSnapshot(root, target = join(root, SNAPSHOT_DIR)) {
