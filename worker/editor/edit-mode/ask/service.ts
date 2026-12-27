@@ -169,7 +169,7 @@ function stringField(input: unknown, name: string): string | null {
 }
 
 /** What the site's pages are made of: a held ask is applied only while this is still so, because its steps name sections by their place. */
-const fingerprint = (outline: PlanOutline): string => JSON.stringify(outline.pages.map((page) => [page.path, page.types]));
+const fingerprint = (outline: PlanOutline): string => JSON.stringify(outline.pages.map((page) => [page.path, page.types, page.lists.map((list) => list.live)]));
 
 /** One ask's request to the AI, built from one read of the site: everything but the key. The asks tooling (scripts/asks-cases.mjs) writes the same. */
 export interface BuiltAsk {

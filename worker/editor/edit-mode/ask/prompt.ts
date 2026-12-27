@@ -184,7 +184,7 @@ Tools:
 Rules for the words you write:
 - Change only the fields you were offered, by their ids. Change only what the ask needs; leave every other field alone.
 - A photo field holds only the description of the photo (for people who cannot see it).
-${WORD_RULES}
+${withContext ? WORD_RULES : WORD_RULES.replace("the ask, the page and <business_facts> say", "the ask and the page say")}
 
 ${withContext ? `${CONTEXT_RULE}\n\n` : ""}${dataRule(["page_data", ...(withContext ? CONTEXT_TAGS : [])])}
 

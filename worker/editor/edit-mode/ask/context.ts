@@ -27,6 +27,8 @@ export interface FieldRef {
   image?: Record<string, unknown>;
   /** The section it is in, by key; absent for a document's. */
   section?: string;
+  /** The formatting it takes; absent where it takes plain words only. */
+  marks?: readonly string[];
 }
 export interface PhotoRef {
   target: string;
@@ -168,7 +170,7 @@ export function buildContext(input: ContextInput): BuiltContext {
   };
   const addField = (ref: FieldRef, extra: Record<string, unknown>): Record<string, unknown> => {
     const id = next("f");
-    map.fields.set(id, ref);
+    map.fields.set(id, Array.isArray(extra.marks) && extra.marks.length > 0 ? { ...ref, marks: extra.marks as string[] } : ref);
     return { id, ...extra, words: ref.now, ...(isTapped(ref.target, ref.pointer, id) ? { tapped: true } : {}) };
   };
   const addPhoto = (ref: PhotoRef, label: string): Record<string, unknown> => {

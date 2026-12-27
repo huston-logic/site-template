@@ -2,6 +2,7 @@
 // the draft method its tap uses, inside one step of history (`planApply`). The AI only names things: an id that is not on the map, a value out
 // of range or a shape that is not the tool's is refused here, and what the draft refuses is refused there, by the same checks a tap meets. A
 // refused call is named and the others land. Nothing here publishes, and nothing here calls the AI.
+import { INLINE_MARKS, plainText } from "../../../../src/lib/marks.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
 import { ITEM_WORD } from "../../../../src/edit-mode/item-forms.ts";
 import { lookColorWord } from "../../../../src/edit-mode/looks.ts";
@@ -86,12 +87,16 @@ export function placeOf(to: string, map: AskMap): Going | null {
 type Got<T> = T | string;
 const failed = <T>(got: Got<T>): got is string => typeof got === "string";
 
+/** Words for a line: one that takes no formatting gets them plain, never with the marks showing as letters. */
+const fitting = (text: string, marks: readonly string[] | undefined): string => (marks === undefined || marks.length === 0 ? plainText(text, INLINE_MARKS) : text).trim();
+
 /** The words of a new thing: each a line it takes, each photo one of the owner's files and each button a known place. A string is why not. */
 function wordsFor(given: NewWord[], takes: readonly Take[], map: AskMap): Got<{ words: Resolved[]; spots: { name: string; spot: { page: string; block: number } }[] }> {
   const words: Resolved[] = [];
   const spots: { name: string; spot: { page: string; block: number } }[] = [];
-  for (const word of given) {
-    const take = takes.find((entry) => entry.name === word.name.replace(/\/[1-9]\d?\//, "/n/"));
+  for (const raw of given) {
+    const take = takes.find((entry) => entry.name === raw.name.replace(/\/[1-9]\d?\//, "/n/"));
+    const word = { ...raw, text: fitting(raw.text, take?.marks) };
     if (!take) return `it has no line called "${oneLine(word.name, 40)}"`;
     if (word.text.trim() === "" && word.target.trim() === "") continue;
     if (words.some((entry) => entry.name === word.name)) return "the same line was written twice";
@@ -157,8 +162,8 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       for (const change of changes) {
         const ref = map.fields.get(change.field.trim());
         const button = map.buttons.get(change.field.trim());
-        if (button) out.push({ do: "button", ref: button, words: change.text.trim(), goes: null, look: "same" });
-        else if (ref && !out.some((step) => step.do === "words" && step.ref === ref)) out.push({ do: "words", ref, text: change.text.trim() });
+        if (button) out.push({ do: "button", ref: button, words: fitting(change.text, undefined), goes: null, look: "same" });
+        else if (ref && !out.some((step) => step.do === "words" && step.ref === ref)) out.push({ do: "words", ref, text: fitting(change.text, ref.marks) });
         else return "a change to words I could not find";
       }
       return out.length === 0 ? "a change that named no words" : out;
@@ -217,12 +222,12 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
         const section = sectionAt(n("section"));
         if (!section || section.out) return `a button on ${where} that did not say which part it goes in`;
         if (goes === null) return `a button under ${quote(section.says)} that did not say where it goes`;
-        return [{ do: "button-add", page: pagePath, where, section: section.key, says: section.says, words: s("words"), goes, look: s("look") }];
+        return [{ do: "button-add", page: pagePath, where, section: section.key, says: section.says, words: fitting(s("words"), undefined), goes, look: s("look") }];
       }
       const ref = map.buttons.get(s("button"));
       if (!ref) return "a change to a button I could not find";
       if (input.do === "remove") return [{ do: "button-out", ref }];
-      return s("words") === "" && goes === null && s("look") === "same" ? "a button change that did not say what to change" : [{ do: "button", ref, words: s("words"), goes, look: s("look") }];
+      return s("words") === "" && goes === null && s("look") === "same" ? "a button change that did not say what to change" : [{ do: "button", ref, words: fitting(s("words"), undefined), goes, look: s("look") }];
     }
     case "add_doc": {
       const kind = s("kind");
