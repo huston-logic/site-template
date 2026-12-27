@@ -1,10 +1,17 @@
-# Build it for me: what you set up (nothing here is active)
+# Build it for me: what you set up
 
 "Build it for me" lets a site's owner ask for a new kind of section and get a preview to accept or drop, about 40 minutes later. The
-site's side is built and switched off (`editor.editMode.ai.bigAsks.perMonth` is `0`). The three files beside this one are the GitHub
-side. They are proposals: they do nothing until you copy them in, because Claude may not write in `.github/workflows/`.
+site's side is built and on (`editor.editMode.ai.bigAsks.perMonth` is `2`), and it stays hidden until GitHub's side is there: the owner sees no
+button and no word about it. The four `.proposed` files beside this one are GitHub's side. They do nothing until you copy them in, because
+Claude may not write in `.github/workflows/`.
 
-Do this once for each site you want it on, in this order. About ten minutes. The site's editor and its ask box must be working first.
+Do this once for each site, in this order. About ten minutes. The site's editor and its ask box must be working first, with
+`editor.workersSubdomain` and `editor.github.botLogin` set in `site.config.ts` (`npm run check:config` says so if one is missing).
+
+**What proves the setup.** One of the files, `big-ask-ready.yml`, runs on every change to `main` and looks: is `BIG_ASKS` on, is
+`EDITOR_BOT_LOGIN` set, is the key there, and does Anthropic accept it. That last look uses no tokens, so it costs nothing. If all is well its
+check, **big-ask-ready**, is green, and the site's editor reads that. If not, it is red, its log has one line that says what is missing, and
+the offer stays hidden. It cannot tell whether `EDITOR_BOT_LOGIN` is the right name, or whether the key has money left.
 
 ## What it costs
 
@@ -35,36 +42,26 @@ Same screen, the tab **Variables**, **New repository variable**, twice:
 | `EDITOR_BOT_LOGIN` | the editor App's name with `[bot]` after it: copy `editor.github.botLogin` from the site's `site.config.ts` |
 | `BIG_ASKS` | `on` |
 
-`BIG_ASKS` is the off switch on GitHub's side: change it to `off` and no build can start.
-
-**4. Copy the three files in (3 minutes).** In your own terminal, in the site's folder, on a new branch.
-
-Two of the tools they use are named by a placeholder, because Claude could not look up their exact versions. A commit SHA is the
-fingerprint of one exact version, so nobody can swap the tool under you. These two commands print them (the first word of the line; if two
-lines come back, use the one that ends in `^{}`):
+**4. Copy three files in (2 minutes).** In your own terminal, in the site's folder, on a new branch. `cp` copies a file as it is; there is
+nothing to fill in.
 
 ```bash
-git ls-remote https://github.com/anthropics/claude-code-action "refs/tags/v1*"
-git ls-remote https://github.com/actions/download-artifact "refs/tags/v*"
+cp docs/proposals/big-ask-files/big-ask.yml.proposed .github/workflows/big-ask.yml
+cp docs/proposals/big-ask-files/big-ask-ready.yml.proposed .github/workflows/big-ask-ready.yml
+cp docs/proposals/big-ask-files/design-review.yml.proposed .github/workflows/design-review.yml
+node .claude/hooks/selftest.mjs
 ```
 
-Take the newest version that is at least 7 days old, then put the two fingerprints in where it says `PASTE`:
+The last line must say `All N passed`. Then tell Claude the files are in place; Claude commits them and opens the pull request. It has one new
+check, **design-review**, green within a minute or two: it has nothing to do on an ordinary pull request. A build needs that check to
+become ready, so without `design-review.yml` the offer stays hidden too.
 
-```bash
-sed -e "s/\[\[CLAUDE_CODE_ACTION_SHA\]\]/PASTE/" -e "s/\[\[DOWNLOAD_ARTIFACT_SHA\]\]/PASTE/" docs/proposals/big-ask-files/big-ask.yml.proposed > .github/workflows/big-ask.yml
-sed -e "s/\[\[CLAUDE_CODE_ACTION_SHA\]\]/PASTE/" -e "s/\[\[DOWNLOAD_ARTIFACT_SHA\]\]/PASTE/" docs/proposals/big-ask-files/design-review.yml.proposed > .github/workflows/design-review.yml
-cp docs/proposals/big-ask-files/ci.yml.proposed .github/workflows/ci.yml
-```
+The tools these files use are named by a commit SHA, the fingerprint of one exact version, so nobody can swap a tool under you. The version
+is written beside it.
 
-If `ci.yml` has changed since 27 December 2026, do not run the last command: copy only the job `big-ask-scope` from the end of the proposed
-file to the end of yours. Then run `node .claude/hooks/selftest.mjs` (the last line must say `All N passed`), and tell Claude the files
-are in place; Claude commits them and opens the pull request.
-
-You should see two new checks on that pull request, **big-ask-scope** and **design-review**, both green within a minute or two. They have
-nothing to do on an ordinary pull request.
-
-**5. Turn it on for the site.** Ask Claude for a pull request that sets `bigAsks: { perMonth: 2, selfServe: false }` in `site.config.ts`.
-Leave `selfServe` at `false`.
+**5. Merge it, and wait.** Within about ten minutes of that pull request merging, the offer appears by itself. You should see
+**big-ask-ready** with a green tick under **Actions**. If it is red, open it: one line says what is missing. Fix that, then **Actions**,
+**big-ask-ready**, **Run workflow**. The offer follows within about ten minutes.
 
 **6. One real test (about 40 minutes, mostly waiting).** On a site that is not a client's, signed in as the owner:
 1. Open the editor, tap **Quick changes**, and type: "a section that shows three prices as cards". The answer says what it understood, and
@@ -79,10 +76,18 @@ Leave `selfServe` at `false`.
    the usual way.
 6. When it is live, use **Undo last change** in the editor. The section leaves the page. Its code stays, ready to be used again.
 
-If it stops at "Queued" for more than a few minutes: `BIG_ASKS` is not `on`, `EDITOR_BOT_LOGIN` does not match, or `big-ask.yml` is not on
-the main branch yet. If it says "Couldn't finish", the email says why.
+If GitHub has not started it within about 10 minutes, the editor says "Couldn't finish", nothing is counted, and the email to you says what to
+check: most often `EDITOR_BOT_LOGIN` is not the App's exact name. Any other "Couldn't finish" has its reason in the email too.
 
-**7. After five clean pull requests, make the two checks required.** Repository **Settings**, **Rules**, **Rulesets**, **Protect main**,
+**7. Later: the two extra checks.** `big-ask-scope` is a second look, by the repository itself, at what a build changed. Copy it in when you
+like, the same way as step 4 (your terminal, selftest, Claude opens the pull request):
+
+```bash
+cp docs/proposals/big-ask-files/ci.yml.proposed .github/workflows/ci.yml
+```
+
+If `ci.yml` has changed since 27 December 2026, do not run that command: copy only the job `big-ask-scope` from the end of the proposed file to
+the end of yours. After five clean pull requests, make both checks required. Repository **Settings**, **Rules**, **Rulesets**, **Protect main**,
 **Require status checks to pass**, **Add checks**: `big-ask-scope` and `design-review`. As with every new required check, first open one
 pull request made to fail (CLAUDE.md, "Protect main").
 
@@ -93,14 +98,20 @@ pull request made to fail (CLAUDE.md, "Protect main").
 **You do not need the Claude GitHub App.** The earlier design did. Now the assistant gets the workflow's own token, which can only read,
 and the site's editor App opens the pull request.
 
-## To turn it off
+## To hide the offer
 
-Set the variable `BIG_ASKS` to `off` (no build can start), or `perMonth` to `0` (nothing about it is shown or answered).
+- **From the site:** ask Claude for a pull request that sets `perMonth: 0` in `site.config.ts`. It is gone when that is live, and a build that is
+  going stops being looked after, so let it end or drop it first.
+- **From GitHub, at once for new builds:** set the variable `BIG_ASKS` to `off`, then **Actions**, **big-ask-ready**, **Run workflow**. No build can
+  start from the moment you change the variable, and the offer goes within about ten minutes of that run. An owner who presses it before then
+  reads that builds aren't available and that nothing was counted. A build that is going carries on. While it is off, **big-ask-ready** is
+  red on every change to `main` and GitHub may email you about it. It blocks nothing.
 
 ## Who can do what
 
 | Part | Has the key | Can push | Runs what the assistant wrote |
 |---|---|---|---|
+| `big-ask-ready` (asks Anthropic whether the key works) | yes | no | no |
 | `begin`, `failed` (labels only) | no | no | no |
 | `write` (the assistant: reads and edits files, no commands) | yes | no | no |
 | `generate` (the section list in `docs/`) | no | no | yes |
@@ -133,6 +144,9 @@ Read on 27 December 2026 from `raw.githubusercontent.com`. "Not checked" means i
 | An event made with a workflow's own token starts no workflow, except that a pull request it opens waits for someone to press **Approve workflows to run** | `github/docs`, `data/reusables/actions/actions-do-not-trigger-workflows.md` |
 | An event made with a GitHub App's token does start workflows | `github/docs`, "Triggering a workflow" (`content/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow.md`) |
 | The checks on this repository's pull requests are named `check`, `a11y`, `lighthouse`, `dependency-review` and `CodeQL` | the check runs of its newest closed pull request, read with `gh api` |
+| The two action versions: `claude-code-action` v1.0.298 (12 December 2026) has every input and the output these files use; `download-artifact` v8.0.2 (7 October 2026) has `name` and `path` | each tag's commit, with `git ls-remote`, and its `action.yml` |
+| The site editor's App can read files in `.github/workflows/` with the permissions it has | not checked |
+| A check run's `app.slug` is `github-actions` for a workflow's job | the check runs of this repository's `main`, read with `gh api` |
 | Cloudflare builds a preview for a branch pushed with a workflow's own token | not checked |
 | `acceptEdits` keeps file edits inside the checkout | not checked (the docs say it of commands only); only three folders leave the job either way |
 | `Read(//proc/**)` as a deny rule keeps the assistant from its own environment | not checked; the key is also searched for in what it wrote |

@@ -89,13 +89,16 @@ test("nothing is sent from a preview or a laptop, or with no sender set, and a r
 
 const bound = (kv: FakeKv): EditorEnv => ({ ...PRODUCTION, EDITOR_KV: kv.asNamespace(), OAUTH_KV: kv.asNamespace(), ASSETS: {} as Fetcher, GITHUB_APP_PRIVATE_KEY: "key" });
 
-test("the timer: with builds off not even a key is read, and with none in flight one is read and nothing is asked", async () => {
+test("the timer: where no build could run not even a key is read, and with none in flight one is read and nothing is asked", async () => {
   const kv = new FakeKv();
   const read: string[] = [];
   const get = kv.get.bind(kv);
   kv.get = async (key, type) => (read.push(String(key)), get(key, type));
   const never = (async () => assert.fail("nothing is asked")) as unknown as typeof fetch;
   await advanceBigRuns(bound(kv), config(0), { fetch: never });
+  // As the template ships: 2 a month, and the ask box off.
+  assert.equal(DEFAULT_ASK_SETTINGS.bigAsks.perMonth, 2);
+  await advanceBigRuns(bound(kv), config(2, { ask: DEFAULT_ASK_SETTINGS }), { fetch: never });
   await advanceBigRuns({ ...bound(kv), SITE_ENV: "preview" }, config(), { fetch: never });
   assert.deepEqual(read, []);
   await advanceBigRuns(bound(kv), config(), { fetch: never });

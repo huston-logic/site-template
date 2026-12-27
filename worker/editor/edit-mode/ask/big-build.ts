@@ -1,5 +1,6 @@
 // Build it for me (docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md, B9, and 2026-12-27-edit-mode-build-13-design.md, section
-// 9): something new built as a preview the owner accepts or drops. Off while `bigAsks.perMonth` is 0. This file is the desk: the
+// 9): something new built as a preview the owner accepts or drops. Off while `bigAsks.perMonth` is 0, and not offered
+// until the site's GitHub setup is proved (big-ready.ts). This file is the desk: the
 // BigBuildRunner interface, a scripted mock runner for the tests, and the counts, the lines and the four routes' answers, kept in
 // EDITOR_KV. The real runner is big-runner.ts. The owner's words go to the runner as data only; the desk never puts them in a log, a
 // key or an answer.
@@ -9,6 +10,7 @@ import { ownerKey } from "../../owner-id.ts";
 import type { Owner } from "../../types.ts";
 import { BIG_STATES, type BigAnswer, type BigAsksSettings, type BigNow, type BigState } from "./contract.ts";
 import { monthStamp } from "./meter.ts";
+import type { BigReady } from "./big-ready.ts";
 import { RequestKv } from "./request-kv.ts";
 
 /** What the runner is given: the owner's words and what the AI understood, as data. */
@@ -40,6 +42,8 @@ export interface AcceptResult {
 
 /** accept and drop must be safe to repeat for the same id (a retry after a failed save): a second call is a no-op success. */
 export interface BigBuildRunner {
+  /** Whether a build could start: asked before one is offered and before one starts, never about one already going. */
+  ready: BigReady;
   start(input: BigStartInput): Promise<{ id: string }>;
   status(id: string): Promise<BigStatus>;
   /** No answer means accepted. */
@@ -55,6 +59,8 @@ export interface MockRunnerOptions {
   failStart?: boolean;
   /** `accept` and `drop` throw. */
   failAct?: boolean;
+  /** The site's GitHub setup is not there: nothing is offered and no build starts. */
+  notReady?: boolean;
 }
 
 export interface MockRunner extends BigBuildRunner {
@@ -64,6 +70,8 @@ export interface MockRunner extends BigBuildRunner {
   started: BigStartInput[];
   /** Replaces the status script and starts it again. */
   script(states: BigStatus[]): void;
+  /** Whether the site's GitHub setup is there. Default: it is. */
+  setup: { there: boolean };
 }
 
 export const MOCK_PREVIEW_URL = "https://preview.example.test/build-ask-1";
@@ -77,9 +85,12 @@ export function mockRunner(options: MockRunnerOptions = {}): MockRunner {
   const started: BigStartInput[] = [];
   /** accept and drop are safe to repeat: a second one for a build already accepted or dropped is a no-op success. */
   const acted = new Set<string>();
+  const setup = { there: options.notReady !== true };
   return {
     calls,
     started,
+    setup,
+    ready: { known: async () => setup.there, fresh: async () => setup.there, lost: async () => void (setup.there = false) },
     script(next) {
       states = next;
       at = 0;
@@ -131,6 +142,7 @@ const HELD = "Accepted, but it couldn't go live by itself. Huston Logic has been
 const LIVE = "This build is on your site, or will be in a few minutes. To take it off, use Undo last change.";
 const MOVED = "The preview changed after you opened it. Look at the new one before you accept.";
 const NONE = "There is no build in progress.";
+const GONE = "Builds aren't available on this site right now. Nothing was counted. Use Send to a person instead.";
 
 /** An https address with no sign-in part, no spaces and at most 300 characters; anything else is not shown as a link. */
 export function safePreviewUrl(value: unknown): string | null {
@@ -187,7 +199,7 @@ function readRun(value: unknown): Run | null {
   };
 }
 
-function readEntries(value: unknown): Entry[] {
+export function readEntries(value: unknown): Entry[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry): Entry[] => (isObject(entry) && typeof entry.id === "string" && typeof entry.owner === "string" ? [{ id: entry.id, owner: entry.owner, ...(entry.rests === true ? { rests: true } : {}) }] : []));
 }
@@ -205,8 +217,8 @@ export interface BigDeskDeps {
 type Reply = { status: number; body: BigAnswer };
 
 export interface BigDesk {
-  /** The month's allowance, for the offer. Reads only. */
-  allowance(): Promise<{ perMonth: number; left: number; renews: string }>;
+  /** The month's allowance, for the offer, or null while no build could start: then nothing about builds is said. */
+  allowance(): Promise<{ perMonth: number; left: number; renews: string } | null>;
   /** Where the owner's build was when last looked at, or null. Reads EDITOR_KV only: the state answer asks this on every page. */
   current(owner: Owner): Promise<BigNow | null>;
   start(owner: Owner): Promise<Reply>;
@@ -334,6 +346,7 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
       if (!isObject(held) || held.build !== true || typeof held.ask !== "string" || typeof held.page !== "string") return no(400, "There is nothing to build. Ask again first.");
       const used = await usedIn(kv, month);
       if (used >= settings.perMonth) return no(429, spent(month));
+      if (!(await live.runner.ready.fresh(kv))) return reply(409, { ok: false, gone: true, message: GONE });
       const understood = Array.isArray(held.understood) ? held.understood.filter((line): line is string => typeof line === "string") : [];
       const needs = typeof held.needs === "string" ? held.needs : "";
       let id: string;
@@ -447,8 +460,15 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
     await buffer.flush().catch(() => log("big_save_failed"));
   }
 
+  async function allowance() {
+    const kv = new RequestKv(live.kv);
+    const ready = await live.runner.ready.known(kv);
+    await kv.flush().catch(() => log("big_save_failed"));
+    return ready ? allowanceOf(kv, monthNow()) : null;
+  }
+
   return {
-    allowance: () => allowanceOf(new RequestKv(live.kv), monthNow()),
+    allowance,
     current: async (owner) => now(await runOf(new RequestKv(live.kv), await ownerKey(owner.email))),
     start,
     status,

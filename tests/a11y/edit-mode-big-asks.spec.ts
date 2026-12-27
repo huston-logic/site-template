@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { activate, assets, axeClean, headline, HEADLINE_LABEL, openAsk, ownerSession, sheet } from "./edit-sheet-support";
 
-// Build it for me (docs/EDITING.md, that part), off by default, in a real browser at 390 wide, signed in as the owner. The Worker runs with
+// Build it for me (docs/EDITING.md, that part) in a real browser at 390 wide, signed in as the owner. The Worker runs with
 // the rig's scripted fake AI ("calculator" needs something new built) and a mock runner; the real one is worker/editor/big-runner.test.ts.
 type State = { state: string; previewUrl?: string };
-type Runner = { calls: string[]; started: { ask: string }[]; script(states: State[]): void };
+type Runner = { calls: string[]; started: { ask: string }[]; script(states: State[]): void; setup: { there: boolean } };
 const RUNNER_PATH = "../../worker/editor/edit-mode/ask/big-build";
 const PREVIEW = "https://preview.example.test/build-ask-1";
 const WORDS = "add a calculator that works out my prices";
@@ -40,6 +40,29 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
     await expect(button(view, "Build it for me")).toHaveCount(0);
     await expect(view.getByText(/this month/)).toHaveCount(0);
     await expect(barLine(page)).toHaveCount(0);
+    expect(runner.calls).toEqual([]);
+  });
+
+  test("GitHub not set up: nothing about builds shows; and one that stops being set up says so once, and the offer goes", async ({ page, context, browserName }, testInfo) => {
+    const touch = touchOf(testInfo);
+    const runner = await start(page, context, browserName, 2);
+    runner.setup.there = false;
+    const view = await bigAsk(page, touch);
+    await expect(view.getByText("This needs Huston Logic to build.")).toBeVisible();
+    await expect(button(view, "Build it for me")).toHaveCount(0);
+    await expect(view.getByText(/this month|aren't available/)).toHaveCount(0);
+    await expect(barLine(page)).toHaveCount(0);
+
+    runner.setup.there = true;
+    await activate(page, button(view, "Close"), touch);
+    await bigAsk(page, touch);
+    runner.setup.there = false;
+    await activate(page, button(view, "Build it for me"), touch);
+    await expect(view.getByRole("alert").filter({ hasText: "Builds aren't available on this site right now. Nothing was counted. Use Send to a person instead." })).toBeVisible();
+    await expect(button(view, "Build it for me")).toHaveCount(0);
+    await expect(view.getByText(/this month/)).toHaveCount(0);
+    await expect(button(view, "Send to a person")).toBeFocused();
+    await axeClean(page);
     expect(runner.calls).toEqual([]);
   });
 
@@ -114,7 +137,7 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
     await activate(page, button(panel, "Done"), touch);
     await expect(headline(page)).toHaveText(original);
     await view.getByLabel("Ask for a change").fill(WORDS);
-    await activate(page, button(view, "Send"), touch);
+    await activate(page, button(view, "Ask AI"), touch);
     await expect(view.getByText(/^You have used this month's build\. It renews on [A-Z][a-z]+ 1\.$/)).toBeVisible();
     await expect(button(view, "Build it for me")).toHaveAttribute("aria-disabled", "true");
   });

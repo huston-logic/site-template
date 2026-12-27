@@ -157,7 +157,7 @@ function askProblems(c, mode) {
   return problems;
 }
 
-/** `editor.editMode.ai.bigAsks`: { perMonth: 0 to 10, selfServe }. Above 0 the ask box must be on. */
+/** `editor.editMode.ai.bigAsks`: { perMonth: 0 to 10, selfServe }. Above 0 is never a problem by itself: what it needs may come later. */
 function bigAsksProblems(ai, ask) {
   const big = ai.bigAsks;
   if (big === undefined) return [];
@@ -168,7 +168,6 @@ function bigAsksProblems(ai, ask) {
     if (!BIG_KEYS.includes(key)) problems.push(`${where}.${key} is not a big builds setting. The settings are: ${BIG_KEYS.join(", ")}`);
   }
   if (!Number.isInteger(big.perMonth) || big.perMonth < 0 || big.perMonth > 10) problems.push(`${where}.perMonth must be a whole number from 0 to 10, not ${JSON.stringify(big.perMonth)}`);
-  else if (big.perMonth > 0 && ai.enabled !== true) problems.push(`${where}.perMonth is ${big.perMonth}, but the ask box (editor.editMode.ai.enabled) is off. Big builds start from a big ask, so turn the ask box on first`);
   if (typeof big.selfServe !== "boolean") problems.push(`${where}.selfServe must be true or false`);
   return problems;
 }
@@ -625,11 +624,13 @@ function requiredChecksProblems(c) {
   return ["site.config.ts  editor.requiredChecks must be a list of check names, such as [\"check\", \"a11y\"], or left out for the usual ones"];
 }
 
-/** Build it for me is on and cannot run: the routes then answer 404 and the owner is offered a person only. */
+/** Build it for me has a setting missing: its routes answer 404 and the owner is offered a person only. One line, however many are missing. */
 function bigBuildWarnings(c) {
   const { editor } = c;
-  if (editor?.enabled !== true || !(editor.editMode?.ai?.bigAsks?.perMonth > 0) || editor.workersSubdomain) return [];
-  return ["site.config.ts  editor.editMode.ai.bigAsks.perMonth is above 0 but editor.workersSubdomain is not set, so there is no preview address and Build it for me is not offered. Set workersSubdomain"];
+  const ai = editor?.editMode?.ai;
+  if (editor?.enabled !== true || ai?.enabled !== true || !(ai.bigAsks?.perMonth > 0)) return [];
+  const missing = [...(editor.workersSubdomain ? [] : ["editor.workersSubdomain"]), ...(editor.github?.botLogin ? [] : ["editor.github.botLogin"])];
+  return missing.length === 0 ? [] : [`site.config.ts  Build it for me stays hidden until ${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} set`];
 }
 
 /** Worth saying, and no failure. */

@@ -65,6 +65,7 @@ async function rig(options: { perMonth?: number; selfServe?: boolean } = {}): Pr
       return runner;
     },
   });
+  made.t.github.proveBuilds();
   const desk = createBigDesk({ kv: made.t.kv.asNamespace(), runner, settings, timeZone: "UTC", now: () => made.t.now.value });
   assert.ok(desk);
   return Object.assign(made, { mails, preview, desk, mailFails, calls, tick: async () => (made.t.kv.resetRequest(), desk.advance()) });

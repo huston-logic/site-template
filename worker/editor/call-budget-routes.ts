@@ -179,7 +179,9 @@ const NEW_YEAR = "holiday:new-years-day:2026";
 /** Words the scripted AI answers with a one-line change. */
 const askWords = (w: World, words: string, page = PAGE) => w.owner("POST", "/owner/edit/ask", { page, block: null, ask: words });
 
-const bigAsk = (w: World) => w.quietly(() => askWords(w, "add a pricing calculator with my own design"));
+const BIG_WORDS = "add a pricing calculator with my own design";
+/** GitHub's setup for builds is there and proved, and one is asked for. */
+const bigAsk = (w: World) => (w.github.proveBuilds(), w.quietly(() => askWords(w, BIG_WORDS)));
 const CHECKS = ["check", "a11y", "lighthouse", "dependency-review", "CodeQL", "design-review", "big-ask-scope"];
 const started = async (w: World): Promise<number> => {
   await bigAsk(w);
@@ -480,6 +482,7 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/ask/send", prep: (w) => w.quietly(() => askWords(w, "I want payments on my site")), run: (w) => w.owner("POST", "/owner/edit/ask/send", {}), ok: jsonOk },
   { name: "POST /owner/edit/ask/cancel", prep: (w) => w.quietly(() => askWords(w, "Make over the home page for me.", "/")), run: (w) => w.owner("POST", "/owner/edit/ask/cancel", {}), ok: jsonOk },
   // Build it for me, on the real runner: each step where it asks the most.
+  { name: "POST /owner/edit/ask (a big ask: is GitHub set up for builds)", prep: async (w) => void w.github.proveBuilds(), run: (w) => askWords(w, BIG_WORDS), ok: (a) => jsonOk(a) && "bigBuild" in (a.body as object) },
   { name: "POST /owner/edit/ask/big/start", prep: bigAsk, run: (w) => w.owner("POST", "/owner/edit/ask/big/start", {}), ok: stateIs("queued") },
   { name: "GET /owner/edit/ask/big/status (opens the pull request)", prep: bigBuilt, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: stateIs("checks") },
   { name: "GET /owner/edit/ask/big/status (becomes ready)", prep: bigGreen, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: stateIs("ready") },

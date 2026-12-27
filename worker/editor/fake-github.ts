@@ -87,6 +87,16 @@ export class FakeGitHub implements GitHub {
     this.checks.set(sha, runs);
   }
 
+  /** Build it for me's GitHub setup, there and proved at the head of main (ask/big-ready.ts): the two workflows, and the check that is green. */
+  proveBuilds(run: Partial<CheckRun> = {}): string {
+    const files = { ".github/workflows/big-ask.yml": "name: big-ask\n", ".github/workflows/design-review.yml": "name: design-review\n" };
+    if (Object.keys(files).some((path) => this.filesOn("main")[path] === undefined)) this.commitToMain(files);
+    const head = this.mainSha();
+    const before = this.checks.get(head) ?? [];
+    this.checks.set(head, [...before, { name: "big-ask-ready", status: "completed", conclusion: "success", app: "github-actions", id: before.length + 1, ...run }]);
+    return head;
+  }
+
   /** Simulates a squash merge onto main: one new commit carrying what the pull request changed. */
   merge(number: number): void {
     const record = this.record(number);

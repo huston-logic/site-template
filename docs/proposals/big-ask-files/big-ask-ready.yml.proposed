@@ -1,0 +1,61 @@
+# Active once it is copied to .github/workflows/big-ask-ready.yml (an owner-only path; docs/proposals/big-ask-files/README.md has the steps).
+# The proof that Build it for me is set up here. The site editor cannot read this repository's secrets or variables, so this checks them on
+# every change to main, and the editor reads whether the check named big-ask-ready is green (worker/editor/edit-mode/ask/big-ready.ts). Red or
+# missing: the owner is not offered a build, and nothing else happens. A red one blocks no pull request.
+# After changing a variable or the key: Actions, big-ask-ready, Run workflow.
+# Its own file: big-ask.yml runs one at a time for the whole file, and a run waiting there would be replaced by this one.
+name: big-ask-ready
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: big-ask-ready-${{ github.ref }}
+  cancel-in-progress: true
+
+# It needs nothing from the repository.
+permissions: {}
+
+jobs:
+  big-ask-ready:
+    name: big-ask-ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Values reach the commands only as environment variables, and no step prints one.
+    steps:
+      - name: Builds are switched on
+        env:
+          BIG_ASKS: ${{ vars.BIG_ASKS }}
+        run: |
+          if [ "$BIG_ASKS" != "on" ]; then
+            echo "The repository variable BIG_ASKS is not set to on."
+            exit 1
+          fi
+      - name: The site editor's App is named
+        env:
+          EDITOR_BOT_LOGIN: ${{ vars.EDITOR_BOT_LOGIN }}
+        run: |
+          if [ -z "$EDITOR_BOT_LOGIN" ]; then
+            echo "The repository variable EDITOR_BOT_LOGIN is not set."
+            exit 1
+          fi
+      - name: There is a key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "The repository secret ANTHROPIC_API_KEY is not set."
+            exit 1
+          fi
+      # Asks for the list of models: it uses no tokens. The key goes in through a pipe, so it is on no command line.
+      - name: The key works
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          code="$(printf 'x-api-key: %s\n' "$KEY" | curl --silent --max-time 20 --output /dev/null --write-out '%{http_code}' --header @- --header 'anthropic-version: 2023-06-01' https://api.anthropic.com/v1/models || true)"
+          if [ "$code" != "200" ]; then
+            echo "The repository secret ANTHROPIC_API_KEY did not work: Anthropic answered $code (000 means no answer)."
+            exit 1
+          fi
