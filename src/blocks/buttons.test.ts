@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { editableFields } from "../edit-mode/fields.ts";
+import { ownerNames } from "../edit-mode/owner-words.ts";
 import { rowLook } from "./action-look.ts";
 import { libraryBlocks } from "./definitions.ts";
 import { defineBlock, type AnyBlockDefinition } from "./schema.ts";
@@ -86,6 +87,12 @@ describe("a row in Edit mode and on the page", () => {
   it("offers each button's words to be typed", () => {
     const fields = editableFields(of("faq").fields, { ...(of("faq").example as object), buttons: [button("Ask a question"), button("Book a time")] });
     assert.deepEqual(fields.filter((f) => f.pointer.startsWith("/buttons")).map((f) => f.pointer), ["/buttons/0/action/label", "/buttons/1/action/label"]);
+  });
+
+  it("names a button a button in every section, never by the section's own items", () => {
+    const content = { ...(of("faq").example as object), buttons: [button("Ask a question")] };
+    const offered = editableFields(of("faq").fields, content).find((f) => f.pointer === "/buttons/0/action/label")!;
+    assert.deepEqual(ownerNames(offered, of("faq").fields, { type: "faq" }, "Ask a question"), { word: "Button", row: "Button 1" });
   });
 
   it("draws the first button on a section filled and the next as a link", () => {

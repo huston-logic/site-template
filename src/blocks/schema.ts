@@ -225,6 +225,8 @@ export const ROW_LABEL_MAX = 40;
 export type ButtonsField = {
   readonly kind: "list";
   readonly label: "Buttons";
+  /** The owner reads "Button 1", never the section's word for its own items ("Question 1"). */
+  readonly itemWord: "Button";
   readonly min: 0;
   readonly max: number;
   readonly required: false;
@@ -240,6 +242,7 @@ function buttonsField(fields: Fields): ButtonsField {
   return {
     kind: "list",
     label: "Buttons",
+    itemWord: "Button",
     min: 0,
     max: ownButton ? ROW_BUTTONS_MAX - 1 : ROW_BUTTONS_MAX,
     required: false,
