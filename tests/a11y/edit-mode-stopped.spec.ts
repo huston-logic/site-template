@@ -12,6 +12,7 @@ test("a stopped change: the bar's line, and the changed words still on the page"
 
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
+  const shown = bar.locator(".ol").filter({ hasText: LINE });
   const node = headline(page);
   await changeWords(page, node, touch, "A headline I typed");
   await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
@@ -24,12 +25,15 @@ test("a stopped change: the bar's line, and the changed words still on the page"
 
   github.setChecks(github.pulls[0].headSha, [{ name: "a11y", status: "completed", conclusion: "failure" }]);
   await page.clock.fastForward(16_000);
-  await expect(bar.getByText(LINE)).toBeVisible();
+  await expect(shown).toBeVisible();
+  // Read out once, in the live region that never moves (WCAG 4.1.3); the visible line is moved as its words change, so it stays quiet.
+  await expect(bar.locator(".sr[aria-live=polite]")).toHaveText(LINE);
+  await expect(shown).toHaveAttribute("aria-live", "off");
   await expect(node).toHaveText("A headline I typed");
   await axeClean(page);
 
   // Opened again later, it says the same and shows the same.
   await page.reload();
-  await expect(bar.getByText(LINE)).toBeVisible();
+  await expect(shown).toBeVisible();
   await expect(node).toHaveText("A headline I typed");
 });

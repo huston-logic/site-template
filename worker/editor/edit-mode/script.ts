@@ -1551,6 +1551,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* The long line about a stopped change stands there too. */
     var above = n > 0 || stopped;
     ui.status.className = above ? "ol" : "note going";
+    /* The line about a stopped change is read out by poll(), once, in the region that never moves: this one is moved as its words change. */
+    ui.status.setAttribute("aria-live", stopped ? "off" : "polite");
     if (above) { if (ui.status.parentNode !== ui.over) ui.over.appendChild(ui.status); }
     else if (ui.status.parentNode !== ui.row) ui.row.insertBefore(ui.status, ui.row.firstChild);
     if (ui.status.textContent !== going) ui.status.textContent = going;
@@ -6758,12 +6760,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
     api("GET", "/owner/edit/status").then(function (res) {
       if (!res.ok) return;
       var keepPub = res.draft.published;
+      var wasStopped = stoppedLine() ? st.change.change : 0;
       res.page = st.page;
       ingest(res);
       var done = res.publishedDone;
       var ch = res.change;
+      if (stoppedLine() && ui.stopSaid !== ch.change) { ui.stopSaid = ch.change; announce(stoppedLine()); }
       /* A stopped change is not done with: the look goes on, and "It's live." comes when it does. */
-      if (!done && ch && watching && !keepPub && (ch.state === "live" || ch.state === "stopped")) done = { change: ch.change, state: ch.state };
+      /* One this window did not publish (from chat, or another window) is said too, when it was shown as stopped and then taken back. */
+      var shown = watching || (!!(ch && ch.line) && wasStopped === ch.change);
+      if (!done && ch && shown && !keepPub && (ch.state === "live" || ch.state === "stopped")) done = { change: ch.change, state: ch.state, line: ch.line, restored: ch.restored };
       if (done) {
         stopPolling();
         watching = false;
