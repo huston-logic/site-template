@@ -21,14 +21,17 @@ export type Token =
 /** The longest address a link in words may have, as a button's (validate.ts linkProblem). */
 const MARK_HREF_MAX = 300;
 
+/** One of the owner's own files while the change is a draft: publishing puts the file on the site and writes its address (worker/editor/uploads.ts). */
+const UPLOAD_ADDRESS = /^upload:[a-z0-9]{8}$/;
+
 /**
  * Whether an address is one of the shapes a button's link may take: a page or file on the site, https, one email address, a phone
- * number or the booking link. A script, data, plain http or protocol-relative address is not, and a link with one is drawn as the
+ * number, the booking link or an owner's file that is not published yet (the content check refuses that one in a page file). A script, data, plain http or protocol-relative address is not, and a link with one is drawn as the
  * words that were typed. The content check judges it further (the page exists, the file is there).
  */
 export function safeAddress(href: string): boolean {
   if (href.length > MARK_HREF_MAX || /[\s\u0000-\u001f\u007f-\u009f\\]/.test(href)) return false;
-  if (href === "@booking") return true;
+  if (href === "@booking" || UPLOAD_ADDRESS.test(href)) return true;
   if (/^https:\/\//i.test(href)) return /^https:\/\/[^/?#@]+(?:[/?#].*)?$/i.test(href);
   if (/^mailto:/i.test(href)) return /^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(href);
   if (/^tel:/i.test(href)) return /^tel:\+?\d[\d().-]*$/.test(href) && href.replace(/\D/g, "").length >= 3;
@@ -81,6 +84,13 @@ function inlineTokens(line: string, allowed: readonly Mark[]): Token[] {
   if (plain !== "") out.push({ kind: "text", value: plain });
   return out;
 }
+
+/** The address of every link in a string's words, in order. */
+export const linksInWords = (text: string): string[] =>
+  tokenize(text, ALL_MARKS).flatMap(function find(token): string[] {
+    if (token.kind === "list") return token.items.flatMap((item) => item.flatMap(find));
+    return token.kind === "link" ? [token.href] : [];
+  });
 
 const isItem = (line: string): boolean => line.startsWith("- ");
 

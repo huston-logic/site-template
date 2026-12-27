@@ -38,7 +38,7 @@ import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwa
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { MENU, MENU_LABEL, MENU_ORDER, isMenuPointer, isSpotEdit, menuInOrder, menuOf, newMenuEntry, swapOrder, type MenuEntry } from "./places.ts";
-import { anchorsOn, newAnchor, spotsOf, type PageLike, type Spot } from "../../../src/edit-mode/spots.ts";
+import { anchorsOn, newAnchor, spotsOf, withSpot, type PageLike, type Spot } from "../../../src/edit-mode/spots.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
 import { exampleWarnings, nameOnlyWarning, type AddedLine } from "../../../src/pristine/example.ts";
 import { tidyWords, wordsWarnings, type WordsWarning } from "../../../src/pristine/words.ts";
@@ -504,6 +504,8 @@ export interface HistoryData {
 
 export interface EditSaveData {
   count: number;
+  /** The words as they were kept, where the save changed them: a link in them now holds the address of the section it goes to. */
+  value?: string;
 }
 
 /** One closure or day with different hours (build 12, 6.3). `entry` is a SpecialHours, still unchecked. */
@@ -2233,7 +2235,7 @@ function build(deps: DraftDeps): Built {
   function dropUnusedSpots(draft: Draft): void {
     if (!draft.edits.some(isSpotEdit)) return;
     const rest = JSON.stringify([draft.edits.filter((edit) => !isSpotEdit(edit)), draft.lists, draft.layouts, draft.pages, draft.items]);
-    draft.edits = draft.edits.filter((edit) => !isSpotEdit(edit) || rest.includes(JSON.stringify(`${edit.page}#${String(edit.value)}`)));
+    draft.edits = draft.edits.filter((edit) => !isSpotEdit(edit) || [JSON.stringify(`${edit.page}#${String(edit.value)}`), `](${edit.page}#${String(edit.value)})`].some((link) => rest.includes(link)));
   }
 
   async function write(owner: Owner, draft: Draft): Promise<void> {
@@ -2402,7 +2404,7 @@ function build(deps: DraftDeps): Built {
   /** What the owner-worded rules read: the site with the draft on it. The upload inbox is read only for a photo that comes from it. */
   async function ruleSite(snapshot: Snapshot, draft: Draft, target: string, value: unknown): Promise<RuleSite> {
     const ref = typeof value === "string" ? value : isObject(value) && typeof value.src === "string" ? value.src : "";
-    const uploads = UPLOAD_SRC_RE.test(ref) ? await deps.uploadList() : null;
+    const uploads = UPLOAD_SRC_RE.test(ref) || ref.includes("](upload:") ? await deps.uploadList() : null;
     const edits = heldAndDraft(draft);
     const wordsOf = (key: string, json: unknown): SeoEntry => {
       const now = withDraftEdits({ title: valueAt(json, "/title"), description: valueAt(json, "/description") }, key, edits.filter((edit) => edit.pointer === "/title" || edit.pointer === "/description"));
@@ -2779,9 +2781,11 @@ function build(deps: DraftDeps): Built {
     return { path, blocks: live.blocks, gone };
   }
 
+  const spotIn = (spot: unknown): { page: string; block: number } | null => (isObject(spot) && typeof spot.page === "string" && PAGE_PATH_RE.test(spot.page) && typeof spot.block === "number" ? { page: spot.page, block: spot.block } : null);
+
   /** The link to a section of a page, and the draft's edits with that section's new address when it had none. An address is never renamed. */
   function spotHref(snapshot: Snapshot, draft: Draft, spot: unknown): { ok: true; href: string; edits: Edit[] } | { ok: false; problem: string } {
-    const named = isObject(spot) && typeof spot.page === "string" && PAGE_PATH_RE.test(spot.page) && typeof spot.block === "number" ? { page: spot.page, block: spot.block } : null;
+    const named = spotIn(spot);
     const page = named ? pageLike(snapshot, draft, named.page) : null;
     const edits = heldAndDraft(draft);
     const found = page && named ? spotsOf(page, registry, edits).find((entry) => entry.block === named.block) : undefined;
@@ -2954,7 +2958,7 @@ function build(deps: DraftDeps): Built {
       if (refused) return fail(refused.problems.join("\n"), { problems: refused.problems, ...(refused.nearest !== undefined ? { nearest: refused.nearest } : {}) });
     }
 
-    const rule = ruleRefusal({ target: page, pointer, field: located.field, value: located.value }, await ruleSite(snapshot, draft, page, located.value));
+    const rule = ruleRefusal({ target: page, pointer, field: located.field, value: located.value, current: located.current }, await ruleSite(snapshot, draft, page, located.value));
     if (rule !== null) return problemsOf([rule]);
     const stale = staleProblems(snapshot, draft);
     if (stale.length > 0) return problemsOf(stale);
@@ -3545,12 +3549,16 @@ function build(deps: DraftDeps): Built {
           const menu = await menuSave(owner, snapshot, draft, page, pointer, value);
           if (menu !== null) return menu;
         }
-        // A spot on a page: the link and, when the section has none, its new address, as one step.
-        if (input.spot !== undefined && isPageTarget(page) && pointer.endsWith("/href")) {
+        // A spot on a page, for a button or for a link inside words: the link and, when the section has none, its new address, as one step.
+        const found = spotIn(input.spot);
+        if (input.spot !== undefined && isPageTarget(page) && (pointer.endsWith("/href") || (found !== null && typeof value === "string"))) {
           const made = spotHref(snapshot, draft, input.spot);
           if (!made.ok) return problemsOf([made.problem]);
           draft.edits = made.edits;
-          return saveAs(owner, snapshot, draft, page, pointer, made.href, more);
+          if (pointer.endsWith("/href")) return saveAs(owner, snapshot, draft, page, pointer, made.href, more);
+          const words = withSpot(String(value), found?.page ?? "", made.href);
+          const saved = await saveAs(owner, snapshot, draft, page, pointer, words, more);
+          return saved.isError || saved.data === null || "problems" in saved.data ? saved : { ...saved, data: { ...saved.data, value: words } };
         }
         // A line tapped while the whole address is being changed updates that change, so the two never disagree.
         const wholeAddress = page === BUSINESS_KEY ? draft.edits.find((edit) => edit.page === page && edit.pointer === "/address") : undefined;
@@ -3683,7 +3691,7 @@ function build(deps: DraftDeps): Built {
           if (deps.fixedMenu && item.pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
           const located = locate(registry, snapshot, page, item.pointer, item.value, draft.layouts, draft.lists, draft.edits);
           if (!located.ok) return problemsOf([located.problem]);
-          const rule = ruleRefusal({ target: page, pointer: item.pointer, field: located.field, value: located.value }, await ruleSite(snapshot, draft, page, located.value));
+          const rule = ruleRefusal({ target: page, pointer: item.pointer, field: located.field, value: located.value, current: located.current }, await ruleSite(snapshot, draft, page, located.value));
           if (rule !== null) return problemsOf([rule]);
           if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: changeName(located.field) });
           edits = withEdit(edits, held, page, item.pointer, located);

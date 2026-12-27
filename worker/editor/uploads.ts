@@ -6,11 +6,13 @@ import { isObject } from "./json.ts";
 
 /**
  * Turns the `upload:<id>` references an AI app writes into real repo paths. Photos go only in an image's `src`, PDFs only
- * in a link's `href`. Nothing here reads file bytes: the proposal keeps references, and the bytes are read from the inbox
+ * in a link: a button's `href`, or the address of a link inside words. Nothing here reads file bytes: the proposal keeps references, and the bytes are read from the inbox
  * when a preview or a publish commits them.
  */
 
 const REF = /^upload:([a-z0-9]{8})$/;
+/** A PDF a link inside words goes to: `[our prices](upload:<id>)`. */
+const REF_IN_WORDS = /\]\(upload:([a-z0-9]{8})\)/g;
 const DAY_MS = 86_400_000;
 /** An upload must outlive the proposal (3 days), so a waiting proposal never loses its file to expiry. */
 const MIN_DAYS_LEFT = 3;
@@ -55,7 +57,7 @@ export type ResolvedUploads =
   | { ok: false; problems: string[] };
 
 export const hasUploadRef = (value: unknown): boolean => {
-  if (typeof value === "string") return REF.test(value);
+  if (typeof value === "string") return REF.test(value) || value.search(REF_IN_WORDS) >= 0;
   if (Array.isArray(value)) return value.some(hasUploadRef);
   return isObject(value) && Object.values(value).some(hasUploadRef);
 };
@@ -121,13 +123,19 @@ export async function resolveUploads(
     return value;
   }
 
+  async function inWords(page: string, text: string): Promise<string> {
+    let out = text;
+    for (const [written, id] of text.matchAll(REF_IN_WORDS)) out = out.replaceAll(written, `](${await swap(page, id, `upload:${id}`, "href")})`);
+    return out;
+  }
+
   async function walk(page: string, value: unknown): Promise<unknown> {
     if (Array.isArray(value)) return Promise.all(value.map((item) => walk(page, item)));
     if (!isObject(value)) return value;
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
       const match = typeof item === "string" && (key === "src" || key === "href") ? REF.exec(item) : null;
-      out[key] = match ? await swap(page, match[1], item as string, key) : await walk(page, item);
+      out[key] = match ? await swap(page, match[1], item as string, key) : typeof item === "string" ? await inWords(page, item) : await walk(page, item);
     }
     return out;
   }

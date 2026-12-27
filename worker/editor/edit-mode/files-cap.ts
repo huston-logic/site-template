@@ -11,12 +11,14 @@ export const FILES_FULL = `One publish can carry ${NEW_FILES_PER_PUBLISH} new ph
 export const FILES_FULL_MANY = `One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Publish what you have, then add more.`;
 
 const REF = /^upload:([a-z0-9]{8})$/;
+const REF_IN_WORDS = /\]\(upload:([a-z0-9]{8})\)/g;
 
-/** The upload ids a value refers to, found where publish looks for them (`resolveUploads`): under a `src` or `href` key. */
+/** The upload ids a value refers to, found where publish looks for them (`resolveUploads`): under a `src` or `href` key, and in a link inside words. */
 export function uploadRefs(value: unknown, key = "", found: Set<string> = new Set()): Set<string> {
   if (typeof value === "string") {
     const match = key === "src" || key === "href" ? REF.exec(value) : null;
     if (match) found.add(match[1]);
+    for (const [, id] of value.matchAll(REF_IN_WORDS)) found.add(id);
   } else if (Array.isArray(value)) {
     for (const item of value) uploadRefs(item, "", found);
   } else if (isObject(value)) {

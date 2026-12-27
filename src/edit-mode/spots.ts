@@ -72,3 +72,12 @@ export function newAnchor(heading: string, taken: ReadonlySet<string>): string {
   }
 }
 
+
+/**
+ * What a link inside words says in place of a section's address while the words are being saved: `/services#new--spot`. The Worker (and
+ * the demo) writes the section's own address there. No heading makes an address with two hyphens in a row, so it is never a real one.
+ */
+export const NEW_SPOT = "new--spot";
+
+/** The words with the section's address in every link that waits for one. */
+export const withSpot = (words: string, page: string, href: string): string => words.replaceAll(`](${page}#${NEW_SPOT})`, `](${href})`);

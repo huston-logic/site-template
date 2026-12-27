@@ -23,7 +23,7 @@ export const SHARED_RULES = [
   { global: "HLJobWords", entry: "src/edit-mode/job-words.ts", exports: ["jobIn"] },
   { global: "HLNewPage", entry: "src/edit-mode/new-page-words.ts", exports: ["newPageWords"] },
   { global: "HLNudges", entry: "src/nudges/rules.ts", exports: ["NUDGE_SAID", "NUDGE_SMALL", "nudgesFor", "pickNudges"] },
-  { global: "HLSpots", entry: "src/edit-mode/spots.ts", exports: ["newAnchor"] },
+  { global: "HLSpots", entry: "src/edit-mode/spots.ts", exports: ["NEW_SPOT", "newAnchor", "withSpot"] },
   { global: "HLSteps", entry: "src/edit-mode/step-words.ts", exports: ["askStepLabel", "changedLine", "stepSentence"] },
   { global: "HLShows", entry: "src/edit-mode/shows-where.ts", exports: ["showsWhere"] },
   { global: "HLClosure", entry: "src/settings/closure-sentence.ts", exports: ["closureName", "closureNotice", "currentSpecialHours", "formatSpecialHours", "isDay", "parseClosure", "shortDate", "specialHoursChanges", "specialHoursProblems", "withSpecialHours"] },

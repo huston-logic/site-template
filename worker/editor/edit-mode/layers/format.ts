@@ -373,13 +373,9 @@ export const FORMAT_SCRIPT = String.raw`
 
   /* ---------- a link in words: the address comes from Where it goes ---------- */
 
-  /* The ONE way from words to the Where it goes screen: o is { now, sub, pick(href, control, err) }. */
+  /* The one way from words to the Where it goes screen (layers/buttons.ts, whereView): o is { now, sub, save(dest, tell, control), off(tell, control) }. */
   function askWhere(ctx, o) {
     openSheet(Object.assign({}, ctx, { words: o }), "goes");
-    if (!o.now) return;
-    var off = button("Take the link off", "", function () { o.pick("", off, sh.body.querySelector("[role=alert]")); });
-    off.setAttribute("data-act", "unlink");
-    sh.body.appendChild(off);
   }
   /* The words are saved first, as for a button; then the address is picked, and the words saved again with it. */
   function fmLink() {
@@ -409,13 +405,18 @@ export const FORMAT_SCRIPT = String.raw`
       askWhere(ctx, {
         now: now,
         sub: "\u201c" + cutWords(words4, 48) + "\u201d",
-        pick: function (href, control, err) { fmPickAddress(slot, words4, nth, href, control, err); }
+        save: function (dest, tell2, control) { fmPickAddress(slot, words4, nth, dest, tell2, control); },
+        off: function (tell2, control) { fmPickAddress(slot, words4, nth, null, tell2, control); }
       });
     };
     if (s.card) cardDone(next);
     else finishEdit(true, next);
   }
-  function fmPickAddress(slot, words4, nth, href, control, err) {
+  /* dest is a place from Where it goes, or null to take the link off. A section has no address of its own until the Worker gives it one,
+     so the words carry a stand-in for it (src/edit-mode/spots.ts) and come back with the real one. */
+  function fmPickAddress(slot, words4, nth, dest, tell2, control) {
+    if (control && control.getAttribute("aria-disabled") === "true") return;
+    var href = dest === null ? "" : dest.spot ? dest.spot.page + "#" + HLSpots.NEW_SPOT : dest.href;
     var box = el("div", "");
     formatBox(box, slot.field);
     renderText(box, visible(slot, shown(slot)));
@@ -429,7 +430,7 @@ export const FORMAT_SCRIPT = String.raw`
       }
       return false;
     });
-    var fail = function (message) { if (control) control.removeAttribute("aria-disabled"); if (err) err.textContent = message; };
+    var fail = function (message) { if (control) control.removeAttribute("aria-disabled"); tell2(message); };
     if (!found) { fail("Those words have changed. Close this and pick them again."); return; }
     found.forEach(function (c) {
       c.h = href || null;
@@ -438,7 +439,7 @@ export const FORMAT_SCRIPT = String.raw`
     var raw = fmWritten(box, lines);
     if (raw === null) { fail("A link can't go on those words with that address."); return; }
     if (control) control.setAttribute("aria-disabled", "true");
-    commitText(slot, postedFor(slot, raw)).then(function (r) {
+    commitText(slot, postedFor(slot, raw), dest && dest.spot ? { spot: dest.spot } : null).then(function (r) {
       if (!r.ok) { fail(r.message); return; }
       closeSheet({ noFocus: true });
       paintAll();

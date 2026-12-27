@@ -4,6 +4,7 @@
 import type { EditableField } from "../../../src/edit-mode/fields.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { altProblem, duplicateSeoProblems, linkProblem, vagueLinkProblem, type SeoEntry } from "../../../src/blocks/validate.ts";
+import { linksInWords } from "../../../src/lib/marks.ts";
 import { isEmail, isPhone } from "../../../src/settings/business.ts";
 import { isObject } from "../json.ts";
 
@@ -71,8 +72,8 @@ export function linkRefusal(href: string, site: RuleSite): string | null {
   return shape === null ? null : RULE_WORDS.notHttps;
 }
 
-/** Why the owner's value cannot be kept, or null. `target` is the page or document, `pointer` the edit's own. */
-export function ruleRefusal(edit: { target: string; pointer: string; field: EditableField; value: unknown }, site: RuleSite): string | null {
+/** Why the owner's value cannot be kept, or null. `target` is the page or document, `pointer` the edit's own, `current` the value there now. */
+export function ruleRefusal(edit: { target: string; pointer: string; field: EditableField; value: unknown; current?: unknown }, site: RuleSite): string | null {
   const { target, pointer, field, value } = edit;
   if (field.kind === "image") {
     if (!isObject(value) || typeof value.alt !== "string") return null;
@@ -94,6 +95,15 @@ export function ruleRefusal(edit: { target: string; pointer: string; field: Edit
   }
   if (page && pointer === "/menu/label") return vagueLinkProblem(value, "") === null ? null : RULE_WORDS.menuName(value.trim());
   if (page && pointer.endsWith("/href")) return linkRefusal(value, site);
+  // A link in the words is judged as a button's place is. One that was there already is left to the content check.
+  if (page && field.kind === "text" && field.format?.includes("link")) {
+    const before = typeof edit.current === "string" ? linksInWords(edit.current) : [];
+    for (const href of linksInWords(value)) {
+      const no = before.includes(href) ? null : linkRefusal(href, site);
+      if (no !== null) return no;
+    }
+    return null;
+  }
   // Only a button's own label is judged by the validator; a booking button's words are a plain text field there.
   if (page && pointer.endsWith("/label") && field.word === "Button") return vagueLinkProblem(value, "") === null ? null : RULE_WORDS.button;
   return null;

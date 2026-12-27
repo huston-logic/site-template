@@ -74,8 +74,8 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   }
 
   /* **Where it goes**: one plain row for each kind of place. opts: { now: the address now or "", sub, root: this is the sheet's first
-     screen, backTo, save: function (dest, tell) }. dest is { href } or { spot: { page, block }, words }. The screen is the same for a
-     button and for a link inside words: only save differs. */
+     screen, backTo, save: function (dest, tell, control), off }. dest is { href } or { spot: { page, block }, words }. The screen is the
+     same for a button and for a link inside words: only save differs, and off (words only) takes the link away again. */
   function whereView(opts) {
     var now = opts.now || "";
     var links = linkTo();
@@ -184,11 +184,17 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     err = el("p", "err");
     err.setAttribute("role", "alert");
     nodes.push(err);
+    if (opts.off && now !== "") {
+      var off = button("Take the link off", "", function () { opts.off(tell, off); });
+      off.setAttribute("data-act", "unlink");
+      nodes.push(off);
+    }
     showView({ id: opts.root ? "goes" : "where", title: now === "" ? "Where it goes" : "Change where it goes", sub: opts.sub, nodes: nodes, backTo: opts.backTo || null, form: true });
   }
 
-  /* A button that is on the page: the place saves at once, as one change. */
+  /* A button that is on the page: the place saves at once, as one change. A link in words brings its own saving (layers/format.ts, askWhere). */
   linkView = function (ctx) {
+    if (ctx.words) { whereView(Object.assign({ root: true }, ctx.words)); return; }
     var slot = ctx.slot;
     var busy = false;
     whereView({ now: currentHref(slot) || "", sub: quoted(slot), root: true, save: function (dest, tell) {

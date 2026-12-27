@@ -144,6 +144,15 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
   var tryButtonsApi = tryApi;
   tryApi = function (method, url, body) {
     if (method === "POST" && /\/draft$/.test(String(url)) && body && (body.pointer === "/menu" || body.pointer === MENU_KEY)) return Promise.resolve(trySaveMenu(body));
-    if (method === "POST" && /\/draft$/.test(String(url)) && body && body.spot) return Promise.all([tryPage(), trySite()]).then(function (got) { tryPageNow = got[0]; return trySaveHref(got[1], body); });
+    if (method === "POST" && /\/draft$/.test(String(url)) && body && body.spot) return Promise.all([tryPage(), trySite()]).then(function (got) {
+      tryPageNow = got[0];
+      if (/\/href$/.test(String(body.pointer))) return trySaveHref(got[1], body);
+      /* A link inside words: the section's address goes where the words wait for it, as the Worker does it. */
+      var made = trySpotHref(body.spot);
+      if (made.problem) return tryRefuse(made.problem);
+      var said = HLSpots.withSpot(String(body.value), body.spot.page, made.value);
+      var res = trySave(got[0], Object.assign({}, body, { value: said }));
+      return res.ok ? Object.assign(res, { value: said }) : res;
+    });
     return tryButtonsApi(method, url, body);
   };`;

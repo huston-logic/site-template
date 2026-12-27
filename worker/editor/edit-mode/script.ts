@@ -1661,11 +1661,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function commitTextOne(slot, posted, more) {
     return api("POST", "/owner/edit/draft", Object.assign({ page: slot.target, pointer: slot.ptr, value: posted }, more || {})).then(function (res) {
       if (!res.ok) return { ok: false, message: words(res.problems, res.message || "That could not be saved.") };
+      /* The words as they were kept: a link to a section comes back with that section's address. */
+      if (typeof res.value === "string") posted = res.value;
       var before = beforeOf(slot);
       if (same(posted, before)) delete edits[slot.full];
       else edits[slot.full] = { page: slot.target, pointer: slot.ptr, value: posted, before: before, label: changeName(slot.field) };
       st.draft.count = res.count;
-      return { ok: true, changed: !!edits[slot.full] };
+      return { ok: true, changed: !!edits[slot.full], value: posted };
     });
   }
   /* What to post for the words typed: blank is an emptied line, and a button's arrow goes back on the end. */
@@ -3867,80 +3869,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var e = edits[hrefPointer(slot)];
     return e ? e.value : slot.hrefOrig;
   }
-  /* Where a button goes: one of this site's pages or a web address, saved as a draft change of the button's link. */
-  function linkView(ctx) {
-    var slot = ctx.slot;
-    /* A link in words brings its own address and its own saving (layers/format.ts, askWhere). */
-    var own = ctx.words || null;
-    var now = own ? own.now : currentHref(slot) || "";
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
-    var go = el("p", "snote", /^(tel|mailto):/i.test(now) ? placeOf(now) + "." : "Goes to: " + placeOf(now));
-    var host = el("div", "");
-    var save = function (value, control) {
-      err.textContent = "";
-      if (own) { own.pick(value, control, err); return; }
-      if (control) control.setAttribute("aria-disabled", "true");
-      api("POST", "/owner/edit/draft", { page: slot.target, pointer: hrefPointer(slot), value: value }).then(function (res) {
-        if (control) control.removeAttribute("aria-disabled");
-        if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return; }
-        var hp = hrefPointer(slot);
-        /* The page shows the link as the build wrote it (a booking link, say), so the file's value can differ from it: the
-           server's answer decides whether an edit is kept, and the next state brings its own before. */
-        var before = edits[hp] ? edits[hp].before : pubs[hp] ? pubs[hp].value : slot.hrefOrig;
-        if (same(value, before) && res.count < (st.draft.count || 0)) delete edits[hp];
-        else edits[hp] = { page: slot.target, pointer: hp, value: value, before: before, label: changeName(slot.field) + " link" };
-        st.draft.count = res.count;
-        closeSheet({ noFocus: true });
-        paintAll();
-        update();
-        stopOf(slot.node).focus({ preventScroll: true });
-        pop(slot.node);
-        announce(CHANGED);
-      }).catch(function (e) {
-        if (control) control.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
-      });
-    };
-    var pages = (st && st.pages) || [];
-    if (pages.length > 0) {
-      var group = el("div", "grp");
-      group.setAttribute("role", "group");
-      group.setAttribute("aria-labelledby", "hl-goes-label");
-      var lab = el("p", "cl", "One of your pages");
-      lab.id = "hl-goes-label";
-      group.appendChild(lab);
-      pages.forEach(function (p) {
-        var b = button(p.name, "act", function () { save(p.path, b); });
-        b.setAttribute("aria-pressed", String(p.path === now));
-        group.appendChild(b);
-      });
-      host.appendChild(group);
-    }
-    var url = el("input", "");
-    url.id = "hl-goes-url";
-    url.setAttribute("type", "url");
-    url.setAttribute("maxlength", "300");
-    url.setAttribute("placeholder", "https://");
-    url.setAttribute("autocomplete", "off");
-    var ulab = el("label", "fld", "Web address");
-    ulab.setAttribute("for", url.id);
-    if (/^https:\/\//.test(now)) url.value = now;
-    var use = button("Use this address", "primary", function () {
-      /* An address typed without its https:// just works, as in the other address boxes. */
-      var v = HLAddress.tidyAddress(url.value);
-      if (!/^https:\/\/\S+$/.test(v) || v.length > 300) { err.textContent = "Type a web address that starts with https:// and is at most 300 characters."; url.setAttribute("aria-invalid", "true"); url.focus({ preventScroll: true }); return; }
-      url.removeAttribute("aria-invalid");
-      save(v, use);
-    });
-    var acts = el("div", "acts");
-    acts.appendChild(use);
-    host.appendChild(ulab);
-    host.appendChild(url);
-    host.appendChild(acts);
-    go.hidden = !!own && now === "";
-    showView({ id: "goes", title: own && now === "" ? "Where it goes" : "Change where it goes", sub: own ? own.sub : quoted(slot), nodes: [go, host, err] });
-  }
+  /* Where it goes, for a button and for a link in words: layers/buttons.ts draws it. */
+  function linkView() {}
   function newView(ctx) {
     var host = el("div", "");
     newAdds(host, ctx, false);
@@ -6058,13 +5988,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
   }
   /* Every save of words goes through here, so the offer follows wherever they are typed. */
-  function commitText(slot, typed) {
+  /* more: what goes along with the words (the section a link in them goes to). */
+  function commitText(slot, typed, more) {
     /* The words are shown as they are kept: tidied, unless they are what the site has now (the draft route does the same). */
     var posted = typed === slot.field.value ? typed : HLPristine.tidyWords(typed, marksOf(slot.field).indexOf("newline") >= 0);
     var current = edits[slot.full] ? edits[slot.full].value : pubs[slot.full] ? pubs[slot.full].value : slot.field.value;
-    return commitTextOne(slot, posted, session && session.tick ? { consent: session.tick.checked } : null).then(function (r) {
+    return commitTextOne(slot, posted, session && session.tick ? { consent: session.tick.checked } : more || null).then(function (r) {
       /* Words in an item or section the owner added start as a copy, so the copy's own words are never asked about. The offer waits a moment: the words are still open now. */
-      if (r.ok && slot.field.kind === "text" && !/\/@[A-Za-z0-9]+\//.test(String(slot.full))) window.setTimeout(function () { offerSame({ page: slot.target, pointer: slot.ptr }, current, posted); }, 0);
+      if (r.ok && slot.field.kind === "text" && !/\/@[A-Za-z0-9]+\//.test(String(slot.full))) window.setTimeout(function () { offerSame({ page: slot.target, pointer: slot.ptr }, current, r.value === undefined ? posted : r.value); }, 0);
       return r;
     });
   }
