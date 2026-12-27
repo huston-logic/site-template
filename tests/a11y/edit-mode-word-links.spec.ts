@@ -107,7 +107,7 @@ for (const demo of [false, true]) {
     else await openOwnerDemo(page, browserName, ["faq"], {});
     const seen = watch(page);
     const faq = page.locator('[data-block="faq"]');
-    await activate(page, page.getByRole("button", { name: "Add a question", exact: true }), touch);
+    await activate(page, page.getByRole("button", { name: /^Add a question to / }), touch);
     const card = page.locator("dialog.card[open]");
     const box = card.getByRole("textbox");
     const format = card.getByRole("group", { name: "Format" });
