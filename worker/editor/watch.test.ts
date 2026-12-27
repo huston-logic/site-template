@@ -47,7 +47,7 @@ test("the email is plain text, to the agency's address, with the reasons and bot
   const { ok, sent } = await send(config({ agencyEmail: "hello@agency.example" }), { RESEND_API_KEY: "re_test" });
   assert.equal(ok, true);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].key, "change-12-stopped");
+  assert.equal(sent[0].key, "example-site-change-12-stopped");
   assert.equal(sent[0].body.from, "Example Co website <owner@example.test>");
   assert.deepEqual(sent[0].body.to, ["hello@agency.example"]);
   assert.equal(sent[0].body.html, undefined);
