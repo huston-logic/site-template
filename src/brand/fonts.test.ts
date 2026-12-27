@@ -35,15 +35,17 @@ test("fontsModule starts with the generated-file header", () => {
   assert.match(fontsModule({ display: "outfit", body: "inter", accent: "newsreader" }), /^\/\/ Generated from src\/content\/brand\.json by `npm run sync:config`; do not edit by hand\.\n/);
 });
 
-// A fixed-brand site's src/lib/fonts.ts is its own hand-written code, so it is not the generated defaults: this site's setting
+// A fixed-brand site's src/lib/fonts.ts is its own hand-written code, so it is not the generated file: this site's setting
 // decides which of the two it must be (docs/TEMPLATE.md, "A fixed brand").
-test("the committed src/lib/fonts.ts is the generated defaults, or the site's own code when fixedBrand is true", () => {
+test("the committed src/lib/fonts.ts is generated from brand.json, or the site's own code when fixedBrand is true", () => {
   const committed = readFileSync(new URL("../lib/fonts.ts", import.meta.url), "utf8");
+  // The fonts the site has today, which its owner may change: never the template's three by name.
+  const { fonts: chosen } = JSON.parse(readFileSync(new URL("../content/brand.json", import.meta.url), "utf8")) as { fonts: Parameters<typeof fontsModule>[0] };
   if (siteConfig.fixedBrand === true) {
     assert.match(committed, /export const fontVariables\b/, "a fixed brand's fonts.ts exports fontVariables");
-    assert.notEqual(fontsModule({ display: "outfit", body: "inter", accent: "newsreader" }), committed);
+    assert.notEqual(fontsModule(chosen), committed);
   } else {
-    assert.equal(fontsModule({ display: "outfit", body: "inter", accent: "newsreader" }), committed);
+    assert.equal(fontsModule(chosen), committed);
   }
 });
 

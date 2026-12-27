@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Context } from "../blocks/validate.ts";
-import seed from "../content/business.json" with { type: "json" };
+import seed from "../../worker/editor/fixtures/src/content/business.json" with { type: "json" };
 import { formatHours, SOCIAL_NETWORKS, telHref, validateBusiness, type BusinessData, type Hours } from "./business.ts";
 
 const ctx: Context = { repo: { imageExists: () => true, fileExists: () => true }, pages: null };
@@ -25,7 +25,7 @@ const good: BusinessData = {
   social: [{ network: "instagram", url: "https://www.instagram.com/ridgeline" }],
 };
 
-test("the shipped business.json passes (placeholders allowed)", () => {
+test("the business.json a new site starts with passes (placeholders allowed)", () => {
   assert.deepEqual(validateBusiness(seed, ctx), []);
 });
 
