@@ -14,26 +14,26 @@ Brief: Grant's message of 27 December. Design: `docs/superpowers/specs/2026-12-2
 - The questionnaire (hustonlogic.com, step 2B): design, plan and shared shapes pushed on
   `claude/start-questionnaire-1`.
 
-## Paused at 09:34 UTC, resumed at 09:56 UTC (the table is the state at the pause; every builder was restarted from its saved commit)
+## In flight (10:55 UTC; the run was paused 09:34 to 09:56 at Grant's word)
 
-Every builder was stopped and its unfinished work saved as a commit titled "Work in progress at the pause (not
-checked)" on its own branch, pushed. On resume each builder carries on from that commit.
+`main` holds another session's pull requests 149, 150 and 151; they are merged into this run's branches.
 
-| What | Branch | State at the pause |
+| What | Branch | State |
 | --- | --- | --- |
-| Pull request 1, the sweep and the rule | `claude/b13-a1` | done, merged into the session branch |
-| Pull request 1, a stopped change | `claude/b13-a2` | done (with its follow-up), merged into the session branch |
-| Pull request 1, copies, the snapshot and the busy owner | `claude/b13-a3` | an Opus builder, mid-work (docs and proposals left) |
-| Pull request 2, button rows in the sections | `claude/b13-pr2a` | a Sonnet builder, early |
-| Pull request 3, the Format marks (the site's side) | `claude/b13-pr3a` | a Sonnet builder, early (tests first) |
-| Pull request 4, a request reaches a person, one name for each thing | `claude/b13-pr4` | a Sonnet builder, mid-work |
-| Pull request 6, Build it for me | `claude/b13-pr6` | an Opus builder, mid-work |
-| The questionnaire (hustonlogic.com) | `claude/start-questionnaire-1` | integrated; a fix round, four of five items in |
+| Pull request 1 (an owner's change never fails a check) | `claude/sharp-ramanujan-45ld2c` | all three parts merged; `npm run check` passes (the busy owner's checks included); the reviews found 14 things, two of them ways a stopped change could still lose edits; two builders are fixing them (`claude/b13-a2`, `claude/b13-a3`) |
+| Pull request 2, button rows in the sections | `claude/b13-pr2a` | done, design reviewed from screenshots |
+| Pull request 2, buttons, links, menu and titles in the editor | `claude/b13-pr2b` | a Sonnet builder, working |
+| Pull request 3, the Format marks (the site's side) | `claude/b13-pr3a` | done |
+| Pull request 3, the Format row in the editor | `claude/b13-pr3b` | a Sonnet builder, working |
+| Pull request 4, a request reaches a person, one name for each thing | `claude/b13-pr4` | a Sonnet builder, working |
+| Pull request 6, Build it for me | `claude/b13-pr6` | done (off everywhere, proved on the fake GitHub only) |
+| The questionnaire (hustonlogic.com) | `claude/start-questionnaire-1` | built, integrated, `main` merged in, checks pass; the reviews found 22 things; a builder is fixing them; then the pull request |
 
-The session branch holds pull requests 149, 150 and 151 from `main` (another session's), and the first two parts of pull
-request 1; `npm run check:fast` passed on it before 150 was merged in.
+Not started: pull request 5 (ask for anything) and 7 (the proof round). Plan for opening: pull request 1 alone; then 2, 3, 4
+and 6 as one pull request (the taps); then 5 and 7 (the asks and the proof).
 
-Not started: the editor halves of pull requests 2 and 3, pull request 5 (ask for anything) and 7 (the proof round).
+Things the main session must not lose are in the scratchpad file `followups.md` (dead ends the busy owner found, three real
+faults on hustonlogic.com for its port, what each later builder must add to the abilities list).
 
 ## Next, in order
 
