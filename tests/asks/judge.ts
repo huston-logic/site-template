@@ -112,8 +112,7 @@ export async function judge(entry: AskCase, calls: readonly ToolCall[]): Promise
   const failed = await publish(rig);
   if (failed) problems.push(failed);
   const after = filesOf(rig);
-  const content = request.messages[0].content;
-  const known = new Set(numbers(`${entry.ask} ${entry.answer ?? ""} ${typeof content === "string" ? content : (content[0]?.text ?? "")}`));
+  const known = new Set(numbers([entry.ask, entry.answer ?? "", ...Object.values(before).flatMap(texts)].join(" ")));
   const was = new Set(Object.values(before).flatMap(texts));
   // Settings and addresses are judged by the case; a number in words a visitor reads has to come from somewhere.
   if (entry.check !== "35") for (const text of Object.entries(after).flatMap(([path, file]) => (path === "brand.json" ? [] : texts(file)))) {
