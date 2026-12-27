@@ -5,11 +5,13 @@ const MAX_NAME = 80;
 /** A name made plain: control and bracket characters removed, spaces collapsed, at most 80 characters, never empty. */
 export function cleanLabel(text: string, kind: UploadKind): string {
   const plain = text
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, " ")
     .replace(/[[\]]/g, "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_NAME)
+    // The cut can leave the first half of a two-part character, which cannot be encoded again.
+    .replace(/[\ud800-\udbff]$/, "")
     .trim();
   return plain || (kind === "photo" ? "Photo" : "Document");
 }
