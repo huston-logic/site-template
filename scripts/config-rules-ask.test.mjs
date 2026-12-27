@@ -1,7 +1,7 @@
 // Tests for the ask box's settings (`editor.editMode.ai`) in scripts/config-rules.mjs. Fixture configs only.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { configProblems, wranglerText } from "./config-rules.mjs";
+import { configProblems, configWarnings, wranglerText } from "./config-rules.mjs";
 
 const ai = (overrides = {}) => ({ enabled: true, model: "claude-haiku-5-5", monthlyCredits: 100, dailyCredits: 30, ...overrides });
 
@@ -111,4 +111,21 @@ test("the ask box on while the editor is off is a problem; Edit mode on with the
   assert.deepEqual(configProblems(c), []);
   const on = site({ enabled: true, ai: { enabled: true, model: "claude-haiku-5-5", monthlyCredits: 100, dailyCredits: 30, bigAsks: { perMonth: 0, selfServe: false } } }, { enabled: false });
   assert.match(configProblems(on)[0], /ai\.enabled is true, but editor\.enabled is not/);
+});
+
+describe("Build it for me: its other settings", () => {
+  const on = ai({ bigAsks: { perMonth: 2, selfServe: false } });
+  test("the checks a build waits for are a list of names, or left out", () => {
+    for (const requiredChecks of [undefined, ["check", "a11y"]]) assert.deepEqual(configProblems(site({ enabled: true, ai: on }, { requiredChecks })), []);
+    for (const requiredChecks of [[], "check", [""], [" check"], [1], null]) assert.match(configProblems(site({ enabled: true, ai: on }, { requiredChecks }))[0], /editor\.requiredChecks must be a list of check names/);
+  });
+  test("on with no preview address is worth saying", () => {
+    const agencyEmail = "hello@agency.example";
+    assert.deepEqual(configWarnings(site({ enabled: true, ai: on }, { agencyEmail })), []);
+    assert.match(configWarnings(site({ enabled: true, ai: on }, { agencyEmail, workersSubdomain: null }))[0], /Build it for me is not offered/);
+    assert.deepEqual(configWarnings(site({ enabled: true, ai: ai() }, { agencyEmail, workersSubdomain: null })), []);
+  });
+  test("turning it on changes nothing in wrangler.jsonc", () => {
+    assert.equal(wranglerText(site({ enabled: true, ai: on })), wranglerText(site({ enabled: true, ai: ai() })));
+  });
 });

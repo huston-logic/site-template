@@ -1,10 +1,13 @@
-// Big builds (design 2026-12-13-edit-mode-big-asks-design.md, B9) with the mock runner: off means 404 and nothing shown; on, the say-back
+// Build it for me (design 2026-12-13-edit-mode-big-asks-design.md, B9) with the mock runner (the real one is big-runner.test.ts): off means 404 and nothing shown; on, the say-back
 // offers a preview, the progress lines run, the preview link is checked, Accept and Drop work, and the month's count is taken and given
 // back. The fake KV is strict: a second write to one key in a request fails the test. No network, no real runner.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskAnswer, BigAnswer } from "./edit-mode/ask/contract.ts";
-import { SIZE_TOOL } from "./edit-mode/ask/contract.ts";
+import { ASK_MARKER, SIZE_TOOL } from "./edit-mode/ask/contract.ts";
+import { ASK_SCRIPT } from "./edit-mode/ask-script.ts";
+import { BIG_BUILD_SCRIPT } from "./edit-mode/layers/big-build.ts";
+import { EDIT_SCRIPT } from "./edit-mode/script.ts";
 import { MOCK_PREVIEW_URL, mockRunner, safePreviewUrl, type BigStatus, type MockRunner } from "./edit-mode/ask/big-build.ts";
 import { accessToken, makeOwnerRig, RIG_SITE, toolReply, type OwnerRig } from "./edit-mode-rig.ts";
 import { seedFiles } from "./test-support.ts";
@@ -42,9 +45,16 @@ test("off (perMonth 0): the say-back carries no allowance and every big route is
   // The editor script has no boot flag for it.
   const script = await (await r.handle(new Request(`${RIG_SITE}/owner/edit/editor.js`, { headers: await headers() }))).text();
   assert.doesNotMatch(script, /"big":true/);
+  // And none of its code: the script is the ask box's own, word for word.
+  assert.equal(script.split("\n").slice(1).join("\n"), EDIT_SCRIPT.replace(ASK_MARKER + "\n", ASK_SCRIPT + "\n"));
+  assert.doesNotMatch(script, /ask\/big|Build it for me|bigpanel|bigruns/);
+  // Nor does a state answer mention a build.
+  const state = await get<{ ask: Record<string, unknown> }>(r, "/owner/edit/status");
+  assert.equal("build" in state.body.ask, false);
+  assert.equal(said.body.message, "This needs Huston Logic to build.");
 });
 
-test("on without an injected runner (as in production): the routes are 404 and nothing is offered", async () => {
+test("on without a runner (the editor's GitHub settings or the preview address missing): the routes are 404 and nothing is offered", async () => {
   const r = await rig(2);
   const said = await bigAsk(r);
   assert.equal(said.body.bigBuild, undefined);
@@ -59,6 +69,7 @@ test("on: the big say-back offers the allowance, and start, status, ready and ac
   assert.deepEqual({ ...said.body.bigBuild, renews: "x" }, { perMonth: 2, left: 2, renews: "x" });
   const script = await (await r.handle(new Request(`${RIG_SITE}/owner/edit/editor.js`, { headers: await headers() }))).text();
   assert.match(script, /"big":true/);
+  assert.equal(script.split("\n").slice(1).join("\n"), EDIT_SCRIPT.replace(ASK_MARKER + "\n", () => ASK_SCRIPT + "\n" + BIG_BUILD_SCRIPT));
 
   const started = await start(r);
   assert.equal(started.status, 200);
@@ -117,7 +128,7 @@ test("only an https preview link is shown; anything else ends the build as faile
     const found = await status(r);
     assert.equal(found.body.state, "failed", String(bad));
     assert.equal(found.body.previewUrl, undefined);
-    assert.equal(found.body.message, "Couldn't finish: nothing was changed");
+    assert.equal(found.body.message, "Couldn't finish. Nothing changed and it wasn't counted.");
     assert.equal(found.body.bigBuild?.left, 2);
     assert.ok(runner.calls.some((call) => call.startsWith("drop:")));
   }
@@ -145,7 +156,7 @@ test("the month's count: taken at start, refused at the limit, given back when t
   assert.match(third.body.bigBuild?.renews ?? "", /^[A-Z][a-z]+ 1$/);
   const refused = await start(r);
   assert.equal(refused.status, 429);
-  assert.match(refused.body.message, /^You have used all 1 big builds this month\. They renew on [A-Z][a-z]+ 1\.$/);
+  assert.match(refused.body.message, /^You have used this month's build\. It renews on [A-Z][a-z]+ 1\.$/);
   assert.equal(runner.calls.filter((call) => call === "start").length, 2);
 });
 
@@ -157,6 +168,19 @@ test("a start the runner refuses costs nothing and keeps the write-up to send", 
   assert.match(failed.body.message, /wasn't counted/);
   assert.equal((await bigAsk(r)).body.bigBuild?.left, 2);
   assert.equal((await post(r, "/owner/edit/ask/send", {})).status, 200);
+});
+
+test("another owner's build in flight keeps a second from starting; one that waits for its owner does not", async () => {
+  const runner = mockRunner({ script: [{ state: "building" }] });
+  const r = await rig(3, runner);
+  r.t.kv.store.set("bigruns", { value: JSON.stringify([{ id: "9", owner: "someone-else" }]), ttl: undefined });
+  await bigAsk(r);
+  const refused = await start(r);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.message, "Another build on this site is still going. Try again when it is ready.");
+  r.t.kv.store.set("bigruns", { value: JSON.stringify([{ id: "9", owner: "someone-else", rests: true }]), ttl: undefined });
+  assert.equal((await start(r)).status, 200);
+  assert.equal(JSON.parse(r.t.kv.store.get("bigruns")?.value ?? "[]").length, 2);
 });
 
 test("one build at a time, nothing to build without a big ask, and a status with no build says so", async () => {

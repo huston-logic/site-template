@@ -1,13 +1,13 @@
-// Big builds (docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md, B9): a big ask built as a preview the owner accepts or drops.
-// This file is the thin, switched-off front: the BigBuildRunner interface, a scripted mock runner (used by every test and by no site), and
-// the desk that counts the month's builds in EDITOR_KV and answers the four routes. The real runner (issue, label, pull request and
-// checks through the editor's GitHub App) is not built here, and production injects none, so every route is a 404 until one exists.
-// The owner's words go to the runner as data only; the desk never puts them in a log, a key or an answer.
+// Build it for me (docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md, B9, and 2026-12-27-edit-mode-build-13-design.md, section
+// 9): something new built as a preview the owner accepts or drops. Off while `bigAsks.perMonth` is 0. This file is the desk: the
+// BigBuildRunner interface, a scripted mock runner for the tests, and the counts, the lines and the four routes' answers, kept in
+// EDITOR_KV. The real runner is big-runner.ts. The owner's words go to the runner as data only; the desk never puts them in a log, a
+// key or an answer.
 import { log } from "../../../env.ts";
 import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
 import type { Owner } from "../../types.ts";
-import { BIG_STATES, type BigAnswer, type BigAsksSettings, type BigState } from "./contract.ts";
+import { BIG_STATES, type BigAnswer, type BigAsksSettings, type BigNow, type BigState } from "./contract.ts";
 import { monthStamp } from "./meter.ts";
 import { RequestKv } from "./request-kv.ts";
 
@@ -21,18 +21,31 @@ export interface BigStartInput {
 }
 
 export interface BigStatus {
-  state: BigState;
+  /** "live": it was merged on GitHub. "dropped": it was dropped, and this desk had not heard. */
+  state: BigState | "live" | "dropped";
   /** ready: where the preview is. The desk accepts only an https address. */
   previewUrl?: string;
-  message?: string;
+  /** Nothing will move, but the timer should ask once more: an email has not gone. */
+  again?: true;
+}
+
+/**
+ * accepted: a person merges it. waiting: it goes live once the rules allow it (`selfServe`). merged: it is on its way. held: it could not
+ * go live by itself, and Huston Logic has been told. moved: it is not what the owner looked at, so nothing was accepted. failed and
+ * dropped: it had ended already.
+ */
+export interface AcceptResult {
+  state: "accepted" | "waiting" | "merged" | "held" | "moved" | "failed" | "dropped";
 }
 
 /** accept and drop must be safe to repeat for the same id (a retry after a failed save): a second call is a no-op success. */
 export interface BigBuildRunner {
   start(input: BigStartInput): Promise<{ id: string }>;
   status(id: string): Promise<BigStatus>;
-  accept(id: string): Promise<void>;
-  drop(id: string): Promise<void>;
+  /** No answer means accepted. */
+  accept(id: string): Promise<AcceptResult | void>;
+  /** "live" when it can no longer be dropped: it is on the site. */
+  drop(id: string): Promise<{ state: "live" } | void>;
 }
 
 export interface MockRunnerOptions {
@@ -100,17 +113,24 @@ export function mockRunner(options: MockRunnerOptions = {}): MockRunner {
   };
 }
 
-/** The progress lines the owner reads (B9). */
+/** The progress lines the owner reads. */
 export const BIG_LINES: Record<BigState, string> = {
   queued: "Queued",
   building: "Building",
   checks: "Checks running",
   ready: "Ready: open the preview",
-  failed: "Couldn't finish: nothing was changed",
+  failed: "Couldn't finish. Nothing changed and it wasn't counted.",
 };
+/** A build that was ready and then stopped keeps its place in the month's count, so its line does not say otherwise. */
+export const FAILED_COUNTED = "This build was stopped. Nothing changed on your site.";
 const DROPPED = "Dropped. Nothing changed on your site.";
 const ACCEPTED_REVIEW = "Sent to Huston Logic for a final look";
 const ACCEPTED_LIVE = "Will go live once every check passes";
+const ACCEPTED_NOW = "Accepted. It goes live in a few minutes.";
+const HELD = "Accepted, but it couldn't go live by itself. Huston Logic has been told.";
+const LIVE = "This build is on your site, or will be in a few minutes. To take it off, use Undo last change.";
+const MOVED = "The preview changed after you opened it. Look at the new one before you accept.";
+const NONE = "There is no build in progress.";
 
 /** An https address with no sign-in part, no spaces and at most 300 characters; anything else is not shown as a link. */
 export function safePreviewUrl(value: unknown): string | null {
@@ -124,23 +144,52 @@ export function safePreviewUrl(value: unknown): string | null {
 }
 
 const COUNT_TTL = 400 * 86_400;
-const RUN_TTL = 7 * 86_400;
+const RUN_TTL = 90 * 86_400;
+/** The site's builds the timer looks after, and the one place that says another owner has one going. */
+export const RUNS_KEY = "bigruns";
+
+const ENDS = ["accepted", "dropped", "failed", "live"] as const;
+type End = (typeof ENDS)[number];
 
 interface Run {
   id: string;
   month: string;
   page: string;
+  /** Where the runner last said it is. */
+  state: BigState;
+  previewUrl?: string;
   /** The runner has reported ready: from then on a failure is not given back. */
   ready: boolean;
-  /** The build has ended: accepted, dropped or failed. */
+  /** The build has ended: accepted, dropped, failed or live. */
   done: boolean;
-  end?: "accepted" | "dropped" | "failed";
+  end?: End;
+  /** accepted, with `selfServe`: not merged yet, or handed to a person. */
+  after?: "waiting" | "held" | undefined;
+  /** The owner has read how it ended. */
+  seen?: boolean;
+}
+
+/** One build in flight: whose it is. `rests`: it waits for its owner, or only an email is left, so it does not keep another from starting. */
+interface Entry {
+  id: string;
+  owner: string;
+  rests?: true;
 }
 
 function readRun(value: unknown): Run | null {
   if (!isObject(value) || typeof value.id !== "string" || typeof value.month !== "string" || typeof value.page !== "string") return null;
-  const end = value.end === "accepted" || value.end === "dropped" || value.end === "failed" ? value.end : undefined;
-  return { id: value.id, month: value.month, page: value.page, ready: value.ready === true, done: value.done === true, ...(end ? { end } : {}) };
+  const end = ENDS.find((name) => name === value.end);
+  const state = BIG_STATES.find((name) => name === value.state) ?? "queued";
+  const preview = safePreviewUrl(value.previewUrl);
+  return {
+    id: value.id, month: value.month, page: value.page, state, ready: value.ready === true, done: value.done === true,
+    ...(preview ? { previewUrl: preview } : {}), ...(end ? { end } : {}), ...(value.after === "waiting" || value.after === "held" ? { after: value.after } : {}), ...(value.seen === true ? { seen: true } : {}),
+  };
+}
+
+function readEntries(value: unknown): Entry[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry): Entry[] => (isObject(entry) && typeof entry.id === "string" && typeof entry.owner === "string" ? [{ id: entry.id, owner: entry.owner, ...(entry.rests === true ? { rests: true } : {}) }] : []));
 }
 
 const whole = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
@@ -153,16 +202,23 @@ export interface BigDeskDeps {
   now: () => Date;
 }
 
+type Reply = { status: number; body: BigAnswer };
+
 export interface BigDesk {
-  /** The month's allowance, for the say-back of a big ask. Reads only. */
+  /** The month's allowance, for the offer. Reads only. */
   allowance(): Promise<{ perMonth: number; left: number; renews: string }>;
-  start(owner: Owner): Promise<{ status: number; body: BigAnswer }>;
-  status(owner: Owner): Promise<{ status: number; body: BigAnswer }>;
-  accept(owner: Owner): Promise<{ status: number; body: BigAnswer }>;
-  drop(owner: Owner): Promise<{ status: number; body: BigAnswer }>;
+  /** Where the owner's build was when last looked at, or null. Reads EDITOR_KV only: the state answer asks this on every page. */
+  current(owner: Owner): Promise<BigNow | null>;
+  start(owner: Owner): Promise<Reply>;
+  status(owner: Owner): Promise<Reply>;
+  accept(owner: Owner): Promise<Reply>;
+  /** Drops a build, or puts away the line of one that has ended. */
+  drop(owner: Owner): Promise<Reply>;
+  /** The 5-minute timer: moves every build in flight along, with nobody watching. Asks the runner nothing when there is none. */
+  advance(): Promise<void>;
 }
 
-/** The big build desk, or undefined while `perMonth` is 0 or no runner was injected. */
+/** The desk, or undefined while `perMonth` is 0 or no runner was injected. */
 export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> & { runner?: BigBuildRunner | undefined })): BigDesk | undefined {
   const { runner } = deps;
   if (!runner || deps.settings.perMonth < 1) return undefined;
@@ -173,9 +229,9 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
    * One request, one buffer: each key is written once, at the end, whether the request answered or threw. A write that fails at the end
    * answers "try again": accept and drop are safe to repeat, so the retry finds the run as it was.
    */
-  async function within(run: (kv: RequestKv) => Promise<{ status: number; body: BigAnswer }>): Promise<{ status: number; body: BigAnswer }> {
+  async function within(run: (kv: RequestKv) => Promise<Reply>): Promise<Reply> {
     const buffer = new RequestKv(live.kv);
-    let result: { status: number; body: BigAnswer };
+    let result: Reply;
     try {
       result = await run(buffer);
     } catch (error) {
@@ -199,19 +255,85 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
   };
   const allowanceFor = (month: string, used: number) => ({ perMonth: settings.perMonth, left: Math.max(0, settings.perMonth - used), renews: renewsOn(month) });
   const allowanceOf = async (kv: RequestKv, month: string) => allowanceFor(month, await usedIn(kv, month));
-  const reply = (status: number, body: BigAnswer) => ({ status, body });
+  const reply = (status: number, body: BigAnswer): Reply => ({ status, body });
   const no = (status: number, message: string) => reply(status, { ok: false, message });
+  const spent = (month: string): string => (settings.perMonth === 1 ? `You have used this month's build. It renews on ${renewsOn(month)}.` : `You have used all ${settings.perMonth} of this month's builds. They renew on ${renewsOn(month)}.`);
+
+  const runOf = async (kv: Pick<RequestKv, "get">, key: string): Promise<Run | null> => readRun(await kv.get(`bigrun:${key}`, "json"));
+  const saveRun = (kv: RequestKv, key: string, run: Run): Promise<void> => kv.put(`bigrun:${key}`, JSON.stringify(run), { expirationTtl: RUN_TTL });
+  /** Puts a build's line in the timer's list, or takes it out (`entry` null). Written only when it changes. */
+  async function list(kv: RequestKv, id: string, entry: Entry | null): Promise<void> {
+    const before = readEntries(await kv.get(RUNS_KEY, "json"));
+    const after = [...before.filter((other) => other.id !== id), ...(entry ? [entry] : [])];
+    if (after.length === before.length && before.every((other) => after.some((one) => one.id === other.id && one.rests === other.rests))) return;
+    if (after.length === 0) await kv.delete(RUNS_KEY);
+    else await kv.put(RUNS_KEY, JSON.stringify(after), { expirationTtl: RUN_TTL });
+  }
+
+  /** What the owner reads about a build as last known, and nothing once an ended one has been read. */
+  function now(run: Run | null): BigNow | null {
+    if (!run || (run.done && run.seen === true)) return null;
+    if (!run.done) return { state: run.state, message: BIG_LINES[run.state], ...(run.state === "ready" && run.previewUrl ? { previewUrl: run.previewUrl } : {}) };
+    if (run.end === "failed") return { state: "failed", message: run.ready ? FAILED_COUNTED : BIG_LINES.failed };
+    if (run.end === "live") return { state: "live", message: LIVE };
+    if (run.end === "accepted" && run.after) return { state: "accepted", message: run.after === "held" ? HELD : ACCEPTED_LIVE };
+    return null;
+  }
+
+  /** Asks the runner where a build is and writes down what changed: the one place a build moves, for the owner's look and the timer's. */
+  async function look(kv: RequestKv, key: string, run: Run): Promise<Reply> {
+    const left = await allowanceOf(kv, run.month);
+    let found: BigStatus;
+    try {
+      found = await live.runner.status(run.id);
+    } catch {
+      log("big_status_failed");
+      return no(502, "Couldn't check on the build just now. It is still going; try again in a moment.");
+    }
+    const mail: Entry | null = found.again ? { id: run.id, owner: key, rests: true } : null;
+    if (found.state === "live" || found.state === "dropped") {
+      const ended: Run = { ...run, done: true, end: found.state, ...(found.state === "dropped" ? { seen: true } : {}) };
+      await saveRun(kv, key, ended);
+      await list(kv, run.id, mail);
+      const said = now(ended);
+      return reply(200, { ok: true, state: said?.state ?? "none", message: said?.message ?? DROPPED, bigBuild: left });
+    }
+    const state = BIG_STATES.find((name) => name === found.state);
+    if (state === undefined) return no(502, "Couldn't check on the build just now. It is still going; try again in a moment.");
+    const link = state === "ready" ? safePreviewUrl(found.previewUrl) : null;
+    if (state === "failed" || (state === "ready" && link === null)) {
+      // A build that fails before the runner said ready gives its count back (a ready answer whose link cannot be shown never counts as ready); one that fails after ready keeps it.
+      if (state === "ready") await live.runner.drop(run.id).catch(() => undefined);
+      const ended: Run = { ...run, state: "failed", done: true, end: "failed" };
+      await saveRun(kv, key, ended);
+      await list(kv, run.id, mail);
+      let used = await usedIn(kv, run.month);
+      if (!run.ready) {
+        used = Math.max(0, used - 1);
+        await kv.put(`bigcount:${run.month}`, String(used), { expirationTtl: COUNT_TTL });
+      }
+      return reply(200, { ok: true, state: "failed", message: now(ended)?.message ?? BIG_LINES.failed, bigBuild: allowanceFor(run.month, used) });
+    }
+    const next: Run = { ...run, state, ready: run.ready || state === "ready", ...(link ? { previewUrl: link } : {}) };
+    if (next.state !== run.state || next.ready !== run.ready || next.previewUrl !== run.previewUrl) await saveRun(kv, key, next);
+    // A ready build waits for its owner: the timer leaves it alone, unless an email is still to go.
+    await list(kv, run.id, { id: run.id, owner: key, ...(state === "ready" && !found.again ? { rests: true } : {}) });
+    return reply(200, { ok: true, state, message: BIG_LINES[state], ...(link ? { previewUrl: link } : {}), bigBuild: left });
+  }
 
   async function start(owner: Owner) {
-    return within(async (kv) => {
+    let started: string | undefined;
+    const result = await within(async (kv) => {
       const key = await ownerKey(owner.email);
       const month = monthNow();
-      const current = readRun(await kv.get(`bigrun:${key}`, "json"));
-      if (current && !current.done) return no(409, "A big build is already running. Accept or drop it first.");
+      const current = await runOf(kv, key);
+      if (current && !current.done) return no(409, "You already have a build. Accept or drop it first.");
+      if (readEntries(await kv.get(RUNS_KEY, "json")).some((entry) => !entry.rests && entry.owner !== key)) return no(409, "Another build on this site is still going. Try again when it is ready.");
       const held = await kv.get(`askout:${key}`, "json");
-      if (!isObject(held) || typeof held.ask !== "string" || typeof held.page !== "string") return no(400, "There is nothing to build. Ask again first.");
+      // `build` marks an ask that needs something new built; one that needs accounts or an outside system is a person's to do.
+      if (!isObject(held) || held.build !== true || typeof held.ask !== "string" || typeof held.page !== "string") return no(400, "There is nothing to build. Ask again first.");
       const used = await usedIn(kv, month);
-      if (used >= settings.perMonth) return no(429, `You have used all ${settings.perMonth} big builds this month. They renew on ${renewsOn(month)}.`);
+      if (used >= settings.perMonth) return no(429, spent(month));
       const understood = Array.isArray(held.understood) ? held.understood.filter((line): line is string => typeof line === "string") : [];
       const needs = typeof held.needs === "string" ? held.needs : "";
       let id: string;
@@ -223,71 +345,115 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
         return no(502, "Couldn't start the build. Nothing was changed and it wasn't counted.");
       }
       if (typeof id !== "string" || id === "") return no(502, "Couldn't start the build. Nothing was changed and it wasn't counted.");
+      started = id;
       await kv.put(`bigcount:${month}`, String(used + 1), { expirationTtl: COUNT_TTL });
-      await kv.put(`bigrun:${key}`, JSON.stringify({ id, month, page: held.page, ready: false, done: false } satisfies Run), { expirationTtl: RUN_TTL });
+      await saveRun(kv, key, { id, month, page: held.page, state: "queued", ready: false, done: false });
+      await list(kv, id, { id, owner: key });
       await kv.delete(`askout:${key}`);
       return reply(200, { ok: true, state: "queued", message: BIG_LINES.queued, bigBuild: allowanceFor(month, used + 1) });
     });
+    // A build nobody has on record could never be accepted or dropped: it is stopped.
+    if (result.status === 503 && started !== undefined) await live.runner.drop(started).catch(() => log("big_start_orphan"));
+    return result;
   }
 
   async function status(owner: Owner) {
     return within(async (kv) => {
       const key = await ownerKey(owner.email);
-      const run = readRun(await kv.get(`bigrun:${key}`, "json"));
-      if (!run) return reply(200, { ok: true, state: "none", message: "There is no big build in progress." });
-      const left = await allowanceOf(kv, run.month);
-      if (run.done) {
-        return reply(200, { ok: true, state: run.end === "failed" ? "failed" : "none", message: run.end === "failed" ? BIG_LINES.failed : "That build is finished.", bigBuild: left });
-      }
-      let found: BigStatus;
-      try {
-        found = await live.runner.status(run.id);
-      } catch {
-        log("big_status_failed");
-        return no(502, "Couldn't check on the build just now. It is still going; try again in a moment.");
-      }
-      if (!BIG_STATES.includes(found.state)) return no(502, "Couldn't check on the build just now. It is still going; try again in a moment.");
-      const link = found.state === "ready" ? safePreviewUrl(found.previewUrl) : null;
-      if (found.state === "failed" || (found.state === "ready" && link === null)) {
-        // A build that fails before the runner said ready gives its count back (a ready answer whose link cannot be shown never counts as ready); one that fails after ready keeps it.
-        if (found.state === "ready") await live.runner.drop(run.id).catch(() => undefined);
-        await kv.put(`bigrun:${key}`, JSON.stringify({ ...run, done: true, end: "failed" } satisfies Run), { expirationTtl: RUN_TTL });
-        let used = await usedIn(kv, run.month);
-        if (!run.ready) {
-          used = Math.max(0, used - 1);
-          await kv.put(`bigcount:${run.month}`, String(used), { expirationTtl: COUNT_TTL });
-        }
-        return reply(200, { ok: true, state: "failed", message: BIG_LINES.failed, bigBuild: allowanceFor(run.month, used) });
-      }
-      if (found.state === "ready" && !run.ready) await kv.put(`bigrun:${key}`, JSON.stringify({ ...run, ready: true } satisfies Run), { expirationTtl: RUN_TTL });
-      return reply(200, { ok: true, state: found.state, message: BIG_LINES[found.state], ...(link ? { previewUrl: link } : {}), bigBuild: left });
+      const run = await runOf(kv, key);
+      if (!run) return reply(200, { ok: true, state: "none", message: NONE });
+      if (!run.done) return look(kv, key, run);
+      const said = now(run);
+      return reply(200, { ok: true, state: said?.state ?? "none", message: said?.message ?? NONE, bigBuild: await allowanceOf(kv, run.month) });
     });
+  }
+
+  /** A build's end after Accept: what the owner reads, and what is left for the timer. */
+  async function accepted(kv: RequestKv, key: string, run: Run, state: AcceptResult["state"]): Promise<Reply> {
+    const bigBuild = await allowanceOf(kv, run.month);
+    if (state === "moved") {
+      await saveRun(kv, key, { ...run, state: "checks" });
+      await list(kv, run.id, { id: run.id, owner: key });
+      return reply(409, { ok: false, state: "checks", message: MOVED, bigBuild });
+    }
+    if (state === "failed" || state === "dropped") {
+      await saveRun(kv, key, { ...run, state: "failed", done: true, end: state, ...(state === "dropped" ? { seen: true } : {}) });
+      await list(kv, run.id, null);
+      return reply(200, { ok: true, state: state === "failed" ? "failed" : "none", message: state === "failed" ? FAILED_COUNTED : DROPPED, bigBuild });
+    }
+    const after = state === "waiting" || state === "held" ? { after: state } : {};
+    await saveRun(kv, key, { ...run, done: true, end: "accepted", ...after });
+    // The timer looks once more: at the merge still to come, or at the email about this.
+    await list(kv, run.id, { id: run.id, owner: key, rests: true });
+    const message = { accepted: settings.selfServe ? ACCEPTED_LIVE : ACCEPTED_REVIEW, waiting: ACCEPTED_LIVE, merged: ACCEPTED_NOW, held: HELD }[state];
+    return reply(200, { ok: true, state: "none", message, bigBuild });
   }
 
   async function finish(owner: Owner, act: "accept" | "drop") {
     return within(async (kv) => {
       const key = await ownerKey(owner.email);
-      const run = readRun(await kv.get(`bigrun:${key}`, "json"));
+      const run = await runOf(kv, key);
+      if (act === "drop" && run?.done && now(run)) {
+        await saveRun(kv, key, { ...run, seen: true });
+        return reply(200, { ok: true, state: "none", message: NONE, bigBuild: await allowanceOf(kv, run.month) });
+      }
       if (!run || run.done) return no(400, act === "accept" ? "There is no build to accept." : "There is no build to drop.");
-      if (act === "accept" && !run.ready) return no(409, "That build isn't ready yet.");
+      if (act === "accept" && run.state !== "ready") return no(409, "That build isn't ready yet.");
       try {
-        if (act === "accept") await live.runner.accept(run.id);
-        else await live.runner.drop(run.id);
+        if (act === "accept") return await accepted(kv, key, run, (await live.runner.accept(run.id))?.state ?? "accepted");
+        const dropped = await live.runner.drop(run.id);
+        const ended: Run = dropped?.state === "live" ? { ...run, done: true, end: "live" } : { ...run, done: true, end: "dropped" };
+        await saveRun(kv, key, ended);
+        await list(kv, run.id, null);
+        const said = now(ended);
+        return reply(200, { ok: true, state: said?.state ?? "none", message: said?.message ?? DROPPED, bigBuild: await allowanceOf(kv, run.month) });
       } catch {
         log(`big_${act}_failed`);
         return no(502, act === "accept" ? "Couldn't accept it just now. Nothing was changed. Try again." : "Couldn't drop it just now. Nothing was changed on your site. Try again.");
       }
-      await kv.put(`bigrun:${key}`, JSON.stringify({ ...run, done: true, end: act === "accept" ? "accepted" : "dropped" } satisfies Run), { expirationTtl: RUN_TTL });
-      const bigBuild = await allowanceOf(kv, run.month);
-      return reply(200, { ok: true, state: "none", message: act === "drop" ? DROPPED : settings.selfServe ? ACCEPTED_LIVE : ACCEPTED_REVIEW, bigBuild });
     });
+  }
+
+  /** One build of the timer's list. */
+  async function tend(kv: RequestKv, entry: Entry): Promise<void> {
+    const run = await runOf(kv, entry.owner);
+    // The owner has another build by now, or this one's record ran out.
+    if (!run || run.id !== entry.id) return list(kv, entry.id, null);
+    if (!run.done) {
+      // Ready, and told: nothing moves until its owner does.
+      if (!entry.rests) await look(kv, entry.owner, run);
+      return;
+    }
+    if (run.end === "accepted" && run.after === "waiting") {
+      const state = (await live.runner.accept(run.id))?.state ?? "accepted";
+      if (state === "waiting") return;
+      // Its email is looked at on the next tick.
+      await saveRun(kv, entry.owner, state === "merged" || state === "accepted" ? { ...run, after: undefined, seen: true } : { ...run, after: "held" });
+      return;
+    }
+    // It has ended, and only an email is left.
+    if (!(await live.runner.status(run.id)).again) await list(kv, entry.id, null);
+  }
+
+  async function advance(): Promise<void> {
+    const buffer = new RequestKv(live.kv);
+    for (const entry of readEntries(await buffer.get(RUNS_KEY, "json"))) {
+      try {
+        await tend(buffer, entry);
+      } catch {
+        log("big_advance_failed");
+      }
+    }
+    await buffer.flush().catch(() => log("big_save_failed"));
   }
 
   return {
     allowance: () => allowanceOf(new RequestKv(live.kv), monthNow()),
+    current: async (owner) => now(await runOf(new RequestKv(live.kv), await ownerKey(owner.email))),
     start,
     status,
     accept: (owner) => finish(owner, "accept"),
     drop: (owner) => finish(owner, "drop"),
+    advance,
   };
 }

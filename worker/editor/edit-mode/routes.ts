@@ -14,6 +14,7 @@ import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
 import { ASK_LIMITS, ASK_MARKER, TIDY_TOO_LONG, type AskBoot } from "./ask/contract.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
+import { BIG_BUILD_SCRIPT } from "./layers/big-build.ts";
 import { createNudges, type NudgeDesk } from "./nudges.ts";
 import { postLooks } from "./looks.ts";
 import { postRequest } from "./request.ts";
@@ -160,10 +161,10 @@ async function postAsk(name: string, body: Record<string, unknown>, ask: AskServ
 }
 
 /** The state answers' `ask` key: only while the box is on, from the draft's own report of its last ask. */
-async function askExtra(ctx: EditRouteContext, result: ToolResult<{ draft: { lastAsk: { count: number } | null } } | null>): Promise<Record<string, unknown>> {
+async function askExtra(ctx: EditRouteContext, owner: Owner, result: ToolResult<{ draft: { lastAsk: { count: number } | null } } | null>): Promise<Record<string, unknown>> {
   const ask = askService(ctx);
   if (!ask || result.isError || !result.data) return {};
-  return { ask: await ask.state(result.data.draft.lastAsk) };
+  return { ask: { ...(await ask.state(result.data.draft.lastAsk)), ...(ask.big ? { build: await ask.big.current(owner) } : {}) } };
 }
 
 /** The routes that change the draft answer with what Undo and Redo would do now, so the bar never shows an old label. */
@@ -290,12 +291,12 @@ export async function handleEditMode(
   }
   if (sub === "editor.js") {
     if (method !== "GET") return no(405, "That is not something this page does.");
-    return new Response(bootLine(ctx) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", () => (askService(ctx) ? ASK_SCRIPT + "\n" : "")), { headers: { ...BASE_HEADERS, "content-type": "application/javascript; charset=utf-8" } });
+    return new Response(bootLine(ctx) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", () => (askService(ctx) ? ASK_SCRIPT + "\n" + (askService(ctx)?.big ? BIG_BUILD_SCRIPT : "") : "")), { headers: { ...BASE_HEADERS, "content-type": "application/javascript; charset=utf-8" } });
   }
   if (sub === "status") {
     if (method !== "GET") return no(405, "That is not something this page does.");
     const status = await ctx.editor.editState(owner, null);
-    return answer(status, await askExtra(ctx, status));
+    return answer(status, await askExtra(ctx, owner, status));
   }
   if (sub === "sections") {
     if (method !== "GET") return no(405, "That is not something this page does.");
@@ -306,7 +307,7 @@ export async function handleEditMode(
     const params = new URL(request.url).searchParams;
     const docs = (params.get("docs") ?? "").split(",").filter((key) => key !== "");
     const state = await ctx.editor.editState(owner, params.get("path") ?? "/", docs.slice(0, MAX_DOC_KEYS));
-    return answer(state, await askExtra(ctx, state));
+    return answer(state, await askExtra(ctx, owner, state));
   }
   if (sub === "nudges" || sub === "nudge") {
     const desk = nudgesOf(ctx);

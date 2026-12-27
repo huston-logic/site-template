@@ -2,6 +2,7 @@
 // proposal waiting, a change in flight, an upload in the inbox. Not production code.
 import { TEST_NOW } from "./test-support.ts";
 import { JPEG } from "./uploads-test-support.ts";
+import { advanceBigRuns, watchChanges } from "./watch.ts";
 import { World, type Settled, type WorldOptions } from "./call-budget-support.ts";
 
 export interface Scenario {
@@ -152,15 +153,44 @@ const NEW_YEAR = "holiday:new-years-day:2026";
 const askWords = (w: World, words: string, page = PAGE) => w.owner("POST", "/owner/edit/ask", { page, block: null, ask: words });
 
 const bigAsk = (w: World) => w.quietly(() => askWords(w, "add a pricing calculator with my own design"));
-const bigStarted = async (w: World) => {
+const CHECKS = ["check", "a11y", "lighthouse", "dependency-review", "CodeQL", "design-review", "big-ask-scope"];
+const started = async (w: World): Promise<number> => {
   await bigAsk(w);
   await w.quietly(() => w.owner("POST", "/owner/edit/ask/big/start", {}));
+  return w.github.issues.at(-1)?.number ?? 0;
 };
-/** A big build whose preview is ready to accept (the mock runner walks building, checks, ready). */
-const bigReady = async (w: World) => {
-  await bigStarted(w);
-  for (let i = 0; i < 3; i++) await w.quietly(() => w.owner("GET", "/owner/edit/ask/big/status"));
+/** The workflow has pushed the branch and said so: the next look checks the fence and opens the pull request. */
+const bigBuilt = async (w: World): Promise<string> => {
+  const issue = await started(w);
+  const sha = w.github.pushBuild(`build/ask-${issue}`, {
+    "src/site-blocks/price-cards/definition.ts": "export const priceCards = {};\n",
+    "src/site-blocks/price-cards/PriceCardsBlock.tsx": "export function PriceCardsBlock() { return null; }\n",
+  });
+  await w.github.addLabels(issue, ["big-ask-built"]);
+  return sha;
 };
+/** Its pull request is open and every check is green: the next look sees the preview and sends both emails. */
+const bigGreen = async (w: World): Promise<void> => {
+  const sha = await bigBuilt(w);
+  await w.quietly(() => w.owner("GET", "/owner/edit/ask/big/status"));
+  w.github.setChecks(sha, CHECKS.map((name) => ({ name, status: "completed", conclusion: "success" })));
+  w.previewCommit = sha;
+};
+const bigReady = async (w: World): Promise<void> => {
+  await bigGreen(w);
+  await w.quietly(() => w.owner("GET", "/owner/edit/ask/big/status"));
+};
+/** The 5-minute timer as the Worker runs it (watch.ts): a change in flight and a build due to become ready, in one tick. */
+const ticked = async (w: World): Promise<Settled> => {
+  w.begin();
+  const env = { ...w.env, OAUTH_KV: w.env.EDITOR_KV };
+  await w.asRuntime(async () => {
+    await watchChanges(env, w.config, { fetch: w.fetch, now: () => w.now.value });
+    await advanceBigRuns(env, w.config, { fetch: w.fetch, now: () => w.now.value });
+  });
+  return { status: 200, body: JSON.parse(w.kv.store.get(`bigbuild:${w.github.issues.at(-1)?.number}`)?.value ?? "{}") as unknown };
+};
+const stateIs = (state: string) => (answer: Settled): boolean => jsonOk(answer) && (answer.body as { state?: string }).state === state;
 
 export const scenarios: Scenario[] = [
   // ------------------------------------------------------------------------------------------------- the owner's AI app (MCP)
@@ -341,11 +371,13 @@ export const scenarios: Scenario[] = [
   // An ask the sections cannot do is held for "Send this to Huston Logic".
   { name: "POST /owner/edit/ask/send", prep: (w) => w.quietly(() => askWords(w, "I want payments on my site")), run: (w) => w.owner("POST", "/owner/edit/ask/send", {}), ok: jsonOk },
   { name: "POST /owner/edit/ask/cancel", prep: (w) => w.quietly(() => askWords(w, "Make over the home page for me.", "/")), run: (w) => w.owner("POST", "/owner/edit/ask/cancel", {}), ok: jsonOk },
-  // The big build runs on the mock runner, as the tests do; the Worker has no real runner yet, so these routes answer 404 in production.
-  { name: "POST /owner/edit/ask/big/start", prep: bigAsk, run: (w) => w.owner("POST", "/owner/edit/ask/big/start", {}), ok: jsonOk },
-  { name: "GET /owner/edit/ask/big/status", prep: bigStarted, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: jsonOk },
-  { name: "POST /owner/edit/ask/big/accept", prep: bigReady, run: (w) => w.owner("POST", "/owner/edit/ask/big/accept", {}), ok: jsonOk },
-  { name: "POST /owner/edit/ask/big/drop", prep: bigStarted, run: (w) => w.owner("POST", "/owner/edit/ask/big/drop", {}), ok: jsonOk },
+  // Build it for me, on the real runner: each step where it asks the most.
+  { name: "POST /owner/edit/ask/big/start", prep: bigAsk, run: (w) => w.owner("POST", "/owner/edit/ask/big/start", {}), ok: stateIs("queued") },
+  { name: "GET /owner/edit/ask/big/status (opens the pull request)", prep: bigBuilt, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: stateIs("checks") },
+  { name: "GET /owner/edit/ask/big/status (becomes ready)", prep: bigGreen, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: stateIs("ready") },
+  { name: "POST /owner/edit/ask/big/accept", world: { selfServe: true }, prep: bigReady, run: (w) => w.owner("POST", "/owner/edit/ask/big/accept", {}), ok: (a) => jsonOk(a) && /goes live in a few minutes/.test((a.body as { message: string }).message) },
+  { name: "POST /owner/edit/ask/big/drop", prep: bigReady, run: (w) => w.owner("POST", "/owner/edit/ask/big/drop", {}), ok: jsonOk },
+  { name: "the 5-minute timer (a change in flight and a build that becomes ready)", prep: async (w) => (await bigGreen(w), await openChange(w)), run: ticked, ok: (a) => (a.body as { phase?: string }).phase === "ready" },
 
   // ------------------------------------------------------------------------------------------------- catalog editing
   { name: "GET /owner/edit/catalog", world: { catalog: true }, run: (w) => w.owner("GET", "/owner/edit/catalog"), ok: (a) => a.status === 200 || a.status === 400 },

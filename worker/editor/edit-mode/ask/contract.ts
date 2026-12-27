@@ -181,7 +181,7 @@ export interface AskAnswer {
   cost?: number;
   /** big: what would need building, as text. */
   needs?: string;
-  /** big, only while big builds are on and a runner is wired: the month's allowance, for the "Build a preview" offer. */
+  /** big, only while big builds are on and a runner is wired: the month's allowance, for the Build it for me offer. */
   bigBuild?: { perMonth: number; left: number; renews: string };
   /** done and partial after a plan: where each change is, in order, for the tour that shows them one by one. */
   tour?: AskTarget[];
@@ -210,12 +210,14 @@ export interface AskState {
   credits: AskCredits;
   /** The last ask's edits that are still in the draft, or null. */
   lastAsk: { count: number } | null;
+  /** The owner's build in flight, or one that ended and has not been read about; only while big builds are on. */
+  build?: BigNow | null;
 }
 
 /** The boot line's `ask` key, only while the ask box is on. */
 export interface AskBoot {
   maxAskChars: number;
-  /** True only while big builds are on and a runner is wired: the big say-back then offers a preview. */
+  /** True only while big builds are on and a runner is wired: an ask that needs something new built then offers Build it for me. */
   big?: true;
 }
 
@@ -340,11 +342,18 @@ export const TIDY_TOO_LONG = "That's too long to tidy in one go. Tidy it in two 
 export const BIG_STATES = ["queued", "building", "checks", "ready", "failed"] as const;
 export type BigState = (typeof BIG_STATES)[number];
 
+/** The owner's build in the state answers' `ask.build`: where it was when last looked at. "live" and "accepted": it has ended, and the owner has not read how. */
+export interface BigNow {
+  state: BigState | "live" | "accepted";
+  message: string;
+  previewUrl?: string;
+}
+
 /** The answers of POST /owner/edit/ask/big/start, /accept and /drop and GET /owner/edit/ask/big/status. `message` is always plain words. */
 export interface BigAnswer {
   ok: boolean;
-  /** start and status: where the build is. "none" when there is no build in progress. */
-  state?: BigState | "none";
+  /** Where the build is. "none" when there is none, or it has ended and nothing is left to read. */
+  state?: BigNow["state"] | "none";
   message: string;
   /** ready: the preview link, always an https address the runner returned. */
   previewUrl?: string;

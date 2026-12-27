@@ -1,8 +1,10 @@
-// The 5-minute timer's look (build 13, 4.4): a stopped change is told to Huston Logic with nobody watching. Its own file, so the
-// editor (which looks at every state it reads, stopped-watch.ts) does not import the factory that builds it.
+// The 5-minute timer's look, with nobody watching (build 13): a stopped change is told to Huston Logic (4.4), and a build in flight is
+// moved along (section 9). Its own file, so the editor (which looks at every state it reads, stopped-watch.ts) does not import the
+// factory that builds it.
 import type { WorkerConfig } from "../config.ts";
 import { log, type EditorEnv } from "../env.ts";
-import { buildEditor } from "./factory.ts";
+import { RUNS_KEY } from "./edit-mode/ask/big-build.ts";
+import { buildBigDesk, buildEditor } from "./factory.ts";
 import { missingBindings } from "./gate.ts";
 import { FLIGHT_KEY } from "./stopped-watch.ts";
 
@@ -24,10 +26,28 @@ export async function watchChanges(env: EditorEnv, config: WorkerConfig, deps: {
 }
 
 /**
- * Two timers, told apart by their own expression: the 5-minute one only looks at a change in flight; every other tick is the
+ * Moves the builds in flight along (Build it for me): opens a pull request that is due, notes ready or failed, merges an accepted one.
+ * With big builds off it does nothing at all; with none in flight it reads one key and asks GitHub nothing.
+ */
+export async function advanceBigRuns(env: EditorEnv, config: WorkerConfig, deps: { fetch?: typeof fetch; now?: () => Date } = {}): Promise<void> {
+  if (!config.editor.enabled || config.editor.ask.bigAsks.perMonth < 1 || env.SITE_ENV !== "production" || !env.EDITOR_KV || missingBindings(config, env).length > 0) return;
+  try {
+    if ((await env.EDITOR_KV.get(RUNS_KEY, "text")) === null) return;
+    await buildBigDesk(config, env, deps)?.advance();
+  } catch {
+    log("big_advance_failed");
+  }
+}
+
+/**
+ * Two timers, told apart by their own expression: the 5-minute one looks at a change in flight and moves builds along; every other tick is the
  * site's 15-minute jobs (`jobs`), as often as before.
  */
 export async function scheduledTick(controller: ScheduledController, env: EditorEnv, config: WorkerConfig, jobs: () => Promise<void>): Promise<void> {
-  if (controller.cron === WATCH_CRON) return watchChanges(env, config);
+  if (controller.cron === WATCH_CRON) {
+    await watchChanges(env, config);
+    await advanceBigRuns(env, config);
+    return;
+  }
   await jobs();
 }
