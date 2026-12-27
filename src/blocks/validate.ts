@@ -14,6 +14,7 @@ import {
 } from "../catalog/schema.ts";
 import type { CatalogSettings, PricingTable } from "../catalog/schema.ts";
 import { BLOG_PATH } from "../lib/blog.ts";
+import { markProblems, plainText } from "../lib/marks.ts";
 import { COLLECTION_KINDS, SLUG_RE } from "../collections/schema.ts";
 import { CONTACT_FORM_ID, SHOWCASE_FORM_ID } from "../forms/schema.ts";
 import type { FormStatus } from "../forms/schema.ts";
@@ -37,8 +38,10 @@ import {
   VAGUE_LINK_TEXT,
   fileForPath,
   pathForFile,
+  presetMarks,
+  textPreset,
 } from "./schema.ts";
-import type { AnyBlockDefinition, BodyField, Field, Fields } from "./schema.ts";
+import type { AnyBlockDefinition, BodyField, Field, Fields, TextField } from "./schema.ts";
 
 export type Repo = { imageExists(src: string): boolean; fileExists(href: string): boolean };
 /** Every page in the set, by path, with the anchors a link may point to. */
@@ -75,15 +78,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const quoted = (names: readonly string[]) => names.map((n) => `"${n}"`).join(", ");
 
-/** Why a text value is not plain text (only **bold** and [[placeholder]] are allowed), or null. */
-export function textProblem(value: string): string | null {
+/**
+ * Why a text value is not plain text (only **bold** and [[placeholder]] are allowed), or null. A block's field, whose other marks
+ * `markProblems` judges, passes `marks`: new lines are then left to that judgement too, and so is anything written like a link.
+ */
+export function textProblem(value: string, marks = false): string | null {
   const tag = /<[A-Za-z/!][^>]*>?/.exec(value);
   if (tag) return `contains an HTML tag (${tag[0].slice(0, 20)}); only **bold** and [[placeholder]] are allowed`;
   const entity = /&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9A-Fa-f]+);/.exec(value);
   if (entity) return `contains an HTML entity (${entity[0]}); write the character itself`;
-  const link = /\[[^\]]*\]\([^)]*\)/.exec(value);
+  const link = marks ? null : /\[[^\]]*\]\([^)]*\)/.exec(value);
   if (link) return `contains a markdown link (${link[0].slice(0, 30)}); links belong in a link field, not in text`;
-  if (/[\u0000-\u001f\u007f-\u009f]/.test(value)) return "contains a control character (a line break, tab or hidden character); keep each text to one plain line";
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(marks ? value.replace(/\n/g, "") : value)) return "contains a control character (a line break, tab or hidden character); keep each text to one plain line";
   return null;
 }
 
@@ -187,14 +193,14 @@ const articleFor = (noun: string) => `a ${noun.toLowerCase()}`;
 const isRequired = (field: Field) => field.required !== false;
 
 const IMAGE_FIELDS: Fields = {
-  src: { kind: "text", label: "Image file", max: 200 },
-  alt: { kind: "text", label: "Alt text", max: 200 },
+  src: { kind: "text", label: "Image file", max: 200, editInPlace: false },
+  alt: { kind: "text", label: "Alt text", max: 200, editInPlace: false },
   focus: { kind: "choice", label: "Focus", options: IMAGE_FOCUS, required: false },
 };
 
 function actionFields(field: Field): Fields {
   return {
-    label: { kind: "text", label: "Label", max: field.kind === "action" ? field.labelMax : 40 },
+    label: { kind: "text", label: "Label", max: field.kind === "action" ? field.labelMax : 40, format: "none" },
     href: { kind: "link", label: "Link" },
     style: { kind: "choice", label: "Style", options: ACTION_STYLES, required: false },
   };
@@ -222,24 +228,42 @@ function checkObject(value: unknown, fields: Fields, label: string, noun: string
       if (isRequired(field)) out.push(`${where}: ${childLabel(label, name)} is required.`);
       continue;
     }
-    checkField(field, value[name], childLabel(label, name), where, ctx, out);
+    checkField(field, value[name], childLabel(label, name), where, ctx, out, name);
   }
 }
 
-function checkField(field: Field, value: unknown, label: string, where: string, ctx: Context, out: string[]): void {
+/** A text field's words: plain, within the marks its preset allows, and as long as a visitor reads them. `name` is the field's key. */
+function checkText(field: TextField, name: string, value: string, label: string, where: string, ctx: Context, out: string[]): void {
+  const say = (message: string): void => {
+    out.push(`${where}: ${label} ${message}`);
+  };
+  // Text that is not words on the page takes no marks and is counted as written.
+  const words = field.editInPlace !== false;
+  const allowed = words ? presetMarks(textPreset(name, field)) : [];
+  const read = plainText(value, allowed);
+  const min = field.min ?? 1;
+  if (read.trim().length < min) return say(min <= 1 ? "is empty; it needs some text." : `is too short; it needs at least ${min} characters.`);
+  if (read.length > field.max) return say(`is ${read.length} characters; this block takes at most ${field.max}.`);
+  const bad = textProblem(value, words);
+  if (bad) return say(`${bad}.`);
+  if (!words) return;
+  const problems = markProblems(value, allowed, (href) => linkProblem(href, ctx));
+  for (const problem of problems) out.push(`${where}: ${label}: ${problem}`);
+  if (problems.length > 0) return;
+  for (const [, linkWords] of value.matchAll(/\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]\(/g)) {
+    const vague = vagueLinkProblem(plainText(linkWords as string), `the link text in ${label}`);
+    if (vague) out.push(`${where}: ${vague}`);
+  }
+}
+
+function checkField(field: Field, value: unknown, label: string, where: string, ctx: Context, out: string[], name = ""): void {
   const say = (message: string): void => {
     out.push(`${where}: ${label} ${message}`);
   };
   switch (field.kind) {
-    case "text": {
+    case "text":
       if (typeof value !== "string") return say("must be text.");
-      const min = field.min ?? 1;
-      if (value.trim().length < min) return say(min <= 1 ? "is empty; it needs some text." : `is too short; it needs at least ${min} characters.`);
-      if (value.length > field.max) return say(`is ${value.length} characters; this block takes at most ${field.max}.`);
-      const bad = textProblem(value);
-      if (bad) say(`${bad}.`);
-      return;
-    }
+      return checkText(field, name, value, label, where, ctx, out);
     case "link": {
       if (typeof value !== "string") return say("must be a link written as text.");
       const bad = linkProblem(value, ctx);
@@ -381,7 +405,7 @@ function checkField(field: Field, value: unknown, label: string, where: string, 
       value.forEach((item, index) => {
         const entry = `${label} entry ${index + 1}`;
         if (field.of.kind === "object") checkObject(item, field.of.fields, entry, "this entry accepts", where, ctx, out, true);
-        else checkField(field.of, item, entry, where, ctx, out);
+        else checkField(field.of, item, entry, where, ctx, out, name);
       });
       if (field.of.kind === "object" && field.together !== undefined) {
         const items = value.filter(isRecord);
@@ -412,7 +436,7 @@ function isRealDate(text: string): boolean {
 const bigNumber = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 const LINK_FIELDS: Fields = {
-  text: { kind: "text", label: "Link text", max: 200 },
+  text: { kind: "text", label: "Link text", max: 200, editInPlace: false },
   href: { kind: "link", label: "Link" },
 };
 const PART_TYPES = ["heading", "paragraph", "list", "quote", "photo"] as const;

@@ -1,6 +1,7 @@
 // The change list's sections for collection items and the three settings files. Like change-list.ts, it is built from the
 // real before and after values (never from the operations) and prints every value as quoted plain text. A new item is shown
 // whole. A changed post body shows only the parts that differ, each cut around what changed, and says so when changed words are cut.
+import { INLINE_MARKS, plainText } from "../../src/lib/marks.ts";
 import type { AnyBlockDefinition, Field } from "../../src/blocks/schema.ts";
 import { CONTRAST_PAIRS, type ColorToken } from "../../src/brand/contrast-pairs.ts";
 import { CURATED_FONTS, FONT_ROLES, type FontRole } from "../../src/brand/fonts.ts";
@@ -163,7 +164,7 @@ const CHAT_WORDS: BodyWords = {
 
 const ownerKind = (kind: string): string => (/list/.test(kind) ? "list" : kind.split(/[ ,]/)[0]);
 /** A part's words without the marks the file writes them with. */
-const plainWords = (words: string): string => words.replace(/\*\*/g, "").replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, "$1 (goes to $2)").replace(/(^|; )(?:-|\d+\.) "([^"]*)"/g, "$1$2");
+const plainWords = (words: string): string => plainText(words.replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, "$1 (goes to $2)"), INLINE_MARKS).replace(/(^|; )(?:-|\d+\.) "([^"]*)"/g, "$1$2");
 const OWNER_BODY_WORDS: BodyWords = {
   out: ({ kind, words }) => `Took out a ${ownerKind(kind)}: ${plainWords(words)}`,
   added: ({ kind, words }) => `Added a ${ownerKind(kind)}: ${plainWords(words)}`,

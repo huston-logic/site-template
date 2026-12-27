@@ -1,6 +1,7 @@
 // The plain words the editor uses for the things on a page (Edit mode build 12, section 5.3): one short list, and the rule that picks
 // one for a field or a list. A definition's own `label` is for the AI and the docs; an owner reads only these words. Import-free apart
 // from the block schema's types and the price rules, so the Worker, the demo's build and the content check share it.
+import { plainText } from "../lib/marks.ts";
 import { dayWords } from "../blocks/ends.ts";
 import type { Field, Fields } from "../blocks/schema.ts";
 import { parsePrice } from "../pristine/price.ts";
@@ -196,7 +197,7 @@ export function partHeading(content: unknown): string {
   if (typeof content !== "object" || content === null) return "";
   const { title, heading } = content as Record<string, unknown>;
   const words = [heading, title].find((value): value is string => typeof value === "string" && value.trim() !== "");
-  const line = (words ?? "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  const line = plainText(words ?? "").replace(/\s+/g, " ").trim();
   return line.length > PART_LETTERS ? `${line.slice(0, PART_LETTERS).trimEnd()}\u2026` : line;
 }
 
@@ -302,7 +303,7 @@ export function distinctNames<T extends { label: string } & OwnerNames>(fields: 
 
 /** Words cut back to a whole word, with one ellipsis and no stray stop before it. */
 function cutAtWord(text: string, letters: number): string {
-  const line = text.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  const line = plainText(text).replace(/\s+/g, " ").trim();
   if (line.length <= letters) return line;
   const head = line.slice(0, letters - 1);
   const at = head.lastIndexOf(" ");

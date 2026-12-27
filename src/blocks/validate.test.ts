@@ -208,3 +208,50 @@ describe("a hidden section", () => {
     assert.ok(validatePages([withHidden(false), contact], registry, repo).some((p) => p.includes('"hidden" must be true')));
   });
 });
+
+describe("marks in a block's words", () => {
+  const fields: Fields = {
+    heading: { kind: "text", label: "Heading", max: 20 },
+    line: { kind: "text", label: "Line", max: 20, required: false },
+    long: { kind: "text", label: "Long", max: 40, format: "paragraph", required: false },
+    price: { kind: "text", label: "Price", max: 10, format: "none", required: false },
+    hidden: { kind: "text", label: "Hidden", max: 60, editInPlace: false, required: false },
+  };
+  const good = { heading: "Hi" };
+  const of = (more: Record<string, string>) => run(fields, { ...good, ...more });
+
+  it("takes each preset's own marks", () => {
+    assert.deepEqual(of({ heading: "**A** ==b==", line: "**a** *b*", long: "**a** *b* [c](/about)\n- d\n- e\n\nf" }), []);
+  });
+
+  it("refuses a mark the field does not allow, in the owner's words", () => {
+    has(of({ heading: "*a*" }), "This line can't hold italic words. Use plain words here.");
+    has(of({ heading: "[a](/about)" }), "This line can't hold a link. Use plain words here.");
+    has(of({ line: "==a==" }), "This line can't hold accent words. Use plain words here.");
+    has(of({ line: "a\nb" }), "This line can't hold a new line. Keep it to one line.");
+    has(of({ price: "**$5**" }), "This line can't hold bold words. Use plain words here.");
+  });
+
+  it("refuses a hostile or half-written address in a link", () => {
+    for (const long of ["[a](javascript:alert(1))", "[a](data:text/html,x)", "[a](//evil.example)", "[a](http://example.com)", "[a](https://u:p@example.com)", "[](/about)", "[a](/a b)"]) {
+      has(of({ long }), "That link can't be used");
+    }
+  });
+
+  it("judges a link's address as a button's is, and its words as link text", () => {
+    has(run(fields, { ...good, long: "[see this page](/old)" }, archivedCtx), "which is archived");
+    has(of({ long: "[click here](/about)" }), "does not say where the link goes");
+  });
+
+  it("counts the letters a visitor reads, not the marks or an address", () => {
+    assert.deepEqual(of({ heading: "**abcdefghij** ==abcdefgh==" }), []);
+    assert.deepEqual(of({ long: `[our price list](https://example.com/${"a".repeat(200)})\n- **x**` }), []);
+    has(of({ heading: "**abcdefghijklmnopqrstu**" }), "is 21 characters");
+    has(of({ heading: "**  **" }), "is empty");
+  });
+
+  it("leaves text that is not words on the page as it is", () => {
+    assert.deepEqual(of({ hidden: "/search?q=a*b*c==d==e" }), []);
+    has(of({ hidden: "a\nb" }), "control character");
+  });
+});

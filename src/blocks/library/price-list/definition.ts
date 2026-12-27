@@ -17,9 +17,9 @@ export const priceListDefinition = defineBlock({
         kind: "object",
         label: "Item",
         fields: {
-          name: { kind: "text", label: "Name", max: 60 },
+          name: { kind: "text", label: "Name", max: 60, format: "none" },
           detail: { kind: "text", label: "Line under the name", max: 140, required: false },
-          price: { kind: "text", label: "Price", max: 24 },
+          price: { kind: "text", label: "Price", max: 24, format: "none" },
         },
       },
     },

@@ -1,4 +1,5 @@
 import { Container } from "@/components/hl/Container";
+import { RichText } from "@/components/ui/RichText";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
@@ -15,9 +16,9 @@ export function LegalSectionsBlock({ content, anchor }: BlockProps<ContentOf<typ
               <h2 className="font-ui text-subhead font-bold" {...field(`/sections/${index}/heading`)}>
                 <Text>{section.heading}</Text>
               </h2>
-              <p className="mt-3" {...field(`/sections/${index}/body`)}>
-                <Text>{section.body}</Text>
-              </p>
+              <RichText as="p" className="mt-3" mark={field(`/sections/${index}/body`)}>
+                {section.body}
+              </RichText>
             </div>
           ))}
           {content.footnote ? (

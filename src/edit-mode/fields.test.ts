@@ -27,12 +27,30 @@ test("text, button labels and images inside lists and objects, with limits and l
   };
   const content = { heading: "Hi", action: { label: "Go now", href: "/contact" }, href: "/x", items: [{ title: "One", image: { src: "/images/a.jpg", alt: "A cat on a mat" } }, { title: "Two" }] };
   assert.deepEqual(editableFields(fields, content), [
-    { pointer: "/heading", kind: "text", label: "Heading", max: 80, min: 1, required: true, format: ["bold"] },
+    { pointer: "/heading", kind: "text", label: "Heading", max: 80, min: 1, required: true, format: ["bold", "accent"] },
     { pointer: "/action/label", kind: "text", label: "Button: button text", max: 30, min: 1, required: true },
-    { pointer: "/items/0/title", kind: "text", label: "Idea 1: Title", max: 60, min: 2, required: true, format: ["bold"] },
+    { pointer: "/items/0/title", kind: "text", label: "Idea 1: Title", max: 60, min: 2, required: true, format: ["bold", "accent"] },
     { pointer: "/items/0/image", kind: "image", label: "Idea 1: Photo", shape: "4:3", required: false, altMax: 200 },
-    { pointer: "/items/1/title", kind: "text", label: "Idea 2: Title", max: 60, min: 2, required: true, format: ["bold"] },
+    { pointer: "/items/1/title", kind: "text", label: "Idea 2: Title", max: 60, min: 2, required: true, format: ["bold", "accent"] },
   ]);
+});
+
+test("each preset's marks, and the preset a field gets when its definition names none", () => {
+  const text = (extra: object = {}) => ({ kind: "text" as const, label: "Words", max: 40, ...extra });
+  const fields: Fields = { heading: text(), headline: text(), title: text(), eyebrow: text(), buttonLabel: text(), price: text({ format: "none" }), answer: text({ format: "paragraph" }) };
+  const content = Object.fromEntries(Object.keys(fields).map((name) => [name, "x"]));
+  assert.deepEqual(
+    editableFields(fields, content).map((found) => [found.pointer.slice(1), found.kind === "text" ? found.format : null]),
+    [
+      ["heading", ["bold", "accent"]],
+      ["headline", ["bold", "accent"]],
+      ["title", ["bold", "accent"]],
+      ["eyebrow", ["bold", "italic"]],
+      ["buttonLabel", undefined],
+      ["price", undefined],
+      ["answer", ["bold", "italic", "link", "list", "newline"]],
+    ],
+  );
 });
 
 test("a day is offered where the content holds one, a section's own optional day also where it holds none, and an ask is never offered it", () => {
