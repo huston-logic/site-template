@@ -5,7 +5,7 @@ import { failingPairs, type Palette } from "../brand/contrast-pairs.ts";
 import { CURATED_FONTS, FONT_ROLES, type FontRole } from "../brand/fonts.ts";
 import { LOOK_PAIRINGS, lookColorWord, looksFor, lookNow } from "./looks.ts";
 
-const brand = JSON.parse(readFileSync(new URL("../content/brand.json", import.meta.url), "utf8")) as { colors: Palette; fonts: Record<FontRole, string>; approved: { brand: string[]; accent: string[] } };
+const brand = JSON.parse(readFileSync(new URL("../../worker/editor/fixtures/src/content/brand.json", import.meta.url), "utf8")) as { colors: Palette; fonts: Record<FontRole, string>; approved: { brand: string[]; accent: string[] } };
 const now = lookNow(brand.colors, brand.fonts);
 const sameLook = (a: { colors: { brand: string; accent: string }; fonts: Record<FontRole, string> }, b: typeof a) => a.colors.brand === b.colors.brand && a.colors.accent === b.colors.accent && FONT_ROLES.every((role) => a.fonts[role] === b.fonts[role]);
 

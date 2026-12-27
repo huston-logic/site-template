@@ -49,7 +49,7 @@ test("bold inside a link, a [[placeholder]] and stray asterisks are kept as they
 });
 
 test("the template's own example post survives opening and saving", () => {
-  const post = JSON.parse(readFileSync("src/content/collections/posts/example.json", "utf8")) as { body: BodyPart[] };
+  const post = JSON.parse(readFileSync("worker/editor/fixtures/src/content/collections/posts/example.json", "utf8")) as { body: BodyPart[] };
   assert.deepEqual(bodyFromNodes(nodesFromBody(post.body)), post.body);
 });
 

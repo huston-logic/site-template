@@ -85,7 +85,7 @@ test("the photo and post rules answer in the browser as the TypeScript does", as
   const energy = focus.energyOf(pixels, 24, 48);
   same(page.energyOf(pixels, 24, 48), energy, "energyOf");
   for (const slot of [0.5, 0.8, 1.5]) same(page.pickFocus(energy, 0.5, slot), focus.pickFocus(energy, 0.5, slot), "pickFocus");
-  const body = JSON.parse(readFileSync(new URL("../src/content/collections/posts/example.json", import.meta.url), "utf8")).body;
+  const body = JSON.parse(readFileSync(new URL("../worker/editor/fixtures/src/content/collections/posts/example.json", import.meta.url), "utf8")).body;
   const nodes = post.nodesFromBody(body);
   same(page.nodesFromBody(body), nodes, "nodesFromBody");
   same(page.bodyFromNodes(nodes), body, "bodyFromNodes");

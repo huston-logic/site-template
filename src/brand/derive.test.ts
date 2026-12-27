@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import brand from "../content/brand.json" with { type: "json" };
+import brand from "../../worker/editor/fixtures/src/content/brand.json" with { type: "json" };
 import { parseHex, toOklch } from "./color.ts";
 import { failingPairs, type Palette } from "./contrast-pairs.ts";
 import { COMPANION_TOKENS, deriveFromBrand, nearestPassing, TEMPLATE_COMPANIONS } from "./derive.ts";

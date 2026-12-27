@@ -9,7 +9,7 @@ import { fullData } from "./owner-note/fixture.mjs";
 import { buildNote, noteProblems, noteText, OWNER_WORD_LIMIT, renderNoteEmail, renderOwnerNote, renderReview, wordCount } from "./owner-note/render.mjs";
 import { worthALook } from "./owner-note/worth-a-look.mjs";
 
-const TEMPLATE_CONTENT = fileURLToPath(new URL("../src/content/", import.meta.url));
+const TEMPLATE_CONTENT = fileURLToPath(new URL("../worker/editor/fixtures/src/content/", import.meta.url));
 
 const hero = (title, more = {}) => ({ type: "hero", content: { eyebrow: "Studio", title, intro: "We make things.", action: { label: "Write to us", href: "@contact" } }, ...more });
 const home = (blocks, more = {}) => ({ path: "/", title: "Example Studio", description: "An example.", status: "live", blocks, ...more });
@@ -54,7 +54,7 @@ test("turned off in the config, the note says nothing", () => {
   assert.equal(look([home([hero("Open house March 3, 2026")])], "2026-11", off), undefined);
 });
 
-test("the template's own pages give no line", () => {
+test("the template's own example content gives no line", () => {
   assert.equal(worthALook({ month: "2026-11", siteConfig: {}, contentDir: TEMPLATE_CONTENT }), undefined);
 });
 

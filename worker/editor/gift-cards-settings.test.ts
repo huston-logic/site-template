@@ -5,7 +5,7 @@ import { SETTINGS_NAMES } from "../../src/settings/names.ts";
 import { makeCtx } from "./change-list.ts";
 import { documentSections } from "./change-list-documents.ts";
 import { checkArguments, schemas } from "./tool-schemas.ts";
-import giftCards from "../../src/content/gift-cards.json" with { type: "json" };
+import giftCards from "./fixtures/src/content/gift-cards.json" with { type: "json" };
 
 const change = (now: Record<string, unknown>) => ({
   before: { items: new Map(), settings: new Map<string, unknown>([["gift-cards", giftCards]]) },
