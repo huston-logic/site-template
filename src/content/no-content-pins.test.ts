@@ -6,6 +6,14 @@
 // This reads the source of every test and test helper. It finds imports of those files, and reads of them
 // (readFileSync and friends, through helpers in the same or an imported module, such as readPageFiles()). A read of the
 // same path under a made-up folder is not a read of the site.
+//
+// It does not follow an ordinary module that itself imports the content (worker/booking/routes.ts brings booking.json, src/lib/forms.ts the
+// form list). For those the proof is a run, not a reading. On every pull request with code, the required `check` job runs ALL of
+// `test:worker` on both of the busy owner's copies (worker/editor/busy-owner.test.ts, its slow stage: scripts/busy-owner.mjs --stage checks),
+// where every settings file, booking and gift cards among them, has been changed through the editor. On an owner's own publish (change/...)
+// the same job runs all of `test:worker` on the very content being published. What that would miss: a test that fails only on a value neither
+// session happens to write, and a test only `test:scripts` runs, which no required job runs (scripts/owner-edits.test.mjs runs the ones that
+// read content directly). The busy owner's first stage and scripts/owner-edits.test.mjs do not run every test.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
@@ -121,6 +129,91 @@ function lookup(name: string, at: ts.Node, source: Source): { node: ts.Node; sou
   return null;
 }
 
+type At = { node: ts.Expression; source: Source };
+
+/** The expression without `as`, `satisfies`, `!` and brackets. */
+function bare(node: ts.Expression): ts.Expression {
+  return ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node) ? bare(node.expression) : node;
+}
+
+/** The module a name stands for, when it is `import * as name`. */
+function moduleNamed(name: string, source: Source): Source | null {
+  for (const statement of source.tree.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings === undefined || !ts.isNamespaceImport(bindings) || bindings.name.text !== name) continue;
+    const target = resolveImport(source.file, statement.moduleSpecifier.text);
+    return target !== null && existsSync(target) && /\.(ts|tsx|mjs)$/.test(target) ? parse(target) : null;
+  }
+  return null;
+}
+
+/** What an expression is written as: a name is followed to its const, and a member to its place in an object or a list written out. Itself when that is as far as it goes. */
+function written(expression: ts.Expression, source: Source, depth = 0): At {
+  const node = bare(expression);
+  const itself = { node, source };
+  if (depth > 8) return itself;
+  if (ts.isIdentifier(node)) {
+    const found = lookup(node.text, node, source);
+    return found && ts.isVariableDeclaration(found.node) && found.node.initializer ? written(found.node.initializer, found.source, depth + 1) : itself;
+  }
+  const member = ts.isPropertyAccessExpression(node) ? node.name.text : ts.isElementAccessExpression(node) && (ts.isStringLiteralLike(node.argumentExpression) || ts.isNumericLiteral(node.argumentExpression)) ? node.argumentExpression.text : null;
+  if (member === null || !(ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node))) return itself;
+  const within = ts.isIdentifier(node.expression) ? moduleNamed(node.expression.text, source) : null;
+  if (within !== null) {
+    const found = lookup(member, within.tree, within);
+    return found && ts.isVariableDeclaration(found.node) && found.node.initializer ? written(found.node.initializer, found.source, depth + 1) : itself;
+  }
+  const owner = written(node.expression, source, depth + 1);
+  if (ts.isArrayLiteralExpression(owner.node)) {
+    const element = owner.node.elements[Number(member)];
+    return element ? written(element, owner.source, depth + 1) : itself;
+  }
+  if (!ts.isObjectLiteralExpression(owner.node)) return itself;
+  const value = valueOf(owner.node, member);
+  return value ? written(value, owner.source, depth + 1) : itself;
+}
+
+/** A member of an object written out. */
+function valueOf(object: ts.ObjectLiteralExpression, name: string): ts.Expression | null {
+  for (const property of object.properties) {
+    const key = property.name && (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)) ? property.name.text : null;
+    if (key !== name) continue;
+    if (ts.isPropertyAssignment(property)) return property.initializer;
+    if (ts.isShorthandPropertyAssignment(property)) return property.name;
+  }
+  return null;
+}
+
+/** The items of a list written out, or of `Object.values` of an object written out; null when it is not. */
+function itemsOf(expression: ts.Expression, source: Source): At[] | null {
+  const { node, source: from } = written(expression, source);
+  if (ts.isArrayLiteralExpression(node)) return node.elements.flatMap((element) => (ts.isSpreadElement(element) ? (itemsOf(element.expression, from) ?? []) : [{ node: element, source: from }]));
+  if (!ts.isCallExpression(node) || node.expression.getText(from.tree) !== "Object.values" || !node.arguments[0]) return null;
+  const object = written(node.arguments[0], from);
+  if (!ts.isObjectLiteralExpression(object.node)) return null;
+  return object.node.properties.flatMap((property) => (ts.isPropertyAssignment(property) ? [{ node: property.initializer, source: object.source }] : []));
+}
+
+/** `env` with a loop's or a callback's name standing for one item: `x`, `[a, b]` or `{ a, b: c }`. */
+function withItem(name: ts.BindingName, item: At, env: Env): Env {
+  const inner: Env = new Map(env);
+  const bind = (to: ts.BindingName, value: At | null): void => {
+    if (ts.isIdentifier(to)) inner.set(to.text, value === null ? UNKNOWN : evaluate(value.node, value.source, env));
+    else {
+      const whole = value && written(value.node, value.source);
+      to.elements.forEach((element, index) => {
+        if (!ts.isBindingElement(element)) return;
+        const key = element.propertyName ?? element.name;
+        const part = whole === null ? undefined : ts.isArrayBindingPattern(to) ? ts.isArrayLiteralExpression(whole.node) && whole.node.elements[index] : ts.isObjectLiteralExpression(whole.node) && ts.isIdentifier(key) && valueOf(whole.node, key.text);
+        bind(element.name, part && whole ? { node: part, source: whole.source } : null);
+      });
+    }
+  };
+  bind(name, item);
+  return inner;
+}
+
 const joined = (parts: Value[]): Value => {
   const anchored = parts[0]?.anchored ?? false;
   const path = posix.normalize(parts.map((part) => part.path).filter((part) => part !== "").join("/") || ".");
@@ -136,7 +229,7 @@ function evaluate(node: ts.Expression, source: Source, env: Env, depth = 0): Val
   if (depth > 8) return UNKNOWN;
   const at = (child: ts.Expression) => evaluate(child, source, env, depth + 1);
   if (ts.isStringLiteralLike(node)) return { path: node.text, anchored: false };
-  if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node)) return at(node.expression);
+  if (bare(node) !== node) return at(bare(node));
   if (ts.isTemplateExpression(node)) {
     let path = node.head.text;
     let anchored = false;
@@ -181,23 +274,43 @@ function evaluate(node: ts.Expression, source: Source, env: Env, depth = 0): Val
     if (found && ts.isParameter(found.node) && found.node.initializer) return evaluate(found.node.initializer, found.source, env, depth + 1);
     return UNKNOWN;
   }
-  return UNKNOWN;
+  if (ts.isPropertyAccessExpression(node) && node.name.text === "href") return at(node.expression);
+  const meant = written(node, source);
+  return meant.node === node ? UNKNOWN : evaluate(meant.node, meant.source, env, depth + 1);
 }
 
 /** The function a call names, when its body is in this repository. */
-function calledFunction(call: ts.CallExpression, source: Source): { fn: Fn; source: Source } | null {
-  if (!ts.isIdentifier(call.expression)) return null;
-  const found = lookup(call.expression.text, call, source);
-  if (!found) return null;
-  if (ts.isFunctionDeclaration(found.node)) return { fn: found.node, source: found.source };
-  const made = ts.isVariableDeclaration(found.node) ? found.node.initializer : undefined;
-  return made && (ts.isArrowFunction(made) || ts.isFunctionExpression(made)) ? { fn: made, source: found.source } : null;
+function functionNamed(callee: ts.Expression, source: Source): { fn: Fn; source: Source } | null {
+  const within = ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) ? moduleNamed(callee.expression.text, source) : null;
+  const found = ts.isIdentifier(callee) ? lookup(callee.text, callee, source) : within && ts.isPropertyAccessExpression(callee) ? lookup(callee.name.text, within.tree, within) : null;
+  if (found && ts.isFunctionDeclaration(found.node)) return { fn: found.node, source: found.source };
+  const meant = written(callee, source);
+  return ts.isArrowFunction(meant.node) || ts.isFunctionExpression(meant.node) ? { fn: meant.node, source: meant.source } : null;
 }
+const calledFunction = (call: ts.CallExpression, source: Source) => functionNamed(call.expression, source);
+
+/** Whether a call loads a module: `import(x)`, `require(x)` or what `createRequire` gives. */
+function loadsModule(call: ts.CallExpression, source: Source): boolean {
+  if (call.expression.kind === ts.SyntaxKind.ImportKeyword) return true;
+  const { node } = written(call.expression, source);
+  return (ts.isIdentifier(node) && node.text === "require") || (ts.isCallExpression(node) && calleeName(node) === "createRequire");
+}
+
+/** Methods that hand a list's items to a function one by one. */
+const EACH = new Set(["map", "forEach", "flatMap", "filter", "some", "every", "find", "reduce"]);
 
 /** What each function reads with given arguments, so one helper called everywhere is read once. */
 const walked = new Map<Fn, Map<string, string[]>>();
 /** The functions being read now: one that calls itself is not followed the second time round. */
 const reading = new Set<Fn>();
+
+/** Notes a path that is read, when it is this repository's and the owner can change it. */
+function readAt(value: Value, found: Set<string>): void {
+  // A bare relative path is read from the folder the tests run in: this repository.
+  const real = value.anchored || /^(\.\/)?(src|public)(\/|$)/.test(value.path);
+  const path = value.path.replace(/^\.\//, "");
+  if (real && namesOwnerContent(path)) found.add(path);
+}
 
 /** The owner-writable paths a node reads when it runs, following calls into this repository's own functions. */
 function readsIn(node: ts.Node, source: Source, env: Env, found: Set<string>): void {
@@ -205,15 +318,35 @@ function readsIn(node: ts.Node, source: Source, env: Env, found: Set<string>): v
     // A function declared here reads nothing until it is called.
     if (child !== node && ts.isFunctionDeclaration(child)) return;
     if (ts.isVariableDeclaration(child) && child.initializer && (ts.isArrowFunction(child.initializer) || ts.isFunctionExpression(child.initializer))) return;
+    if (ts.isForOfStatement(child) && ts.isVariableDeclarationList(child.initializer) && child.initializer.declarations[0]) {
+      const items = itemsOf(child.expression, source);
+      if (items !== null) {
+        visit(child.expression);
+        for (const item of items) readsIn(child.statement, source, withItem(child.initializer.declarations[0].name, item, env), found);
+        return;
+      }
+    }
     if (ts.isCallExpression(child)) {
       const name = calleeName(child);
-      if (name !== null && READS.has(name) && child.arguments[0]) {
-        const value = evaluate(child.arguments[0], source, env);
-        // A bare relative path is read from the folder the tests run in: this repository.
-        const real = value.anchored || /^(\.\/)?(src|public)(\/|$)/.test(value.path);
-        const path = value.path.replace(/^\.\//, "");
-        if (real && namesOwnerContent(path)) found.add(path);
-      } else {
+      const [first] = child.arguments;
+      const items = first && name !== null && EACH.has(name) && ts.isPropertyAccessExpression(child.expression) ? itemsOf(child.expression.expression, source) : null;
+      if (first && items !== null) {
+        visit(child.expression);
+        const reads = READS.has(ts.isIdentifier(first) ? first.text : ts.isPropertyAccessExpression(first) ? first.name.text : "");
+        const each = reads ? null : functionNamed(first, source);
+        const parameter = each?.fn.parameters[name === "reduce" ? 1 : 0];
+        for (const item of items) {
+          if (reads) readAt(evaluate(item.node, item.source, env), found);
+          else if (each?.fn.body) readsIn(each.fn.body, each.source, parameter ? withItem(parameter.name, item, env) : env, found);
+        }
+        return;
+      }
+      if (first && loadsModule(child, source)) {
+        const value = evaluate(first, source, env);
+        const target = value.anchored ? value.path : resolveImport(source.file, value.path);
+        if (target !== null && (namesOwnerContent(target) || LOADS_CONTENT.includes(target))) found.add(target);
+      } else if (name !== null && READS.has(name) && first) readAt(evaluate(first, source, env), found);
+      else {
         const called = calledFunction(child, source);
         // The code under test is followed only where the call leaves it to read this repository: no argument, or a path in it.
         const own = called !== null && (called.source.file === source.file || TEST_FILE.test(called.source.file));
@@ -259,7 +392,6 @@ function findings(file: string): string[] {
     let specifier: ts.Expression | undefined;
     if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) specifier = node.moduleSpecifier;
     else if (ts.isExportDeclaration(node) && !node.isTypeOnly) specifier = node.moduleSpecifier;
-    else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) specifier = node.arguments[0];
     if (specifier && ts.isStringLiteral(specifier)) {
       const target = resolveImport(file, specifier.text);
       if (target !== null && isOwnerWritable(target)) found.add(target);
@@ -314,6 +446,29 @@ test("the finder sees a read of the site's content, and only of the site's", () 
   assert.deepEqual(look('import { readPageFiles } from "../lib/page-files.ts"; test("x", () => readPageFiles());'), ["src/content/pages", "src/content/pages/*"]);
   assert.deepEqual(look('const dir = mkdtempSync("x"); readFileSync(join(dir, "src/content/notice.json"));'), []);
   assert.deepEqual(look('import { readPageFiles } from "../lib/page-files.ts"; readPageFiles(mkdtempSync("x"));'), []);
+  // A path that is an item of a list or a member of an object written in the test.
+  assert.deepEqual(look('for (const file of ["src/content/notice.json", "docs/x.md"]) readFileSync(file);'), ["src/content/notice.json"]);
+  assert.deepEqual(look('const FILES = ["notice", "brand"] as const; for (const name of FILES) test(name, () => readFileSync(`src/content/${name}.json`));'), ["src/content/brand.json", "src/content/notice.json"]);
+  assert.deepEqual(look('for (const [name, file] of [["x", "src/content/notice.json"]]) readFileSync(file);'), ["src/content/notice.json"]);
+  assert.deepEqual(look('for (const { file } of [{ file: "src/content/notice.json" }]) readFileSync(file);'), ["src/content/notice.json"]);
+  assert.deepEqual(look('["src/content/notice.json"].map((file) => readFileSync(file, "utf8"));'), ["src/content/notice.json"]);
+  assert.deepEqual(look('const read = (file: string) => readFileSync(file); ["src/content/notice.json"].forEach(read);'), ["src/content/notice.json"]);
+  assert.deepEqual(look('["src/content/notice.json"].map(readFileSync);'), ["src/content/notice.json"]);
+  assert.deepEqual(look('const PATHS = { notice: "src/content/notice.json", more: { brand: "src/content/brand.json" } }; readFileSync(PATHS.notice); readFileSync(PATHS["more"].brand);'), ["src/content/brand.json", "src/content/notice.json"]);
+  assert.deepEqual(look('const PATHS = { notice: "src/content/notice.json" }; Object.values(PATHS).forEach((file) => readFileSync(file));'), ["src/content/notice.json"]);
+  assert.deepEqual(look('const PATHS = { notice: "docs/x.md" }; for (const file of ["docs/x.md"]) readFileSync(file); readFileSync(PATHS.notice);'), []);
+  // A function reached through a namespace import or an object.
+  assert.deepEqual(look('import * as pages from "../lib/page-files.ts"; pages.readPageFiles();'), ["src/content/pages", "src/content/pages/*"]);
+  assert.deepEqual(look('const disk = { read: (file: string) => readFileSync(file) }; disk.read("src/content/notice.json");'), ["src/content/notice.json"]);
+  assert.deepEqual(look('import * as fs from "node:fs"; fs.readFileSync("src/content/notice.json");'), ["src/content/notice.json"]);
+  // An import whose address is made as it runs, and require.
+  assert.deepEqual(look('const path = "./notice.json"; await import(path, { with: { type: "json" } });'), ["src/content/notice.json"]);
+  assert.deepEqual(look('for (const name of ["notice"]) await import(`./${name}.json`);'), ["src/content/notice.json"]);
+  assert.deepEqual(look('await import(new URL("./notice.json", import.meta.url).href);'), ["src/content/notice.json"]);
+  assert.deepEqual(look('const path = "../lib/routes.ts"; await import(path);'), ["src/lib/routes.ts"]);
+  assert.deepEqual(look('const load = createRequire(import.meta.url); load("./notice.json");'), ["src/content/notice.json"]);
+  assert.deepEqual(look('createRequire(import.meta.url)("./notice.json");'), ["src/content/notice.json"]);
+  assert.deepEqual(look('const path = "./contact-fields.ts"; await import(path); createRequire(import.meta.url)("typescript");'), []);
   assert.deepEqual(look('readFileSync("src/content/contact-fields.ts"); const files = { "src/content/notice.json": "{}" };'), []);
 });
 
