@@ -201,9 +201,11 @@ export async function handleOwner(request: Request, ctx: OwnerContext): Promise<
       ...(uploaded.isError && uploaded.text.startsWith("Uploads aren't set up") ? { notSetUp: true } : {}),
       ...(results ? { results } : {}),
     };
+    // Whether a change someone closed is in this owner's own changes again; read only when there is one to say it about.
+    const held = config.editMode && !recent.isError && recent.data.some((change) => change.state === "stopped" && change.closedByOther === true) ? await editor.editHeld(owner) : null;
     const ask = config.editMode && config.ask.enabled && ctx.ask ? { usage: await ctx.ask.usage(), monthlyCredits: config.ask.monthlyCredits } : undefined;
     return html(
-      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), ...(asked?.data ? { nudges: asked.data.nudges } : {}), ...(asked?.data && asked.data.waiting > 0 && results === undefined && url.searchParams.get("saved") === "draft" ? { saved: true } : {}), ...(nudges && results === undefined ? saidFor(url.searchParams.get("saved")) : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, uploads }),
+      renderOwnerHome({ ...base, editMode: config.editMode, jobs, ...(ask ? { ask } : {}), ...(asked?.data ? { nudges: asked.data.nudges } : {}), ...(asked?.data && asked.data.waiting > 0 && results === undefined && url.searchParams.get("saved") === "draft" ? { saved: true } : {}), ...(nudges && results === undefined ? saidFor(url.searchParams.get("saved")) : {}), proposals: waiting.isError ? null : waiting.data, changes: recent.isError ? null : recent.data, held, uploads }),
       status,
       pageHeaders(undefined, HOME_CSP),
     );

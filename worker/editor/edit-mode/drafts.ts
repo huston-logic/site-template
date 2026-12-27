@@ -43,7 +43,7 @@ import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/ed
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
 import { log } from "../../env.ts";
 import { GitHubError } from "../github.ts";
-import { STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK, TAKEN_BACK_OWN, WAITING_LINE } from "../words.ts";
+import { LOOK_AGAIN, STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK, TAKEN_BACK_NEUTRAL, TAKEN_BACK_OWN, WAITING_LINE } from "../words.ts";
 import { isObject } from "../json.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
 import { ruleRefusal, type RuleSite } from "./own-rules.ts";
@@ -408,8 +408,11 @@ export interface EditStateData {
    * the draft, and `line` is then what the owner reads. A stopped change that could still go live is not done with.
    */
   publishedDone: { change: number; state: string; line?: string; restored?: true } | null;
-  /** The newest change. While it is stopped, `line` is what the owner reads and `waiting` why sections cannot change. */
-  change: { change: number; state: string; title: string; line?: string; waiting?: string } | null;
+  /**
+   * The newest change. While it is stopped, `line` is what the owner reads and `waiting` why sections cannot change. Once someone else
+   * closed it, `line` says so, and `restored` that its changes are in this owner's draft again (a second window learns it here).
+   */
+  change: { change: number; state: string; title: string; line?: string; waiting?: string; restored?: true } | null;
   undoable: boolean;
   uploadsOn: boolean;
   /** The site's menu is fixed (`fixedMenu`): the new page form leaves out "Show it in the menu". */
@@ -730,6 +733,10 @@ export interface DraftDeps {
   discardProposal: (id: string) => Promise<unknown>;
   /** The newest change and the change numbered `wanted`, with their states; null when GitHub cannot be reached. */
   changes: (wanted?: number) => Promise<ChangeView[] | null>;
+  /** That one change's state, in two calls at most; null when it cannot be told. */
+  change: (number: number) => Promise<ChangeView | null>;
+  /** Whether this request saw that change merged: what was kept for it is not needed any more. Missing means no. */
+  landed?: (change: number) => boolean;
   /** The owner's upload inbox for the state answer; null while uploads are off. */
   uploadList: () => Promise<StateUpload[] | null>;
   /** The most a photo upload may weigh, for the logo screen's own check (defaults to the template's). */
@@ -829,6 +836,10 @@ export interface DraftMethods {
   editReview(owner: Owner): Promise<ToolResult<EditReviewData | { problems: string[] } | null>>;
   /** Called after a successful publish: when it was the draft's reviewed proposal, its edits move to "publishing". */
   editPublished(owner: Owner, proposalId: string, change: number): Promise<void>;
+  /** The published change the owner's draft still waits on, when `proposalId` is that draft's own review: a publish must not pass it by if it was closed. */
+  editAwaits(owner: Owner, proposalId: string): Promise<number | null>;
+  /** The published change whose edits this owner still has: kept until it is live, or back in the draft. Null when there is none. */
+  editHeld(owner: Owner): Promise<number | null>;
 }
 
 const NO_DRAFT = "There are no unpublished changes to review.";
@@ -887,6 +898,13 @@ function parseAskLayout(value: Record<string, unknown>): AskLayout | null {
   if (base === undefined) return null;
   return { page: value.page, entries, base };
 }
+
+/**
+ * How long after a change's edits were put back an older copy of the draft can still be read (Workers KV shows a write everywhere
+ * within about a minute). In that time the mark on what was kept stops a second restore; after it, a draft that still names the
+ * change is one a slower save wrote back over the restored one, and the edits are put back again.
+ */
+const RESTORE_SETTLES_MS = 120_000;
 
 function parseLook(value: unknown, depth: number): LookRecord | null {
   if (!isObject(value) || typeof value.id !== "string" || typeof value.name !== "string") return null;
@@ -2163,42 +2181,67 @@ function build(deps: DraftDeps): Built {
   /**
    * What the published change the draft holds has come to. Live: what was kept is dropped. Closed before it got there: it all
    * comes back into the draft. Stopped: it stays held, so the page keeps showing it, and sections wait. Writes each key once.
+   *
+   * `seen` was loaded before GitHub was asked, so it is never written: the stored draft is loaded again after every slow read, and
+   * is changed only if it still waits on the same change. The answer goes on with the draft handed back. What was kept stays under
+   * its key with a `restored` time (the next publish replaces it); `waits` says that mark stopped a second restore.
    */
-  async function settle(owner: Owner, draft: Draft, listed: ChangeView[]): Promise<EditStateData["publishedDone"]> {
-    const published = draft.published;
-    if (!published) return null;
-    const { change } = published;
+  async function settle(owner: Owner, seen: Draft, listed: ChangeView[]): Promise<{ draft: Draft; done: EditStateData["publishedDone"]; waits?: true }> {
+    if (!seen.published) return { draft: seen, done: null };
+    const { change } = seen.published;
     const held = listed.find((entry) => entry.change === change);
-    if (held !== undefined && held.state !== "live" && held.state !== "stopped") {
-      const stuck = held.state === "stuck";
-      // "unknown" says nothing either way.
-      if (held.state !== "unknown" && (published.stuck === true) !== stuck) {
-        if (stuck) published.stuck = true;
-        else delete published.stuck;
-        await write(owner, draft);
-      }
-      return null;
+    const open = held !== undefined && held.state !== "live" && held.state !== "stopped";
+    const stuck = held?.state === "stuck";
+    // "unknown" says nothing either way.
+    if (open && (held.state === "unknown" || (seen.published.stuck === true) === stuck)) return { draft: seen, done: null };
+    const closed = held?.state === "stopped";
+    const stored = closed ? await kv.get(await pendingKeyFor(owner), "json") : null;
+    const pending = isObject(stored) && stored.change === change ? stored : null;
+    const kept = pending ? parseDraft(pending.draft) : null;
+
+    let draft = await load(owner);
+    let liveDay: unknown;
+    if (kept && draft.published?.change === change && dayToReread(draft, kept)) {
+      liveDay = valueAt(rootOf(await deps.readSite(), NOTICE_KEY), "/endsOn") ?? null;
+      draft = await load(owner);
     }
+    if (draft.published?.change !== change) return { draft, done: null };
+    if (open) {
+      if (stuck) draft.published.stuck = true;
+      else delete draft.published.stuck;
+      await write(owner, draft);
+      return { draft, done: null };
+    }
+    const now = (deps.now?.() ?? new Date()).getTime();
+    if (typeof pending?.restored === "string" && now - Date.parse(pending.restored) < RESTORE_SETTLES_MS) return { draft, done: null, waits: true };
     delete draft.published;
-    if (held?.state !== "stopped") {
+    if (!closed) {
       await write(owner, draft);
       if (held?.state === "live") await kv.delete(await pendingKeyFor(owner));
-      return { change, state: held?.state ?? "unknown" };
+      return { draft, done: { change, state: held?.state ?? "unknown" } };
     }
-    const pending = await kv.get(await pendingKeyFor(owner), "json");
-    if (!isObject(pending) || pending.change !== change) {
+    const byOther = held?.closedByOther === true;
+    if (!kept) {
       await write(owner, draft);
-      return { change, state: "stopped" };
+      return { draft, done: { change, state: "stopped", ...(byOther ? { line: TAKEN_BACK_NEUTRAL } : {}) } };
     }
-    const kept = parseDraft(pending.draft);
-    const liveDay = dayToReread(draft, kept) ? (valueAt(rootOf(await deps.readSite(), NOTICE_KEY), "/endsOn") ?? null) : undefined;
-    await dropReview(draft);
+    const { review } = draft;
+    delete draft.review;
     putBack(draft, kept, liveDay);
     await write(owner, draft);
     // The steps made meanwhile were taken on a draft without these changes: undoing one would lose them.
     await saveHistory(owner, null);
-    await kv.delete(await pendingKeyFor(owner));
-    return { change, state: "stopped", line: held.closedByOther === true ? TAKEN_BACK : TAKEN_BACK_OWN, restored: true };
+    await kv.put(await pendingKeyFor(owner), JSON.stringify({ ...pending, restored: new Date(now).toISOString() }), { expirationTtl: DRAFT_TTL });
+    // Last, because it may ask GitHub: nothing is loaded before it and written after.
+    if (review !== undefined) await deps.discardProposal(review);
+    return { draft, done: { change, state: "stopped", line: byOther ? TAKEN_BACK : TAKEN_BACK_OWN, restored: true } };
+  }
+
+  /** The change whose edits this owner has: kept and not back yet, or back in a draft that still holds something. */
+  async function heldChange(owner: Owner, draft: Draft): Promise<number | null> {
+    const kept = await kv.get(await pendingKeyFor(owner), "json");
+    if (!isObject(kept) || typeof kept.change !== "number") return null;
+    return draft.published?.change === kept.change || (kept.restored !== undefined && countOf(draft) > 0) ? kept.change : null;
   }
 
   async function guarded<T>(work: () => Promise<ToolResult<T>>, onDown: T): Promise<ToolResult<T>> {
@@ -3175,12 +3218,14 @@ function build(deps: DraftDeps): Built {
 
     async editState(owner, path, docKeys = []) {
       return guarded<EditStateData | null>(async () => {
-        const draft = await load(owner);
-        const [snapshot, listed, uploads] = await Promise.all([path === null ? Promise.resolve(null) : deps.readSite(), deps.changes(draft.published?.change), path === null ? Promise.resolve(null) : deps.uploadList()]);
+        const seen = await load(owner);
+        const [snapshot, listed, uploads] = await Promise.all([path === null ? Promise.resolve(null) : deps.readSite(), deps.changes(seen.published?.change), path === null ? Promise.resolve(null) : deps.uploadList()]);
         const changes = listed ?? [];
         const latest = changes[0];
         // Before anything reads the draft: a change that was closed puts its changes back into it.
-        const publishedDone = listed === null ? null : await settle(owner, draft, changes);
+        const { draft, done: publishedDone } = listed === null ? { draft: seen, done: null } : await settle(owner, seen, changes);
+        const takenBack = latest?.state === "stopped" && latest.closedByOther === true && latest.told !== undefined;
+        const back = takenBack && (await heldChange(owner, draft)) === latest.change;
         const blocks: NonNullable<EditStateData["page"]>["blocks"] = [];
         const found = snapshot !== null && typeof path === "string" && PAGE_PATH_RE.test(path) ? livePage(snapshot, path) : null;
         found?.blocks.forEach((block, index) => {
@@ -3243,7 +3288,7 @@ function build(deps: DraftDeps): Built {
           history: nextLabels(draft.top),
           files: filesState(snapshot, draft),
           publishedDone,
-          change: latest ? { change: latest.change, state: latest.state, title: latest.title, ...(latest.state === "stuck" ? { line: latest.told === true ? STOPPED_TOLD : STOPPED_UNTOLD, waiting: WAITING_LINE } : {}) } : null,
+          change: latest ? { change: latest.change, state: latest.state, title: latest.title, ...(latest.state === "stuck" ? { line: latest.told === true ? STOPPED_TOLD : STOPPED_UNTOLD, waiting: WAITING_LINE } : {}), ...(takenBack ? { line: back ? TAKEN_BACK : TAKEN_BACK_NEUTRAL } : {}), ...(back ? { restored: true as const } : {}) } : null,
           undoable: latest !== undefined && latest.state !== "stopped",
           uploadsOn: deps.uploadsOn,
           fixedMenu: deps.fixedMenu,
@@ -3788,6 +3833,9 @@ function build(deps: DraftDeps): Built {
 
     async editDiscard(owner) {
       const draft = await load(owner);
+      // Changes that came back from a closed change are discarded with the rest. One still on its way keeps what was kept for it.
+      const kept = await kv.get(await pendingKeyFor(owner), "json");
+      if (isObject(kept) && kept.restored !== undefined) await kv.delete(await pendingKeyFor(owner));
       await dropReview(draft);
       delete draft.lastAsk;
       delete draft.look;
@@ -3806,7 +3854,15 @@ function build(deps: DraftDeps): Built {
 
     async editReview(owner) {
       return guarded<EditReviewData | { problems: string[] } | null>(async () => {
-        const draft = await load(owner);
+        let draft = await load(owner);
+        // A published change that was closed comes back first, so it is reviewed with the rest: this publish replaces what was kept.
+        if (draft.published) {
+          const found = await deps.change(draft.published.change);
+          if (found === null) return fail(GITHUB_DOWN, null);
+          const settled = await settle(owner, draft, [found]);
+          if (settled.waits) return fail(LOOK_AGAIN, null);
+          draft = settled.draft;
+        }
         if (countOf(draft) === 0 && draft.edits.length === 0) return fail(NO_DRAFT, null);
         const snapshot = await deps.readSite();
         const stale = staleProblems(snapshot, draft);
@@ -3817,6 +3873,7 @@ function build(deps: DraftDeps): Built {
         // the way out: each row of Your changes has Take back.
         if (operations.length > MAX_OPERATIONS) return problemsOf([`One publish holds at most ${MAX_OPERATIONS} changes. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         if (pagesOf(operations).size > MAX_PAGES) return problemsOf([`One publish can change at most ${MAX_PAGES} pages. Open Your changes, tap Take back on the changes for one page, tap Publish, then make those again.`]);
+        if (draftFiles(snapshot, draft).size > NEW_FILES_PER_PUBLISH) return problemsOf([`One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         await dropReview(draft);
         const summary = summaryFor(draft);
         let data: Record<string, unknown>;
@@ -3847,6 +3904,11 @@ function build(deps: DraftDeps): Built {
       const held = draft.edits.filter((edit) => !restructured.has(edit.page) && isLive(edit, draft));
       // An announcement being taken down takes its last day with it, so an edit made meanwhile starts from none.
       const down = held.some((edit) => edit.page === NOTICE_KEY && edit.pointer === "/text" && edit.value === "");
+      // The last change's own record goes only once that change is on the site, or back in the draft. A publish opens nothing while it is
+      // unsettled (service.ts), so this is the last line: if its record is still here and it was not seen merged, it comes back now.
+      const earlier = await kv.get(await pendingKeyFor(owner), "json");
+      const lost = isObject(earlier) && earlier.restored === undefined && typeof earlier.change === "number" && earlier.change !== change && deps.landed?.(earlier.change) !== true ? parseDraft(earlier.draft) : null;
+      if (lost) lost.edits = lost.edits.filter((old) => !draft.edits.some((edit) => edit.page === old.page && edit.pointer === old.pointer));
       // Everything as it was, for as long as the change is not live: whatever becomes of it, nothing the owner did is lost.
       await kv.put(await pendingKeyFor(owner), JSON.stringify({ change, draft: snapOf(draft) }), { expirationTtl: DRAFT_TTL });
       draft.published = { change, edits: down ? [...held, { page: NOTICE_KEY, pointer: "/endsOn", value: null, before: null, label: "Last day" }] : held };
@@ -3861,9 +3923,17 @@ function build(deps: DraftDeps): Built {
       delete draft.review;
       delete draft.top;
       delete draft.stamps;
+      if (lost) putBack(draft, lost);
       await write(owner, draft);
       await saveHistory(owner, null);
     },
+
+    async editAwaits(owner, proposalId) {
+      const draft = await load(owner);
+      return draft.review === proposalId ? (draft.published?.change ?? null) : null;
+    },
+
+    editHeld: async (owner) => heldChange(owner, await load(owner)),
   };
 
   function outlinePage(snapshot: Snapshot, draft: Draft, path: string, name: string, isNew: boolean): PlanOutlinePage {
@@ -4145,6 +4215,15 @@ function build(deps: DraftDeps): Built {
         if (problems.length > 0) return problemsOf(problems.slice(0, 3));
         return { text: done.text, data: { count: done.data?.count ?? 0 } };
       }, { problems: [GITHUB_DOWN] });
+    },
+    // The review may put a closed change back into the draft before it is stored as reviewed: the draft key is still put once.
+    async editReview(owner) {
+      const buffer = new BufferedKv(kv);
+      try {
+        return await build({ ...deps, kv: buffer as unknown as DraftKv }).inner.editReview(owner);
+      } finally {
+        await buffer.flush();
+      }
     },
     editHistory: stepHistory,
     historyLabels: async (owner) => nextLabels((await load(owner)).top),

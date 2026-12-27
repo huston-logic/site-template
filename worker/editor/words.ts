@@ -7,6 +7,10 @@ export const STOPPED_TOLD = `Saved. It isn't live yet. Something on our side sto
 export const STOPPED_UNTOLD = "Saved. It isn't live yet. Something on our side stopped it.";
 /** Someone else closed the change, so it can never go live; its changes are back in the draft. */
 export const TAKEN_BACK = `${AGENCY_NAME} took your last change back before it went live. It is in your changes again: publish when you like.`;
+/** The same when its changes are not in this owner's draft: published from chat or the owner page, by another owner, or not kept. */
+export const TAKEN_BACK_NEUTRAL = `${AGENCY_NAME} took your last change back before it went live.`;
+/** Publish was pressed on a review made before the last change was closed: its changes come back first. */
+export const LOOK_AGAIN = "Your last change was taken back before it went live. Look at your changes again, then tap Publish.";
 /** The owner took their own change back before it was live. */
 export const TAKEN_BACK_OWN = "Your last change never went live. It is in your changes again: publish when you like.";
 /** Adding, moving, removing and a second publish, while a change is stopped. */

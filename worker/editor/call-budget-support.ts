@@ -435,6 +435,8 @@ export interface WorldOptions {
   catalog?: boolean;
   /** The owner may add a review (`editor.editMode.reviews`). */
   reviews?: boolean;
+  /** What the email service answers with: the site has its key and address then. Missing, no email can be sent. */
+  mail?: number;
   /** Turns the editor's cache of blob texts off, so a request starts with nothing cached (the default: cold). */
   files?: Record<string, string>;
 }
@@ -459,6 +461,7 @@ export class World {
   readonly env: EditorEnv;
   readonly fetch: typeof fetch;
   private readonly http: GitHubHttp;
+  private readonly mail: number | undefined;
   private readonly files: Record<string, string>;
 
   constructor(options: WorldOptions = {}) {
@@ -481,12 +484,14 @@ export class World {
       workersSubdomain: "acct",
       dailyChangeLimit: 50,
     });
-    this.config = { workerName: "example-site", timeZone: "UTC", editor } as unknown as WorkerConfig;
+    this.mail = options.mail;
+    this.config = { workerName: "example-site", timeZone: "UTC", editor, ...(options.mail ? { siteEmail: OWNER_EMAIL, fromName: "Example Co" } : {}) } as unknown as WorkerConfig;
     this.env = {
       EDITOR_KV: this.kv.asNamespace(),
       ASSETS: this.assets as unknown as Fetcher,
       GITHUB_APP_PRIVATE_KEY: APP_KEY_PEM,
       ANTHROPIC_API_KEY: "sk-test-key",
+      ...(options.mail ? { RESEND_API_KEY: "re_test" } : {}),
       UPLOADS: counted(r2.bucket, this.counter, "r2"),
       IMAGES: counted(images.images, this.counter, "images"),
     };
@@ -524,6 +529,20 @@ export class World {
       this.problems.push(`${request.method} ${url.host}${url.pathname}: a host the harness does not know`);
       return new Response("unknown", { status: 599 });
     }) as typeof fetch;
+  }
+
+  /** Emails go through the runtime's own fetch (email.ts): while `work` runs, they are answered here and counted. */
+  async withMail<T>(work: () => Promise<T>): Promise<T> {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      this.counter.fetched(new URL(input instanceof Request ? input.url : input).host, "email");
+      return new Response("{}", { status: this.mail });
+    }) as typeof fetch;
+    try {
+      return await work();
+    } finally {
+      globalThis.fetch = real;
+    }
   }
 
   /** Runs work without counting it (state a route needs before it is measured). */

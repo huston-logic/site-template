@@ -1,5 +1,6 @@
 // The routes the call budget drives (call-budget.test.ts), each with the state it realistically meets: a draft in progress, a
 // proposal waiting, a change in flight, an upload in the inbox. Not production code.
+import { OWED_KEY, OWED_MAX } from "./stopped-watch.ts";
 import { TEST_NOW } from "./test-support.ts";
 import { JPEG } from "./uploads-test-support.ts";
 import { World, type Settled, type WorldOptions } from "./call-budget-support.ts";
@@ -55,6 +56,34 @@ const watched = async (w: World): Promise<Settled> => {
   await w.build().editor.watchChange();
   return { status: 200, body: {} };
 };
+
+type Fate = "merged" | "closed" | "stuck";
+const become = async (w: World, fate: Fate): Promise<void> => {
+  const { number, headSha } = w.github.pulls[w.github.pulls.length - 1];
+  if (fate === "closed") w.github.close(number);
+  if (fate === "stuck") w.github.setChecks(headSha, [{ name: "a11y", status: "completed", conclusion: "failure" }]);
+  if (fate !== "merged") return;
+  w.github.merge(number);
+  w.assets.commit = w.github.pulls.find((pull) => pull.number === number)?.mergeCommitSha ?? null;
+};
+/** The draft is reviewed and published from Edit mode; then what becomes of that change, which nobody has read yet. */
+const publishDraft = async (w: World, fate: Fate): Promise<void> => {
+  const proposal = id(await w.quietly(() => w.owner("POST", "/owner/edit/review", {})), "proposal");
+  const published = await w.quietly(() => w.owner("POST", "/owner/edit/publish", { proposal }));
+  if (!jsonOk(published)) throw new Error(`prep: publish failed: ${JSON.stringify(published.body).slice(0, 300)}`);
+  await become(w, fate);
+};
+const leftBranches = async (w: World): Promise<void> => {
+  const main = (await w.github.headOfMain()).commit;
+  for (let n = 0; n < 10; n++) await w.github.setBranch(`change/owner-left000${n}`, main);
+};
+const brandColor = async (w: World): Promise<void> => {
+  const colored = await w.quietly(() => w.owner("POST", "/owner/edit/draft", { page: "settings:brand", pointer: "/colors/brand", value: "#1f6b3a" }));
+  if (!jsonOk(colored)) throw new Error(`prep: color failed: ${JSON.stringify(colored.body).slice(0, 300)}`);
+};
+/** A review, with the email service down: what it would cost to tell Huston Logic from here. */
+const reviewNow = (w: World) => w.withMail(() => w.owner("POST", "/owner/edit/review", {}));
+const madePreview = (a: Settled): boolean => jsonOk(a) && (a.body as { preview?: unknown }).preview !== undefined;
 
 /** A change that has merged and whose deploy is not confirmed yet (the worst case for a status read). */
 const mergedChange = async (w: World): Promise<number> => {
@@ -123,10 +152,8 @@ const sixPhotos = async (w: World): Promise<string[]> => {
 /** Twelve new photos and a brand color in a draft, and ten branches earlier previews left behind: its review makes the preview. */
 const fullDraftWithBrand = async (w: World): Promise<void> => {
   await fullDraft(w);
-  const colored = await w.quietly(() => w.owner("POST", "/owner/edit/draft", { page: "settings:brand", pointer: "/colors/brand", value: "#1f6b3a" }));
-  if (!jsonOk(colored)) throw new Error(`prep: color failed: ${JSON.stringify(colored.body).slice(0, 300)}`);
-  const main = (await w.github.headOfMain()).commit;
-  for (let n = 0; n < 10; n++) await w.github.setBranch(`change/owner-left000${n}`, main);
+  await brandColor(w);
+  await leftBranches(w);
 };
 
 /** A reviewed Edit mode draft with 12 new photos: ten added to a gallery and two put in the place of its own. */
@@ -187,6 +214,19 @@ export const scenarios: Scenario[] = [
   { name: "mcp request_feature", run: (w) => w.mcp("request_feature", { request: "A map of the shop.", lane_reason: "A map is not a section." }), ok: mcpOk },
   { name: "timer: watch (nothing in flight)", run: watched, ok: httpOk },
   { name: "timer: watch (a change in flight)", prep: openChange, run: watched, ok: httpOk },
+  {
+    // The email service is down: every send is tried twice, for the change just stopped and for as many owed ones as one look takes.
+    name: "timer: watch (a change just stopped, a full list of owed emails, and no email goes out)",
+    world: { mail: 500 },
+    prep: async (w) => {
+      await openChange(w);
+      await become(w, "stuck");
+      const owed = Array.from({ length: OWED_MAX }, (_, i) => ({ change: 900 + i, title: "Edit mode: 1 change", reasons: ["closed by someone"], url: "https://github.com/fake/fake/pull/900" }));
+      await w.quietly(() => w.kv.put(OWED_KEY, JSON.stringify(owed)));
+    },
+    run: (w) => w.withMail(() => watched(w)),
+    ok: httpOk,
+  },
   { name: "mcp list_uploads", prep: uploaded, run: (w) => w.mcp("list_uploads"), ok: mcpOk },
   { name: "mcp view_upload", prep: uploaded, run: (w, upload) => w.mcp("view_upload", { upload_id: upload }), ok: mcpOk },
   { name: "mcp remove_upload", prep: uploaded, run: (w, upload) => w.mcp("remove_upload", { upload_id: upload }), ok: mcpOk },
@@ -325,6 +365,51 @@ export const scenarios: Scenario[] = [
     ok: jsonOk,
   },
 
+  // A published change the draft still waits on is read by the review, and settled when it is closed.
+  ...(["merged", "closed", "stuck"] as const).map((fate): Scenario => ({
+    name: `POST /owner/edit/review (the last change ${fate}, unread, and a new edit)`,
+    world: { mail: 500 },
+    prep: async (w) => {
+      await withDraft(w);
+      await publishDraft(w, fate);
+      await w.quietly(() => draft(w, "/page-6"));
+    },
+    run: reviewNow,
+    ok: jsonOk,
+  })),
+  {
+    name: "POST /owner/edit/review (a closed change put back: a brand change, 12 new photos and 10 leftover branches)",
+    world: { mail: 500 },
+    prep: async (w) => {
+      await fullDraftWithBrand(w);
+      await publishDraft(w, "closed");
+      await leftBranches(w);
+    },
+    run: reviewNow,
+    ok: madePreview,
+  },
+  {
+    name: "POST /owner/edit/review (a closed change put back: a brand change and 10 leftover branches)",
+    world: { mail: 500 },
+    prep: async (w) => {
+      await brandColor(w);
+      await publishDraft(w, "closed");
+      await leftBranches(w);
+    },
+    run: reviewNow,
+    ok: madePreview,
+  },
+  {
+    name: "POST /owner/edit/publish (12 new photos put back from a closed change)",
+    world: { mail: 500 },
+    prep: async (w) => {
+      await fullDraft(w);
+      await publishDraft(w, "closed");
+      return id(await w.quietly(() => w.owner("POST", "/owner/edit/review", {})), "proposal");
+    },
+    run: (w, proposal) => w.withMail(() => w.owner("POST", "/owner/edit/publish", { proposal })),
+    ok: jsonOk,
+  },
   { name: "POST /owner/edit/undo (merged change touching 20 files)", prep: bigChangeMerged, run: (w) => w.owner("POST", "/owner/edit/undo", {}), ok: jsonOk },
   { name: "POST /owner/edit/publish (3 uploaded photos)", prep: proposeWithPhotos, run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }), ok: jsonOk },
   { name: "POST /owner/edit/review (a brand change, 12 new photos and 10 leftover branches)", prep: fullDraftWithBrand, run: (w) => w.owner("POST", "/owner/edit/review", {}), ok: (a) => jsonOk(a) && (a.body as { preview?: unknown }).preview !== undefined },

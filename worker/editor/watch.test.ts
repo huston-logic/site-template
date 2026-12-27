@@ -5,6 +5,7 @@ import { test } from "node:test";
 import type { WorkerConfig } from "../config.ts";
 import type { EditorEnv } from "../env.ts";
 import { stoppedNotifier } from "./stopped-email.ts";
+import { createStoppedWatch, FLIGHT_KEY, OWED_A_LOOK, OWED_KEY, OWED_MAX, type StoppedChange } from "./stopped-watch.ts";
 import { FakeKv, testEditorConfig } from "./test-support.ts";
 import { scheduledTick, WATCH_CRON, watchChanges } from "./watch.ts";
 
@@ -100,4 +101,31 @@ test("the two timers are told apart by their own expression: the 5-minute one ne
     await scheduledTick({ cron, scheduledTime: 0, noRetry() {} } as ScheduledController, { SITE_ENV: "production" }, config(), async () => void ran.push(cron));
   }
   assert.deepEqual(ran, ["*/15 * * * *"]);
+});
+
+test("the owed list holds at most 20 (the oldest drops), is tried a few at a time in turn, and is written once a look", async () => {
+  const kv = new FakeKv();
+  const sent: number[] = [];
+  let up = false;
+  const watch = createStoppedWatch({ kv: kv.asNamespace(), notify: async ({ change }) => (sent.push(change), up), now: () => new Date("2026-01-01T12:00:00.000Z") });
+  const owed = Array.from({ length: OWED_MAX }, (_, i) => ({ change: 1 + i, title: "Old", reasons: ["closed by someone"], url: "https://github.com/fake/fake/pull/1" }));
+  await kv.put(OWED_KEY, JSON.stringify(owed));
+  await kv.put(FLIGHT_KEY, "50");
+  kv.strict = true;
+  const list = (): number[] => (JSON.parse(kv.store.get(OWED_KEY)?.value ?? "[]") as StoppedChange[]).map((entry) => entry.change);
+  const look = async (): Promise<void> => {
+    kv.resetRequest();
+    // The change in flight joins the list in the same look.
+    await watch.sweep(async () => void (await watch.look({ change: 50, title: "New", state: "stopped", closedByOther: true, reasons: ["closed by someone"], publishedAt: "2026-01-01T10:00:00.000Z" }, "https://github.com/fake/fake/pull/50")));
+  };
+  await look();
+  assert.deepEqual(sent, [...owed.slice(0, OWED_A_LOOK).map((entry) => entry.change), 50]);
+  assert.equal(list().length, OWED_MAX);
+  assert.ok(!list().includes(1) && list().includes(50));
+  assert.equal(list()[0], OWED_A_LOOK + 1, "the ones just tried wait behind the rest");
+  up = true;
+  sent.length = 0;
+  for (let looks = 0; looks < 3; looks++) await look();
+  assert.deepEqual([...sent].sort((a, b) => a - b), [...owed.slice(1).map((entry) => entry.change), 50], "each is told, once");
+  assert.equal(kv.store.has(OWED_KEY), false);
 });
