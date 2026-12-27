@@ -60,7 +60,7 @@ export const ABILITIES: readonly Ability[] = [
   { id: "review-words", does: "Fix a review's words", tap: ["set testimonials /quote", "set testimonials /name", "set testimonials /role", "set testimonials /organization"], busy: busy("item-words") },
   // The announcement, hours and the business
   { id: "announcement", does: "Put up an announcement with a last day", tap: ["set notice /text", "set notice /endsOn"], busy: busy("announcement") },
-  { id: "announcement-down", does: "Take the announcement down", tap: ["set notice /text"], busy: spare("no-facts") },
+  { id: "announcement-down", does: "Take the announcement down", tap: ["set notice /text"], busy: spare("facts") },
   { id: "closure", does: "Say you are closed, or open at different hours", tap: ["closure"], busy: busy("announcement") },
   { id: "special-hours", does: "Change the list of days off and different hours", tap: ["set business /specialHours"], busy: both("facts") },
   { id: "hours", does: "Change the opening hours", tap: ["set business /hours", "set business /hoursNote"], busy: both("facts") },
