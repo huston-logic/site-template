@@ -1,6 +1,7 @@
 // Tests for the fence of a build: scripts/big-ask-scope.mjs and check-change-scope.mjs --big-ask. Real git in temporary folders, no network.
 //   node --test scripts/big-ask-scope.test.mjs
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -152,7 +153,59 @@ test("the proposed workflows keep the key, the right to push and the build's own
     // Text from the issue or the pull request never becomes part of a command or of the prompt.
     assert.doesNotMatch(text, /\$\{\{[^}]*(?:issue\.(?:title|body)|pull_request\.(?:title|body)|comment)/);
     for (const [, line] of text.matchAll(/^\s+run: (.*)$/gm)) assert.doesNotMatch(line, /\$\{\{/);
-    for (const [, ref] of text.matchAll(/uses: [\w./-]+@(\S+)/g)) assert.match(ref, /^(?:[0-9a-f]{40}|\[\[[A-Z_]+_SHA\]\])$/);
   }
   assert.match(read("ci.yml.proposed"), /^ {2}big-ask-scope:\n {4}runs-on/m);
+});
+
+const PROPOSALS = new URL("../docs/proposals/big-ask-files/", import.meta.url);
+
+test("every proposed workflow can be copied in as it is: nothing left to fill in, and each action pinned to a commit with its version beside it", () => {
+  const names = readdirSync(PROPOSALS).filter((name) => name.endsWith(".proposed"));
+  assert.deepEqual(names.sort(), ["big-ask-ready.yml.proposed", "big-ask.yml.proposed", "ci.yml.proposed", "design-review.yml.proposed"]);
+  for (const name of names) {
+    const text = readFileSync(new URL(name, PROPOSALS), "utf8");
+    // ci.yml's own comment names the site's `[[placeholder]]` marker; that is the word, not a gap.
+    assert.ok(!text.replaceAll("[[placeholder]]", "").includes("[["), name);
+    for (const line of text.split("\n").filter((entry) => /^\s*(?:- )?uses:/.test(entry))) assert.match(line, /uses: [\w./-]+@[0-9a-f]{40} # v\d+(?:\.\d+)*$/, `${name}: ${line.trim()}`);
+  }
+});
+
+test("big-ask-ready proves the setup: each missing thing fails with one line that names it, and no value is ever printed", () => {
+  const text = readFileSync(new URL("big-ask-ready.yml.proposed", PROPOSALS), "utf8");
+  assert.match(text, /^permissions: \{\}$/m);
+  assert.match(text, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/m);
+  assert.match(text, /^jobs:\n {2}big-ask-ready:\n {4}name: big-ask-ready\n/m, "the check's name is the one the site editor reads");
+  assert.doesNotMatch(text, /uses:/);
+  const scripts = [...text.matchAll(/^ {8}run: \|\n((?: {10}.*\n)+)/gm)].map(([, body]) => body.replace(/^ {10}/gm, ""));
+  assert.equal(scripts.length, 4);
+  for (const script of scripts) assert.doesNotMatch(script, /\$\{\{/);
+
+  const bin = mkdtempSync(join(tmpdir(), "big-ask-ready-"));
+  try {
+    // Stands in for curl: answers with $CODE when the key came in through the pipe, and fails when told there is no answer.
+    writeFileSync(join(bin, "curl"), '#!/bin/bash\nread -r line\n[ "$line" = "x-api-key: sk-secret" ] || exit 9\nprintf %s "$CODE"\n[ "$CODE" != "000" ]\n');
+    chmodSync(join(bin, "curl"), 0o755);
+    /** Runs the steps as GitHub does, in order, until one fails. */
+    const run = (over) => {
+      const env = { PATH: `${bin}:${process.env.PATH}`, BIG_ASKS: "on", EDITOR_BOT_LOGIN: "example-bot[bot]", KEY: "sk-secret", CODE: "200", ...over };
+      let out = "";
+      for (const script of scripts) {
+        const done = spawnSync("bash", ["-e", "-c", script], { env, encoding: "utf8" });
+        out += done.stdout + done.stderr;
+        if (done.status !== 0) return { ok: false, out };
+      }
+      return { ok: true, out };
+    };
+    assert.deepEqual(run({}), { ok: true, out: "" });
+    for (const [over, line] of [
+      [{ BIG_ASKS: "" }, "The repository variable BIG_ASKS is not set to on."],
+      [{ BIG_ASKS: "off" }, "The repository variable BIG_ASKS is not set to on."],
+      [{ EDITOR_BOT_LOGIN: "" }, "The repository variable EDITOR_BOT_LOGIN is not set."],
+      [{ KEY: "" }, "The repository secret ANTHROPIC_API_KEY is not set."],
+      [{ CODE: "401" }, "The repository secret ANTHROPIC_API_KEY did not work: Anthropic answered 401 (000 means no answer)."],
+      [{ CODE: "000" }, "The repository secret ANTHROPIC_API_KEY did not work: Anthropic answered 000 (000 means no answer)."],
+    ]) assert.deepEqual(run(over), { ok: false, out: `${line}\n` });
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
 });
