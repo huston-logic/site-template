@@ -296,9 +296,9 @@ const pageWords: Recipe = async (player) => {
   }
 };
 
-/** The answers of a kind's short form. */
-function formValues(player: Player, kind: string): Record<string, string> {
-  const out: Record<string, string> = {};
+/** The answers of a kind's form; a post brings a photo and a whole body, as the post screen sends them. */
+async function formValues(player: Player, kind: string): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
   for (const field of ITEM_ADD[kind]?.fields ?? []) {
     if (field.kind === "video") out[field.name] = VIDEO;
     else if (field.kind === "audio") out[field.name] = "https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk";
@@ -306,6 +306,7 @@ function formValues(player: Player, kind: string): Record<string, string> {
     else if (field.kind === "time") out[field.name] = field.name === "end" ? "21:00" : "18:30";
     else out[field.name] = wordsFor(player.seed(), field.max, { unique: true });
   }
+  if (kind === "posts") Object.assign(out, { image: { src: await player.photo(), alt: altWords(player.seed(), ALT_MAX) }, body: postBody(player, siteConfig.contact.pagePath) });
   return out;
 }
 
@@ -320,8 +321,11 @@ async function kindsShown(player: Player): Promise<string[]> {
 const newItems: Recipe = async (player) => {
   for (const kind of await kindsShown(player)) {
     for (let count = 0; count < 2; count += 1) {
-      const added = await player.tap("layout add-doc", kind, () => player.editor.itemSave(player.owner, { action: "add-doc", kind, values: formValues(player, kind), consent: true }));
-      if (count === 0 && added && "item" in added) await player.tap("layout change-doc", added.item, () => player.editor.itemSave(player.owner, { action: "change-doc", key: added.item, values: formValues(player, kind), consent: true }));
+      const values = await formValues(player, kind);
+      const added = await player.tap("layout add-doc", kind, () => player.editor.itemSave(player.owner, { action: "add-doc", kind, values, consent: true }));
+      if (count > 0 || !added || !("item" in added)) continue;
+      const others = await formValues(player, kind);
+      await player.tap("layout change-doc", added.item, () => player.editor.itemSave(player.owner, { action: "change-doc", key: added.item, values: others, consent: true }));
     }
     const [live] = player.items(kind);
     if (live !== undefined) {
@@ -497,6 +501,46 @@ const noPieces: Recipe = async (player) => {
   await player.publish();
 };
 
+const OWNER_FORM = {
+  name: "Newsletter",
+  status: "live",
+  fields: [
+    { id: "email", type: "email", label: "Email", required: true },
+    { id: "interest", type: "dropdown", label: "What would you like to hear about?", options: ["New bread", "Classes and evenings"], required: false },
+  ],
+  button: "Send me the newsletter",
+  thanks: "Thanks. You are on the list.",
+};
+
+/** What the chat does and no tap: a form of the owner's own on a page, a question taken off the booking form, booking and gift card settings, a link on the announcement, a post back to a draft. */
+const chatMore: Recipe = async (player) => {
+  await player.chat("A newsletter form", [{ op: "add_form", form: "newsletter", definition: OWNER_FORM }]);
+  // After the top section of a page that has room for one more.
+  for (const page of [...player.pages()].reverse()) {
+    if (await player.chat(`The form on ${page}`, [{ op: "insert_block", page, at: 2, block: { type: "form", content: { form: "newsletter", heading: "Hear from us", intro: "One letter a month." } } }])) break;
+  }
+  const { fields } = player.json("src/content/forms/booking.json");
+  const extra = Array.isArray(fields) ? fields.findIndex((field: { required?: unknown }) => field.required === false) : -1;
+  if (extra !== -1) await player.chat("One question less when booking", [{ op: "remove_item", form: "booking", pointer: "/fields", at: extra + 1 }]);
+  await player.chat("Booking days", [{ op: "set", settings: "booking", pointer: "/hours/noticeHours", value: 72 }, { op: "set", settings: "booking", pointer: "/hours/closed", value: [{ from: player.day(20), to: player.day(20) }] }]);
+  await player.chat("Gift card amounts", [{ op: "set", settings: "gift-cards", pointer: "/amounts", value: [{ amount: 40 }, { amount: 90 }] }]);
+  await player.chat("A link on the announcement", [{ op: "set", settings: "notice", pointer: "/link", value: { label: "See what is new", href: player.pages()[1] ?? "/" } }]);
+  const [post, ...more] = player.items("posts");
+  if (post !== undefined && more.length > 0) await player.chat("A post back to a draft", [{ op: "set_item_status", item: `posts/${post}`, status: "draft" }]);
+};
+
+/** The chat's half of taking everything away: no phone and no email, the quote form put away, and a page the site can do without archived. */
+const chatLess: Recipe = async (player) => {
+  await player.chat("No phone", [{ op: "set", settings: "business", pointer: "/phone", value: "" }]);
+  await player.chat("No email", [{ op: "set", settings: "business", pointer: "/email", value: "" }]);
+  await player.chat("The quote form put away", [{ op: "set_form_status", form: "quote", status: "archived" }]);
+  // The editor says no to a page something still links to; the first it lets go is enough.
+  for (const page of [...player.pages()].reverse()) if (await player.chat(`${page} archived`, [{ op: "archive_page", page }])) break;
+};
+
+/** The recipe of the chat, which is on no ability: a tap never does it. */
+export const BY_CHAT = "by-chat";
+
 /** The two sessions, in the order an owner could do them: what adds comes before what fills in, and what takes away goes last. */
 export const SESSIONS: Readonly<Record<"busy" | "spare", readonly (readonly [name: string, recipe: Recipe])[]>> = {
   busy: [
@@ -518,6 +562,7 @@ export const SESSIONS: Readonly<Record<"busy" | "spare", readonly (readonly [nam
     ["announcement", announcement],
     ["look", look],
     ["catalog", catalog],
+    [BY_CHAT, chatMore],
   ],
   spare: [
     ["sections", sections],
@@ -527,5 +572,6 @@ export const SESSIONS: Readonly<Record<"busy" | "spare", readonly (readonly [nam
     ["facts", noFacts],
     ["catalog", noPieces],
     ["bare-pages", barePages],
+    [BY_CHAT, chatLess],
   ],
 };

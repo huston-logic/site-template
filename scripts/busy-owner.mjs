@@ -19,7 +19,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { IS_TEMPLATE, SESSION_NAMES, SessionFault, play, siteFiles, templateStart } from "../worker/editor/busy-owner/session.ts";
 import { copyEnv, failureText, runIn } from "./busy-owner/run.mjs";
-import { applyChatEdits } from "./owner-edits.mjs";
 import { copyFolder, makeCopy } from "./site-copy.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
@@ -81,7 +80,10 @@ function writeState(folder, played, base, count = played.player.publishes.length
   }
 }
 
-/** The pages of the built copy that weigh the most, counting each page's own HTML and every file of the site it names. */
+/**
+ * The pages of the built copy that weigh the most, counting each page's own HTML and every file of the site it names. The newest post is
+ * always one of them: it opens with the owner's photo, which makes the picture itself what a visitor waits for.
+ */
 export function heaviest(out, routes, count = HEAVIEST) {
   const weigh = (route) => {
     const file = [join(out, `${route}.html`), join(out, route, "index.html")].find((path) => existsSync(path));
@@ -90,7 +92,9 @@ export function heaviest(out, routes, count = HEAVIEST) {
     const named = new Set([...html.matchAll(/(?:src|href)="(\/[^"?#]+\.[a-z0-9]+)"/g)].map((match) => match[1]));
     return [...named].reduce((sum, path) => sum + (existsSync(join(out, path)) ? statSync(join(out, path)).size : 0), html.length);
   };
-  return routes.map((route) => ({ route, bytes: weigh(route) })).sort((a, b) => b.bytes - a.bytes).slice(0, count).map(({ route }) => route);
+  const byWeight = routes.map((route) => ({ route, bytes: weigh(route) })).sort((a, b) => b.bytes - a.bytes).map(({ route }) => route);
+  const post = byWeight.filter((route) => /^\/blog\/(?!page\/)/.test(route)).slice(0, 1);
+  return [...post, ...byWeight.filter((route) => !post.includes(route))].slice(0, count);
 }
 
 const ROUTES = ["--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--input-type=module", "-e", 'const { auditRoutes } = await import("./src/lib/routes.ts"); process.stdout.write(JSON.stringify(auditRoutes));'];
@@ -120,8 +124,6 @@ async function prepare(name, base, today) {
   const played = await play(name, IS_TEMPLATE ? templateStart(base) : base, { today });
   const folder = makeCopy({ from: repo, to: copyFolder(`busy-owner-${name}`) });
   writeState(folder, played, base);
-  // What an owner changes by chat, beside what was tapped.
-  if (name === "busy") applyChatEdits(folder);
   const taps = [...played.player.landed.values()].reduce((sum, count) => sum + count, 0);
   console.log(`  play  ${String(Math.round((Date.now() - started) / 1000)).padStart(4)} s  ${name}: ${taps} taps in ${played.player.publishes.length} publishes, ${played.player.refusals.length} refused, ${played.player.changedFiles().size} files changed`);
   return { name, folder, played, failed: false };
@@ -130,6 +132,7 @@ async function prepare(name, base, today) {
 /** Which publish broke a check: the state after half of them, and half of the half it is in, until one is left. */
 async function find(copy, base, name) {
   const { publishes } = copy.played.player;
+  if (name.startsWith("Lighthouse")) throw new Error("Lighthouse is timed, so half a session tells nothing: look at the page's report in the copy's .lighthouseci folder.");
   const wanted = name === SCANS.name ? [BUILD, SCANS] : [CHECKS.find((check) => check.name === name) ?? { name, command: name.split(" ") }];
   const breaksAt = async (count) => {
     writeState(copy.folder, copy.played, base, count);

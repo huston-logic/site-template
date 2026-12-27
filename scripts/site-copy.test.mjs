@@ -20,8 +20,8 @@ const git = (...args) => assert.equal(spawnSync("git", args, { cwd: root, env: c
 beforeEach(() => {
   root = join(work, `repo-${(count += 1)}`);
   write("package.json", "{}");
-  write("src/content/pages/home.json", '{"path":"/"}');
-  write("src/content/pages/added.json", '{"path":"/added"}');
+  write("pages/home.json", '{"path":"/"}');
+  write("pages/added.json", '{"path":"/added"}');
   write(".gitignore", "/node_modules\n/out/\n.env*\n");
   write("out/index.html", "built");
   write(".env", "SECRET=1");
@@ -37,16 +37,16 @@ describe("makeCopy", () => {
     git("init", "-q");
     git("add", "-A");
     write("new.txt", "not added yet");
-    rmSync(join(root, "src/content/pages/added.json"));
-    assert.deepEqual(siteFilesOf(root).sort(), [".gitignore", "new.txt", "package.json", "src/content/pages/home.json"]);
+    rmSync(join(root, "pages/added.json"));
+    assert.deepEqual(siteFilesOf(root).sort(), [".gitignore", "new.txt", "package.json", "pages/home.json"]);
     const copy = makeCopy({ from: root, to: fresh() });
     assert.equal(readFileSync(join(copy, "new.txt"), "utf8"), "not added yet");
-    for (const name of ["out", ".env", ".git", "src/content/pages/added.json"]) assert.equal(existsSync(join(copy, name)), false, name);
+    for (const name of ["out", ".env", ".git", "pages/added.json"]) assert.equal(existsSync(join(copy, name)), false, name);
   });
 
   test("works where there is no git, and leaves builds and secrets out there too", () => {
     const copy = makeCopy({ from: root, to: fresh() });
-    assert.equal(existsSync(join(copy, "src/content/pages/home.json")), true);
+    assert.equal(existsSync(join(copy, "pages/home.json")), true);
     for (const name of ["out", ".env"]) assert.equal(existsSync(join(copy, name)), false, name);
   });
 
@@ -68,16 +68,16 @@ describe("makeCopy", () => {
 
   test("a change in the copy never reaches the site", () => {
     const copy = makeCopy({ from: root, to: fresh() });
-    writeFileSync(join(copy, "src/content/pages/home.json"), "changed");
-    assert.equal(readFileSync(join(root, "src/content/pages/home.json"), "utf8"), '{"path":"/"}');
+    writeFileSync(join(copy, "pages/home.json"), "changed");
+    assert.equal(readFileSync(join(root, "pages/home.json"), "utf8"), '{"path":"/"}');
   });
 
   test("lays an overlay over the copy, with nothing showing through from below", () => {
     const overlay = join(work, `overlay-${count}`);
-    write("src/content/pages/home.json", '{"path":"/","title":"as it was"}', overlay);
-    const copy = makeCopy({ from: root, to: fresh(), overlay, cleared: ["src/content/pages"] });
-    assert.match(readFileSync(join(copy, "src/content/pages/home.json"), "utf8"), /as it was/);
-    assert.equal(existsSync(join(copy, "src/content/pages/added.json")), false, "a page the owner added later is not in the snapshot");
+    write("pages/home.json", '{"path":"/","title":"as it was"}', overlay);
+    const copy = makeCopy({ from: root, to: fresh(), overlay, cleared: ["pages"] });
+    assert.match(readFileSync(join(copy, "pages/home.json"), "utf8"), /as it was/);
+    assert.equal(existsSync(join(copy, "pages/added.json")), false, "a page the owner added later is not in the snapshot");
     assert.equal(existsSync(join(copy, "package.json")), true);
   });
 

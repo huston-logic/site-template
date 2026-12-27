@@ -79,6 +79,6 @@ export function failureText({ copy, step, output, publishes, folder }) {
     "",
     named.length > 0 ? `Changes to what it names, the last first:\n${named.slice(0, 12).map((line) => `  ${line}`).join("\n")}` : `The last change of the session: ${last ? `${last.key} (${last.what})` : "none"}.`,
     `The copy is kept for a look: ${folder}`,
-    `To find the publish that broke it: npm run check:busy -- --copy ${copy} --find "${step}"`,
+    ...(step.startsWith("Lighthouse") ? [] : [`To find the publish that broke it: npm run check:busy -- --copy ${copy} --find "${step}"`]),
   ].join("\n");
 }

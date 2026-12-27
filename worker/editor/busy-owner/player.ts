@@ -3,6 +3,8 @@
 // publish would commit. Not production code; nothing in the Worker imports it.
 import { siteConfig } from "../../../site.config.ts";
 import { PAGE_FILE_RE } from "../../../src/blocks/schema.ts";
+import { thanks } from "../../../src/content/contact.ts";
+import { thanksPageLinks } from "../../../src/lib/thanks-links.ts";
 import { DEFAULT_UPLOADS } from "../../config.ts";
 import { createFakeImages } from "../../uploads/fake-images.ts";
 import { createFakeR2 } from "../../uploads/fake-r2.ts";
@@ -87,7 +89,7 @@ export class Player {
       github: new FakeGitHub(files),
       config: { timeZone: siteConfig.business.timeZone || "UTC", workersSubdomain: "rig", uploads: { ...DEFAULT_UPLOADS, enabled: true }, ...options.allow },
       // A brand's preview asks its own address whether it is up; here nothing answers.
-      deps: { uploads: this.store, cardReader: (id: string) => this.store.card(id), fetch: (async () => new Response("", { status: 404 })) as typeof fetch },
+      deps: { thanksLinks: thanksPageLinks(thanks), formSettings: siteConfig.forms, uploads: this.store, cardReader: (id: string) => this.store.card(id), fetch: (async () => new Response("", { status: 404 })) as typeof fetch },
     });
     this.editor = this.t.editor;
     // Two months back: a session's publishes come before the day the copy is checked on.
@@ -202,18 +204,36 @@ export class Player {
     return this.refusals.length === before;
   }
 
+  /**
+   * What an owner asks their AI app to do in the chat and no tap does: the editor's own propose, then the same publish. It never mixes with
+   * taps in one publish. A refusal goes in the report like a tap's.
+   */
+  async chat(summary: string, operations: readonly unknown[]): Promise<boolean> {
+    await this.publish();
+    const proposed = await this.editor.propose({ summary, operations }, this.owner);
+    const id = typeof proposed.data === "object" && proposed.data !== null && "proposal_id" in proposed.data ? String(proposed.data.proposal_id) : null;
+    if (proposed.isError || id === null) {
+      this.refusals.push({ key: "chat", what: summary, why: proposed.text });
+      return false;
+    }
+    await this.goLive(id, [{ key: "chat", what: summary }]);
+    return true;
+  }
+
   /** Publishes first when what comes next, as one piece, may not fit beside what is waiting. A move is two operations, so each tap counts as two. */
   async room(taps: number): Promise<void> {
     if (this.pending.length > 0 && (this.pending.length + taps) * 2 > 40) await this.publish();
+  }
+
+  private fault(step: string, text: string, taps: readonly Tap[]): SessionFault {
+    const last = taps[taps.length - 1];
+    return new SessionFault(`The editor took every tap and then refused the ${step}: ${text}\nThe last tap was "${last.key}" on ${last.what}, ${taps.length} taps after change ${this.publishes.length}.`);
   }
 
   /** Review, publish, the checks pass, the change is live, and the owner comes back a few hours later. */
   async publish(): Promise<void> {
     if (this.pending.length === 0) return;
     const taps = this.pending;
-    const last = taps[taps.length - 1];
-    const refused = (step: string, text: string): SessionFault =>
-      new SessionFault(`The editor took every tap and then refused the ${step}: ${text}\nThe last tap was "${last.key}" on ${last.what}, ${taps.length} taps after change ${this.publishes.length}.`);
     const counted = await this.editor.editState(this.owner, null);
     if (counted.data?.draft.count === 0) {
       // Taps that cancel each other out leave nothing to publish.
@@ -221,12 +241,17 @@ export class Player {
       return;
     }
     const reviewed = await this.editor.editReview(this.owner);
-    if (reviewed.isError || reviewed.data === null || !("proposal" in reviewed.data)) throw refused("review", reviewed.text);
+    if (reviewed.isError || reviewed.data === null || !("proposal" in reviewed.data)) throw this.fault("review", reviewed.text, taps);
     const { proposal, brand } = reviewed.data;
     if (brand) await this.editor.preview(proposal);
+    await this.goLive(proposal, taps);
+  }
+
+  /** The editor's own publish of a proposal; then its checks pass, it is live, and some hours go by. */
+  private async goLive(proposal: string, taps: Tap[]): Promise<void> {
     const published = await this.editor.publish(proposal, "Published by the busy owner.", this.owner);
     const change = typeof published.data === "object" && published.data !== null && "change" in published.data ? Number(published.data.change) : null;
-    if (published.isError || change === null) throw refused("publish", published.text);
+    if (published.isError || change === null) throw this.fault("publish", published.text, taps);
     await this.editor.editPublished(this.owner, proposal, change);
     this.t.github.merge(change);
     const { commit } = await this.t.github.headOfMain();
@@ -256,6 +281,6 @@ export class Player {
   /** The whole site as it ends up, judged by the validator the build runs. */
   async problems(): Promise<string[]> {
     const snapshot = await readSite(this.t.github);
-    return validateSet(snapshot, snapshot.pages, registry, [], undefined, undefined, undefined, undefined, undefined, this.allow.fixedBrand);
+    return validateSet(snapshot, snapshot.pages, registry, thanksPageLinks(thanks), undefined, undefined, siteConfig.forms, undefined, undefined, this.allow.fixedBrand);
   }
 }

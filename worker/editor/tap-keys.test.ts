@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { ABILITIES, abilitiesFor } from "../../src/edit-mode/abilities.ts";
 import { ASK_POSTS, POSTS } from "./edit-mode/routes.ts";
 import { LOCATORS, NOT_TAPS, TAP_KEYS, TAP_ROUTES, tapKeyOf } from "./edit-mode/tap-keys.ts";
+import { BY_CHAT } from "./busy-owner/recipes.ts";
 import { SESSIONS, SESSION_NAMES, recipesAsked } from "./busy-owner/session.ts";
 
 const HOW = "Add it to src/edit-mode/abilities.ts, with a recipe in worker/editor/busy-owner/recipes.ts or the reason it has none.";
@@ -24,7 +25,7 @@ test("every ability has a recipe that exists, or a reason of at least 20 letters
   for (const session of SESSION_NAMES) {
     const played = SESSIONS[session].map(([name]) => name);
     assert.deepEqual(recipesAsked(session).filter((name) => !played.includes(name)), [], `the ${session} session has no recipe of this name (recipes.ts, SESSIONS)`);
-    assert.deepEqual(played.filter((name) => !recipesAsked(session).includes(name)), [], `no ability asks the ${session} session for this recipe`);
+    assert.deepEqual(played.filter((name) => name !== BY_CHAT && !recipesAsked(session).includes(name)), [], `no ability asks the ${session} session for this recipe`);
   }
 });
 

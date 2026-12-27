@@ -21,6 +21,7 @@ describe("the busy owner", { skip: inCopy }, () => {
       assert.deepEqual(await player.problems(), []);
       assert.ok(player.publishes.length > 0, "the session published nothing");
       // The template has one of everything, so there every ability must have been used. A client's site may have no catalog or no events.
+      if (IS_TEMPLATE && session === "busy") assert.deepEqual(player.refusals.filter((refusal) => refusal.key === "chat"), []);
       if (IS_TEMPLATE) assert.deepEqual(unused, [], `These taps never landed. What was refused:\n${player.refusals.map((refusal) => `${refusal.key} on ${refusal.what}: ${refusal.why}`).join("\n")}`);
     });
   }

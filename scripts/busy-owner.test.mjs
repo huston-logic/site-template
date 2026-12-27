@@ -78,6 +78,7 @@ test("the heaviest pages count what they name: a page with a big picture comes b
   writeFileSync(join(out, "about.html"), '<img src="/images/big.webp"/><a href="/gone.pdf">');
   writeFileSync(join(out, "contact.html"), "x".repeat(100));
   assert.deepEqual(heaviest(out, ["/", "/about", "/contact", "/missing"], 2), ["/about", "/"]);
+  assert.deepEqual(heaviest(out, ["/", "/about", "/blog/new", "/blog/page/2"], 2), ["/blog/new", "/about"], "the newest post is always one");
 });
 
 test("the pictures are what the site's converter would store: real WebP files, inside its limits, with nothing hidden in them", () => {
