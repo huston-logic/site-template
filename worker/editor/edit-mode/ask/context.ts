@@ -95,8 +95,8 @@ export interface AskMap {
   site: OutlineSite;
   /** The collections each section shows, "<page>|<section key>" to kind: a change to one of its items is about that section. */
   shows: Map<string, string>;
-  /** What the owner tapped, as a target a step can be compared with. */
-  tapped: { section: string | null; target: string | null };
+  /** What the owner tapped: the section, and the thing in it, as a target a step can be compared with and by its id. */
+  tapped: { section: string | null; target: string | null; id: string | null };
 }
 
 export interface BuiltContext {
@@ -144,8 +144,10 @@ export function buildContext(input: ContextInput): BuiltContext {
   const inMenu = new Map((site.menu ?? []).map((entry) => [entry.path, entry]));
   const map: AskMap = {
     page: input.page, pages: new Map(), fields: new Map(), photos: new Map(), buttons: new Map(), lists: new Map(), docs: new Map(), places: new Map(), files: new Map(), looks: new Map(), choices, site, shows: new Map(),
-    tapped: { section: input.block === null ? null : String(input.block), target: null },
+    tapped: { section: input.block === null ? null : String(input.block), target: null, id: null },
   };
+  // The announcement and the hours are settings with no id of their own: a tap on one is still a tap.
+  if (input.tapped !== undefined && /^settings:notice\//.test(input.tapped)) map.tapped.target = input.tapped.replace("/", "|/");
   const names = outline.pages.map((page) => ({ path: page.path, name: page.name }));
   const uploads = outline.uploads ?? [];
   const says = (href: string): string =>
@@ -156,16 +158,16 @@ export function buildContext(input: ContextInput): BuiltContext {
   // Counted apart from the map, so an id forgotten to fit is never given again.
   const made = { f: 0, p: 0, b: 0, l: 0, d: 0 };
   const next = (letter: keyof typeof made): string => `${letter}${(made[letter] += 1)}`;
-  const isTapped = (target: string, pointer: string): boolean => {
+  const isTapped = (target: string, pointer: string, id: string): boolean => {
     if (input.tapped === undefined) return false;
     const mine = target.startsWith("/") ? target === input.page && input.tapped === pointer : input.tapped === `${target}${pointer}`;
-    if (mine) map.tapped.target = `${target}|${pointer}`;
+    if (mine) Object.assign(map.tapped, { target: `${target}|${pointer}`, id });
     return mine;
   };
   const addField = (ref: FieldRef, extra: Record<string, unknown>): Record<string, unknown> => {
     const id = next("f");
     map.fields.set(id, ref);
-    return { id, ...extra, words: ref.now, ...(isTapped(ref.target, ref.pointer) ? { tapped: true } : {}) };
+    return { id, ...extra, words: ref.now, ...(isTapped(ref.target, ref.pointer, id) ? { tapped: true } : {}) };
   };
   const addPhoto = (ref: PhotoRef, label: string): Record<string, unknown> => {
     const id = next("p");
@@ -212,7 +214,7 @@ export function buildContext(input: ContextInput): BuiltContext {
     const lists = page.lists.filter((list) => String(list.block) === key);
     const inList = (pointer: string): boolean => lists.some((list) => pointer.startsWith(`${list.pointer}/`));
     const loose = (block?.fields ?? []).filter((field) => !inList(field.pointer) && !field.label.endsWith(": button text"));
-    const lines = loose.flatMap((field) => fieldOf(page, key, `/blocks/${key}/content${field.pointer}`, field) ?? []);
+    const lines = loose.flatMap((field): Record<string, unknown>[] => { const line = fieldOf(page, key, `/blocks/${key}/content${field.pointer}`, field); return line === null ? [] : [line]; });
     const photos = lines.filter((entry) => "photo" in entry);
     const fields = lines.filter((entry) => !("photo" in entry));
     if (fields.length > 0) json.fields = fields;
@@ -220,7 +222,7 @@ export function buildContext(input: ContextInput): BuiltContext {
     const buttons = page.buttons.filter((button) => button.section === key).map((button) => {
       const id = next("b");
       map.buttons.set(id, { page: page.path, where: page.name, section: key, pointer: button.pointer, words: button.label, ...(button.row ? { row: button.row } : {}), optional: button.optional });
-      return { button: id, words: button.label, max: button.max, goes_to: says(button.href), ...(button.style === "" ? {} : { look: button.style }), ...(isTapped(page.path, `${button.pointer}/label`) ? { tapped: true } : {}) };
+      return { button: id, words: button.label, max: button.max, goes_to: says(button.href), ...(button.style === "" ? {} : { look: button.style }), ...(isTapped(page.path, `${button.pointer}/label`, id) ? { tapped: true } : {}) };
     });
     if (buttons.length > 0) json.buttons = buttons;
     const row = page.rows[key];

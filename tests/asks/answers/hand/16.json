@@ -1,0 +1,20 @@
+[
+  {
+    "name": "add_item",
+    "input": {
+      "list": "l3",
+      "words": [
+        {
+          "name": "name",
+          "text": "Cheese scones",
+          "target": ""
+        },
+        {
+          "name": "price",
+          "text": "$3.50",
+          "target": ""
+        }
+      ]
+    }
+  }
+]

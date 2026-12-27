@@ -1,0 +1,9 @@
+[
+  {
+    "name": "set_social",
+    "input": {
+      "network": "instagram",
+      "address": "instagram.com/examplebakery"
+    }
+  }
+]

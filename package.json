@@ -42,6 +42,8 @@
     "check:busy": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/busy-owner.mjs",
     "test:sheet": "playwright test -c playwright.sheet.config.ts",
     "test:lighthouse": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-lighthouse.mjs",
+    "asks:cases": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/asks-cases.mjs",
+    "asks:judge": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/asks-judge.mjs",
     "test:asks": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON worker/editor/edit-mode/ask/sample-asks.ts",
     "test:tracking": "playwright test -c playwright.tracking.config.ts",
     "check": "npm run check:fast && npm run build && npm run check:busy -- --stage checks,scans",

@@ -1,0 +1,37 @@
+[
+  {
+    "name": "add_section",
+    "input": {
+      "page": "/about",
+      "design": "faq/default",
+      "after": 2,
+      "words": [
+        {
+          "name": "heading",
+          "text": "Questions",
+          "target": ""
+        },
+        {
+          "name": "items/1/question",
+          "text": "Do you deliver?",
+          "target": ""
+        },
+        {
+          "name": "items/1/answer",
+          "text": "Yes, within five miles.",
+          "target": ""
+        },
+        {
+          "name": "items/2/question",
+          "text": "Do you do gluten free?",
+          "target": ""
+        },
+        {
+          "name": "items/2/answer",
+          "text": "Not yet.",
+          "target": ""
+        }
+      ]
+    }
+  }
+]

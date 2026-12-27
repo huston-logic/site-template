@@ -408,6 +408,15 @@ export function blankOf(steps: readonly Step[], map: AskMap, asked: string): Ask
 export const filled = (steps: readonly Step[], time: string): Step[] =>
   steps.map((step) => (step.do === "closure" && !step.closed ? { ...step, opens: step.opens ?? time, closes: step.closes ?? time } : step));
 
+/** The page a step changes; null for a setting of the site, a document or the menu. A new page is one of its own. */
+export function pageOfStep(step: Step): string | null {
+  if (step.do === "words" || step.do === "photo") return step.ref.target.startsWith("/") ? step.ref.target : null;
+  if (step.do === "item-add" || step.do === "item") return step.list.page;
+  if (step.do === "button" || step.do === "button-out") return step.ref.page;
+  if (step.do === "section-add" || step.do === "section" || step.do === "button-add") return step.page === NEW_PAGE ? null : step.page;
+  return step.do === "page" ? `${NEW_PAGE}${step.name}` : null;
+}
+
 // ---- At once, or said back ----
 
 const TAKES_AWAY = (step: Step): boolean => step.do === "button-out" || step.do === "announce-down" || (step.do === "doc" && step.act === "take_out") || ((step.do === "section" || step.do === "item") && (step.act === "hide" || step.act === "remove"));
@@ -460,6 +469,10 @@ export interface Run {
   left: LeftPart[];
   /** Steps that asked for what is already so. */
   already: number;
+  /** The places in the list of the steps the draft refused. */
+  refused: number[];
+  /** A closure's word about the announcement, for the line that says what changed. */
+  said?: string;
   addedEvents?: boolean;
 }
 
@@ -467,7 +480,7 @@ type Saved = { isError?: boolean; text: string; data: unknown };
 
 /** Runs checked steps in order through the draft's own methods, over the site as `outline` has it. What the draft refuses is named, and the rest go on. */
 export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[], outline: PlanOutline): Promise<Run> {
-  const run: Run = { landed: 0, changed: [], did: [], tour: [], left: [], already: 0 };
+  const run: Run = { landed: 0, changed: [], did: [], tour: [], left: [], already: 0, refused: [] };
   const { site } = outline;
   const orders = new Map(outline.pages.map((page) => [page.path, (page.layout?.entries ?? []).filter((entry) => !entry.removed).map((entry) => entry.key)]));
   const lists = new Map<string, (number | string)[]>(outline.pages.flatMap((page) => page.lists.map((list) => [`${page.path}|${list.block}|${list.pointer}`, list.refs.filter((ref) => typeof ref === "string" || !list.hidden.includes(ref))] as const)));
@@ -483,7 +496,10 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
     const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems : [];
     return oneLine(typeof problems[0] === "string" ? problems[0] : saved.text, 200);
   };
-  const refuse = (step: Step, reason: string): void => void run.left.push(person(`${stepLine(step, site.today)} (${reason.replace(/[.\s]+$/, "")})`));
+  const refuse = (step: Step, reason: string): void => {
+    run.refused.push(steps.indexOf(step));
+    run.left.push(person(`${stepLine(step, site.today)} (${reason.replace(/[.\s]+$/, "")})`));
+  };
   const land = (step: Step, tour?: AskTarget): void => {
     run.landed += 1;
     if (step.do !== "words" && step.do !== "photo") run.did.push(stepLine(step, site.today));
@@ -669,8 +685,9 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         special = [...special.filter((old) => old.from !== step.from || old.to !== step.to), entry as SpecialHours];
         const said = saved.data !== null && "changed" in saved.data ? saved.data.changed : [];
         run.changed.push(...said.filter((item) => item.pointer !== "/endsOn").map((item) => ({ pointer: `${item.page}${item.pointer}`, label: item.label })));
-        if (said.length === 0) run.already += 1;
-        else land(step);
+        if (said.length === 0) { run.already += 1; break; }
+        if (saved.data !== null && "announced" in saved.data && saved.data.announced) run.said = saved.data.showsHours ? "The announcement at the top of your site says so too." : "Your site doesn't show opening hours, so the announcement at the top says it.";
+        land(step);
         break;
       }
       case "closure-out": {

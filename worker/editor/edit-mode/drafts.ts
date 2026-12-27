@@ -917,7 +917,7 @@ export interface DraftMethods {
    * Runs a plan's steps through `ops` (the same methods a tap uses, over one read of the site) and makes them one step of history and one
    * "last ask". `run` says how many steps landed; with none, the draft and its history are left as they were.
    */
-  planApply<V>(owner: Owner, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number } | null>>;
+  planApply<V>(owner: Owner, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number; label?: string } | null>>;
   /** The same run on a copy: what each step would do, with nothing stored and nothing of the draft's review touched. */
   planTry<V>(owner: Owner, run: (ops: PlanOps) => Promise<V>): Promise<ToolResult<V | null>>;
   /**
@@ -4376,7 +4376,7 @@ function build(deps: DraftDeps): Built {
   }
 
   /** Runs `run` over one read of the site and makes what it landed one step of history. With `asAsk` it is also the "last ask". A null `label` is an ask's: the step is named for what it changed. */
-  async function applyAsOne<V>(owner: Owner, label: string | null, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean): Promise<ToolResult<{ value: V; count: number } | null>> {
+  async function applyAsOne<V>(owner: Owner, label: string | null, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean): Promise<ToolResult<{ value: V; count: number; label?: string } | null>> {
     let snapshot: Snapshot;
     try {
       snapshot = await deps.readSite();
@@ -4402,8 +4402,8 @@ function build(deps: DraftDeps): Built {
     for (const id of stale) await deps.discardProposal(id);
     const at = new Date().toISOString();
     // One step keeps the name its own tap would have given it; several are counted.
-    const own1 = done.landed === 1 ? (await scoped.loadHistory(owner)).undo.at(-1)?.label : undefined;
-    const named = label ?? (own1 === undefined ? planLabel(start, after, done.landed, snapshot) : askStepLabel(1, own1));
+    const only = done.landed === 1 ? (await scoped.loadHistory(owner)).undo.at(-1)?.label : undefined;
+    const named = label ?? (only === undefined ? planLabel(start, after, done.landed, snapshot) : askStepLabel(1, only));
     const kept = trimmedHistory({ undo: pushed(history.undo, { label: named.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
     after.top = topOf(kept);
     if (asAsk) after.lastAsk = { items: [], plan: { step: at, count: done.landed } };
@@ -4413,7 +4413,7 @@ function build(deps: DraftDeps): Built {
     await out.saveHistory(owner, kept);
     await notePhoto(flat, snapshot, start, after);
     await flat.flush();
-    return { text: countText(after), data: { value: done.value, count: countOf(after) } };
+    return { text: countText(after), data: { value: done.value, count: countOf(after), label: named } };
   }
 
   /** Every section a visitor can see on the live pages as the draft leaves them, with its text fields and their words: nothing hidden or taken out. */

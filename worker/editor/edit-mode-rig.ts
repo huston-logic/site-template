@@ -233,7 +233,9 @@ export interface RigOptions {
   /** Wires a scripted mock big build runner (only with `ai.bigAsks.perMonth` above 0); the rig exposes it as `big`. A function makes another runner, such as the real one, from the rig's own editor. */
   bigRunner?: MockRunner | ((made: UploadsEditor) => BigBuildRunner);
   /** This site's own settings that change what the editor may do (site.config.ts); the browser specs pass them so the rig is the site's editor. Default: both off. */
-  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean; reviews?: boolean };
+  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean; reviews?: boolean; tryIt?: boolean };
+  /** Only `pages` are the site's content: none of the template's example items. */
+  bare?: boolean;
   /** Turns the site's questions on (src/nudges/), with this country's holidays ("US" when it names none). Off when absent. */
   nudges?: { country?: string };
   /** The editor's clock (ISO; default TEST_NOW). It stands still; `t.now.value` moves it. */
@@ -267,13 +269,13 @@ export interface OwnerRig {
 export async function makeOwnerRig(pages: Record<string, string>, options: RigOptions = {}): Promise<OwnerRig> {
   const { jwk } = await accessKeys();
   resetAccessKeyCache();
-  const files = Object.fromEntries(Object.entries(seedFiles()).filter(([path]) => !path.startsWith("src/content/pages/")));
+  const files = Object.fromEntries(Object.entries(seedFiles()).filter(([path]) => !path.startsWith("src/content/pages/") && !(options.bare === true && path.startsWith("src/content/collections/"))));
   const ai = options.ai;
   const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}), ...(ai?.bigAsks ? { bigAsks: { perMonth: ai.bigAsks.perMonth, selfServe: ai.bigAsks.selfServe === true } } : {}) };
   const t = makeUploadsEditor({
     github: new FakeGitHub({ ...files, ...pages }),
     ...(options.timedAuto === true ? { timedAuto: true } : {}),
-    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, catalog: options.site?.catalog === true, reviews: options.site?.reviews === true, nudges: { enabled: options.nudges !== undefined, country: options.nudges?.country ?? "US" }, ask, workersSubdomain: "rig-account", fixedBrand: options.site?.fixedBrand === true, fixedMenu: options.site?.fixedMenu === true },
+    config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, catalog: options.site?.catalog === true, reviews: options.site?.reviews === true, tryIt: options.site?.tryIt === true, nudges: { enabled: options.nudges !== undefined, country: options.nudges?.country ?? "US" }, ask, workersSubdomain: "rig-account", fixedBrand: options.site?.fixedBrand === true, fixedMenu: options.site?.fixedMenu === true },
   });
   if (options.now !== undefined) t.now.value = new Date(options.now);
   if (options.strictKv === true) t.kv.strict = true;

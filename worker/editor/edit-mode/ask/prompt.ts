@@ -136,12 +136,6 @@ export function voiceBlock(voice: string | null): string {
 /** JSON that is safe inside a tag: every "<" is written as the JSON escape \u003c. */
 export const safe = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
 
-function currentOf(block: number | string, field: EditorField, path: string, draftEdits: Edit[]): unknown {
-  const pointer = `/blocks/${block}/content${field.pointer}`;
-  const edit = draftEdits.find((entry) => entry.page === path && entry.pointer === pointer);
-  return edit ? edit.value : field.value;
-}
-
 // ---- The demo's ask (worker/try-it/ask.ts): rewording and one question, and nothing else ----
 
 /** One field offered to the AI, with the id it is known by in this ask only. */

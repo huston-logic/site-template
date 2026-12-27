@@ -79,3 +79,4 @@ secrets/
 /out-taps/
 # First-time-owner sessions (npm run sim:owner)
 /out-sim/
+/out-asks/

@@ -1,0 +1,11 @@
+[
+  {
+    "name": "set_photo",
+    "input": {
+      "photo": "p1",
+      "file": "",
+      "description": "",
+      "shows": "top"
+    }
+  }
+]

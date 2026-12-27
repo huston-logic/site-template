@@ -1,0 +1,21 @@
+[
+  {
+    "name": "size_up",
+    "input": {
+      "size": "medium",
+      "understood": [
+        "You want the words on every page to sound friendlier."
+      ],
+      "needs": "",
+      "pages": [
+        "/",
+        "/about",
+        "/contact",
+        "/blog"
+      ],
+      "photos": [],
+      "huston_part": "",
+      "reach": "site"
+    }
+  }
+]
