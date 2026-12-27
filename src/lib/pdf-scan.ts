@@ -41,49 +41,52 @@ function hexValue(b: number): number {
   return -1;
 }
 
+/** Far longer than any real name. The rest of a longer one is read past, not kept, so it costs no memory. */
+const MAX_NAME_LENGTH = 128;
+
 /** Reads the name whose slash is at `slash`; returns it with #xx decoded and the index just after it. */
 function readName(bytes: Uint8Array, slash: number): { name: string; end: number } {
   let name = "";
   let i = slash + 1;
   while (i < bytes.length && !isWhite(bytes[i]) && !isDelimiter(bytes[i])) {
-    const b = bytes[i];
+    let b = bytes[i];
     if (b === HASH && i + 2 < bytes.length && hexValue(bytes[i + 1]) >= 0 && hexValue(bytes[i + 2]) >= 0) {
-      name += String.fromCharCode(hexValue(bytes[i + 1]) * 16 + hexValue(bytes[i + 2]));
+      b = hexValue(bytes[i + 1]) * 16 + hexValue(bytes[i + 2]);
       i += 3;
     } else {
-      name += String.fromCharCode(b);
       i += 1;
     }
+    if (name.length < MAX_NAME_LENGTH) name += String.fromCharCode(b);
   }
   return { name, end: i };
 }
 
-/** Every name in order, each with the index of its first byte. */
-function scanNames(bytes: Uint8Array): { name: string; start: number; end: number }[] {
-  const found: { name: string; start: number; end: number }[] = [];
+/** Every name in order, each with the index of its first byte. One at a time: a list of them all could be vast. */
+function* scanNames(bytes: Uint8Array): Generator<{ name: string; start: number; end: number }> {
   let i = 0;
   while (i < bytes.length) {
     if (bytes[i] === SLASH) {
       const { name, end } = readName(bytes, i);
-      found.push({ name, start: i, end });
+      yield { name, start: i, end };
       i = Math.max(end, i + 1);
     } else {
       i += 1;
     }
   }
-  return found;
 }
 
 /** The PDF names in the bytes, with `#xx` escapes decoded (so /J#61vaScript is JavaScript). */
 export function pdfNames(bytes: Uint8Array): Set<string> {
-  return new Set(scanNames(bytes).map((n) => n.name));
+  const names = new Set<string>();
+  for (const { name } of scanNames(bytes)) names.add(name);
+  return names;
 }
 
 /** The first active name the PDF holds, or null. */
 export function pdfActiveName(bytes: Uint8Array): string | null {
-  const names = pdfNames(bytes);
-  for (const name of PDF_ACTIVE_NAMES) if (names.has(name)) return name;
-  return null;
+  const found = new Set<string>();
+  for (const { name } of scanNames(bytes)) if (PDF_ACTIVE_NAMES.includes(name)) found.add(name);
+  return PDF_ACTIVE_NAMES.find((name) => found.has(name)) ?? null;
 }
 
 /** Pages: `/Type`, optional white space, then the whole name `/Page`. At least 1. */
