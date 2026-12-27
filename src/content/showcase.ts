@@ -7,7 +7,17 @@ export const showcase = {
   intro: "Each section below shows one block and one of its designed variants with its example content. This page is not in the menu or in search results.",
   blockWord: "Block",
   variantWord: "variant",
+  marksWord: "marks",
 } as const;
+
+/** A second example of the text section that uses every mark an owner's words may carry (src/lib/marks.ts), so the accessibility scan covers them. */
+export const marksExample = {
+  heading: "A heading with ==accent words== in it",
+  paragraphs: [
+    { text: "A paragraph with **bold words**, *italic words*, [a link to the contact page](/contact) and [a link to another site](https://example.com).\nThis sentence starts on a new line." },
+    { text: "A short line before a list:\n- The first thing in the list\n- The second thing, with **bold words**\n- The third thing, with [*an italic link*](/contact)" },
+  ],
+};
 
 const open = { opens: "09:00", closes: "17:00" } as const;
 

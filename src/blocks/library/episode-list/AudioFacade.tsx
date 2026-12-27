@@ -1,5 +1,6 @@
 "use client";
 
+import { plainText } from "@/lib/marks";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Glow } from "@/components/hl/Glow";
 import { fillCopy } from "@/blocks/list-format";
@@ -40,7 +41,7 @@ export function AudioFacade({ provider, providerName, title, embedUrl, listenUrl
         <iframe
           ref={player}
           src={embedUrl}
-          title={title}
+          title={plainText(title)}
           allow="autoplay; encrypted-media"
           loading="lazy"
           referrerPolicy="strict-origin-when-cross-origin"
@@ -49,7 +50,7 @@ export function AudioFacade({ provider, providerName, title, embedUrl, listenUrl
       </div>
     );
   }
-  const label = fillCopy(interactive ? playerCopy.playLabel : playerCopy.playLabelNewTab, { title, provider: providerName });
+  const label = fillCopy(interactive ? playerCopy.playLabel : playerCopy.playLabelNewTab, { title: plainText(title), provider: providerName });
   const className = `group flex items-center gap-5 bg-ink px-6 ${frame}`;
   const inside = (
     <>
