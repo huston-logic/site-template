@@ -233,7 +233,7 @@ test("the note after an ask takes its place, and gives it back", async ({ page, 
   await expect(question(page)).toBeVisible();
   await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await sheet(page).getByLabel("Ask for a change").fill("Make me a tour of fresh words");
-  await activate(page, sheet(page).getByRole("button", { name: "Send", exact: true }), touch);
+  await activate(page, sheet(page).getByRole("button", { name: "Ask AI", exact: true }), touch);
   await activate(page, sheet(page).getByRole("button", { name: "Build", exact: true }), touch);
   const note = page.getByRole("region", { name: "What changed" });
   await expect(note).toBeVisible();

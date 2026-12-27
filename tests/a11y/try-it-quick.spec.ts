@@ -146,7 +146,7 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   await open(page, "/blocks/sample?try-it");
   await openList(page, touch);
   const box = list(page).getByRole("textbox", { name: "Say it in a sentence", exact: true });
-  const send = list(page).getByRole("button", { name: "Send", exact: true });
+  const send = list(page).getByRole("button", { name: "Ask AI", exact: true });
   // Nothing matches: no samples are on this screen, so none are promised.
   await box.fill("make everything feel like spring");
   await activate(page, send, touch);

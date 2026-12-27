@@ -241,7 +241,7 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await expect(dialog).toBeVisible();
   await axeClean(page);
   await dialog.getByLabel("Ask for a change").fill("Make the headline different");
-  await activate(page, dialog.getByRole("button", { name: "Send", exact: true }), touch);
+  await activate(page, dialog.getByRole("button", { name: "Ask AI", exact: true }), touch);
   await expect(dialog.locator("slot[name=hl-try-ts]")).toHaveCount(1);
   await axeClean(page);
   release();

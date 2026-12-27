@@ -232,7 +232,7 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await axeClean(page);
   });
 
-  test("an ask, and Send this to Huston Logic", async ({ page, context, browserName }) => {
+  test("an ask, and Send to a person", async ({ page, context, browserName }) => {
     // The fake AI is on for this one.
     await context.clearCookies();
     await ownerSession(page, context, browserName, undefined, { ai: {}, assets });
@@ -244,12 +244,12 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await expect(view).toBeVisible();
     await expectPanel(page, hero);
     await view.getByLabel("Ask for a change").fill("make the headline shorter");
-    await view.getByRole("button", { name: "Send", exact: true }).click();
+    await view.getByRole("button", { name: "Ask AI", exact: true }).click();
     await expect(hero).toHaveText("A shorter headline");
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
 
-    // Send this to Huston Logic, from a picture the editor cannot change.
+    // Send to a person, from a picture the editor cannot change.
     await page.evaluate(() => {
       const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]")[1]!;
       const img = document.createElement("img");
@@ -264,11 +264,10 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await img.click();
-    await tile(sheet(page, "Part of the design"), "Send this to Huston Logic").click();
-    const send = sheet(page, "Send this to Huston Logic");
-    await send.getByLabel("What would you like Huston Logic to do?").fill("Please change this picture to our shop front.");
-    await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
-    await send.getByRole("button", { name: "Skip", exact: true }).click();
+    await tile(sheet(page, "Part of the design"), "Send to a person").click();
+    const send = sheet(page, "Send to a person");
+    await send.getByLabel("What do you need? Say it in your own words.").fill("Please change this picture to our shop front.");
+    await send.getByRole("button", { name: "Send to a person" }).click();
     await expect(send.getByRole("status")).not.toBeEmpty();
     await axeClean(page);
   });
@@ -335,7 +334,7 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     await expectShortened(headline(page), HEADLINE_RAW);
     await axeClean(page);
 
-    // Send this to Huston Logic.
+    // Send to a person.
     await page.evaluate(() => {
       const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]")[1]!;
       const img = document.createElement("img");
@@ -350,11 +349,10 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     const img = page.locator("#fixed-test-img");
     await img.scrollIntoViewIfNeeded();
     await img.click();
-    await tile(sheet(page, "Part of the design"), "Send this to Huston Logic").click();
-    const send = sheet(page, "Send this to Huston Logic");
-    await send.getByLabel("What would you like Huston Logic to do?").fill("Change this picture, please.");
-    await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
-    await send.getByRole("button", { name: "Skip", exact: true }).click();
+    await tile(sheet(page, "Part of the design"), "Send to a person").click();
+    const send = sheet(page, "Send to a person");
+    await send.getByLabel("What do you need? Say it in your own words.").fill("Change this picture, please.");
+    await send.getByRole("button", { name: "Send to a person" }).click();
     await expect(send.getByRole("status")).toContainText("On your own site");
     expectNoWrites(seen);
   });

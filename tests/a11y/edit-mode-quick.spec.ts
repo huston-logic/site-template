@@ -63,7 +63,7 @@ test("more jobs, then today's tiles on the same screen", async ({ page, context,
   // Today's tiles are on the same screen, one tap from the bar's button, and Back from one returns to it.
   const rest = dlg.getByRole("group", { name: "Everything else" });
   for (const name of ["Switch page", "New", "Style", "Business"]) await expect(tile(rest, name)).toBeVisible();
-  await expect(rest.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();
+  await expect(rest.getByRole("button", { name: "Send to a person" })).toBeVisible();
   await activate(page, tile(rest, "Style"), touch);
   await activate(page, sheet(page, "Style").getByRole("button", { name: "Back", exact: true }), touch);
   await expect(tile(list(page).getByRole("group", { name: "Everything else" }), "Style")).toBeFocused();
@@ -147,7 +147,7 @@ test("an add with nothing to add to says so, with Back to the list and a way to 
   await choose(page, "add-video", touch);
   const dlg = sheet(page, "This part of the page");
   await expect(dlg.getByText("That can't be added here.")).toBeVisible();
-  await expect(dlg.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();
+  await expect(dlg.getByRole("button", { name: "Send to a person" })).toBeVisible();
   await axeClean(page);
   await activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
   await expect(job(page, "add-video")).toBeFocused();

@@ -35,7 +35,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expectShortened(hero, original);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
-    await expect(bar.getByRole("button", { name: /^Undo: your ask: Make this headline shorter/ })).toBeVisible();
+    await expect(bar.getByRole("button", { name: /^Undo: headline on / })).toBeVisible();
     await activate(page, bar.getByRole("button", { name: /^Undo/ }), touch);
     await expect(hero).toHaveText(original);
     expectNoWrites(seen);
@@ -53,7 +53,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const say = sheet(page, "Sample answer");
     await expect(say.getByText("Here is what I think you want:")).toBeVisible();
     await expect(say.getByRole("listitem")).not.toHaveCount(0);
-    await expect(say.getByText("This uses 5 of your credits. Build it?")).toBeVisible();
+    await expect(say.getByText("This uses 5 of your asks. Build it?")).toBeVisible();
     for (const name of ["Build", "Change my ask", "Cancel"]) await expect(say.getByRole("button", { name, exact: true })).toBeVisible();
     await axeClean(page);
     const lines = await say.getByRole("listitem").count();
@@ -62,7 +62,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await expect(headline(page)).toHaveText("Welcome. Glad you're here.");
     await expect(bar.getByText(lines + " changes", { exact: true })).toBeVisible();
     // One ask, one Undo step.
-    await activate(page, bar.getByRole("button", { name: /^Undo: your ask: Make the whole page friendlier/ }), touch);
+    await activate(page, bar.getByRole("button", { name: /^Undo: \d+ changes you asked for$/ }), touch);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await fromChanges(page, /^Redo/, touch);
     await closeChanges(page);
@@ -100,9 +100,10 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await expect(say.getByText("This needs Huston Logic to build.")).toBeVisible();
     for (const label of ["Your words", "What I understood", "Pages involved", "What would need building"]) await expect(say.getByText(label + ":")).toBeVisible();
     await axeClean(page);
-    await activate(page, say.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);
-    await activate(page, say.getByRole("button", { name: "Skip", exact: true }), touch);
-    await expect(say.getByRole("status").filter({ hasText: "On your own site, this sends your request to Huston Logic." })).toBeVisible();
+    await activate(page, say.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    const person = sheet(page, "Send to a person");
+    await activate(page, person.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    await expect(person.getByRole("status")).toHaveText("On your own site, this sends your request to Huston Logic.");
     await expect(bar.getByText("No changes yet")).toBeVisible();
     expectNoWrites(seen);
   });

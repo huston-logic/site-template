@@ -75,7 +75,7 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     expectNoWrites(seen);
   });
 
-  test("the request step has an optional note with Send and Skip, and the demo sends nothing either way", async ({ page }, testInfo) => {
+  test("the request screen is one box and one button, and the demo says it sends nothing", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const seen = watch(page);
     await page.goto("/?try-it");
@@ -84,17 +84,16 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     const ask = await openAsk(page, headline(page), touch);
     await activate(page, ask.getByRole("button", { name: /^Add online booking with payments/ }), touch);
     const say = sheet(page, "Sample answer");
-    await activate(page, say.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);
-    const note = say.getByLabel("Anything else you want Grant to know? (optional)");
-    await expect(note).toBeFocused();
-    await expect(note).toHaveAttribute("maxlength", "500");
-    for (const name of ["Send", "Skip"]) expect((await say.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await activate(page, say.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    const view = sheet(page, "Send to a person");
+    const box = view.getByLabel("What do you need? Say it in your own words.");
+    await expect(box).toHaveValue("Add online booking with payments");
+    expect((await view.getByRole("button", { name: "Send to a person", exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await page.locator("dialog.sheet").boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);
     await axeClean(page);
-    await note.fill("It is for my spring sale.");
-    await activate(page, say.getByRole("button", { name: "Send", exact: true }), touch);
-    await expect(say.getByRole("status").filter({ hasText: "On your own site, this sends your request to Huston Logic." })).toBeVisible();
-    await expect(note).toBeHidden();
+    await activate(page, view.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    await expect(view.getByRole("status")).toHaveText("On your own site, this sends your request to Huston Logic.");
+    await expect(box).toBeHidden();
     expectNoWrites(seen);
   });
 });

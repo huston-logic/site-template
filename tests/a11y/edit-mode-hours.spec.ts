@@ -184,15 +184,15 @@ test("a closure in a sentence never reaches the AI, with the ask box on; one it 
   const { sent, today } = await start(page, context, browserName, touch, "/", {}, { ai: {} });
   const ask = await openAsk(page, headline(page), touch);
   await ask.getByLabel("Ask for a change").fill("We're closed tomorrow.");
-  await press(ask.getByRole("button", { name: "Send", exact: true }), touch);
+  await press(ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
   const day = dayAfter(today, 1);
-  await expect(says(ask, `Done: closed ${days(day, day, today)}. That one didn't use a credit.`)).toBeVisible();
+  await expect(says(ask, `Done: closed ${days(day, day, today)}. That one didn't use an ask.`)).toBeVisible();
   expect(sent.map((s) => s.name)).toEqual(["closure"]);
   // Not scanned here: axe takes the bar's buttons, inert under the modal sheet, for things that cover the chips. The demo's spec scans this answer.
   await press(ask.getByRole("button", { name: "Undo", exact: true }), touch);
   await expect(says(ask, "Undid: closed")).toBeVisible();
   await ask.getByLabel("Ask for a change").fill("We're closed the week of the 4th");
-  await press(ask.getByRole("button", { name: "Send", exact: true }), touch);
+  await press(ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
   await expect.poll(() => sent.map((s) => s.name)).toContain("ask");
 });
 
@@ -393,10 +393,10 @@ test("what is on the screen is said: the words a closure replaces, the announcem
 
   const ask = await openAsk(page, phone(page), touch);
   await ask.getByLabel("Ask for a change").fill("closed tomorrow");
-  await press(ask.getByRole("button", { name: "Send", exact: true }), touch);
+  await press(ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
   await activate(page, ask.getByRole("button", { name: "Undo", exact: true }), touch);
   await expect(says(ask, "Undid: closed")).toBeVisible();
-  await expect(touch ? ask.getByRole("button", { name: "Send", exact: true }) : ask.getByLabel("Ask for a change")).toBeFocused();
+  await expect(touch ? ask.getByRole("button", { name: "Ask AI", exact: true }) : ask.getByLabel("Ask for a change")).toBeFocused();
 });
 
 test("a phone number that stands elsewhere too gets the Google link in the same line", async ({ page, context, browserName }, testInfo) => {

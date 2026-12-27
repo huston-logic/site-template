@@ -126,7 +126,7 @@ test.describe("the tap sheet on the home page", () => {
     await expect(dlg.getByText("This photo is part of the section's design, so it can't be changed here.")).toBeVisible();
     // Nothing to change: one way to ask Huston Logic, then Ask and More.
     await expect(tile(dlg, "Choose a photo")).toHaveCount(0);
-    await expect(dlg.getByRole("button", { name: "Send this to Huston Logic" })).toBeFocused();
+    await expect(dlg.getByRole("button", { name: "Send to a person" })).toBeFocused();
     await expect(tile(dlg, "Ask")).toBeVisible();
     await axeClean(page);
     await press(tile(dlg, "More"), mobile);
@@ -345,11 +345,11 @@ test.describe("the tap sheet on the home page", () => {
     else await expect(ask.getByRole("textbox")).toBeFocused();
     await axeClean(page);
     await ask.getByRole("textbox").fill("which days");
-    await ask.getByRole("button", { name: "Send", exact: true }).click();
+    await ask.getByRole("button", { name: "Ask AI", exact: true }).click();
     await expect(sheet(page, "Something else").getByText(new RegExp(`^About this ${HEADLINE_LABEL.toLowerCase()}, in “.+”$`))).toBeVisible();
     await expect(ask.getByText("Which days are you closed?")).toBeVisible();
     await ask.getByRole("textbox").fill("Dec 24 and 25");
-    await ask.getByRole("button", { name: "Send", exact: true }).click();
+    await ask.getByRole("button", { name: "Ask AI", exact: true }).click();
     await expect(ask).toBeHidden();
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await fromChanges(page, "Drop last ask", mobile);
@@ -485,11 +485,11 @@ test.describe("the sheet with the ask box off", () => {
     await expect(dlg.getByRole("button", { name: "Shorter" })).toHaveCount(0);
     await axeClean(page);
     await dlg.getByLabel("Ask for a change").fill("Please change this.");
-    await press(dlg.getByRole("button", { name: "Send", exact: true }), mobile);
-    await press(dlg.getByRole("button", { name: "Send this to Huston Logic", exact: true }), mobile);
-    await expect(sheet(page, "Send this to Huston Logic")).toBeVisible();
+    await press(dlg.getByRole("button", { name: "Ask AI", exact: true }), mobile);
+    await press(dlg.getByRole("button", { name: "Send to a person", exact: true }), mobile);
+    await expect(sheet(page, "Send to a person")).toBeVisible();
     await axeClean(page);
-    await press(sheet(page, "Send this to Huston Logic").getByRole("button", { name: "Back", exact: true }), mobile);
+    await press(sheet(page, "Send to a person").getByRole("button", { name: "Back", exact: true }), mobile);
     // Back again leaves Ask, and a tap on the words goes straight to typing.
     await press(sheet(page, "Ask").getByRole("button", { name: "Back", exact: true }), mobile);
     await expect(page.locator("dialog.sheet")).toBeHidden();

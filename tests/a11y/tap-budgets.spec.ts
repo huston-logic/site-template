@@ -28,7 +28,7 @@ async function trySentence(page: Page, sentence: string): Promise<boolean> {
   const box = page.getByRole("dialog").getByRole("textbox", { name: "Ask for a change" });
   await expect(box).toBeVisible();
   await box.fill(sentence);
-  await page.getByRole("dialog").getByRole("button", { name: "Send", exact: true }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Ask AI", exact: true }).tap();
   return expect
     .poll(async () => (await page.evaluate(readCount)) ?? start, { timeout: 8_000 })
     .toBeGreaterThan(start)
