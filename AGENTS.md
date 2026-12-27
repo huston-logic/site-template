@@ -105,7 +105,7 @@ npm run check:content   # every page file against the block library, the block r
 npm run check:design    # blocks and the primitives they use take color, type, size and timing only from the tokens; motion rules
 npm run blocks:catalog  # writes docs/BLOCKS.md, docs/blocks.json and the section list in docs/EDITING-LANES.md from the registry
 npm run compare:screens # pixel comparison of the change report's before and after screenshots
-npm run check       # check:fast, then build, then the busy owner's checks (the full check)
+npm run check       # check:fast, then build, then the busy owner's checks and page scans on its two copies (the full check)
 npm run check:process   # process caps and rules (docs/PROCESS.md, STATUS.md, plans, agent model:); part of check:fast
 npm run check:placeholders   # launch gate; expected to fail until placeholders are resolved
 npm run check:scope   # change scope: tier 1 (content) or tier 3 (needs the owner); compares HEAD with origin/main
@@ -114,7 +114,7 @@ npm run report:changes   # before and after screenshots of changed pages, render
 npm run strip:images   # removes hidden camera and location data from images added or changed on this branch (--check only reports, --all does every image)
 npm run test:a11y   # Playwright + axe; needs `npm run build` first and an installed Chromium; not part of `npm run check`
 npm run snapshot:site   # client sites: freezes the content the editor's browser specs run on (tests/site-snapshot/); run it after a port or a developer's change to content
-npm run check:busy  # the busy owner (docs/PROCESS.md rule 21): everything an owner can tap, published into two copies of the site, and this repo's checks on each; `-- --stage checks` is part of `npm run check`
+npm run check:busy  # the busy owner (docs/PROCESS.md rule 21): everything an owner can tap, published into two copies of the site, and this repo's checks on each; `-- --stage checks,scans` is part of `npm run check`; on GitHub the `check` job runs the checks (inside `test:worker`, on code branches, never on an owner's own `change/` publish) and the first `a11y` shard runs the page scans, where the browser is installed
 npm run test:lighthouse   # Lighthouse CI; needs `npm run build` first and Google Chrome; not part of `npm run check`
 npm run test:sheet   # Edit mode's sheet specs at 390 wide in Chromium and WebKit (playwright.sheet.config.ts); needs `npm run build` first and `npx playwright install webkit` once; not part of CI
 npm run report:fixed-images   # after a build: images in sections that are not fields (the owner cannot change them)
