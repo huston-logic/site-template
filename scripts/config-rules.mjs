@@ -602,9 +602,24 @@ function contactPathProblems(c) {
   return problems;
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** `editor.agencyEmail`: null, or where "a change was stopped" is emailed (worker/editor/stopped-email.ts). */
+function agencyEmailProblems(c) {
+  const email = c.editor?.agencyEmail;
+  if (email === undefined || email === null || (typeof email === "string" && EMAIL_RE.test(email.trim()))) return [];
+  return [`site.config.ts  editor.agencyEmail must be null or an email address, not ${JSON.stringify(email)}`];
+}
+
+/** Worth saying, and no failure. */
+export function configWarnings(c) {
+  if (c.editor?.enabled !== true || c.editor.agencyEmail) return [];
+  return ["site.config.ts  editor.agencyEmail is null, so when a published change is stopped the email goes to the site's own address (contact.siteEmail). Set it to Huston Logic's address"];
+}
+
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...timedProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...motionProblems(c.motion), ...tryItProblems(c), ...trackingProblems(c.tracking), ...reportsProblems(c.reports)];
+  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...timedProblems(c), ...agencyEmailProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...motionProblems(c.motion), ...tryItProblems(c), ...trackingProblems(c.tracking), ...reportsProblems(c.reports)];
 }
 
 function siteProblems(c) {

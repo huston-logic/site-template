@@ -785,19 +785,22 @@ export function createEditor(deps: EditorDeps): Editor {
       if (reason.length > 500) return error("The reason must be at most 500 characters.");
       return guarded(async () => {
         const title = defuse(`Owner request: ${request.replace(/\s+/g, " ").slice(0, 60)}`);
+        // A send from Edit mode's sheet is the owner asking for a person; a tool call is their AI app saying the sections cannot.
+        const fromSheet = input.fromSheet === true;
         const body = [
-          "A site owner asked for something the block library cannot do.",
+          fromSheet ? "A site owner sent this to a person from Edit mode." : "A site owner asked for something the block library cannot do.",
           "",
           ...request.split(/\r?\n/).map((line) => `> ${defuse(line)}`),
           "",
-          `Why it needs ${AGENCY_NAME} (from the owner's AI app): ${defuse(reason)}`,
+          fromSheet ? `How it was sent: ${defuse(reason)}` : `Why it needs ${AGENCY_NAME} (from the owner's AI app): ${defuse(reason)}`,
           "",
           `Date: ${now().toISOString().slice(0, 10)}. Recorded by the site editor.`,
         ].join("\n");
         const issue = await github.openIssue({ title, body, labels: ["owner-request"] });
         return {
           text: `Recorded for ${AGENCY_NAME} as request ${issue.number}. This needs ${AGENCY_NAME}: the site's sections can't do it. ${AGENCY_NAME} has the request and will say what it takes.`,
-          data: { request: issue.number },
+          // The sheet's emails link the issue; the chat tool's answer is as it was.
+          data: fromSheet ? { request: issue.number, url: issue.url } : { request: issue.number },
         };
       }, () => "GitHub could not be reached right now, so the request was not recorded. Try again in a minute.");
     },

@@ -1,17 +1,23 @@
-// POST /owner/edit/request (build 6, D5): the sheet's "Send this to Huston Logic". The words go to the editor's own
-// `requestFeature`, which opens a labelled issue with mentions defused. A daily cap per owner is counted in EDITOR_KV before the
-// issue is opened and given back when GitHub cannot be reached. Logs hold fixed event names only, never the words.
+// POST /owner/edit/request (build 6, D5; build 13, part C): the sheet's "Send to a person". The words open a labelled issue
+// through the editor's own `requestFeature` (mentions defused), then Huston Logic is emailed and the owner gets a copy
+// (worker/editor/request-email.ts). A daily cap per owner is counted in EDITOR_KV before the issue is opened and given back when
+// GitHub cannot be reached. The same words sent again within ten minutes answer the first send's answer and do nothing else.
+// Logs hold fixed event names only, never the words.
+import { sentLine } from "../../../src/content/request-emails.ts";
 import { jsonResponse } from "../../http.ts";
 import { log } from "../../env.ts";
 import { isObject } from "../json.ts";
 import { ownerKey } from "../owner-id.ts";
+import type { RequestNotify } from "../request-email.ts";
 import type { Editor, Owner } from "../types.ts";
 
 export const REQUEST_DAILY_CAP = 5;
 export const REQUEST_WORDS_MAX = 1000;
 export const REQUEST_WHAT_MAX = 120;
-/** The optional "Anything else you want Grant to know?" box (build 10, B1). */
+/** The note box of an older page (build 10, B1): the screen no longer has one, and its words are still taken for one release. */
 export const REQUEST_NOTE_MAX = 500;
+/** How long the same words are not sent a second time. */
+export const REQUEST_REPEAT_SECONDS = 600;
 const COUNT_TTL = 2 * 24 * 60 * 60;
 const LANE_REASON = "Sent from Edit mode's sheet.";
 export const REQUEST_CAP_MESSAGE = `You've sent ${REQUEST_DAILY_CAP} requests to Huston Logic today. Send more tomorrow.`;
@@ -42,14 +48,54 @@ export function cleanNote(value: unknown): string | false {
 /** The line that carries the note into a request, or nothing when there is none. */
 export const noteLine = (note: string): string => (note === "" ? "" : `\nOwner's note: ${note}`);
 
-/** What the daily cap let through: the issue's number, or why it did not go. */
-export type SentRequest = { ok: true; message: string; left: number; request?: number } | { ok: false; status: number; message: string };
+/** The words as compared for a repeat: trimmed and lower-cased, kept only as a digest. */
+async function fingerprint(words: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(words.trim().toLowerCase()));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export interface Request {
+  /** The owner's own words, as the box holds them: what is emailed, and what a repeat is judged by. */
+  words: string;
+  /** What the issue carries: the words with their page, or an ask's write-up. */
+  text: string;
+  laneReason: string;
+  page: string;
+  what: string;
+  /** What the AI said was missing; "" when it was not asked. */
+  missing: string;
+}
+
+/** What a request that went answers, the first time and on a repeat. */
+export interface SentAnswer {
+  message: string;
+  email: string;
+  emailed: boolean;
+  left: number;
+  request?: number;
+}
+
+export type SentRequest = ({ ok: true; repeat: boolean } & SentAnswer) | { ok: false; status: number; message: string };
+
+function heldAnswer(value: unknown, print: string): SentAnswer | null {
+  if (!isObject(value) || value.print !== print || !isObject(value.answer)) return null;
+  const { message, email, emailed, left, request } = value.answer;
+  if (typeof message !== "string" || typeof email !== "string" || typeof emailed !== "boolean" || typeof left !== "number") return null;
+  return { message, email, emailed, left, ...(typeof request === "number" ? { request } : {}) };
+}
 
 /**
  * Opens one labelled issue for Huston Logic through the editor, under the owner's daily cap (counted before, given back when GitHub
- * cannot be reached). Shared by the sheet's own request route and the ask box's write-up.
+ * cannot be reached), and emails it. Shared by the sheet's own request route and the ask box's write-up. Each key is written once.
  */
-export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner, now: Date, text: string, laneReason: string): Promise<SentRequest> {
+export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner, now: Date, input: Request, notify?: RequestNotify): Promise<SentRequest> {
+  const lastKey = `editrequest-last:${await ownerKey(owner.email)}`;
+  const print = await fingerprint(input.words);
+  const before = heldAnswer(await kv.get(lastKey, "json"), print);
+  if (before) {
+    log("edit_request_repeated");
+    return { ok: true, repeat: true, ...before };
+  }
   const key = await keyFor(owner, now);
   const used = await read(kv, key);
   if (used >= REQUEST_DAILY_CAP) {
@@ -57,21 +103,32 @@ export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner,
     return { ok: false, status: 429, message: REQUEST_CAP_MESSAGE };
   }
   await kv.put(key, String(used + 1), { expirationTtl: COUNT_TTL });
-  const sent = await editor.requestFeature({ request: text, laneReason }, owner);
+  const sent = await editor.requestFeature({ request: input.text, laneReason: input.laneReason, fromSheet: true }, owner);
   if (sent.isError) {
-    // Nothing was recorded, so the send does not count against the day.
+    // Nothing was recorded, so the send does not count against the day. KV may refuse a second write to a key within a second: the count then stays.
     const held = await read(kv, key);
-    if (held > 0) await kv.put(key, String(held - 1), { expirationTtl: COUNT_TTL });
+    if (held > 0) await kv.put(key, String(held - 1), { expirationTtl: COUNT_TTL }).catch(() => log("edit_request_count_kept"));
     log("edit_request_failed");
     return { ok: false, status: 502, message: sent.text };
   }
   log("edit_request_sent");
-  const request = isObject(sent.data) && typeof sent.data.request === "number" ? sent.data.request : undefined;
-  return { ok: true, message: sent.text, left: REQUEST_DAILY_CAP - used - 1, ...(request === undefined ? {} : { request }) };
+  const data = isObject(sent.data) ? sent.data : {};
+  const request = typeof data.request === "number" ? data.request : undefined;
+  let emailed = false;
+  if (notify) {
+    try {
+      emailed = await notify({ request: request ?? 0, issueUrl: typeof data.url === "string" ? data.url : "", ownerEmail: owner.email, words: input.words, page: input.page, what: input.what, missing: input.missing });
+    } catch {
+      log("edit_request_email_failed");
+    }
+  }
+  const answer: SentAnswer = { message: sentLine(owner.email, emailed), email: owner.email, emailed, left: REQUEST_DAILY_CAP - used - 1, ...(request === undefined ? {} : { request }) };
+  await kv.put(lastKey, JSON.stringify({ print, answer }), { expirationTtl: REQUEST_REPEAT_SECONDS });
+  return { ok: true, repeat: false, ...answer };
 }
 
 /** `page` is the body's page after the route's same-site check (null when it failed). */
-export async function postRequest(body: Record<string, unknown>, page: string | null, editor: Editor, kv: KVNamespace, owner: Owner, now: Date): Promise<Response> {
+export async function postRequest(body: Record<string, unknown>, page: string | null, editor: Editor, kv: KVNamespace, owner: Owner, now: Date, notify?: RequestNotify): Promise<Response> {
   const words = typeof body.words === "string" ? body.words.trim() : "";
   const what = body.what === undefined || body.what === null ? "" : typeof body.what === "string" ? body.what.trim() : null;
   if (words.length < 1 || words.length > REQUEST_WORDS_MAX) return no(400, `Write between 1 and ${REQUEST_WORDS_MAX.toLocaleString("en-US")} characters.`);
@@ -82,7 +139,8 @@ export async function postRequest(body: Record<string, unknown>, page: string | 
 
   // KV has no atomic increment, so two sends in the same instant can both pass the last place: the cap is best-effort, and the
   // per-owner rate limit in front of every /owner route bounds what that can cost (a few extra issues).
-  const sent = await sendRequest(editor, kv, owner, now, `${words}\nPage: ${page}\nTapped: ${what === "" ? "(nothing named)" : what}${noteLine(note)}`, LANE_REASON);
+  const sent = await sendRequest(editor, kv, owner, now, { words: `${words}${noteLine(note)}`, text: `${words}\nPage: ${page}\nTapped: ${what === "" ? "(nothing named)" : what}${noteLine(note)}`, laneReason: LANE_REASON, page, what, missing: "" }, notify);
   if (!sent.ok) return no(sent.status, sent.message, sent.status === 429 ? { left: 0 } : {});
-  return jsonResponse(200, { ok: true, message: sent.message, left: sent.left });
+  const { message, email, emailed, left } = sent;
+  return jsonResponse(200, { ok: true, message, email, emailed, left });
 }

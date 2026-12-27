@@ -5,6 +5,7 @@
 // per request, and builds a fresh editor for each request the way worker/index.ts does. It also holds `bigSite()`, a site of
 // 40 pages, 60 items and 10 forms with every settings file, and the table of routes the budget test drives.
 import { createHash } from "node:crypto";
+import { requestNotifier } from "./request-email.ts";
 import { COLLECTION_KINDS } from "../../src/collections/schema.ts";
 import { REGISTRY_PATH, registrySource } from "../../src/forms/registry.ts";
 import type { WorkerConfig } from "../config.ts";
@@ -481,12 +482,15 @@ export class World {
       workersSubdomain: "acct",
       dailyChangeLimit: 50,
     });
-    this.config = { workerName: "example-site", timeZone: "UTC", editor } as unknown as WorkerConfig;
+    this.config = { workerName: "example-site", timeZone: "UTC", siteEmail: "hello@fake.example", fromName: "Example Site", editor } as unknown as WorkerConfig;
     this.env = {
       EDITOR_KV: this.kv.asNamespace(),
       ASSETS: this.assets as unknown as Fetcher,
       GITHUB_APP_PRIVATE_KEY: APP_KEY_PEM,
       ANTHROPIC_API_KEY: "sk-test-key",
+      // A request sends two emails in production (worker/editor/request-email.ts).
+      SITE_ENV: "production",
+      RESEND_API_KEY: "re_test",
       UPLOADS: counted(r2.bucket, this.counter, "r2"),
       IMAGES: counted(images.images, this.counter, "images"),
     };
@@ -502,6 +506,10 @@ export class World {
       if (url.host === "api.github.com") {
         const bearer = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
         return this.http.handle(request.method, url, bearer, text === "" ? undefined : (JSON.parse(text) as unknown));
+      }
+      if (url.host === "api.resend.com") {
+        this.counter.fetched(url.host, "emails");
+        return Response.json({ id: "sent" });
       }
       if (url.host === "api.anthropic.com") {
         this.counter.fetched(url.host, "messages");
@@ -593,9 +601,13 @@ export class World {
       }
     }
     const request = new Request(`${RIG_SITE}${path}`, { method, headers, ...(payload === undefined ? {} : { body: payload }) });
+    // The email sender uses the runtime's own fetch, as in production; the fake internet answers it too.
+    const own = globalThis.fetch;
+    globalThis.fetch = this.fetch;
     const response = await handleOwner(request, {
       editor,
       config: this.config.editor,
+      notify: requestNotifier(this.config, this.env),
       oauth: {} as OAuthHelpersLike,
       theme: THEME,
       ...(ask ? { ask } : {}),
@@ -605,6 +617,8 @@ export class World {
       secrets: new Set(["ANTHROPIC_API_KEY"]),
       // index.ts passes no fetch, so the Access certs come through the runtime's own fetch: the fake internet answers it.
       fetch: this.fetch,
+    }).finally(() => {
+      globalThis.fetch = own;
     });
     const type = response.headers.get("content-type") ?? "";
     return { status: response.status, body: type.includes("json") ? ((await response.json()) as unknown) : await response.text() };

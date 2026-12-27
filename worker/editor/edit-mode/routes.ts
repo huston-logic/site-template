@@ -17,6 +17,7 @@ import { ASK_SCRIPT } from "./ask-script.ts";
 import { createNudges, type NudgeDesk } from "./nudges.ts";
 import { postLooks } from "./looks.ts";
 import { postRequest } from "./request.ts";
+import type { RequestNotify } from "../request-email.ts";
 import { EDIT_SCRIPT } from "./script.ts";
 
 export interface EditRouteContext {
@@ -29,6 +30,8 @@ export interface EditRouteContext {
   assets?: AssetsLike;
   /** EDITOR_KV: counts the day's requests to Huston Logic. Without it the request route is a 404. */
   kv?: KVNamespace;
+  /** Emails a request to Huston Logic and a copy to the owner (request-email.ts); absent where no email is ever sent. */
+  notify?: RequestNotify;
   now?: () => Date;
   /** What the link check asks outside addresses with; absent means the runtime's own `fetch`. */
   fetch?: typeof fetch;
@@ -151,7 +154,7 @@ async function postAsk(name: string, body: Record<string, unknown>, ask: AskServ
     "ask/build": () => ask.build(owner, body),
     "ask/cancel": () => ask.cancel(owner),
     "ask/drop": () => ask.drop(owner),
-    "ask/send": () => ask.send(owner, body),
+    "ask/send": () => ask.send(owner, { ...body, page: typeof body.page === "string" ? sameSitePath(body.page) : null }),
   };
   const done = await routes[name]();
   // An ask, a build or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
@@ -183,7 +186,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
     case "looks":
       return postLooks(body, () => editor.editWords(owner), ctx.fetch);
     case "request":
-      return ctx.kv ? postRequest(body, typeof body.page === "string" ? sameSitePath(body.page) : null, editor, ctx.kv, owner, (ctx.now ?? (() => new Date()))()) : no(404, NOT_FOUND);
+      return ctx.kv ? postRequest(body, typeof body.page === "string" ? sameSitePath(body.page) : null, editor, ctx.kv, owner, (ctx.now ?? (() => new Date()))(), ctx.notify) : no(404, NOT_FOUND);
     case "draft":
       // "Everywhere" (build 10, E1): the same words in several places, saved all or none as one step of history.
       // The post screen's Save (build 12, 7.4): a post's title, summary, photo and body, all or none, as one step of history.

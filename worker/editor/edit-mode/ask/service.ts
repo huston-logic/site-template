@@ -11,7 +11,8 @@ import type { Editor, Owner } from "../../types.ts";
 import { GITHUB_DOWN } from "../../types.ts";
 import { CATALOG_WARN_PIECES, type ClosureSaveData, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
 import { BASE_PIECES_MAX, parsePriceChange, possessive, sayBackLines, type AskCatalog, type PriceChange } from "../price-change.ts";
-import { cleanNote, noteLine, REQUEST_NOTE_MAX, sendRequest } from "../request.ts";
+import type { RequestNotify } from "../../request-email.ts";
+import { cleanNote, noteLine, REQUEST_NOTE_MAX, REQUEST_WHAT_MAX, REQUEST_WORDS_MAX, sendRequest } from "../request.ts";
 import {
   ASK_COSTS,
   REACHES,
@@ -68,6 +69,8 @@ export interface AskDeps {
   timeZone: string;
   /** Where the API key is read from (`askKey`): the Worker's environment. */
   env: { ANTHROPIC_API_KEY?: string | undefined };
+  /** Emails a request that is sent on (request-email.ts); absent where no email is ever sent. */
+  notify?: RequestNotify;
   fetch?: typeof fetch;
   now?: () => Date;
   /** Builds a big ask as a preview (B9). Production injects none, so the big routes answer 404 whatever `settings.bigAsks` says. */
@@ -930,24 +933,35 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     async send(owner: Owner, body?: Record<string, unknown>): Promise<{ status: number; body: AskSendAnswer }> {
       const note = cleanNote(body?.note);
       if (note === false) return { status: 400, body: { ok: false, message: `Your note can be at most ${REQUEST_NOTE_MAX} characters.` } };
+      // The request screen's own box (build 13): the words the owner read before pressing Send to a person.
+      const typed = typeof body?.words === "string" ? body.words.trim() : "";
+      if (typed.length > REQUEST_WORDS_MAX) return { status: 400, body: { ok: false, message: `Write between 1 and ${REQUEST_WORDS_MAX.toLocaleString("en-US")} characters.` } };
+      const tapped = typeof body?.what === "string" ? body.what.trim().slice(0, REQUEST_WHAT_MAX) : "";
       const key = await ownerKey(owner.email);
-      const held = await kv.get(`askout:${key}`, "json");
-      if (!isObject(held) || typeof held.ask !== "string" || typeof held.page !== "string") return { status: 400, body: { ok: false, message: NOTHING_TO_SEND } };
-      const needs = typeof held.needs === "string" && held.needs !== "" ? held.needs : typeof held.reason === "string" ? held.reason : "";
-      const understood = Array.isArray(held.understood) ? held.understood.filter((line): line is string => typeof line === "string").join("; ") : "";
-      const where = typeof held.where === "string" ? held.where : held.page;
+      const found = await kv.get(`askout:${key}`, "json");
+      const held = isObject(found) && typeof found.ask === "string" && typeof found.page === "string" ? found : null;
+      // With nothing held (it ran out, or it was sent already) the box's words still go, as a plain request.
+      const page = held ? String(held.page) : typeof body?.page === "string" ? body.page : null;
+      const words = typed !== "" ? typed : held ? String(held.ask) : "";
+      if (words === "" || page === null) return { status: 400, body: { ok: false, message: NOTHING_TO_SEND } };
+      const needs = !held ? "" : typeof held.needs === "string" && held.needs !== "" ? held.needs : typeof held.reason === "string" ? held.reason : "";
+      const understood = held && Array.isArray(held.understood) ? held.understood.filter((line): line is string => typeof line === "string").join("; ") : "";
+      const where = held && typeof held.where === "string" ? held.where : page;
       // The write-up (A5): one plain-text request, within the 2,000 characters the editor takes.
-      const writeUp = [
-        `Owner's words: ${held.ask}`,
-        `What the AI understood: ${understood === "" ? "(not given)" : understood}`,
-        `Pages and sections: ${where}`,
-        `What would need building: ${needs === "" ? "(not given)" : needs}`,
-      ].join("\n");
+      const writeUp = held
+        ? [
+            `Owner's words: ${words}`,
+            `What the AI understood: ${understood === "" ? "(not given)" : understood}`,
+            `Pages and sections: ${where}`,
+            `What would need building: ${needs === "" ? "(not given)" : needs}`,
+          ].join("\n")
+        : `${words}\nPage: ${page}\nTapped: ${tapped === "" ? "(nothing named)" : tapped}`;
       const extra = noteLine(note);
-      const sent = await sendRequest(editor, kv, owner, now(), `${writeUp.slice(0, 2000 - extra.length)}${extra}`, `Asked in Edit mode's ask box. ${needs === "" ? "" : `The AI said: ${needs}`}`.trim().slice(0, 500));
+      const laneReason = (held ? `Asked in Edit mode's ask box. ${needs === "" ? "" : `The AI said: ${needs}`}` : "Sent from Edit mode's sheet.").trim().slice(0, 500);
+      const sent = await sendRequest(editor, kv, owner, now(), { words: `${words}${extra}`, text: `${writeUp.slice(0, 2000 - extra.length)}${extra}`, laneReason, page, what: tapped === "" && held ? where : tapped, missing: needs }, deps.notify);
       if (!sent.ok) return { status: sent.status, body: { ok: false, message: sent.message } };
-      await kv.delete(`askout:${key}`);
-      await meter.recordEnd("sent");
+      if (held) await kv.delete(`askout:${key}`);
+      if (!sent.repeat) await meter.recordEnd("sent");
       return { status: 200, body: { ok: true, message: sent.message, ...(sent.request === undefined ? {} : { request: sent.request }) } };
     },
 

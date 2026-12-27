@@ -292,6 +292,8 @@ export const scenarios: Scenario[] = [
     ok: jsonOk,
   },
   { name: "POST /owner/edit/request", run: (w) => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE, what: "the headline" }), ok: jsonOk },
+  // The same words again: no issue, no email, only the sent answer (build 13).
+  { name: "POST /owner/edit/request (a repeat)", prep: (w) => w.quietly(() => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE })), run: (w) => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE }), ok: jsonOk },
   { name: "POST /owner/edit/review", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/review", {}), ok: jsonOk },
   {
     name: "POST /owner/edit/publish",
@@ -329,7 +331,7 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/ask/describe (6 photos)", prep: sixPhotos, run: (w, uploads) => w.owner("POST", "/owner/edit/ask/describe", { uploads }), ok: (a) => jsonOk(a) && (a.body as { descriptions?: unknown[] }).descriptions?.length === 6 },
   { name: "POST /owner/edit/ask/tidy", run: (w) => w.owner("POST", "/owner/edit/ask/tidy", { title: "Holiday hours", notes: "Open late in December.\nClosed on the 25th." }), ok: jsonOk },
   { name: "POST /owner/edit/ask/drop", prep: (w) => w.quietly(() => askWords(w, "Please change the headline.")), run: (w) => w.owner("POST", "/owner/edit/ask/drop", {}), ok: jsonOk },
-  // An ask the sections cannot do is held for "Send this to Huston Logic".
+  // An ask the sections cannot do is held for "Send to a person".
   { name: "POST /owner/edit/ask/send", prep: (w) => w.quietly(() => askWords(w, "I want payments on my site")), run: (w) => w.owner("POST", "/owner/edit/ask/send", {}), ok: jsonOk },
   { name: "POST /owner/edit/ask/cancel", prep: (w) => w.quietly(() => askWords(w, "Make over the home page for me.", "/")), run: (w) => w.owner("POST", "/owner/edit/ask/cancel", {}), ok: jsonOk },
   // The big build runs on the mock runner, as the tests do; the Worker has no real runner yet, so these routes answer 404 in production.

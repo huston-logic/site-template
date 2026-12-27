@@ -498,12 +498,13 @@ test("big and Huston Logic asks are said back, then sent as one write-up, under 
 
   for (let n = 2; n < 5; n += 1) {
     r.queue.push(() => toolReply(SIZE_TOOL, { size: "huston", understood: ["You want payments taken."], needs: "A payment account.", pages: [], photos: [] }));
-    const h = await ask(r, "take card payments");
+    // Different words each time: the same words inside ten minutes are one request (build 13).
+    const h = await ask(r, `take card payments, plan ${n}`);
     assert.equal(h.body.outcome, "big");
     assert.equal((await post<{ ok: boolean }>(r, "/owner/edit/ask/send", {})).status, 200);
   }
   r.queue.push(() => toolReply(SIZE_TOOL, { size: "huston", understood: ["You want payments taken."], needs: "A payment account.", pages: [], photos: [] }));
-  await ask(r, "take card payments");
+  await ask(r, "take card payments, one more");
   const capped = await post<{ ok: boolean; message: string }>(r, "/owner/edit/ask/send", {});
   assert.equal(capped.status, 429);
   assert.match(capped.body.message, /You've sent 5 requests to Huston Logic today/);
