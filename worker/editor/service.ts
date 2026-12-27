@@ -20,7 +20,7 @@ import { isObject } from "./json.ts";
 import { applyOperations, deepEqual, type BlockIds } from "./operations.ts";
 import { catalogResult, collectionResult, collectionsResult, formResult, formsResult, guideResult, itemResult, overviewResult, pageResult, settingsResult } from "./read-tools.ts";
 import { filesFor, formFilesFor, formKeyOf, isCommittablePath, isPageFile, itemFilesFor, itemKeyOf, createSiteReader, settingNameOf, settingsFilesFor, validateSet, type Pending, type Snapshot } from "./site-reader.ts";
-import { BRANCH_PREFIX, changeTitle, createStatusReader, deployedReader, editorPulls, isEditorPull, statusLine, withdrawnKey, type ChangeStatus } from "./status.ts";
+import { BRANCH_PREFIX, changePulls, changeTitle, createStatusReader, deployedReader, editorPulls, isEditorPull, isMergedBuild, statusLine, withdrawnKey, type ChangeStatus } from "./status.ts";
 import { createStoppedWatch, FLIGHT_KEY, WATCH_TTL } from "./stopped-watch.ts";
 import { GITHUB_DOWN, type ChangeView, type Editor, type EditorDeps, type Owner, type ProposalView, type ToolResult, type UploadView } from "./types.ts";
 import { cardRepoPath, hasUploadRef, markCardUploads, MISSING_CARD, resolveUploads, type ProposalUpload } from "./uploads.ts";
@@ -183,6 +183,8 @@ export function createEditor(deps: EditorDeps): Editor {
       log("editor_watch_failed", { change });
     }
   };
+  /** What Status and Undo know: the editor's changes, and a build once it is merged. */
+  const isAChange = (pull: Pull): boolean => isEditorPull(pull, config) || isMergedBuild(pull, config);
   const deployed = () => deployedReader(assets, config.siteUrl);
   const inbox = deps.uploads;
   /** One reader per editor, so every read in a request shares its trees and file texts (and KV, by blob sha). */
@@ -584,7 +586,7 @@ export function createEditor(deps: EditorDeps): Editor {
   /** The newest change and, when it is another, the change numbered `wanted`: one list call and one status read each, never ten. Null when GitHub cannot be reached. */
   async function changes(wanted?: number): Promise<ChangeView[] | null> {
     try {
-      const pulls = await editorPulls(github, config, "all");
+      const pulls = await changePulls(github, config);
       const read = deployed();
       return await Promise.all(
         pulls
@@ -781,7 +783,7 @@ export function createEditor(deps: EditorDeps): Editor {
       if (!validChange(change)) return error("The change number must be a whole number such as 12.");
       return guarded(async () => {
         const pull = await github.getPull(change);
-        if (!pull || !isEditorPull(pull, config)) return noChange(change);
+        if (!pull || !isAChange(pull)) return noChange(change);
         return statusResult(await readChange(pull, deployed()));
       }, () => "GitHub could not be reached right now, so I can't check. Try again in a minute.");
     },
@@ -803,7 +805,7 @@ export function createEditor(deps: EditorDeps): Editor {
 
     async recent(): Promise<ToolResult<ChangeView[]>> {
       try {
-        const pulls = (await editorPulls(github, config, "all")).slice(0, 10);
+        const pulls = (await changePulls(github, config)).slice(0, 10);
         const read = deployed();
         const changes: ChangeView[] = await Promise.all(
           pulls.map(async (pull): Promise<ChangeView> => {
@@ -827,7 +829,7 @@ export function createEditor(deps: EditorDeps): Editor {
       if (!validChange(change)) return error("The change number must be a whole number such as 12.");
       return guarded(async () => {
         const pull = await github.getPull(change);
-        if (!pull || !isEditorPull(pull, config)) return noChange(change);
+        if (!pull || !isAChange(pull)) return noChange(change);
         if (pull.state === "open") {
           const changeList = `Withdraws change ${change} (${changeTitle(pull)}). It never went live, so nothing on the site changes.`;
           const withdrawn = await store({ kind: "withdraw", summary: `Withdraw change ${change}`, email: owner.email, baseCommit: "", pagesTree: "", imagesTree: "", uploads: [], files: [], changeList, withdraw: change });

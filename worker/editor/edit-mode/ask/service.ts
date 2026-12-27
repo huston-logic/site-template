@@ -75,7 +75,7 @@ export interface AskDeps {
   notify?: RequestNotify;
   fetch?: typeof fetch;
   now?: () => Date;
-  /** Builds a big ask as a preview (B9). Production injects none, so the big routes answer 404 whatever `settings.bigAsks` says. */
+  /** Builds something new as a preview (ask/big-runner.ts, injected by factory.ts). With none, or `settings.bigAsks.perMonth` 0, the big routes answer 404. */
   bigRunner?: BigBuildRunner;
 }
 
@@ -741,9 +741,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     }
     const pageName = data.pages?.find((page) => page.path === body.page)?.name ?? body.page;
     const section = body.block === null ? undefined : (structure?.sections.find((entry) => entry.key === String(body.block))?.title ?? data.layout?.entries.find((entry) => entry.key === String(body.block))?.title);
-    await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: parsed.understood, needs: parsed.needs, where: `${pageName} (${body.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
-    const allowance = deps.big ? await deps.big.allowance() : null;
-    return reply(200, { ok: true, outcome: "big", message: "This needs Huston Logic to build.", words: asked, understood: parsed.understood, ...(parsed.needs === "" ? {} : { needs: parsed.needs }), ...(allowance ? { bigBuild: allowance } : {}) });
+    await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: parsed.understood, needs: parsed.needs, ...(parsed.size === "big" ? { build: true } : {}), where: `${pageName} (${body.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
+    const allowance = deps.big && parsed.size === "big" ? await deps.big.allowance() : null;
+    return reply(200, { ok: true, outcome: "big", message: allowance ? "This needs something new built for your site." : "This needs Huston Logic to build.", words: asked, understood: parsed.understood, ...(parsed.needs === "" ? {} : { needs: parsed.needs }), ...(allowance ? { bigBuild: allowance } : {}) });
   }
 
   const toBase64 = (bytes: Uint8Array): string => {

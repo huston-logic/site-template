@@ -618,15 +618,33 @@ function agencyEmailProblems(c) {
   return [`site.config.ts  editor.agencyEmail must be null or an email address, not ${JSON.stringify(email)}`];
 }
 
+/** `editor.requiredChecks` (optional): the checks a build needs green before it is ready (worker/editor/edit-mode/ask/big-runner.ts). */
+function requiredChecksProblems(c) {
+  const checks = c.editor?.requiredChecks;
+  if (checks === undefined || (Array.isArray(checks) && checks.length > 0 && checks.every((name) => typeof name === "string" && name.trim() !== "" && name === name.trim()))) return [];
+  return ["site.config.ts  editor.requiredChecks must be a list of check names, such as [\"check\", \"a11y\"], or left out for the usual ones"];
+}
+
+/** Build it for me is on and cannot run: the routes then answer 404 and the owner is offered a person only. */
+function bigBuildWarnings(c) {
+  const { editor } = c;
+  if (editor?.enabled !== true || !(editor.editMode?.ai?.bigAsks?.perMonth > 0) || editor.workersSubdomain) return [];
+  return ["site.config.ts  editor.editMode.ai.bigAsks.perMonth is above 0 but editor.workersSubdomain is not set, so there is no preview address and Build it for me is not offered. Set workersSubdomain"];
+}
+
 /** Worth saying, and no failure. */
 export function configWarnings(c) {
+  return [...agencyEmailWarnings(c), ...bigBuildWarnings(c)];
+}
+
+function agencyEmailWarnings(c) {
   if (c.editor?.enabled !== true || c.editor.agencyEmail) return [];
   return ["site.config.ts  editor.agencyEmail is null, so the emails about a stopped change and about a request go to the site's own address (contact.siteEmail). Set it to Huston Logic's address"];
 }
 
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...timedProblems(c), ...agencyEmailProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...motionProblems(c.motion), ...tryItProblems(c), ...trackingProblems(c.tracking), ...reportsProblems(c.reports)];
+  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...timedProblems(c), ...agencyEmailProblems(c), ...requiredChecksProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...motionProblems(c.motion), ...tryItProblems(c), ...trackingProblems(c.tracking), ...reportsProblems(c.reports)];
 }
 
 function siteProblems(c) {

@@ -14,7 +14,6 @@ import type { EditorEnv } from "../env.ts";
 import { createFakeImages } from "../uploads/fake-images.ts";
 import { createFakeR2 } from "../uploads/fake-r2.ts";
 import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
-import { mockRunner, type MockRunner } from "./edit-mode/ask/big-build.ts";
 import type { AskService } from "./edit-mode/ask/service.ts";
 import { accessToken, RIG_AUD, RIG_SITE, RIG_TEAM, rigAccessJwk, scripted } from "./edit-mode-rig.ts";
 import { resetAccessKeyCache } from "./access.ts";
@@ -380,13 +379,34 @@ class GitHubHttp {
     }
     if (method === "GET" && (m = /^\/compare\/(.+)\.\.\.(.+)$/.exec(rest))) {
       op("compare");
-      return reply(200, { status: await this.github.compare(decodeURIComponent(m[1]), decodeURIComponent(m[2])) });
+      const { files } = await this.github.changedFiles(decodeURIComponent(m[2]));
+      return reply(200, { status: await this.github.compare(decodeURIComponent(m[1]), decodeURIComponent(m[2])), files: files.map((file) => ({ filename: file.path, status: file.status })) });
     }
     if (method === "POST" && rest === "/issues") {
       op("open issue");
       const input = body as { title: string; body: string; labels: string[] };
       const issue = await this.github.openIssue(input);
       return reply(201, { number: issue.number, html_url: issue.url });
+    }
+    if (method === "GET" && (m = /^\/issues\/(\d+)$/.exec(rest))) {
+      op("issue");
+      const issue = await this.github.getIssue(Number(m[1]));
+      return issue ? reply(200, { number: issue.number, state: issue.state, labels: issue.labels.map((name) => ({ name })) }) : reply(404, { message: "Not Found" });
+    }
+    if (method === "POST" && (m = /^\/issues\/(\d+)\/labels$/.exec(rest))) {
+      op("add labels");
+      await this.github.addLabels(Number(m[1]), (body as { labels: string[] }).labels);
+      return reply(200, []);
+    }
+    if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(rest))) {
+      op("close issue");
+      await this.github.closeIssue(Number(m[1]));
+      return reply(200, {});
+    }
+    if (method === "PUT" && (m = /^\/pulls\/(\d+)\/merge$/.exec(rest))) {
+      op("merge pull");
+      const outcome = await this.github.mergePull(Number(m[1]), (body as { sha: string }).sha);
+      return outcome === "merged" ? reply(200, { merged: true }) : reply(outcome === "moved" ? 409 : 405, { message: "not merged" });
     }
     return this.problem(method, path, "a route the fake does not serve");
   }
@@ -432,6 +452,8 @@ class GitHubHttp {
 // ---------------------------------------------------------------------------------------------------------------- the world
 
 export interface WorldOptions {
+  /** An accepted build is merged by the editor (`bigAsks.selfServe`). */
+  selfServe?: boolean;
   /** Catalog editing on (its routes exist; the site holds a few pieces). */
   catalog?: boolean;
   /** The owner may add a review (`editor.editMode.reviews`). */
@@ -457,7 +479,8 @@ export class World {
   readonly assets: CountingAssets;
   readonly problems: string[] = [];
   readonly now = { value: new Date(TEST_NOW) };
-  readonly runner: MockRunner = mockRunner();
+  /** The commit every preview's site-version.json names; null while none is built. */
+  previewCommit: string | null = null;
   readonly config: WorkerConfig;
   readonly env: EditorEnv;
   readonly fetch: typeof fetch;
@@ -481,7 +504,7 @@ export class World {
       catalog: options.catalog === true,
       reviews: options.reviews === true,
       nudges: { enabled: true, country: "US" },
-      ask: { ...DEFAULT_ASK_SETTINGS, enabled: true, bigAsks: { perMonth: 2, selfServe: false } },
+      ask: { ...DEFAULT_ASK_SETTINGS, enabled: true, bigAsks: { perMonth: 2, selfServe: options.selfServe === true } },
       workersSubdomain: "acct",
       dailyChangeLimit: 50,
     });
@@ -525,7 +548,7 @@ export class World {
       }
       if (url.host.endsWith(".workers.dev")) {
         this.counter.fetched("preview (workers.dev)", "site-version.json");
-        return new Response("not built yet", { status: 404 });
+        return this.previewCommit === null ? new Response("not built yet", { status: 404 }) : Response.json({ commit: this.previewCommit });
       }
       // An owner's own link, for the link check: HEAD refused, so GET is asked too.
       if (url.host === "links.example.org") {
@@ -582,7 +605,7 @@ export class World {
   /** A fresh editor and ask service, as worker/index.ts builds them for every request. */
   build(): { editor: Editor; ask: AskService | undefined } {
     const editor = buildEditor(this.config, this.env, { fetch: this.fetch, now: () => this.now.value });
-    const ask = buildAsk(this.config, this.env, editor, { fetch: this.fetch, now: () => this.now.value, bigRunner: this.runner });
+    const ask = buildAsk(this.config, this.env, editor, { fetch: this.fetch, now: () => this.now.value });
     return { editor, ask };
   }
 

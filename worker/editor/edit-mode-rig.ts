@@ -4,7 +4,7 @@ import { dayAfter } from "../../src/settings/special-hours.ts";
 import { DEFAULT_UPLOADS } from "../config.ts";
 import { resetAccessKeyCache } from "./access.ts";
 import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
-import type { MockRunner } from "./edit-mode/ask/big-build.ts";
+import type { BigBuildRunner, MockRunner } from "./edit-mode/ask/big-build.ts";
 import { createAsk } from "./edit-mode/ask/service.ts";
 import { FakeGitHub } from "./fake-github.ts";
 import { handleOwner, type OAuthHelpersLike, type OwnerContext } from "./owner-routes.ts";
@@ -230,8 +230,8 @@ type Replier = (body: unknown) => Response | Promise<Response>;
 export interface RigOptions {
   /** Turns the ask box on with a fake AI and these credits (defaults 100 a month, 30 a day). */
   ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
-  /** Wires a scripted mock big build runner (only with `ai.bigAsks.perMonth` above 0); the rig exposes it as `big`. */
-  bigRunner?: MockRunner;
+  /** Wires a scripted mock big build runner (only with `ai.bigAsks.perMonth` above 0); the rig exposes it as `big`. A function makes another runner, such as the real one, from the rig's own editor. */
+  bigRunner?: MockRunner | ((made: UploadsEditor) => BigBuildRunner);
   /** This site's own settings that change what the editor may do (site.config.ts); the browser specs pass them so the rig is the site's editor. Default: both off. */
   site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean; reviews?: boolean };
   /** Turns the site's questions on (src/nudges/), with this country's holidays ("US" when it names none). Off when absent. */
@@ -282,6 +282,7 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
   const queue: Replier[] = [];
   const started = { real: Date.now(), at: t.now.value.getTime(), jump: 0 };
   const clock = { advance: (ms: number): void => void (started.jump += ms) };
+  const bigRunner = typeof options.bigRunner === "function" ? options.bigRunner(t) : options.bigRunner;
   const fakeAi = (async (_url: unknown, init?: RequestInit) => {
     const body: unknown = JSON.parse(String(init?.body ?? "null"));
     requests.push(body);
@@ -298,11 +299,11 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     theme: THEME,
     ...(options.assets ? { assets: options.assets } : {}),
     fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch,
-    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now, ...(options.bigRunner ? { bigRunner: options.bigRunner } : {}) }) } : {}),
+    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now, ...(bigRunner ? { bigRunner } : {}) }) } : {}),
   };
   return { t, ctx, handle: async (request) => {
       t.kv.resetRequest();
       return handleOwner(request, ctx);
-    }, requests, keys: apiKeys, queue, clock, ...(options.bigRunner ? { big: options.bigRunner } : {}) };
+    }, requests, keys: apiKeys, queue, clock, ...(options.bigRunner && typeof options.bigRunner !== "function" ? { big: options.bigRunner } : {}) };
 }
 
