@@ -196,3 +196,12 @@ test("every path in FEATURE_CONTENT exists in the real repo", () => {
     for (const file of entry.files) assert.ok(existsSync(join(realRoot, file)), `${file} is listed for ${entry.feature} but does not exist`);
   }
 });
+
+test("a test file is never scanned: it is code that ships nowhere, and its fixtures may hold double brackets", () => {
+  const root = fakeRoot({
+    "src/content/pins.test.ts": `look('for (const [a, b] of [["x", "src/content/notice.json"]]) read(b);'); // [[note]]`,
+    "src/app/page.test.tsx": "export const El = () => <p>[[JSX words]]</p>;",
+    "src/content/testing.ts": 'export const title = "[[Real copy]]";',
+  });
+  assert.deepEqual(checkPlaceholders({ root, config: fakeConfig() }).problems, ["src/content/testing.ts:1  [[Real copy]]"]);
+});
