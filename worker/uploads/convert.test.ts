@@ -18,6 +18,7 @@ test("the first attempt is used when it fits, with a 480 px JPEG preview", async
     { width: 1600, height: 1600, fit: "scale-down", format: "image/webp", quality: 82 },
     { width: 480, height: 480, fit: "scale-down", format: "image/jpeg", quality: 70 },
     { width: 720, height: 900, fit: "cover", gravity: "center", format: "image/webp", quality: 78 },
+    { width: 800, height: 1600, fit: "scale-down", format: "image/webp", quality: 78 },
   ]);
   assert.equal(result.preview[0], 0xff);
 });
@@ -42,6 +43,45 @@ test("the card quality ladder goes 78, 70, 62 until it fits 150 KB", async () =>
 test("a card that never fits makes the photo too_detailed", async () => {
   const result = await convertPhoto(createFakeImages({ cardSizes: [300 * KB] }).images, input);
   assert.deepEqual(result, { ok: false, reason: "too_detailed" });
+});
+
+const smallCalls = (fake: ReturnType<typeof createFakeImages>) => fake.calls.filter((call) => call.width === 800).map((call) => [call.height, call.fit, call.quality]);
+
+test("a phone copy at most 800 wide is made after the card, clean, at the first quality within 150 KB", async () => {
+  const fake = createFakeImages({ smallSizes: [200 * KB, 160 * KB, 90 * KB], exif: true });
+  const result = await convertPhoto(fake.images, input);
+  assert.ok(result.ok);
+  assert.ok(result.small && isCleanWebp(result.small));
+  assert.ok(result.small.length <= 90 * KB);
+  assert.deepEqual(smallCalls(fake), [[1600, "scale-down", 78], [1600, "scale-down", 68], [1600, "scale-down", 58]]);
+  const first = createFakeImages({ smallSizes: [150 * KB] });
+  const fits = await convertPhoto(first.images, input);
+  assert.equal(fits.ok && fits.small?.length, 150 * KB);
+  assert.equal(smallCalls(first).length, 1);
+});
+
+test("no phone copy is a reason to refuse a photo: over the cap, refused, over the month's allowance or broken, the rest is as without it", async () => {
+  const whole = await convertPhoto(createFakeImages().images, input);
+  assert.ok(whole.ok && whole.small);
+  for (const [why, options] of Object.entries({
+    "all three over the cap": { smallSizes: [151 * KB] },
+    "the transform throws": { smallError: imagesError(9412) },
+    "the month's allowance ran out on this step": { smallError: imagesError(9422) },
+    "the answer is no WebP": { smallBroken: true },
+  })) {
+    const result = await convertPhoto(createFakeImages(options).images, input);
+    assert.deepEqual(result, { ...whole, small: null }, why);
+  }
+});
+
+test("a photo whose web file is 800 wide or less gets no phone copy, however tall it is", async () => {
+  for (const [width, height, made] of [[800, 600, false], [801, 600, true], [2000, 4000, false], [2100, 4000, true], [400, 300, false]] as const) {
+    const fake = createFakeImages({ info: { format: "image/jpeg", width, height } });
+    const result = await convertPhoto(fake.images, input);
+    assert.ok(result.ok);
+    assert.equal(result.small !== null, made, `${width} by ${height}`);
+    assert.equal(smallCalls(fake).length, made ? 1 : 0);
+  }
 });
 
 test("the ladder picks the second attempt when the first is too big", async () => {
