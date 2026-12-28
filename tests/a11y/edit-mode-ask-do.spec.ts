@@ -298,9 +298,52 @@ test("an answer that is too long keeps its question; a failed answer is not adde
   await page.keyboard.press("Enter");
   const box = view.getByLabel("Your answer");
   await expect(box).toBeFocused();
-  for (let n = 0; n < 2; n++) await activate(page, button(view, "Ask AI"), touch);
+  await expect(view.getByText("The assistant could not be reached.")).toBeVisible();
+  await activate(page, button(view, "Ask AI"), touch);
+  await expect(view.getByText("Those words are 90 letters. This fits 60.")).toBeVisible();
+  await activate(page, button(view, "Ask AI"), touch);
   await expect(view.locator(".sayhead")).toHaveText("Here is what will change:");
   expect(sent.map((body) => [body.answering, body.held])).toEqual([[false, undefined], [true, "q1"], [true, "q1"], [true, "q1"]]);
   await activate(page, button(view, "Change my ask"), touch);
   await expect(view.getByLabel("Ask for a change")).toHaveValue("we're closed for a day Monday");
+});
+
+test("a late answer to Do it leaves what is being typed in a newly opened box, and what is left is said in the bar", async ({ page, context, browserName }, testInfo) => {
+  const touch = touchOf(testInfo);
+  await start(page, context, browserName);
+  await answered(page, "ask", { ok: true, outcome: "say-back", held: "s1", message: "Here is what will change:", lines: ["The headline: “Hello”"], left: LEFT.left });
+  let answer = (): void => {};
+  const wait = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route("**/owner/edit/ask/do", async (route) => { await wait; await route.fulfill({ json: LEFT }); });
+  const view = await ask(page, "say hello and add online ordering", touch);
+  await activate(page, button(view, "Do it"), touch);
+  await page.keyboard.press("Escape");
+  await expect(view).toBeHidden();
+  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
+  const box = sheet(page).getByLabel("Ask for a change");
+  await box.fill("and make the");
+  answer();
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText(/I couldn't do 1 part: Online ordering needs to be set up by a person\./)).toBeAttached();
+  await expect(box).toHaveValue("and make the");
+  await expect(box).toBeEditable();
+});
+
+test("a plan that would empty a line is listed first with that line at the top, and Do it makes it", async ({ page, context, browserName }, testInfo) => {
+  const touch = touchOf(testInfo);
+  await start(page, context, browserName);
+  const lines = ["The introduction in “Tap it, change it”: its words “A short line about the shop.” are taken out", "The headline: “Done well”"];
+  await answered(page, "ask", { ok: true, outcome: "say-back", message: "Here is what I think you want:", understood: ["You want a calmer page."], reach: "page", cost: 5 });
+  await answered(page, "ask/build", { ok: true, outcome: "say-back", held: "p1", message: "Here is what will change:", lines, left: [] });
+  await answered(page, "ask/do", { ok: true, outcome: "done", message: "Changed: 2 things on Home, not yet published.", count: 2, changed: [] });
+  const view = await ask(page, "make the page calmer", touch);
+  await activate(page, button(view, "Build"), touch);
+  await expect(view.locator(".sayhead")).toHaveText("Here is what will change:");
+  await expect(view.locator(".sayhead")).toBeFocused();
+  await expect(view.locator("#hl-ask-lines li")).toHaveText(lines);
+  await axeClean(page);
+  await shot(page, "8-plan-empties-a-line");
+  const sent = page.waitForRequest((request) => request.url().endsWith("/owner/edit/ask/do"));
+  await activate(page, button(view, "Do it"), touch);
+  expect((await sent).postDataJSON()).toEqual({ held: "p1" });
+  await expect(view).toBeHidden();
 });
