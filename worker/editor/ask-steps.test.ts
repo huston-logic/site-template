@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskAnswer } from "./edit-mode/ask/contract.ts";
 import { ASK_LIMITS } from "./edit-mode/ask/contract.ts";
-import { accessToken, callOf, makeOwnerRig, pageOf, RIG_SITE, toolsReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
+import { accessToken, callOf, makeOwnerRig, noteHeld, pageOf, RIG_SITE, toolsReply, userMessageOf, withHeld, type OwnerRig } from "./edit-mode-rig.ts";
 import { seedFiles } from "./test-support.ts";
 import { JPEG } from "./uploads-test-support.ts";
 
@@ -19,12 +19,13 @@ const home = JSON.stringify({
     { type: "closing-cta", content: { heading: "Say hello", action: { label: "Get in touch", href: "/contact" } } },
   ],
 });
+const GONE = "That timed out. If the page doesn't show your change, say the whole thing again.";
 const rig = () => makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": home }, { ai: {}, strictKv: true });
 async function send<T = AskAnswer>(r: OwnerRig, path: string, body: unknown): Promise<{ status: number; body: T }> {
   r.t.kv.resetRequest();
   const headers = { "Cf-Access-Jwt-Assertion": await accessToken(), origin: RIG_SITE, "content-type": "application/json" };
-  const response = await r.handle(new Request(`${RIG_SITE}/owner/edit/${path}`, { method: "POST", headers, body: JSON.stringify(body) }));
-  return { status: response.status, body: (await response.json()) as T };
+  const response = await r.handle(new Request(`${RIG_SITE}/owner/edit/${path}`, { method: "POST", headers, body: JSON.stringify(withHeld(r, path, body)) }));
+  return { status: response.status, body: noteHeld(r, (await response.json()) as T) };
 }
 const ask = (r: OwnerRig, words: string, more: Record<string, unknown> = {}) => (r.clock.advance(20_000), send(r, "ask", { page: "/", block: null, ask: words, ...more }));
 interface State { draft: { count: number; edits: { page: string; pointer: string; value: unknown }[] }; history: { undo: string | null }; sections?: unknown }
@@ -68,7 +69,7 @@ test("a held ask is gone after fifteen minutes, after Cancel, and when the site 
   const held = late.t.kv.puts.filter((put) => put.key.startsWith("askheld:"));
   assert.deepEqual(held.map((put) => put.ttl), [900]);
   late.t.kv.store.delete(held[0].key);
-  assert.equal((await send(late, "ask/do", {})).body.message, "That timed out, so nothing changed. Say the whole thing again.");
+  assert.equal((await send(late, "ask/do", {})).body.message, GONE);
   const cancelled = await hold();
   assert.equal((await send(cancelled, "ask/cancel", {})).status, 200);
   assert.equal((await send(cancelled, "ask/do", {})).status, 400);
@@ -79,7 +80,66 @@ test("a held ask is gone after fifteen minutes, after Cancel, and when the site 
   moved.t.github.commitToMain({ "src/content/pages/home.json": JSON.stringify(changed) });
   const refused = await send(moved, "ask/do", {});
   assert.deepEqual([refused.status, refused.body.message], [400, "Your site changed since you asked, so nothing was done. Say the whole thing again."]);
-  assert.equal((await send(moved, "ask/do", {})).body.message, "That timed out, so nothing changed. Say the whole thing again.");
+  assert.equal((await send(moved, "ask/do", {})).body.message, GONE);
+});
+
+const hide = (section: number) => (body: unknown) => toolsReply([callOf.section({ section, do: "hide" }), callOf.words([fieldId(body, "Things done"), "Done well"])]);
+
+test("Do it, an answer and Cancel are for the say-back that is on that screen, never for a newer one", async () => {
+  const r = await rig();
+  r.queue.push(hide(2), hide(3));
+  const first = await ask(r, "hide who we are and the top");
+  const second = await ask(r, "hide the end and the top");
+  assert.ok(first.body.held && second.body.held && first.body.held !== second.body.held);
+  for (const body of [{ held: first.body.held }, { held: undefined }]) {
+    const old = await send(r, "ask/do", body);
+    assert.deepEqual([old.status, old.body.message, old.body.held], [400, "You asked for something else after this, so this was not done. Say the whole thing again.", undefined]);
+  }
+  await send(r, "ask/cancel", { held: first.body.held });
+  assert.equal((await state(r)).draft.count, 0);
+  assert.equal((await send(r, "ask/do", { held: second.body.held })).body.outcome, "done");
+  assert.deepEqual((await state(r)).draft.edits.map((edit) => edit.pointer).sort(), ["/blocks/0/content/title", "/blocks/2/hidden"]);
+
+  // The same for words typed as an answer: a newer question waits for its own, and no AI is asked.
+  const words = ["add_section", { page: "/", design: "prose/default", after: 2, words: [{ name: "heading", text: "Catering", target: "" }] }] as const;
+  const q = await rig();
+  q.queue.push(hide(2), () => toolsReply([[words[0], Object.fromEntries(Object.entries(words[1]).filter(([key]) => key !== "page"))]]));
+  const said = await ask(q, "hide who we are and the top");
+  assert.equal((await ask(q, "add a part about catering")).body.outcome, "question");
+  const stray = await ask(q, "Pastries for the team.", { answering: true, held: said.body.held });
+  assert.deepEqual([stray.status, stray.body.outcome], [400, "refused"]);
+  assert.equal(q.requests.length, 2);
+  assert.equal((await ask(q, "Pastries for the team.", { answering: true })).body.outcome, "done");
+});
+
+test("a second press of Do it, when the first answer was lost, gets that same answer and makes nothing twice", async () => {
+  const r = await rig();
+  r.queue.push(hide(2));
+  const said = await ask(r, "hide who we are and the top");
+  const done = await send(r, "ask/do", {});
+  const again = await send(r, "ask/do", { held: said.body.held });
+  assert.deepEqual([again.status, again.body.outcome, again.body.message, again.body.did], [200, "done", done.body.message, done.body.did]);
+  assert.equal((await state(r)).draft.count, 2);
+});
+
+test("a held ask is dropped when what it would change is no longer what it was, and only then", async () => {
+  const blocks = (JSON.parse(home) as { blocks: unknown[] }).blocks;
+  const two = (names: string[]) => JSON.stringify({ ...(JSON.parse(home) as object), blocks: [blocks[0], ...names.map((heading) => ({ type: "prose", content: { heading, paragraphs: [{ text: `All about ${heading.toLowerCase()}.` }] } })), blocks[2]] });
+  const made = async () => {
+    const r = await makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": two(["Our breads", "Our cakes"]) }, { ai: {}, strictKv: true });
+    r.queue.push(() => toolsReply([callOf.section({ section: 2, do: "hide" })]));
+    assert.equal((await ask(r, "hide the breads")).body.outcome, "say-back");
+    return r;
+  };
+  const swapped = await made();
+  swapped.t.github.commitToMain({ "src/content/pages/home.json": two(["Our cakes", "Our breads"]) });
+  assert.match((await send(swapped, "ask/do", {})).body.message, /^Your site changed since you asked/);
+  const tapped = await made();
+  await send(tapped, "draft", { page: "/", pointer: "/blocks/1/content/heading", value: "Our new breads" });
+  assert.match((await send(tapped, "ask/do", {})).body.message, /^Your site changed since you asked/);
+  const elsewhere = await made();
+  await send(elsewhere, "draft", { page: "settings:business", pointer: "/serviceArea", value: "The whole valley" });
+  assert.equal((await send(elsewhere, "ask/do", {})).body.outcome, "done");
 });
 
 test("a button goes only to a place on the list or a safe address", async () => {
@@ -182,7 +242,9 @@ test("a photo named only by its file is asked about in one line, and the answer 
     assert.equal(done.body.credits?.left, 99);
     assert.equal(r.requests.length, 1);
     assert.match(JSON.stringify((await state(r)).draft.edits), /A steel oven full of loaves/);
-    assert.equal((await send(r, "ask/do", { answer: "Again" })).status, 400, "it is done once");
+    const again = await send(r, "ask/do", { answer: "Again" });
+    assert.equal(again.body.message, done.body.message);
+    assert.doesNotMatch(JSON.stringify((await state(r)).draft.edits), /Again/, "it is done once");
   }
 });
 
@@ -344,6 +406,26 @@ test("words that would leave a line empty are said back first, even for the thin
   assert.equal(done.body.credits?.left, 99);
   assert.equal(r.requests.length, 1);
   assert.deepEqual((await state(r)).draft.edits.map((edit) => edit.pointer), ["/blocks/0/content/intro"]);
+});
+
+test("a plan that empties a line is said back once before it lands, with that line first, and Do it spends nothing more", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([callOf.size({ understood: ["You want a calmer page."], huston_part: "Online ordering", pages: ["/"] })]));
+  assert.equal((await ask(r, "make the page calmer")).body.outcome, "say-back");
+  r.queue.push((body) => toolsReply([callOf.words([fieldId(body, "Things done"), "Done well"], [fieldId(body, INTRO), ""])]));
+  r.clock.advance(61_000);
+  const held = await send(r, "ask/build", {});
+  assert.equal(held.body.outcome, "say-back", JSON.stringify(held.body));
+  assert.match(held.body.lines?.[0] ?? "", /its words “A short line about the shop\.” are taken out$/);
+  assert.equal(held.body.lines?.length, 2);
+  assert.deepEqual(held.body.left?.map((part) => part.what), ["Online ordering."]);
+  assert.equal((await state(r)).draft.count, 0);
+  assert.equal((await send(r, "ask/build", {})).status, 400, "the plan is already made");
+  const done = await send(r, "ask/do", {});
+  assert.equal(done.body.outcome, "partial", JSON.stringify(done.body));
+  assert.equal(done.body.credits?.left, held.body.credits?.left);
+  assert.equal((await state(r)).draft.count, 2);
+  assert.equal(r.requests.length, 2);
 });
 
 test("one emptied line holds the whole ask, and what a model filled in with nothing is not told to the owner", async () => {

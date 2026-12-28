@@ -28,10 +28,10 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     }
     return ul;
   }
-  /* Focus on an answer's heading, brought to the top of the sheet so what is asked under it is on the screen. */
-  function askFocus(head) {
+  /* Focus on an answer's heading, brought to the top of the sheet so what is asked under it is on the screen; with something said above it, that comes to the top. */
+  function askFocus(head, top) {
     head.focus({ preventScroll: true });
-    head.scrollIntoView({ block: "start", behavior: "auto" });
+    (top || head).scrollIntoView({ block: "start", behavior: "auto" });
   }
   /* The heading of an answer: focus moves to it, and that is what says it. */
   function askHead(host, text, describedby) {
@@ -141,14 +141,16 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
      HLSteps.leftView decides the buttons: one way to a person, and the offer to build it before that where a part needs building. */
   function askLeftDraw(host, res, on) {
     clear(host);
-    if (on.said) host.appendChild(el("p", "", on.said));
+    /* What did change is read out first, with the heading that focus goes to. */
+    var first = on.said ? "hl-ask-said" : "";
+    if (on.said) host.appendChild(el("p", "", on.said)).id = first;
     var left = res.left && res.left.length ? res.left : [{ what: res.message || "That could not be done", kind: "person" }];
     var view = HLSteps.leftView(left, !!(res.bigBuild && on.offer));
     /* What the owner does here is said as it comes; only what nobody here can do gets the heading and a button. */
-    var head = view.head ? null : askHead(host, view.notes[0] || "", "");
+    var head = view.head ? null : askHead(host, view.notes[0] || "", first);
     view.notes.slice(head ? 1 : 0).forEach(function (note) { host.appendChild(el("p", "", note)); });
     if (view.head) {
-      head = askHead(host, view.head, "hl-ask-left");
+      head = askHead(host, view.head, (first + " hl-ask-left").trim());
       askList(host, view.parts, "hl-ask-left");
     }
     if (on.note) host.appendChild(el("p", "", on.note));

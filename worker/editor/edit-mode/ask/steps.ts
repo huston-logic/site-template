@@ -8,7 +8,7 @@ import { ITEM_WORD } from "../../../../src/edit-mode/item-forms.ts";
 import { lookColorWord } from "../../../../src/edit-mode/looks.ts";
 import { aThing } from "../../../../src/edit-mode/owner-words.ts";
 import { SOCIAL_NETWORKS, WEEKDAYS, clockWords, formatHours, isEmail, type Hours, type Weekday } from "../../../../src/settings/business-facts.ts";
-import { closuresNotice, currentSpecialHours, dayAfter, formatDates, isDay, weekdayName, withRegularDays, type SpecialHours } from "../../../../src/settings/special-hours.ts";
+import { closuresNotice, currentSpecialHours, dayAfter, formatDates, isDay, specialHoursProblems, weekdayName, withRegularDays, type SpecialHours } from "../../../../src/settings/special-hours.ts";
 import { NOTICE_MAX } from "../../../../src/settings/notice.ts";
 import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { tidyAddress } from "../../../../src/settings/tidy-address.ts";
@@ -19,7 +19,7 @@ import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES } from "../../operations.ts";
 import { FULL_CHANGES, FULL_ITEMS, FULL_PAGES, type PlanOps, type PlanOutline } from "../drafts.ts";
 import { saysTooLittle } from "../own-rules.ts";
 import { NEW_SPOT, withSpot } from "../../../../src/edit-mode/spots.ts";
-import { STRAY_LINK_STEP, namesPage, strayAddress, strayLinks } from "./given-links.ts";
+import { STRAY_LINK_STEP, givesOne, namesPage, strayAddress, strayLinks } from "./given-links.ts";
 import { MENU_WORDS } from "../places.ts";
 import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftPart } from "./contract.ts";
 import { regularHours, type AskMap, type ButtonRef, type DocRef, type FieldRef, type ListRef, type PhotoRef, type Place, type SectionRef } from "./context.ts";
@@ -66,7 +66,7 @@ const onNew = (page: string): boolean => page === NEW_PAGE;
 export interface ReadCalls {
   steps: Step[];
   left: LeftPart[];
-  /** A step needs both of its times, or a time on a day with no regular hours: too much for one blank, so it is asked. */
+  /** A step needs both of its times, a time on a day with no regular hours, or a number only the owner has: too much for one blank, so it is asked. */
   question?: string;
 }
 
@@ -393,6 +393,10 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
   }
 }
 
+/** The business's own phone number or email, when a step gives it a new one. */
+const ownNumber = (step: Step): "phone" | "email" | null =>
+  step.do !== "words" || step.ref.target !== "settings:business" || step.text.trim() === "" || step.text === step.ref.now ? null : step.ref.pointer === "/phone" ? "phone" : step.ref.pointer === "/email" ? "email" : null;
+
 /**
  * Whether a step writes an address nobody gave: in a link, as a button's place, or as a video's or a social page's own. The one check for every
  * way an ask can write one, so a held ask and a plan are judged with it too: they hold only steps that passed.
@@ -411,7 +415,11 @@ function writesStray(map: AskMap, asked: string): (step: Step) => boolean {
   const line = (text: string): boolean => inWords(text) !== null || address(text);
   return (step) => {
     switch (step.do) {
-      case "words": return line(step.text);
+      case "words": {
+        const kind = ownNumber(step);
+        // The business's own is what every call and email link uses: only what the owner typed, whatever a page says.
+        return kind === null ? line(step.text) : strayAddress({ said: asked, words: [] })(`${kind === "phone" ? "tel" : "mailto"}:${step.text.trim()}`);
+      }
       case "section-add":
       case "item-add": return step.words.some((word) => (word.href !== undefined ? button(word.href) : line(word.text)));
       case "button":
@@ -448,6 +456,8 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     if (typeof read === "string") out.left.push(person(upper(read)));
     else if ("question" in read) out.question = read.question;
     else for (const step of read) {
+      const kind = ownNumber(step);
+      if (kind !== null && !givesOne(asked, kind)) { out.question = kind === "phone" ? "What phone number should your site show?" : "What email address should your site show?"; continue; }
       // The owner's to give, so it has no other way beside it.
       if (stray(step)) { out.left.push({ what: `${stepLine(step, map.site.today)} (${STRAY_LINK_STEP}).` }); continue; }
       // A photo cannot be asked for in words: what it needs is said, and it is the owner's to add.
@@ -473,7 +483,10 @@ function eventWhen(start: string, today: string): string {
 }
 
 /** Whether a step leaves nothing where there were words, or a social link. A model may send "" without meaning it, so it never happens unseen. */
-const empties = (step: Step): boolean => (step.do === "words" ? plainText(step.text).trim() === "" && step.ref.now.trim() !== "" : step.do === "social" && step.url === "");
+export const empties = (step: Step): boolean => (step.do === "words" ? plainText(step.text).trim() === "" && step.ref.now.trim() !== "" : step.do === "social" && step.url === "");
+
+/** The steps as they are listed: what is taken out of a line first, so it is never the last of many. */
+export const listed = (steps: readonly Step[]): Step[] => [...steps.filter(empties), ...steps.filter((step) => !empties(step))];
 
 /** What a step will do, in one line of the editor's own words: made from the step, never from what the AI said about it. */
 export function stepLine(step: Step, today: string): string {
@@ -596,6 +609,41 @@ export const filled = (steps: readonly Step[], time: string): Step[] => {
   const at = steps.findIndex(isOpen);
   return steps.map((step, index) => (index === at && step.do === "closure" ? { ...step, opens: step.opens ?? time, closes: step.closes ?? time } : step));
 };
+
+/** Why the first blank cannot take this time, in the hours' own words; null when it can. */
+export function timeProblem(steps: readonly Step[], time: string, today: string): string | null {
+  const step = steps.find(isOpen);
+  return step ? (specialHoursProblems([{ from: step.from, to: step.to, opens: step.opens ?? time, closes: step.closes ?? time }], today)[0] ?? null) : null;
+}
+
+/**
+ * What the site holds in every place the steps name or save to: a held ask is applied only while it is still so. Its steps name sections and
+ * items by their place, and some save a whole value they were made from.
+ */
+export function touchedBy(steps: readonly Step[], outline: PlanOutline): unknown {
+  const named = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (typeof value === "string") named.add(value);
+    else if (Array.isArray(value)) value.forEach(walk);
+    else if (isObject(value)) Object.values(value).forEach(walk);
+  };
+  walk(steps);
+  const does = (...kinds: Step["do"][]): boolean => steps.some((step) => kinds.includes(step.do));
+  const { site } = outline;
+  return {
+    pages: outline.pages.filter((page) => named.has(page.path)),
+    docs: outline.docs.filter((doc) => named.has(doc.key) || named.has(`item:${doc.key}`)),
+    edits: outline.draftEdits.filter((edit) => named.has(edit.page) && !edit.page.startsWith("settings:")),
+    ...(named.has("settings:business") || does("closure", "closure-out", "hours", "social") ? { business: factsTouched(steps, site.business) } : {}),
+    ...(named.has("settings:notice") || does("announce", "announce-down", "closure") ? { notice: site.notice, showsHours: site.showsHours } : {}),
+    ...(does("menu") ? { menu: site.menu } : {}),
+    ...(does("style") ? { colors: site.brand?.colors, fonts: site.brand?.fonts } : {}),
+  };
+}
+
+/** Only the business details the steps are about, so a new phone number is no reason to drop a day off. */
+const factsTouched = (steps: readonly Step[], business: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(steps.flatMap((step) => (step.do === "words" && step.ref.target === "settings:business" ? [step.ref.pointer.split("/")[1]] : step.do === "closure" || step.do === "closure-out" ? ["hours", "specialHours"] : step.do === "hours" || step.do === "social" ? [step.do] : [])).map((name) => [name, business[name] ?? null]));
 
 /** The page a step changes; null for a setting of the site, a document or the menu. A new page is one of its own. */
 export function pageOfStep(step: Step): string | null {

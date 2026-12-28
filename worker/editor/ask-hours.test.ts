@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { dayAfter } from "../../src/settings/special-hours.ts";
 import type { AskAnswer } from "./edit-mode/ask/contract.ts";
 import type { EditStateData } from "./edit-mode/drafts.ts";
-import { accessToken, makeOwnerRig, RIG_SITE, callOf, toolReply, toolsReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
+import { accessToken, makeOwnerRig, RIG_SITE, callOf, noteHeld, toolReply, toolsReply, userMessageOf, withHeld, type OwnerRig } from "./edit-mode-rig.ts";
 import { TEST_NOW } from "./test-support.ts";
 
 const TODAY = TEST_NOW.slice(0, 10);
@@ -26,10 +26,10 @@ async function send(rig: OwnerRig, method: string, path: string, body?: unknown)
     new Request(`${RIG_SITE}${path}`, {
       method,
       headers: { "Cf-Access-Jwt-Assertion": await accessToken(), Origin: RIG_SITE, "Sec-Fetch-Site": "same-origin", "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { body: JSON.stringify(withHeld(rig, path, body)) }),
     }),
   );
-  return { status: response.status, body: (await response.json()) as Answer };
+  return { status: response.status, body: noteHeld(rig, (await response.json()) as Answer) };
 }
 const ask = (rig: OwnerRig, words: string, extra: Record<string, unknown> = {}) => send(rig, "POST", "/owner/edit/ask", { page: "/", block: null, ask: words, ...extra });
 const closure = (rig: OwnerRig, body: unknown) => send(rig, "POST", "/owner/edit/closure", body);
@@ -103,9 +103,12 @@ test("different hours with no time are said back with that one blank: four times
   assert.equal((await stateOf(rig)).draft.count, 0);
   for (const answer of [undefined, "2 pm", "25:00"]) {
     const bad = await send(rig, "POST", "/owner/edit/ask/do", answer === undefined ? {} : { answer });
-    assert.deepEqual([bad.status, bad.body.message], [400, "Pick a time first."]);
+    assert.deepEqual([bad.status, bad.body.message, bad.body.held], [400, "Pick a time first.", said.body.held]);
   }
-  const done = await send(rig, "POST", "/owner/edit/ask/do", { answer: "14:30" });
+  // A time the day cannot have is said while the question is still up, and the next one is taken.
+  const early = await send(rig, "POST", "/owner/edit/ask/do", { answer: "02:00" });
+  assert.deepEqual([early.status, early.body.message, early.body.held], [400, "Friday closes at or before it opens. Pick a later closing time.", said.body.held]);
+  const done = await send(rig, "POST", "/owner/edit/ask/do", { answer: "14:30", held: said.body.held });
   assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
   assert.deepEqual((await stateOf(rig)).business?.facts.specialHours, [{ from: dayAfter(TODAY, 8), to: dayAfter(TODAY, 8), opens: "09:00", closes: "14:30" }]);
   assert.equal(done.body.credits?.left, 99, "one ask in all");

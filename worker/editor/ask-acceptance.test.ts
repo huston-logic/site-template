@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ASK_MARKER, type AskAnswer } from "./edit-mode/ask/contract.ts";
 import { EDIT_SCRIPT } from "./edit-mode/script.ts";
-import { accessToken, askTextOf, makeOwnerRig, pageOf, RIG_SITE, toolReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
+import { RIG_SITE, accessToken, askTextOf, makeOwnerRig, noteHeld, pageOf, toolReply, userMessageOf, withHeld, type OwnerRig } from "./edit-mode-rig.ts";
 import { handleOwner } from "./owner-routes.ts";
 
 const page = (value: object) => JSON.stringify(value, null, 2) + "\n";
@@ -55,8 +55,8 @@ async function get(rig: OwnerRig, path: string, ctx = rig.ctx): Promise<Response
 }
 async function post<T = Record<string, unknown>>(rig: OwnerRig, path: string, body: unknown, ctx = rig.ctx): Promise<{ status: number; body: T }> {
   rig.t.kv.resetRequest();
-  const response = await handleOwner(new Request(`${RIG_SITE}${path}`, { method: "POST", headers: await headers({ origin: RIG_SITE, "content-type": "application/json" }), body: JSON.stringify(body) }), ctx);
-  return { status: response.status, body: (await response.json()) as T };
+  const response = await handleOwner(new Request(`${RIG_SITE}${path}`, { method: "POST", headers: await headers({ origin: RIG_SITE, "content-type": "application/json" }), body: JSON.stringify(withHeld(rig, path, body)) }), ctx);
+  return { status: response.status, body: noteHeld(rig, (await response.json()) as T) };
 }
 const ask = (rig: OwnerRig, body: { page?: string; block?: number | null; ask: string; answering?: boolean; tapped?: unknown }) => post<AskAnswer>(rig, "/owner/edit/ask", { page: "/", block: null, ...body });
 
@@ -354,7 +354,9 @@ test("the tap is a hint and not a fence: the whole page is there, and an ask abo
   assert.equal(done.body.credits?.left, 99, "Do it costs nothing");
   assert.equal(rig.requests.length, 1, "and asks the AI nothing");
   assert.deepEqual((await draftOf(rig)).edits.map((edit) => edit.value), ["Come and say hello"]);
-  assert.equal((await doIt(rig)).status, 400, "a held ask is done once");
+  const again = await doIt(rig);
+  assert.deepEqual([again.status, again.body.message], [200, done.body.message], "a second press gets the same answer");
+  assert.equal((await draftOf(rig)).edits.length, 1, "and a held ask is done once");
 });
 
 test("a bad ask is refused before the AI and costs nothing", async () => {

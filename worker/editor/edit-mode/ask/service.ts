@@ -50,7 +50,7 @@ import { RequestKv } from "./request-kv.ts";
 import { buildContext, offerOf, type AskMap } from "./context.ts";
 import { askMessage, askSystem, planMessage, planSystem, type AskContext } from "./prompt.ts";
 import { callAsk, type ProviderInput } from "./provider.ts";
-import { blankOf, filled, pageOfStep, readCalls, noRoom, firstGap, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
+import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
 import { LEAVE_TOOL, QUESTION_TOOL, askTools, fits, schemaOf } from "./tools.ts";
@@ -94,7 +94,8 @@ export interface AskService {
   /** Do it, after a say-back with `lines`: applies the held steps, with `body.answer` in the blank. No AI call and no charge. */
   apply(owner: Owner, body?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }>;
   /** Cancel or Change my ask: forgets the say-back. Nothing was spent beyond the first ask. */
-  cancel(owner: Owner): Promise<{ status: number; body: AskDropAnswer }>;
+  /** `body.held`: only the say-back with that id. */
+  cancel(owner: Owner, body?: Record<string, unknown>): Promise<{ status: number; body: AskDropAnswer }>;
   drop(owner: Owner): Promise<{ status: number; body: AskDropAnswer }>;
   send(owner: Owner, body?: Record<string, unknown>): Promise<{ status: number; body: AskSendAnswer }>;
   /** The state answer's `ask` key; `lastAsk` is what the draft already reported. */
@@ -107,7 +108,8 @@ const UNAVAILABLE = "The assistant could not be reached, so nothing changed and 
 const NO_PAGE = "That page can't be changed here.";
 const EXPIRED_QUESTION = "That question has timed out. Say the whole thing again.";
 const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
-const HELD_GONE = "That timed out, so nothing changed. Say the whole thing again.";
+const HELD_GONE = "That timed out. If the page doesn't show your change, say the whole thing again.";
+const HELD_OTHER = "You asked for something else after this, so this was not done. Say the whole thing again.";
 const HELD_MOVED = "Your site changed since you asked, so nothing was done. Say the whole thing again.";
 const NO_TIME = "Pick a time first.";
 const NO_WORDS = "Answer the question first.";
@@ -143,19 +145,21 @@ interface Body {
   block: number | string | null;
   ask: string;
   answering: boolean;
+  /** With `answering`: the id its question came with. */
+  held?: string;
   /** A string the owner's tap named; whether it is an offered field is decided where the prompt is built. */
   tapped?: string;
 }
 
 function parseBody(raw: unknown): Body | string {
   if (!isObject(raw)) return "That wasn't understood.";
-  const { page, block, ask, answering, tapped } = raw;
+  const { page, block, ask, answering, tapped, held } = raw;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return "Say which page the ask is about.";
   const section = (typeof block === "number" && Number.isInteger(block) && block >= 0) || (typeof block === "string" && /^@[a-z0-9]{6}$/.test(block));
   if (block !== null && block !== undefined && !section) return "Say which section the ask is about.";
   if (typeof ask !== "string") return "Type what you want changed.";
   if (answering !== undefined && typeof answering !== "boolean") return "That wasn't understood.";
-  return { page, block: block ?? null, ask: ask.trim(), answering: answering === true, ...(typeof tapped === "string" ? { tapped } : {}) };
+  return { page, block: block ?? null, ask: ask.trim(), answering: answering === true, ...(typeof tapped === "string" ? { tapped } : {}), ...(typeof held === "string" ? { held } : {}) };
 }
 
 const oneLine = (text: unknown, max: number): string | null => {
@@ -169,8 +173,13 @@ function stringField(input: unknown, name: string): string | null {
   return isObject(input) && Object.keys(input).length === 1 ? (typeof input[name] === "string" ? input[name] : null) : null;
 }
 
-/** What the site's pages are made of: a held ask is applied only while this is still so, because its steps name sections by their place. */
-const fingerprint = (outline: PlanOutline): string => JSON.stringify(outline.pages.map((page) => [page.path, page.types, page.lists.map((list) => list.live)]));
+/** A hash of what the steps would change, as the site and the draft have it. */
+async function fingerprint(steps: readonly Step[], outline: PlanOutline): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(touchedBy(steps, outline))));
+  return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+const newId = (): string => crypto.randomUUID().slice(0, 8);
 
 /** One ask's request to the AI, built from one read of the site: everything but the key. The asks tooling (scripts/asks-cases.mjs) writes the same. */
 export interface BuiltAsk {
@@ -208,6 +217,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   const refuse = (message: string, withCredits = true) => reply(400, { ok: false, outcome: "refused", message }, withCredits);
 
+  /** A refusal that leaves the ask held: its question stays up, and the reason is said with it. */
+  const stay = (held: string, message: string) => reply(400, { ok: false, outcome: "refused", message, held });
+
   async function voiceGuide(): Promise<string | null> {
     const guide = await editor.guide();
     return !guide.isError && isObject(guide.data) && typeof guide.data.voice === "string" ? guide.data.voice : null;
@@ -237,13 +249,14 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const body = parseBody(raw);
     if (typeof body === "string") return refuse(body, false);
     if (body.ask.length < ASK_LIMITS.minAskChars || body.ask.length > ASK_LIMITS.maxAskChars) {
-      return refuse(`Type between ${ASK_LIMITS.minAskChars} and ${ASK_LIMITS.maxAskChars} characters about what you want changed.`);
+      const message = `Type between ${ASK_LIMITS.minAskChars} and ${ASK_LIMITS.maxAskChars} characters about what you want changed.`;
+      return body.answering && body.held !== undefined ? stay(body.held, message) : refuse(message);
     }
 
     // The answer to "what does this photo show?" or "what should it say?" is the owner's own words: they go in the step that waited, with no AI and no credit.
     if (body.answering) {
-      const waiting = await heldGap(await ownerKey(owner.email), body.page);
-      if (waiting) return answerHeld(owner, waiting, body.ask);
+      const waiting = await heldAsk(await ownerKey(owner.email));
+      if (waiting && waiting.id === body.held) return waiting.done ? again(waiting.done) : answerHeld(owner, waiting, body.ask);
     }
 
     const built = await buildAsk(owner, body);
@@ -252,7 +265,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     let earlier: { ask: string; question: string } | undefined;
     if (body.answering) {
       const held = await kv.get(`askq:${key}`, "json");
-      if (!isObject(held) || held.page !== body.page || typeof held.ask !== "string" || typeof held.question !== "string") return refuse(EXPIRED_QUESTION);
+      if (!isObject(held) || held.id !== body.held || held.page !== body.page || typeof held.ask !== "string" || typeof held.question !== "string") return refuse(EXPIRED_QUESTION);
       earlier = { ask: held.ask, question: held.question };
     }
     const { outline, map, tools, system } = built;
@@ -520,17 +533,16 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   }
 
   /** Steps that are ready: words only the owner has are asked for, then they land at once or are said back. */
-  async function decide(owner: Owner, key: string, asked: Asked, outline: PlanOutline, steps: Step[], before: LeftPart[], back: boolean): Promise<{ status: number; body: AskAnswer }> {
+  async function decide(owner: Owner, key: string, asked: Asked, outline: PlanOutline, steps: Step[], before: LeftPart[], back: boolean, was?: string): Promise<{ status: number; body: AskAnswer }> {
     const gap = firstGap(steps);
     if (gap) {
-      await kv.put(`askheld:${key}`, JSON.stringify({ ...asked, steps, left: before, blank: null, gap, back, site: fingerprint(outline) }), { expirationTtl: ASK_LIMITS.holdSeconds });
+      const held = await hold(key, { ...asked, steps, left: before, blank: null, gap, back, site: await fingerprint(steps, outline) });
       await meter.recordEnd("question");
-      return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question: gap.question, choices: [], ...(gap.photo ? { photoWords: true as const } : {}) });
+      return reply(200, { ok: true, outcome: "question", held, message: "I have one question before I change anything.", question: gap.question, choices: [], ...(gap.photo ? { photoWords: true as const } : {}) });
     }
     if (!back) {
       const applied = await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.landed, value: run }; });
-      await kv.delete(`askheld:${key}`);
-      return landed(key, asked, outline, before, applied);
+      return finished(key, was, await landed(key, asked, outline, before, applied));
     }
 
     // Said back: every step is tried on a copy first, so the lines promise only what will land.
@@ -545,8 +557,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (dry.landed === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
     const { today } = outline.site;
     const open = blankOf(kept, outline, asked.ask);
-    await kv.put(`askheld:${key}`, JSON.stringify({ ...asked, steps: kept, left, blank: open, site: fingerprint(outline) }), { expirationTtl: ASK_LIMITS.holdSeconds });
-    return reply(200, { ok: true, outcome: "say-back", message: "Here is what will change:", lines: kept.map((step) => stepLine(step, today)), ...(open ? { blank: open } : {}), left, ...(await offerFor(left)) });
+    const held = await hold(key, { ...asked, steps: kept, left, blank: open, site: await fingerprint(kept, outline) });
+    return reply(200, { ok: true, outcome: "say-back", held, message: "Here is what will change:", lines: listed(kept).map((step) => stepLine(step, today)), ...(open ? { blank: open } : {}), left, ...(await offerFor(left)) });
   }
 
   const already = async () => {
@@ -605,58 +617,82 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     return reply(200, { ok: true, outcome: "partial", message, ...done, left, words: asked.ask, ...(await offerFor(left)) });
   }
 
-  type HeldGap = Asked & { steps: Step[]; left: LeftPart[]; gap: Gap; back: boolean; site: string };
+  /** An ask that waits for Do it, or for the owner's words (`gap`). Once it is made, `done` is its answer, kept for as long: a reply that was lost can be asked for again. */
+  type Held = Asked & { id: string; steps: Step[]; left: LeftPart[]; blank: AskBlank | null; gap?: Gap; back?: boolean; site: string; done?: AskAnswer };
 
-  /** The ask that waits for the owner's words on this page, if one does. */
-  async function heldGap(key: string, page: string): Promise<HeldGap | null> {
+  async function hold(key: string, what: Omit<Held, "id">): Promise<string> {
+    const id = newId();
+    await kv.put(`askheld:${key}`, JSON.stringify({ id, ...what }), { expirationTtl: ASK_LIMITS.holdSeconds });
+    return id;
+  }
+
+  async function heldAsk(key: string): Promise<Held | null> {
     const held = await kv.get(`askheld:${key}`, "json");
-    return isObject(held) && isObject(held.gap) && held.page === page && Array.isArray(held.steps) && Array.isArray(held.left) ? (held as unknown as HeldGap) : null;
+    return isObject(held) && typeof held.id === "string" && (isObject(held.done) || (Array.isArray(held.steps) && Array.isArray(held.left) && typeof held.page === "string" && typeof held.ask === "string")) ? (held as unknown as Held) : null;
+  }
+
+  const again = async (done: AskAnswer): Promise<{ status: number; body: AskAnswer }> => ({ status: 200, body: { ...done, credits: await meter.credits() } });
+
+  /** What a held ask leaves once its steps have run: its answer when something changed, and nothing when nothing could. A failure on our side leaves it held. */
+  async function finished(key: string, id: string | undefined, answer: { status: number; body: AskAnswer }): Promise<{ status: number; body: AskAnswer }> {
+    if (answer.status !== 200) return answer;
+    if (id !== undefined && (answer.body.outcome === "done" || answer.body.outcome === "partial")) await kv.put(`askheld:${key}`, JSON.stringify({ id, done: answer.body }), { expirationTtl: ASK_LIMITS.holdSeconds });
+    else await kv.delete(`askheld:${key}`);
+    return answer;
   }
 
   /** The owner's words, put in the step that waited; words the site would refuse are asked for again. */
-  async function answerHeld(owner: Owner, held: HeldGap, words: string): Promise<{ status: number; body: AskAnswer }> {
+  async function answerHeld(owner: Owner, held: Held, words: string): Promise<{ status: number; body: AskAnswer }> {
     const key = await ownerKey(owner.email);
     const said = words.replace(/\s+/g, " ").trim();
-    if (held.gap.max !== undefined && said.length > held.gap.max) return refuse(`Those words are ${said.length} letters. This fits ${held.gap.max}.`);
+    const { gap } = held;
+    if (gap === undefined) return refuse(HELD_GONE);
+    if (gap.max !== undefined && said.length > gap.max) return stay(held.id, `Those words are ${said.length} letters. This fits ${gap.max}.`);
     const read = await editor.planOutline(owner);
     if (read.isError || !read.data) return reply(502, { ok: false, outcome: "unavailable", message: read.isError ? read.text : GITHUB_DOWN });
-    if (held.site !== fingerprint(read.data)) {
+    if (held.site !== (await fingerprint(held.steps, read.data))) {
       await kv.delete(`askheld:${key}`);
       return refuse(HELD_MOVED);
     }
-    return decide(owner, key, { page: held.page, ask: held.ask, block: held.block }, read.data, withAnswer(held.steps, held.gap, said), held.left, held.back);
+    return decide(owner, key, { page: held.page, ask: held.ask, block: held.block }, read.data, withAnswer(held.steps, gap, said), held.left, held.back === true, held.id);
   }
 
   /** Do it: the held steps, with the blank filled in. They were checked when they were held, and the draft checks each again now. */
   async function apply(owner: Owner, raw?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {
     const key = await ownerKey(owner.email);
-    const held = await kv.get(`askheld:${key}`, "json");
-    if (!isObject(held) || !Array.isArray(held.steps) || !Array.isArray(held.left) || typeof held.page !== "string" || typeof held.ask !== "string") return refuse(HELD_GONE);
-    const blank = held.blank as AskBlank | null;
+    const held = await heldAsk(key);
+    if (!held) return refuse(HELD_GONE);
+    // One ask is held for an owner, whatever screens they have open: only the one this screen showed is made.
+    if (held.id !== raw?.held) return refuse(HELD_OTHER);
+    if (held.done) return again(held.done);
+    const { blank } = held;
     const answer = raw?.answer;
-    if (isObject(held.gap)) return typeof answer === "string" && answer.trim() !== "" ? answerHeld(owner, held as unknown as HeldGap, answer) : refuse(NO_WORDS);
-    if (blank !== null && !(typeof answer === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(answer))) return refuse(NO_TIME);
+    if (held.gap) return typeof answer === "string" && answer.trim() !== "" ? answerHeld(owner, held, answer) : stay(held.id, NO_WORDS);
+    if (blank !== null && !(typeof answer === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(answer))) return stay(held.id, NO_TIME);
     const read = await editor.planOutline(owner);
     if (read.isError || !read.data) return reply(502, { ok: false, outcome: "unavailable", message: read.isError ? read.text : GITHUB_DOWN });
     const outline = read.data;
-    if (held.site !== fingerprint(outline)) {
+    if (held.site !== (await fingerprint(held.steps, outline))) {
       await kv.delete(`askheld:${key}`);
       return refuse(HELD_MOVED);
     }
-    const steps = blank === null ? (held.steps as Step[]) : filled(held.steps as Step[], String(answer));
+    const problem = blank === null ? null : timeProblem(held.steps, String(answer), outline.site.today);
+    if (problem !== null) return stay(held.id, problem);
+    const asked = { page: held.page, ask: held.ask, block: held.block };
+    const steps = blank === null ? held.steps : filled(held.steps, String(answer));
     // Another day still misses its time: that one is asked for next, and nothing lands before every time is known.
-    if (blank !== null && blankOf(steps, outline, held.ask) !== null) return decide(owner, key, { page: held.page, ask: held.ask, block: typeof held.block === "number" || typeof held.block === "string" ? held.block : null }, outline, steps, held.left as LeftPart[], true);
+    if (blank !== null && blankOf(steps, outline, held.ask) !== null) return decide(owner, key, asked, outline, steps, held.left, true);
     const applied = await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.landed, value: run }; });
-    if (!applied.isError && applied.data) await kv.delete(`askheld:${key}`);
-    return landed(key, { page: held.page, ask: held.ask, block: typeof held.block === "number" || typeof held.block === "string" ? held.block : null }, outline, held.left as LeftPart[], applied);
+    return finished(key, held.id, await landed(key, asked, outline, held.left, applied));
   }
 
   /** One question back, held so the owner's answer goes with the first ask. */
   async function askBack(key: string, body: Body, earlier: { ask: string } | undefined, question: string, choices: string[]): Promise<{ status: number; body: AskAnswer }> {
     await kv.delete(`askheld:${key}`);
-    await kv.put(`askq:${key}`, JSON.stringify({ page: body.page, ask: earlier?.ask ?? body.ask, question }), { expirationTtl: ASK_LIMITS.holdSeconds });
+    const held = newId();
+    await kv.put(`askq:${key}`, JSON.stringify({ id: held, page: body.page, ask: earlier?.ask ?? body.ask, question }), { expirationTtl: ASK_LIMITS.holdSeconds });
     await meter.recordEnd("question");
-    return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question, choices });
+    return reply(200, { ok: true, outcome: "question", held, message: "I have one question before I change anything.", question, choices });
   }
 
   interface SizeInput {
@@ -921,6 +957,18 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         log("plan_empty");
         return await nothing(planned.left);
       }
+      // A plan that takes words out names them first: it is said back once, already paid for, and lands on Do it.
+      if (planned.steps.some(empties)) {
+        const said = await decide(owner, key, { page, ask: asked, block: null }, outline, planned.steps, [...planned.left, ...(hustonPart === "" ? [] : [{ what: `${hustonPart}.`, kind: "person" as const }])], true);
+        if (said.status !== 200) {
+          await giveBack();
+          await failed(false);
+          return reply(502, { ok: false, outcome: "unavailable", message: `${said.body.message}${retry}` });
+        }
+        if (said.body.outcome !== "say-back") return await nothing(said.body.left ?? []);
+        await kv.delete(`asksize:${key}`);
+        return said;
+      }
       const applied = await editor.planApply(owner, async (ops) => {
         const run = await runSteps(ops, owner, planned.steps, outline);
         return { landed: run.landed, value: run };
@@ -967,10 +1015,12 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     buildAsk,
     buildPlan,
 
-    async cancel(owner: Owner): Promise<{ status: number; body: AskDropAnswer }> {
+    async cancel(owner: Owner, raw?: Record<string, unknown>): Promise<{ status: number; body: AskDropAnswer }> {
       const key = await ownerKey(owner.email);
-      await kv.delete(`asksize:${key}`);
-      await kv.delete(`askheld:${key}`);
+      // A say-back with an id is let go by that id: another screen's stays.
+      const held = typeof raw?.held === "string" ? await heldAsk(key) : null;
+      if (typeof raw?.held !== "string") await kv.delete(`asksize:${key}`);
+      if (!held || held.id === raw?.held) await kv.delete(`askheld:${key}`);
       return { status: 200, body: { ok: true, count: 0, message: "Cancelled. Nothing was changed." } };
     },
 
@@ -1050,7 +1100,7 @@ export function createAsk(given: AskDeps): AskService {
     tidy: (owner, body) => within((session) => session.tidy(owner, body)),
     build: (owner, body) => within((session) => session.build(owner, body)),
     apply: (owner, body) => within((session) => session.apply(owner, body)),
-    cancel: (owner) => within((session) => session.cancel(owner)),
+    cancel: (owner, body) => within((session) => session.cancel(owner, body)),
     drop: (owner) => within((session) => session.drop(owner)),
     send: (owner, body) => within((session) => session.send(owner, body)),
     state: (lastAsk) => within((session) => session.state(lastAsk)),

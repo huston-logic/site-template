@@ -1,6 +1,7 @@
 // Which outside addresses the assistant may put in a link in words: only one that is already in the words it was shown, or one the owner
 // gave. The prompt says so too (MARKS_RULE); this is the check. A page, a file or a spot on the site is judged by own-rules.ts linkRefusal.
 import { linksInWords, plainText } from "../../../../src/lib/marks.ts";
+import { isEmail } from "../../../../src/settings/business-facts.ts";
 
 /** Said when a small ask's words hold an address nobody gave; nothing is changed. */
 export const STRAY_LINK = "The assistant linked to an address you didn't give. Put the whole address in your ask, like example.com/menu, or tap the words and use Link.";
@@ -43,6 +44,9 @@ export function strayAddress(given: GivenLinks): (href: string) => boolean {
   const numbers = new Set([...links.filter((href) => /^tel:/i.test(href)), ...(typed.match(NUMBER) ?? [])].map(digits));
   return (href) => OUTSIDE.test(href) && !(/^tel:/i.test(href) ? numbers.has(digits(href)) : known.has(bare(href)));
 }
+
+/** Whether what the owner typed holds a phone number, or an email address, at all. */
+export const givesOne = (said: string, kind: "phone" | "email"): boolean => (kind === "phone" ? (said.match(NUMBER) ?? []).some((number) => digits(number).length >= 7) : pieces(said).some((piece) => isEmail(piece)));
 
 /** The first such address in a text's links, or null. */
 export function strayLinks(given: GivenLinks): (text: string) => string | null {

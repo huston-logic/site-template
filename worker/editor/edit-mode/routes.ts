@@ -155,7 +155,7 @@ async function postAsk(name: string, body: Record<string, unknown>, ask: AskServ
     "ask/tidy": () => ask.tidy(owner, body),
     "ask/build": () => ask.build(owner, body),
     "ask/do": () => ask.apply(owner, body),
-    "ask/cancel": () => ask.cancel(owner),
+    "ask/cancel": () => ask.cancel(owner, body),
     "ask/drop": () => ask.drop(owner),
     "ask/send": () => ask.send(owner, { ...body, page: typeof body.page === "string" ? sameSitePath(body.page) : null }),
   };

@@ -192,6 +192,8 @@ export interface AskAnswer {
   lines?: string[];
   /** say-back of a held ask: the one detail missing, asked in place of Do it. */
   blank?: AskBlank;
+  /** say-back of a held ask, and question: the id it is held under, which Do it, an answer and Cancel send back. On a refusal: that ask is still held, so its question stays up. */
+  held?: string;
   /** say-back, partial and nothing: the parts no step can do. */
   left?: LeftPart[];
   /** nothing, partial and big: the owner's words the held write-up carries, for the request screen's box. */
@@ -220,11 +222,13 @@ export interface AskAnswer {
 
 /** POST /owner/edit/ask/do, after a say-back with `lines`: applies the held steps with no AI call and no charge, and answers an AskAnswer. */
 export interface AskDoRequest {
+  /** The say-back's own id: another one is held when the owner asked for something else after it. */
+  held: string;
   /** The blank's time, HH:MM. */
   answer?: string;
 }
 
-/** POST /owner/edit/ask/build and /owner/edit/ask/cancel take no body; both answer an AskAnswer. */
+/** POST /owner/edit/ask/build takes no body and answers an AskAnswer; POST /owner/edit/ask/cancel takes the say-back's `held`, when it has one. */
 
 /** POST /owner/edit/ask/drop answers { ok, count, message }; POST /owner/edit/ask/send answers { ok, message, request? }. */
 export interface AskDropAnswer {

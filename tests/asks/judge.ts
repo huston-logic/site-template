@@ -129,7 +129,7 @@ export async function judge(entry: AskCase, calls: readonly ToolCall[]): Promise
     if (schema === undefined) problems.push(`"${call.name}" is not one of the tools`);
     else if (!fits(schema, call.input)) problems.push(`${call.name} was not called with its own shape: ${JSON.stringify(call.input)}`);
   }
-  const done = answer.outcome === "say-back" && answer.lines ? await send(rig, "/owner/edit/ask/do", answer.blank ? { answer: entry.answer ?? "" } : {}) : null;
+  const done = answer.outcome === "say-back" && answer.lines ? await send(rig, "/owner/edit/ask/do", { held: answer.held, ...(answer.blank ? { answer: entry.answer ?? "" } : {}) }) : null;
   if (done && !done.ok) problems.push(`Do it answered: ${done.message}`);
   // From here on the calls are several requests' worth, made straight to the editor.
   rig.t.kv.strict = false;

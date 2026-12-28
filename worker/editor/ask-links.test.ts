@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskAnswer } from "./edit-mode/ask/contract.ts";
 import { PLACE_KINDS, placeKindOf } from "./edit-mode/own-rules.ts";
-import { accessToken, callOf, makeOwnerRig, RIG_SITE, tagOf, toolsReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
+import { RIG_SITE, accessToken, callOf, makeOwnerRig, noteHeld, tagOf, toolsReply, userMessageOf, withHeld, type OwnerRig } from "./edit-mode-rig.ts";
 import { seedFiles } from "./test-support.ts";
 
 const NO = "it went to an address you didn't give. Put the whole address in your ask, like example.com/menu";
@@ -28,7 +28,7 @@ async function rig(files: Record<string, string> = {}, more: Record<string, unkn
 async function send(r: OwnerRig, path: string, body: unknown): Promise<AskAnswer> {
   r.t.kv.resetRequest();
   const headers = { "Cf-Access-Jwt-Assertion": await accessToken(), origin: RIG_SITE, "content-type": "application/json" };
-  return (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/${path}`, { method: "POST", headers, body: JSON.stringify(body) }))).json()) as AskAnswer;
+  return (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/${path}`, { method: "POST", headers, body: JSON.stringify(withHeld(r, path, body)) }))).json().then((answer) => noteHeld(r, answer))) as AskAnswer;
 }
 const ask = (r: OwnerRig, words: string, block: number | null = null) => (r.clock.advance(20_000), send(r, "ask", { page: "/", block, ask: words }));
 /** The owner's draft as it is stored. */
@@ -114,6 +114,29 @@ test("the owner's own address, one already in the words, the business's number a
   r.queue.push(() => toolsReply([["set_social", { network: "instagram", address: "https://www.instagram.com/millbakery" }]]));
   const social = await ask(r, "we're on instagram as mill bakery");
   assert.equal(social.outcome, "done", JSON.stringify(social));
+});
+
+test("the business's own number and email are only ever the owner's: asked for when the ask gives none, and never taken from a page", async () => {
+  const cases: [string, string, string, string, string][] = [
+    ["303-555-0142", "(303) 555-0177", "put our new phone number on the site", "What phone number should your site show?", "It is 303 555 0177"],
+    ["hello@example", "bakery@example.com", "use our bakery email", "What email address should your site show?", "It is bakery@example.com"],
+  ];
+  for (const [now, next, words, question, answer] of cases) {
+    const r = await rig({ "src/content/pages/home.json": page.replace("Follow me on", `Call (303) 555-0177 or bakery@example.com. Follow me on`) });
+    const change = (body: unknown) => toolsReply([callOf.words([idOf(body, now), next])]);
+    r.queue.push(change, change);
+    const asked = await ask(r, words);
+    assert.deepEqual([asked.outcome, asked.question], ["question", question], JSON.stringify(asked));
+    assert.equal(draft(r).includes(next), false);
+    r.clock.advance(20_000);
+    const done = await send(r, "ask", { page: "/", block: null, ask: answer, answering: true });
+    assert.equal(done.outcome, "done", JSON.stringify(done));
+    assert.ok(draft(r).includes(next));
+    // Another number than the one that was typed is left as it is, and said.
+    const other = await rig();
+    other.queue.push(change);
+    assert.equal((await ask(other, "our number is 303 555 0188 now, and our email shop@example.com")).outcome, "nothing");
+  }
 });
 
 test("each of the eight kinds of place is one an ask can send a button and a link to, by the name <places> gives it", async () => {

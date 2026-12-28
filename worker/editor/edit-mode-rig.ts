@@ -68,6 +68,17 @@ export const callOf = {
   words: (...changes: (readonly [string, string])[]) => ["change_text", { changes: changes.map(([field, text]) => ({ field, text })) }] as const,
 };
 
+const lastHeld = new WeakMap<object, string>();
+/** What the editor's script does with a held ask: its id goes with Do it and with the answer to a question. A body that names one keeps its own. */
+export const withHeld = <T>(rig: object, path: string, body: T): T => {
+  const held = lastHeld.get(rig);
+  return held !== undefined && isRecord(body) && !("held" in body) && (path.endsWith("ask/do") || body.answering === true) ? { ...body, held } : body;
+};
+export const noteHeld = <T>(rig: object, answer: T): T => {
+  if (isRecord(answer) && typeof answer.held === "string") lastHeld.set(rig, answer.held);
+  return answer;
+};
+
 /** A 200 reply with any content blocks. The usage is what a real ask of this size reports. */
 export function anthropicReply(content: unknown[], stop: string): Response {
   return Response.json({

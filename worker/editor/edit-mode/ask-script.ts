@@ -14,7 +14,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
   var ASK = BOOT.ask || null;
   /* Draws the offer to build something new; set by the layer big-build.ts, which is served only while such builds are on. */
   var BIGHOOK = null;
-  var ask = { credits: null, last: null, answering: false, spent: false, cur: null, dropping: false, go: null };
+  var ask = { credits: null, last: null, answering: false, held: null, spent: false, cur: null, dropping: false, go: null };
   var askBaseBuildUi = buildUi;
   buildUi = function () {
     askBaseBuildUi();
@@ -91,11 +91,16 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     var status = el("div", "askstatus");
     status.id = "hl-ask-status";
     status.setAttribute("role", "status");
+    status.setAttribute("tabindex", "-1");
     var busy = false;
     var reqNow = null;
     /* The one way to a person, shown only after a "can't" (build 13), with its line. */
     /* The owner's own words, with the answers to any question back: what Change my ask puts in the box again. */
     var myWords = "";
+    /* The same as they stood when the question on the screen came: an answer is added to these once, however often it is sent. */
+    var askedWords = "";
+    /* The id of the say-back that is up: Do it and Cancel are for that one, whatever another screen has asked since. */
+    var sayId = null;
     /* The say-back, the big view and the partial message (build 9): one block under the status line, in place of the acts. */
     var sayBox = el("div", "sayback");
     sayBox.hidden = true;
@@ -138,9 +143,12 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       lineLock(on);
     }
 
+    function letGo(id) {
+      api("POST", "/owner/edit/ask/cancel", id ? { held: id } : {}).catch(function () {});
+    }
     function forget() {
       sayUp = false;
-      api("POST", "/owner/edit/ask/cancel", {}).catch(function () {});
+      letGo(sayId);
     }
     function sayLines(head, lines) {
       clear(sayBox);
@@ -172,6 +180,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     /* A held ask (build 13): said back in the editor's words; Do it, or a tap on a time, applies it with no AI call and no charge. */
     function showHeld(res) {
       ask.answering = false;
+      sayId = res.held || null;
       lineLabel(null);
       putBox(myWords);
       var head = askHeldDraw(sayBox, res, {
@@ -186,6 +195,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     }
     function showWords(res) {
       ask.answering = false;
+      sayId = res.held || null;
       lineLabel(null);
       putBox(myWords);
       var head = askWordsDraw(sayBox, res.question, {
@@ -194,12 +204,12 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
           busy = true;
           control.setAttribute("aria-disabled", "true");
           var back = function () { busy = false; control.removeAttribute("aria-disabled"); };
-          api("POST", "/owner/edit/ask/do", { answer: text }).then(function (next) {
+          api("POST", "/owner/edit/ask/do", { held: res.held, answer: text }).then(function (next) {
             back();
-            /* Words that are too long keep the box; a question that has run out, or a changed site, frees the line. */
+            /* An ask that is still held (words that are too long) keeps the box; a question that has run out, or a changed site, frees the line. */
             if (next.outcome === "refused") {
               show([next.message], next.problems);
-              if (/^Those words/.test(next.message || "")) control.focus({ preventScroll: true });
+              if (next.held) control.focus({ preventScroll: true });
               else showActs();
               return;
             }
@@ -210,7 +220,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
             onAnswer(next, true);
           }).catch(function (err) {
             back();
-            if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); control.focus({ preventScroll: true }); }
+            lost(err, control);
           });
         },
         change: changeAsk,
@@ -221,6 +231,17 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       holding(true);
       askFocus(head);
     }
+    /* No reply came. What was asked for may have been made, so the page is read again; a second press gets the first one's answer. */
+    function lost(err, control) {
+      if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); return; }
+      if (alive()) { show([NETWORK]); control.focus({ preventScroll: true }); }
+      loadPieces().then(refresh).catch(function () {});
+    }
+    /* Changes that landed while this screen was away: shown as any are, then the part that is left is said in the bar. */
+    function away(res) {
+      var view = HLSteps.leftView(res.left || [], false);
+      askTour(res, function () { say([res.message].concat(view.notes, view.head ? [view.head].concat(view.parts) : []).join(" ")); });
+    }
     function doIt(said, answer, control) {
       if (busy) return;
       busy = true;
@@ -229,7 +250,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       sayUp = false;
       show(["Making your changes…"]);
       var back = function () { busy = false; sayUp = true; control.removeAttribute("aria-disabled"); };
-      api("POST", "/owner/edit/ask/do", answer ? { answer: answer } : {}).then(function (res) {
+      api("POST", "/owner/edit/ask/do", answer ? { held: said.held, answer: answer } : { held: said.held }).then(function (res) {
         if (res.credits) { ask.credits = res.credits; askRender(); }
         if (res.outcome === "done" || res.outcome === "partial") {
           busy = false;
@@ -240,7 +261,8 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
             res.left = left;
             res.bigBuild = res.bigBuild || said.bigBuild;
             res.outcome = "partial";
-            showLeft(res);
+            if (alive()) showLeft(res);
+            else away(res);
             return;
           }
           if (alive()) closeSheet({});
@@ -248,14 +270,17 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
           return;
         }
         back();
-        if (!alive()) { forget(); return; }
+        if (!alive()) { if (res.held) sayId = res.held; forget(); return; }
+        /* Another day still misses its time: that one is asked next. */
+        if (res.outcome === "say-back" && res.lines) { show([]); showHeld(res); return; }
+        if (res.outcome === "nothing" && res.left) { showLeft(res); return; }
         show([res.message || "That did not work. Try again."], res.problems);
-        /* A say-back that has run out, or cannot be made, is over: the words are free again. */
-        if (res.outcome === "refused" || res.outcome === "unusable") showActs();
+        /* A say-back that has run out, or cannot be made, is over: the words are free again. One that is still held keeps its question up, with the reason. */
+        if ((res.outcome === "refused" && !res.held) || res.outcome === "unusable") showActs();
         else control.focus({ preventScroll: true });
       }).catch(function (err) {
         back();
-        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); control.focus({ preventScroll: true }); }
+        lost(err, control);
       });
     }
     /* What no step could do, and what did change: never a bare "can't". */
@@ -265,6 +290,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         if (!alive()) return;
         var head = askLeftDraw(sayBox, res, {
           said: landed ? res.message : "",
+          note: res.note,
           offer: BIGHOOK,
           started: function () { lineClear(); },
           send: openPerson,
@@ -278,7 +304,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         lineBoth();
         /* With something to build there are two buttons and their lines: the sheet is made tall, so both are on the screen. */
         if (res.bigBuild && BIGHOOK) { sh.dlg.classList.add("tall"); grabState(); }
-        askFocus(head);
+        askFocus(head, sayBox);
       };
       ask.answering = false;
       lineLabel(null);
@@ -290,7 +316,9 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       if (!landed) { draw(); return; }
       /* The words did what they could: the box is emptied, so Ask AI cannot make the same changes twice. */
       lineClear();
-      askRefresh(draw);
+      /* The answer is in hand, so it is drawn whether or not the page can be read again. */
+      draw();
+      askRefresh();
     }
     /* A medium ask: said back with its price; nothing more is spent until Build. */
     function showSay(res) {
@@ -302,6 +330,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       var credits = res.credits || ask.credits;
       var left = credits ? Math.min(credits.left, credits.dailyLeft) : more;
       buildShort = left < more;
+      sayId = null;
       sayReach = res.reach === "site" ? "site" : "page";
       var reachLine = el("p", "reach", "");
       reachLine.setAttribute("aria-live", "polite");
@@ -355,6 +384,12 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       if (res.credits) { ask.credits = res.credits; askRender(); }
       var open = alive();
       var landed = (res.changed ? res.changed.length : 0) + (res.did ? res.did.length : 0);
+      /* A plan that takes words out names them before it lands: the same say-back as an ask's, already paid for. */
+      if (res.outcome === "say-back" && res.lines) {
+        sayId = res.held || null;
+        if (open) { show([]); showHeld(res); } else forget();
+        return;
+      }
       if (res.outcome === "done") {
         if (landed > 0) ask.last = { count: res.count || landed };
         askRender();
@@ -366,6 +401,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         ask.last = { count: res.count || landed || 1 };
         askRender();
         if (open) showLeft(res);
+        else away(res);
         return;
       }
       if (res.outcome === "partial") {
@@ -401,6 +437,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     }
     /* A big ask, or one for Huston Logic: said back, then sent as a write-up. */
     function showBig(res) {
+      sayId = null;
       var head = sayLines("Here is what I think you want:", res.understood);
       if (res.needs) sayBox.appendChild(el("p", "", res.needs));
       sayBox.appendChild(el("p", "", res.message || "This needs Huston Logic to build."));
@@ -434,15 +471,15 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         return;
       }
       /* The question back has run out (it is kept 15 minutes): the next Send starts a new ask. */
-      if (current && res.outcome === "refused" && ask.answering && !(res.problems && res.problems.length)) {
+      if (current && res.outcome === "refused" && ask.answering && !res.held && !(res.problems && res.problems.length)) {
         ask.answering = false;
         lineLabel(null);
       }
       if (!open) {
         /* A say-back or write-up nobody is looking at is let go, so the server does not hold it. */
-        if (res.outcome === "say-back" || res.outcome === "big") forget();
+        if (res.outcome === "say-back" || res.outcome === "big") letGo(res.held);
         /* What landed stays landed, seen or not. */
-        if (res.outcome === "partial" && current) askRefresh();
+        if (res.outcome === "partial") { ask.last = { count: res.count || 1 }; askRender(); away(res); }
         return;
       }
       if (res.outcome === "say-back" && res.lines) { show([]); showHeld(res); return; }
@@ -460,12 +497,19 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       var focusOn = box;
       if (res.outcome === "question") {
         ask.answering = true;
+        ask.held = res.held || null;
+        askedWords = myWords;
         lineLabel("Your answer");
         lineClear();
         if (res.choices && res.choices.length) {
           show([]);
           /* A tapped answer goes as the next ask, as a typed one does. */
-          var head = askChoicesDraw(sayBox, res.question || res.message, res.choices, function (answer) { putBox(answer); send(); });
+          var head = askChoicesDraw(sayBox, res.question || res.message, res.choices, function (answer) {
+            putBox(answer);
+            /* The chips go as it is sent, so focus waits on the line that says so. */
+            status.focus({ preventScroll: true });
+            send();
+          });
           sayBox.hidden = false;
           box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status hl-ask-status hl-ask-question");
           askFocus(head);
@@ -493,7 +537,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       sayBox.hidden = true;
       lineBoth();
       box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status hl-ask-status");
-      myWords = ask.answering && myWords ? myWords + " " + text : text;
+      myWords = ask.answering && askedWords ? askedWords + " " + text : text;
       busy = true;
       var req = {};
       reqNow = req;
@@ -501,6 +545,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       show(["Asking the AI…"]);
       var chip = lineChipNow();
       var body = { page: pagePath, block: chip.block, ask: text, answering: ask.answering };
+      if (ask.answering && ask.held) body.held = ask.held;
       if (chip.tapped) body.tapped = chip.tapped;
       return api("POST", "/owner/edit/ask", body).then(function (res) {
         var current = reqNow === req;
