@@ -3,8 +3,8 @@ import { activate, assets, axeClean, headline, HEADLINE_LABEL, openAsk, ownerSes
 
 // Build it for me (docs/EDITING.md, that part) in a real browser at 390 wide, signed in as the owner. The Worker runs with
 // the rig's scripted fake AI ("calculator" needs something new built) and a mock runner; the real one is worker/editor/big-runner.test.ts.
-type State = { state: string; previewUrl?: string };
-type Runner = { calls: string[]; started: { ask: string }[]; script(states: State[]): void; setup: { there: boolean } };
+type State = { state: string; previewUrl?: string; head?: string };
+type Runner = { calls: string[]; started: { ask: string }[]; script(states: State[]): void; status(id: string): Promise<unknown>; setup: { there: boolean } };
 const RUNNER_PATH = "../../worker/editor/edit-mode/ask/big-build";
 const PREVIEW = "https://preview.example.test/build-ask-1";
 const WORDS = "add a calculator that works out my prices";
@@ -140,6 +140,27 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
     await activate(page, button(view, "Ask AI"), touch);
     await expect(view.getByText(/^You have used this month's build\. It renews on [A-Z][a-z]+ 1\.$/)).toBeVisible();
     await expect(button(view, "Build it for me")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("a preview replaced while its screen was open cannot be accepted from there: the owner is told, and offered the new one", async ({ page, context, browserName }, testInfo) => {
+    const touch = touchOf(testInfo);
+    await page.clock.install();
+    const runner = await start(page, context, browserName, 2, [{ state: "ready", previewUrl: PREVIEW, head: "one" }]);
+    const view = await bigAsk(page, touch);
+    await activate(page, button(view, "Build it for me"), touch);
+    const panel = view.getByRole("group", { name: "Your build" });
+    await expect(panel.getByRole("status")).toHaveText("Ready: open the preview");
+    // Another commit is ready before the screen has looked again.
+    runner.script([{ state: "ready", previewUrl: PREVIEW, head: "two" }]);
+    await runner.status("mock-1");
+    await activate(page, button(panel, "Accept"), touch);
+    await expect(panel.getByRole("status")).toHaveText("The preview changed after you opened it. Look at the new one before you accept.");
+    await expect(button(panel, "Accept")).toHaveCount(0);
+    await page.clock.runFor(31_000);
+    await expect(panel.getByRole("status")).toHaveText("Ready, and changed since the last preview. Open the new one before you accept.");
+    await axeClean(page);
+    await activate(page, button(panel, "Accept"), touch);
+    await expect(panel.getByRole("status")).toHaveText("Sent to Huston Logic for a final look");
   });
 
   test("looks every 30 seconds while it is open, not at all once closed; one build at a time, and a build that fails says so", async ({ page, context, browserName }, testInfo) => {
