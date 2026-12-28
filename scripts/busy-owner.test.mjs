@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { cleanWebp } from "../worker/uploads/webp-clean.ts";
-import { MAX_CARD_BYTES, MAX_WEB_BYTES } from "../worker/uploads/convert.ts";
+import { MAX_CARD_BYTES, MAX_SMALL_BYTES, MAX_WEB_BYTES, SMALL_WIDTH } from "../worker/uploads/convert.ts";
 import { PICTURE } from "../worker/editor/busy-owner/player.ts";
-import { heaviest, main, onGitHubForCode, parseArgs } from "./busy-owner.mjs";
+import { heaviest, main, onGitHubForCode, parseArgs, pictureFor } from "./busy-owner.mjs";
 import { browserEnv, copyEnv, essence, failureText, freePorts, runIn, tapsNamed } from "./busy-owner/run.mjs";
 
 const work = mkdtempSync(join(tmpdir(), "busy-owner-test-"));
@@ -215,17 +215,33 @@ test("the heaviest pages count what they name: a page with a big picture comes b
   writeFileSync(join(out, "contact.html"), "x".repeat(100));
   assert.deepEqual(heaviest(out, ["/", "/about", "/contact", "/missing"], 2), ["/about", "/"]);
   assert.deepEqual(heaviest(out, ["/", "/about", "/blog/new", "/blog/page/2"], 2), ["/blog/new", "/about"], "the newest post is always one");
+  // A phone never loads the big picture that has a file for phones beside it.
+  writeFileSync(join(out, "images/big-small.webp"), "x".repeat(500));
+  writeFileSync(join(out, "phone.html"), '<picture><source srcSet="/images/big-small.webp" media="(max-width: 767px)" width="800"/><img src="/images/big.webp"/></picture>');
+  writeFileSync(join(out, "wide.html"), '<picture><source media="(min-width: 768px)" srcSet="/images/big-small.webp"/><img src="/images/big.webp"/></picture>');
+  assert.deepEqual(heaviest(out, ["/phone", "/", "/wide", "/about"], 4), ["/wide", "/about", "/", "/phone"]);
 });
 
 test("the pictures are what the site's converter would store: real WebP files, inside its limits, with nothing hidden in them", () => {
   const picture = (name) => fileURLToPath(new URL(`../tests/fixtures/pictures/${name}`, import.meta.url));
-  for (const [name, most] of [["photo.webp", MAX_WEB_BYTES], ["small.webp", MAX_WEB_BYTES], ["photo-card.webp", MAX_CARD_BYTES]]) {
+  for (const [name, most] of [["photo.webp", MAX_WEB_BYTES], ["small.webp", MAX_WEB_BYTES], ["photo-card.webp", MAX_CARD_BYTES], ["photo-small.webp", MAX_SMALL_BYTES]]) {
     const bytes = new Uint8Array(readFileSync(picture(name)));
     assert.ok(statSync(picture(name)).size <= most, name);
     assert.deepEqual(cleanWebp(bytes), bytes, name);
   }
   // A lossy WebP's own header: 14 bits each, after the frame's start code.
-  const photo = readFileSync(picture("photo.webp"));
-  const at = photo.indexOf(Buffer.from([0x9d, 0x01, 0x2a]));
-  assert.deepEqual({ width: photo.readUInt16LE(at + 3) & 0x3fff, height: photo.readUInt16LE(at + 5) & 0x3fff }, { ...PICTURE });
+  const sizeOf = (name) => {
+    const bytes = readFileSync(picture(name));
+    const at = bytes.indexOf(Buffer.from([0x9d, 0x01, 0x2a]));
+    return { width: bytes.readUInt16LE(at + 3) & 0x3fff, height: bytes.readUInt16LE(at + 5) & 0x3fff };
+  };
+  assert.deepEqual(sizeOf("photo.webp"), { ...PICTURE });
+  assert.deepEqual(sizeOf("photo-small.webp"), { width: SMALL_WIDTH, height: Math.round((PICTURE.height * SMALL_WIDTH) / PICTURE.width) });
+});
+
+test("each file an upload brings is stood in for by a picture of its own size: the photo, its card and its phone copy", () => {
+  const upload = (suffix) => pictureFor(`public/images/uploads/busy0004${suffix}.webp`, "");
+  assert.deepEqual(["", "-card", "-small"].map(upload), ["photo.webp", "photo-card.webp", "photo-small.webp"]);
+  assert.equal(pictureFor("public/images/uploads/busy0005.webp", ""), "small.webp");
+  assert.equal(pictureFor("public/images/uploads/busy0005.webp", "/images/uploads/busy0005.webp"), "photo.webp", "the logo keeps its size");
 });

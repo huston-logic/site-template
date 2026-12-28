@@ -6,7 +6,7 @@ import { createFakeImages, imagesError, type FakeImagesOptions } from "./fake-im
 import { createFakeR2 } from "./fake-r2.ts";
 import { cleanLabel, cleanName } from "./names.ts";
 import { pageValueFor, pdfSlug, uploadRepoPath } from "./paths.ts";
-import { cardKey, createUploadStore } from "./store.ts";
+import { cardKey, createUploadStore, smallKey } from "./store.ts";
 import type { UploadRecord, UploadsConfig } from "./types.ts";
 
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -48,9 +48,11 @@ test("a photo is converted, stored with metadata and previewed", async () => {
   assert.equal(upload.uploadedAt, "2026-01-01T12:00:00.000Z");
   assert.equal(upload.expiresAt, "2026-01-31T12:00:00.000Z");
   assert.match(upload.sha256, /^[0-9a-f]{64}$/);
-  assert.deepEqual([...r2.objects.keys()].sort(), [cardKey("id000001"), "inbox/id000001/file", "inbox/id000001/preview"].sort());
+  assert.deepEqual([...r2.objects.keys()].sort(), [cardKey("id000001"), "inbox/id000001/file", "inbox/id000001/preview", smallKey("id000001")].sort());
   assert.equal(cardKey("id000001"), "inbox/id000001/card");
   assert.equal((await store.card("id000001"))?.length, 50_000);
+  assert.equal(smallKey("id000001"), "inbox/id000001/small");
+  assert.equal((await store.small("id000001"))?.length, 40_000);
   assert.deepEqual(await store.get("id000001"), upload);
   assert.equal((await store.file("id000001"))?.length, 100 * KB);
   assert.equal((await store.preview("id000001"))?.[0], 0xff);
@@ -233,6 +235,43 @@ test("a failed save leaves nothing behind and says so", async () => {
   const { store, r2 } = setup();
   r2.failPutOn.match = "/file";
   assert.match(refused(await store.add(JPEG, "a.jpg")), /^This file couldn't be saved/);
+  assert.equal(r2.objects.size, 0);
+});
+
+test("a photo whose phone copy cannot be made, or cannot be saved, is saved without one", async () => {
+  const kinds: [string, FakeImagesOptions, string | null][] = [
+    ["over the cap", { smallSizes: [400 * KB] }, null],
+    ["over the month's allowance", { smallError: imagesError(9422) }, null],
+    ["not stored", {}, "/small"],
+  ];
+  for (const [why, images, failing] of kinds) {
+    const { store, r2 } = setup({ images });
+    if (failing !== null) r2.failPutOn.match = failing;
+    const added = await store.add(JPEG, "a.jpg");
+    assert.ok(added.ok, why);
+    assert.equal(await store.small(added.upload.id), null, why);
+    assert.deepEqual([...r2.objects.keys()].sort(), ["inbox/id000001/card", "inbox/id000001/file", "inbox/id000001/preview"], why);
+  }
+});
+
+test("the phone copy counts toward the inbox's room, but never costs the owner a photo", async () => {
+  const one = 100 * KB + 50_000 + 506;
+  const { store } = setup({ config: { maxTotalBytes: 2 * one + 40_000 } });
+  const [first, second] = [await store.add(JPEG, "a.jpg"), await store.add(JPEG, "b.jpg")];
+  assert.ok(first.ok && second.ok);
+  assert.deepEqual([(await store.small(first.upload.id))?.length, await store.small(second.upload.id)], [40_000, null]);
+  assert.match(refused(await store.add(JPEG, "c.jpg")), /full/);
+});
+
+test("an expired photo's phone copy goes with it, and a PDF has none", async () => {
+  const { store, r2, clock } = setup();
+  const pdf = await store.add(pdfBytes(), "a.pdf");
+  assert.ok((await store.add(JPEG, "a.jpg")).ok && pdf.ok);
+  assert.equal(await store.small(pdf.upload.id), null);
+  assert.ok(r2.objects.has(smallKey("id000002")));
+  clock.at = new Date("2026-03-01T00:00:00.000Z");
+  assert.equal(await store.small("id000002"), null);
+  assert.equal(await store.sweep(), 2);
   assert.equal(r2.objects.size, 0);
 });
 

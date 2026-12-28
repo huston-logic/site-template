@@ -119,7 +119,16 @@ export type LinkField = FieldBase & Optionality & { kind: "link" };
 export const ACTION_STYLES = ["button", "link"] as const;
 export type ActionStyle = (typeof ACTION_STYLES)[number];
 export type ActionField = FieldBase & Optionality & { kind: "action"; labelMax: number };
-export type ImageField = FieldBase & Optionality & { kind: "image"; shape: ImageShape };
+export type ImageField = FieldBase &
+  Optionality & {
+    kind: "image";
+    shape: ImageShape;
+    /**
+     * This picture can be the largest thing on a phone's first screen: an owner's upload published into it also gets a copy 800 wide
+     * beside it (`<id>-small.webp`), which `photoFile` (src/lib/photo-files.ts) returns as `small`. Only a section's own fields take it.
+     */
+    phoneCopy?: true;
+  };
 export type VideoField = FieldBase & Optionality & { kind: "video" };
 export type BooleanField = FieldBase & Optionality & { kind: "boolean" };
 export type ChoiceField = FieldBase & Optionality & { kind: "choice"; options: readonly string[] };
