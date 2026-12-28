@@ -55,7 +55,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await activate(page, changed.getByRole("button", { name: "Send to a person", exact: true }), touch);
     const person = sheet(page, "Send to a person");
     await activate(page, person.getByRole("button", { name: "Send to a person", exact: true }), touch);
-    await expect(person.getByRole("status")).toHaveText("On your own site, this sends your request to Huston Logic.");
+    await expect(person.getByRole("status")).toHaveText("Nothing was sent, because this is a demo. On your own site, this sends your request to Huston Logic.");
     await activate(page, person.getByRole("button", { name: "Close", exact: true }), touch);
 
     // Add my events myself opens New on the events list.

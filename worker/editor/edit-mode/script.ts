@@ -612,7 +612,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ui.root.appendChild(tour.note);
     }
     clear(tour.acts);
-    var says = "Changed: " + t.label + (many ? " (" + (tour.i + 1) + " of " + tour.targets.length + ")" : "");
+    var says = "Changed: " + t.label + (many ? " (" + (tour.i + 1) + " of " + tour.targets.length + ")" : "") + (t.also ? ". " + t.also : "");
     if (!fresh) tourSays(says);
     /* A line that arrives with its words in it is not read out: a new note's words come a moment after it. */
     else window.setTimeout(function () { if (tour && tour.targets[tour.i] === t && tour.line && tour.line.textContent === "") { tourSays(says); fitBody(); } }, 50);
@@ -911,6 +911,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".title{font-weight:700}",
       ".note{color:" + C.muted + "}",
       ".err{color:" + C.warn + ";font-weight:600;margin:6px 0 0}",
+      ".err:empty{margin:0}",
       ".err.note{color:" + C.ink + "}",
       ".err a{display:inline-flex;align-items:center;min-height:44px;color:inherit}",
       ".slot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}",
@@ -1139,7 +1140,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".fmt{padding:6px;margin:-6px;flex-basis:calc(100% + 12px)}",
       ".fmt button,.selrow button{flex:none;white-space:nowrap}",
       "@media (max-width:480px){.fmt{gap:6px}.fmt button{flex:1 0 auto;padding-inline:4px}}",
-      "@media (max-width:359px){.fmt{gap:3px}.fmt button{min-width:40px;font-size:.875rem;padding-inline:2px}}",
+      "@media (max-width:359px){.fmt{gap:3px}.fmt button{min-width:44px;font-size:.875rem;padding-inline:2px}}",
       ".fmt[hidden],.selrow[hidden]{display:none}",
       ".selrow{position:absolute;width:max-content;max-width:calc(100vw - 16px);box-sizing:border-box;z-index:2147483000;display:flex;gap:8px;padding:8px;background:" + C.white + ";border:2px solid " + A + ";border-radius:16px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(31,27,45,.25)}",
       ".fmt button[aria-pressed=true],.selrow button[aria-pressed=true]{box-shadow:inset 0 0 0 2px " + A + ";font-weight:700}",
@@ -3407,7 +3408,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var LINE_LABEL = "Ask for a change";
   var LINE_ANSWER = "Your answer";
   var LINE_WHOLE = "About the whole page";
-  var FREE_DONE = "Done. That one didn't use an ask.";
   var MIC_HELP = "Use the microphone key on your keyboard to speak.";
   var NO_ASKBOX = "That needs the ask box, which isn't on for this site.";
   var LOCK_WORDS = "Build, change or cancel this ask first.";
@@ -3762,9 +3762,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (e && !e.removed && st && st.layout) return { section: e };
     return null;
   }
+  /* Said after what plain words did: only where asks are counted, so an owner never wonders whether one is gone. The demo counts none. */
+  function freeNote() {
+    return askOn() ? " This was free. It didn't use one of your asks." : "";
+  }
   /* A free command done, said with what it did: in the line while the sheet is up, in the bar once it has gone. One speaker either way. */
   function freeDone(what) {
-    var text = (what ? what + " " : "") + FREE_DONE;
+    var text = (what || "Done.") + freeNote();
     if (sh.open) { lineClear(); lineSay(text, true); line.box.focus({ preventScroll: true }); }
     else say(text, true);
   }
@@ -3800,7 +3804,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (r && r.ok) {
           /* The page may have changed under the chip: the sheet closes and the bar says what was done. */
           closeSheet({});
-          say((r.text ? r.text + " " : "") + FREE_DONE, true);
+          say((r.text || "Done.") + freeNote(), true);
         } else if (r && r.message) lineSay(r.message);
       });
       return true;
@@ -3810,7 +3814,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       pageList().forEach(function (p) { if (p.path === cmd.path) target = p; });
       if (!target) return false;
       if (target.path === pagePath) return freeWhy("You are already on this page.");
-      try { sessionStorage.setItem("hl-edit-note", FREE_DONE); } catch (e) { /* no storage */ }
+      try { sessionStorage.setItem("hl-edit-note", "Done." + freeNote()); } catch (e) { /* no storage */ }
       if (target.isNew) gotoNewPage(target.path); else leaveTo(pageHref(target.path));
       return true;
     }
@@ -5202,6 +5206,21 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (list.length) node.setAttribute("aria-describedby", list.join(" "));
     else node.removeAttribute("aria-describedby");
   }
+  /* What is wrong with a box, right under it and tied to it, so it is read with the box: "" once it is typed in again. */
+  function boxErr(box, err, text) {
+    if (!err.id) err.id = box.id + "-err";
+    err.textContent = text;
+    setToken(box, err.id, text !== "");
+    if (text === "") { box.removeAttribute("aria-invalid"); return; }
+    box.setAttribute("aria-invalid", "true");
+    box.focus({ preventScroll: true });
+    showNear(err);
+  }
+  function errLine() {
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    return err;
+  }
   function showNear(node) {
     if (node && node.scrollIntoView) node.scrollIntoView({ block: "nearest", behavior: "auto" });
   }
@@ -5955,8 +5974,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     var level = 0;
+    var boxWhy = errLine();
     box.addEventListener("input", function () {
-      box.removeAttribute("aria-invalid");
+      boxErr(box, boxWhy, "");
       var n = box.value.length;
       count.textContent = n >= SEND_MAX * 0.8 ? n + " of " + SEND_MAX : "";
       var now = n >= SEND_MAX ? 2 : n >= SEND_MAX * 0.8 ? 1 : 0;
@@ -5967,7 +5987,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var acts = el("div", "acts");
     /* The answer is said once, by the status line, and the keyboard goes to it. */
     function sent(message) {
-      [label, box, help, count, acts].forEach(function (n) { n.hidden = true; });
+      [label, box, boxWhy, help, count, acts].forEach(function (n) { n.hidden = true; });
       status.textContent = message || "Sent to Huston Logic.";
       status.setAttribute("tabindex", "-1");
       status.focus({ preventScroll: true });
@@ -5976,7 +5996,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (busy) return;
       var text = box.value.trim();
       err.textContent = "";
-      if (text.length < 1 || text.length > SEND_MAX) { err.textContent = "Type what you need, in up to " + SEND_MAX + " characters."; box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
+      if (text.length < 1 || text.length > SEND_MAX) { boxErr(box, boxWhy, "Type what you need, in up to " + SEND_MAX + " characters."); return; }
       busy = true;
       go.setAttribute("aria-disabled", "true");
       status.textContent = "Sending";
@@ -5993,7 +6013,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       });
     });
     acts.appendChild(go);
-    showView({ id: "send", title: PERSON, sub: what, nodes: [label, box, acts, help, count, status, err], focus: box });
+    showView({ id: "send", title: PERSON, sub: what, nodes: [label, box, boxWhy, acts, help, count, status, err], focus: box });
     if (prefill) box.setSelectionRange(box.value.length, box.value.length);
   }
 

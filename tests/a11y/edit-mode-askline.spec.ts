@@ -170,7 +170,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await expect(headline(page)).toHaveText(original);
   // The page may have changed under the chip, so the sheet closes and the bar says what was undone, then that it was free.
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Undid: .*\. Done\. That one didn't use an ask\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Undid: .*\. This was free\. It didn't use one of your asks\.$/)).toBeVisible();
   // With nothing left to undo it says why, still free.
   await openAsk(page, headline(page), touch, HEADLINE_LABEL);
   await line(page).box.fill("undo");
@@ -185,7 +185,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await line(page).box.fill("Please hide this.");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Hid the section: .+\. Done\. That one didn't use an ask\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Hid the section: .+\. This was free\. It didn't use one of your asks\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toBeVisible();
 
   // Show it again, from a sheet opened on something else: the last thing hidden comes back.
@@ -198,7 +198,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await line(page).box.fill("show it again");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Showed the section: .+ again\. Done\. That one didn't use an ask\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Showed the section: .+ again\. This was free\. It didn't use one of your asks\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toHaveCount(0);
 
   expect(await credits(page)).toEqual(before);
@@ -297,7 +297,7 @@ test("Move this down from the line says why when the section cannot move (the cl
   await activate(page, line(page).send, touch);
   // The reason is the Section screen's own for its Move down button, said in the line; no AI is asked and nothing moves.
   await expect(line(page).status).toHaveText(/\S/);
-  await expect(line(page).status).not.toHaveText("Done. That one didn't use an ask.");
+  await expect(line(page).status).not.toHaveText("Done. This was free. It didn't use one of your asks.");
   await expect(line(page).box).toHaveValue("move this down");
   expect(await order(page)).toEqual(before);
   expect(rig.requests).toHaveLength(0);
@@ -313,7 +313,7 @@ test("the box is described by its chip and its Enter hint, and a free take-out n
   await line(page).box.fill("take this out");
   await activate(page, line(page).send, touch);
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Took out the section: .+\. Done\. That one didn't use an ask\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Took out the section: .+\. This was free\. It didn't use one of your asks\.$/)).toBeVisible();
   expect(rig.requests).toHaveLength(0);
 });
 

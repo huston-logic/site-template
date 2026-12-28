@@ -38,6 +38,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   BOOT.catalog = !!document.querySelector('[data-hl-doc^="item:catalog/"]');
   var TRY_DRAFT = "hl-try-draft";
   var SEND_NOTE = "On your own site, this sends your request to Huston Logic.";
+  var SENT_NOTE = "Nothing was sent, because this is a demo. " + SEND_NOTE;
+  /* No ask is counted here, so nothing is said about one. */
+  freeNote = function () { return ""; };
   var BRAND_PAGE = "settings:brand";
   var BUSINESS_PAGE = "settings:business";
   var VOICE_PAGE = "settings:voice";
@@ -1090,7 +1093,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryRequest(body) {
     var text = body && typeof body.words === "string" ? body.words.trim() : "";
     if (text.length < 1 || text.length > 1000) return tryRefuse("Type what you need, in up to 1000 characters.");
-    return { ok: true, message: SEND_NOTE, left: 5 };
+    return { ok: true, message: SENT_NOTE, left: 5 };
   }
   var TRY_HIDDEN = /^\/blocks\/(\d+)\/(?:hidden|content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+)\/hidden)$/;
   /* Hide or show a section or one item of a list in this tab: the same checks as the Worker's (hidden is true, or null to show again; the top section and the last entries a list needs stay). */
@@ -2652,7 +2655,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!extra || extra.choices !== "events") return [];
     return [
       { label: "Add my events myself", run: function () { tourAddEvents(); } },
-      { label: PERSON, run: function () { tourSend("Connecting your calendar.", function () { return Promise.resolve({ ok: true, message: SEND_NOTE }); }); } },
+      { label: PERSON, run: function () { tourSend("Connecting your calendar.", function () { return Promise.resolve({ ok: true, message: SENT_NOTE }); }); } },
       { label: "Drop it", run: function () { tourUndo(); } }
     ];
   };
@@ -2831,9 +2834,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       });
     }
     function sampleSayBack(sample) {
+      /* As the owner's: focus goes to the heading, read with what will change and what it costs. */
       var heading = el("p", "snote", "Here is what I think you want:");
       heading.id = "hl-sample-head";
+      heading.setAttribute("tabindex", "-1");
+      heading.setAttribute("aria-describedby", "hl-sample-lines hl-sample-cost");
       var ul = el("ul", "");
+      ul.id = "hl-sample-lines";
       var warning = null;
       sample.lines.forEach(function (line) {
         if (line === SAMPLE_PRICE_WARN) warning = line;
@@ -2865,12 +2872,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       };
       paintReach();
       nodes.push(reachLine, reachSwitch, reachNote);
-      nodes.push(el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your asks. Build it?"));
+      var cost = el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your asks. Build it?");
+      cost.id = "hl-sample-cost";
+      nodes.push(cost);
       acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
       acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
       acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
       nodes.push(acts);
-      showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: null });
+      showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: heading });
     }
     /* The sample asks under the line on the Ask screen: first the ones about the thing that was tapped (each says what it fits), then the ones about the whole page. */
     function samplesNode(ctx) {

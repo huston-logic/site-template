@@ -5,7 +5,7 @@
 //   POST /start  { name, page? }          a new session (page defaults to the sample business page in the demo)
 //   POST /tap    { id, x, y }             tap at a point of the 390 by 844 screen
 //   POST /type   { id, text, replace? }   type where the cursor is
-//   POST /scroll { id, dy, x?, y? }       scroll what is under the point (default: the middle)
+//   POST /scroll { id, dy, x?, y? }       a finger's swipe there: what it is on scrolls (default: the open sheet's list, else the page)
 //   POST /back   { id }                   the phone's Back
 //   GET  /shot?id=                        a fresh screenshot, without doing anything
 //   POST /end    { id, outcome: "done" | "gave-up", note }
@@ -17,8 +17,9 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSy
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { swipe, swipesFor } from "./finger.mjs";
 import { checkOut } from "./handoff-guide.mjs";
-import { readCount, readHit, readSurface, readTyping } from "./tap-surface.mjs";
+import { readCount, readHit, readScroll, readSurface, readTyping } from "./tap-surface.mjs";
 
 const VIEWPORT = { width: 390, height: 844 };
 const DEFAULT_PAGE = "/blocks/sample?try-it";
@@ -232,10 +233,16 @@ function makeSessions({ browser, origin, outRoot, photos }) {
       // With no cursor anywhere a phone shows no keyboard: nothing is typed, and the log says so.
       return answer(session, "type", { text, replace: !!replace, ...(hadBox ? {} : { nothingToTypeInto: true }), ...(picker === null ? {} : picked === null ? { notA: picker } : { picked }) });
     },
-    async scroll(session, { dy, x = VIEWPORT.width / 2, y = VIEWPORT.height / 2 }) {
-      await session.page.mouse.move(number(x, "x"), number(y, "y"));
-      await session.page.mouse.wheel(0, number(dy, "dy"));
-      return answer(session, "scroll", { x, y, dy });
+    async scroll(session, { dy, x, y }) {
+      const list = (await session.page.evaluate(readScroll)).list;
+      const at = { x: number(x ?? list?.x ?? VIEWPORT.width / 2, "x"), y: number(y ?? list?.y ?? VIEWPORT.height / 2, "y") };
+      if (at.x < 0 || at.y < 0 || at.x >= VIEWPORT.width || at.y >= VIEWPORT.height) throw new Refused(400, "That point is off the screen (390 by 844).");
+      if (swipesFor(at.y, number(dy, "dy"), VIEWPORT.height) === null) throw new Refused(400, "There is no room to swipe from there: start further from the edge of the screen.");
+      const before = await session.page.evaluate(readScroll);
+      await swipe(session.page, at.x, at.y, dy);
+      const after = await session.page.evaluate(readScroll);
+      // What moved, so a list that did not is seen in the log.
+      return answer(session, "scroll", { ...at, dy, moved: { page: after.page - before.page, list: (after.list?.top ?? 0) - (before.list?.top ?? 0) } });
     },
     async back(session) {
       // Not page.goBack: the editor closes its sheet on a same-page history step, and there may be nowhere to go.

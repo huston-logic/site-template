@@ -52,18 +52,22 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     box.setAttribute("autocomplete", "off");
     var lab = el("label", "fld", label);
     lab.setAttribute("for", id);
+    var err = errLine();
     var go = function () {
       var made = check(box.value.trim());
-      if (made.problem) { pick.tell(made.problem); box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
-      box.removeAttribute("aria-invalid");
+      if (made.problem) pick.tell("");
+      boxErr(box, err, made.problem || "");
+      if (made.problem) return;
       pick({ href: made.href }, button1);
     };
     var button1 = button(use, "primary", go);
     box.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } });
+    box.addEventListener("input", function () { if (err.textContent) boxErr(box, err, ""); });
     var acts = el("div", "acts");
     acts.appendChild(button1);
     host.appendChild(lab);
     host.appendChild(box);
+    host.appendChild(err);
     host.appendChild(acts);
     return box;
   }
@@ -74,14 +78,13 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   }
 
   /* **Where it goes**: one plain row for each kind of place. opts: { now: the address now or "", sub, root: this is the sheet's first
-     screen, backTo, save: function (dest, tell, control), off }. dest is { href } or { spot: { page, block }, words }. The screen is the
+     screen, backTo, at: the row focus comes back to, save: function (dest, tell, control), off }. dest is { href } or { spot: { page, block }, words }. The screen is the
      same for a button and for a link inside words: only save differs, and off (words only) takes the link away again. */
   function whereView(opts) {
     var now = opts.now || "";
     var links = linkTo();
     var host = el("div", "");
     var all = host;
-    var again = function () { whereView(opts); };
     var err = null;
     var tell = function (text) { if (err) err.textContent = text; };
     var pick = function (dest, control) {
@@ -89,20 +92,34 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       opts.save(dest, tell, control);
     };
     pick.tell = tell;
-    var sub = function (title, nodes) {
-      var made = placeScreen("where-" + title, title, opts.sub, nodes, again);
-      err = made;
+    /* Back from a kind of place comes to the row that opened it. */
+    var sub = function (key, title, nodes, back) {
+      err = placeScreen("where-" + title, title, opts.sub, nodes, back || function () { whereView(Object.assign({}, opts, { at: key })); });
     };
 
     var pages = (st && st.pages) || [];
-    if (pages.length > 0) {
+    var spots = links.spots;
+    var facts = st && st.business ? st.business.facts : null;
+    var call = function (v) {
+      var digits = v.replace(/[^0-9]/g, "");
+      if (!HLPristine.isPhone(v) || digits.length < 7) return { problem: "That doesn't look like a phone number. Use numbers, like 555 0142." };
+      return { href: "tel:" + (v.charAt(0) === "+" ? "+" : "") + digits };
+    };
+    var mail = function (v) {
+      return HLPristine.isEmail(v) ? { href: "mailto:" + v } : { problem: "That doesn't look like an email address." };
+    };
+    /* Where it goes now is always in the list: a place none of the rows below stands for gets one of its own, beside the pages. */
+    var spotNow = spots.some(function (s) { return s.anchor !== null && now === s.page + "#" + s.anchor; }) || pages.concat(PLACES).some(function (p) { return now.indexOf(p.path + "#") === 0; });
+    var known = now === "" || spotNow || now === links.demo || now === "@booking" || /^(?:tel:|mailto:|https?:|upload:|\/files\/)/i.test(now) || pages.some(function (p) { return p.path === now; });
+    var rows1 = known ? pages : pages.concat({ path: now, name: placeOf(now) });
+    if (rows1.length > 0) {
       var group = el("div", "grp");
       group.setAttribute("role", "group");
       group.setAttribute("aria-labelledby", "hl-goes-label");
       var lab = el("p", "cl", "One of your pages");
       lab.id = "hl-goes-label";
       group.appendChild(lab);
-      pages.forEach(function (p) {
+      rows1.forEach(function (p) {
         var b = button(p.name, "act", function () { pick({ href: p.path }, b); });
         b.setAttribute("aria-pressed", String(p.path === now));
         group.appendChild(b);
@@ -110,7 +127,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       host.appendChild(group);
     }
     /* The other kinds of place stand under a name of their own, so none of them reads as one more page. */
-    if (pages.length > 0) {
+    if (rows1.length > 0) {
       var rest = el("div", "grp other");
       rest.setAttribute("role", "group");
       rest.setAttribute("aria-labelledby", "hl-goes-other");
@@ -120,47 +137,42 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       host.appendChild(rest);
       host = rest;
     }
-    var spots = links.spots;
-    choice(host, "A spot on a page", "spot", function () {
+    var spotPages = function (at) {
       var rows = el("div", "");
+      var from = null;
       pages.concat(PLACES).forEach(function (p) {
         var here = spots.filter(function (s) { return s.page === p.path; });
         if (here.length === 0) return;
-        choice(rows, p.name, "spot-page", function () {
+        var row = choice(rows, p.name, "spot-page", function () {
           var parts = el("div", "");
           here.forEach(function (s) {
             choice(parts, s.heading, "spot-part", function () { pick({ spot: { page: s.page, block: s.block }, words: p.name + ", at \u201c" + s.heading + "\u201d" }); }, "", s.anchor !== null && now === s.page + "#" + s.anchor);
           });
-          sub("A spot on " + p.name, [parts]);
+          sub("spot", "A spot on " + p.name, [parts], function () { spotPages(p.path); });
         });
+        if (at === p.path) from = row;
       });
-      sub("Pick the page", [rows]);
-    }, spots.length === 0 ? "None of your pages has a headed part to go to." : "");
+      sub("spot", "Pick the page", [rows]);
+      if (from) { from.focus({ preventScroll: true }); showNear(from); }
+    };
+    choice(host, "A spot on a page", "spot", function () { spotPages(""); }, spots.length === 0 ? "None of your pages has a headed part to go to." : "", spotNow);
     if (links.demo) choice(host, "The demo", "demo", function () { pick({ href: links.demo }); }, "", now === links.demo);
 
-    var facts = st && st.business ? st.business.facts : null;
-    choice(host, "Call a number", "call", function () {
-      var rows = el("div", "");
-      var call = function (v) {
-        var digits = v.replace(/[^0-9]/g, "");
-        if (!HLPristine.isPhone(v) || digits.length < 7) return { problem: "That doesn't look like a phone number. Use numbers, like 555 0142." };
-        return { href: "tel:" + (v.charAt(0) === "+" ? "+" : "") + digits };
-      };
-      var own = facts && typeof facts.phone === "string" ? call(facts.phone.trim()) : {};
-      if (own.href) choice(rows, "Call " + facts.phone, "call-own", function () { pick({ href: own.href }); }, "", now === own.href);
-      addressBox(rows, "hl-goes-phone", "tel", own.href ? "Another number" : "Phone number", "Use this number", call, pick);
-      sub("Call a number", [rows]);
-    }, "", /^tel:/i.test(now));
-    choice(host, "Send an email", "email", function () {
-      var rows = el("div", "");
-      var mail = function (v) {
-        return HLPristine.isEmail(v) ? { href: "mailto:" + v } : { problem: "That doesn't look like an email address." };
-      };
-      var own = facts && typeof facts.email === "string" ? mail(facts.email.trim()) : {};
-      if (own.href) choice(rows, "Email " + facts.email, "email-own", function () { pick({ href: own.href }); }, "", now === own.href);
-      addressBox(rows, "hl-goes-email", "email", own.href ? "Another email address" : "Email address", "Use this email", mail, pick);
-      sub("Send an email", [rows]);
-    }, "", /^mailto:/i.test(now));
+    /* The site's own number and email are said in the row, so a tap never saves one the owner has not seen. */
+    var reach = function (key, typed, own, says, other, title, id, type, label, use, check) {
+      var mine = typed && own.href ? own.href : "";
+      if (mine) choice(host, says + " " + typed, key + "-own", function () { pick({ href: mine }); }, "", now === mine);
+      choice(host, mine ? other : title, key, function () {
+        var rows = el("div", "");
+        var box = addressBox(rows, id, type, label, use, check, pick);
+        if (now !== mine && new RegExp("^" + (type === "tel" ? "tel" : "mailto") + ":", "i").test(now)) box.value = now.replace(/^[a-z]+:/i, "").replace(/\?.*$/, "");
+        sub(key, mine ? other : title, [rows]);
+      }, "", now !== mine && now.toLowerCase().indexOf(type === "tel" ? "tel:" : "mailto:") === 0);
+    };
+    var phone = facts && typeof facts.phone === "string" ? facts.phone.trim() : "";
+    var email = facts && typeof facts.email === "string" ? facts.email.trim() : "";
+    reach("call", phone, call(phone), "Call", "Call another number", "Call a number", "hl-goes-phone", "tel", "Phone number", "Use this number", call);
+    reach("email", email, mail(email), "Email", "Email another address", "Send an email", "hl-goes-email", "email", "Email address", "Use this email", mail);
     var files = function () {
       var rows = el("div", "");
       var seen = 0;
@@ -183,7 +195,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
         sh.backTo = files;
         sh.back.hidden = false;
       });
-      sub("One of your files", [rows]);
+      sub("file", "One of your files", [rows]);
     };
     choice(host, "One of your files", "file", files, "", /^(\/files\/|upload:)/.test(now));
 
@@ -193,21 +205,21 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       return /^https:\/\/\S+$/.test(v) && v.length <= 300 ? { href: v } : { problem: "Type a web address that starts with https:// and is at most 300 characters." };
     }, pick);
     url.setAttribute("placeholder", "https://");
-    if (/^https:\/\//.test(now)) url.value = now;
+    if (/^https?:\/\//.test(now)) url.value = now;
     if (links.booking) choice(host, "Your booking link", "booking", function () { pick({ href: "@booking" }); }, "", now === "@booking");
 
     var nodes = [];
     if (now !== "") nodes.push(el("p", "snote", /^(tel|mailto):/i.test(now) ? placeOf(now) + "." : "Goes to: " + placeOf(now)));
     nodes.push(all);
-    err = el("p", "err");
-    err.setAttribute("role", "alert");
+    err = errLine();
     nodes.push(err);
     if (opts.off && now !== "") {
       var off = button("Take the link off", "", function () { opts.off(tell, off); });
       off.setAttribute("data-act", "unlink");
       nodes.push(off);
     }
-    showView({ id: opts.root ? "goes" : "where", title: now === "" ? "Where it goes" : "Change where it goes", sub: opts.sub, nodes: nodes, backTo: opts.backTo || null, form: true });
+    showView({ id: opts.root ? "goes" : "where", title: now === "" ? "Where it goes" : "Change where it goes", sub: opts.sub, nodes: nodes, backTo: opts.backTo || null, form: true, focus: opts.at ? all.querySelector('[data-act="' + opts.at + '"]') : null });
+    if (opts.at) showNear(ui.root.activeElement);
   }
 
   /* A button that is on the page: the place saves at once, as one change. A link in words brings its own saving (layers/format.ts, askWhere). */
@@ -217,6 +229,8 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var busy = false;
     whereView({ now: currentHref(slot) || "", sub: quoted(slot), root: true, save: function (dest, tell) {
       if (busy) return;
+      /* The place it goes to already: nothing to save. */
+      if (dest.href !== undefined && dest.href === currentHref(slot)) { closeSheet({}); return; }
       busy = true;
       var body = { page: slot.target, pointer: hrefPointer(slot), value: dest.href === undefined ? null : dest.href };
       if (dest.spot) body.spot = dest.spot;
@@ -268,14 +282,15 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     label.setAttribute("maxlength", "40");
     label.setAttribute("autocomplete", "off");
     label.value = made.label;
-    label.addEventListener("input", function () { made.label = label.value; label.removeAttribute("aria-invalid"); err.textContent = ""; });
+    label.addEventListener("input", function () { made.label = label.value; boxErr(label, labelErr, ""); err.textContent = ""; });
     var lab = el("label", "fld", "What the button says");
     lab.setAttribute("for", label.id);
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
+    var labelErr = errLine();
+    var err = errLine();
     var host = el("div", "");
     host.appendChild(lab);
     host.appendChild(label);
+    host.appendChild(labelErr);
     var goes = button(made.dest ? "Where it goes: " + destWords(made.dest) : "Where it goes", "act goesrow", function () {
       whereView({ now: made.dest && made.dest.href ? made.dest.href : "", sub: list.where, backTo: function () { buttonView(made); }, save: function (dest) { made.dest = dest; made.changed = true; buttonView(made); } });
     });
@@ -285,7 +300,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var save = button("Save", "primary", function () {
       if (busy) return;
       var says = label.value.trim();
-      if (says === "") { err.textContent = added ? HLWords.EMPTY_BUTTON : "Write what the button says."; label.setAttribute("aria-invalid", "true"); label.focus({ preventScroll: true }); return; }
+      if (says === "") { err.textContent = ""; boxErr(label, labelErr, added ? HLWords.EMPTY_BUTTON : "Write what the button says."); return; }
       if (!made.dest) { err.textContent = "Choose where the button goes."; goes.focus({ preventScroll: true }); return; }
       busy = true;
       var done = function () {
@@ -321,16 +336,23 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     acts.appendChild(save);
     host.appendChild(acts);
     host.appendChild(err);
-    if (added) rowActs(host, list, "@" + added.id, function (run) { run(); });
-    showView({ id: "button", title: added ? "This button" : "New button", sub: list.where, nodes: [host], form: true, focus: made.label === "" ? label : goes, backTo: made.back || null });
+    /* A move keeps this screen, with what is typed in it, and focus on the move there is now. */
+    if (added) rowActs(host, list, "@" + added.id, function (run) { run(); }, null, function () {
+      var live = freshList(list) || list;
+      live.where = list.where;
+      buttonView(Object.assign({}, made, { list: live, moved: true }));
+    });
+    var at = made.moved ? host.querySelector('[data-act="button-move"]') : null;
+    made.moved = false;
+    showView({ id: "button", title: added ? "This button" : "New button", sub: list.where, nodes: [host], form: true, focus: at || (made.label === "" ? label : goes), backTo: made.back || null });
   }
-  /* Remove, and with two buttons the one move there is. first runs before the move (the words being typed are kept), drop before Remove (they are not: the button goes). */
-  function rowActs(host, list, ref, first, drop) {
+  /* Remove, and with two buttons the one move there is. first runs before the move (the words being typed are kept), drop before Remove (they are not: the button goes); after draws the screen again after a move. */
+  function rowActs(host, list, ref, first, drop, after) {
     var why = lay.frozen ? FROZEN : "";
     var here = list.refs.indexOf(ref);
     if (list.refs.length > 1 && here >= 0) {
       var up = here > 0;
-      addAct(host, up ? "Move it first" : "Move it second", function () { first(function () { moveItem(list, ref, up ? "up" : "down"); }); }, why, "button-move");
+      addAct(host, up ? "Move it first" : "Move it second", function () { first(function () { moveItem(list, ref, up ? "up" : "down", after); }); }, why, "button-move");
     }
     addAct(host, "Remove this button", function () { (drop || first)(function () { removeItem(list, ref); }); }, why, "button-out");
   }

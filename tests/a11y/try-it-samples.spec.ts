@@ -103,7 +103,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await activate(page, say.getByRole("button", { name: "Send to a person", exact: true }), touch);
     const person = sheet(page, "Send to a person");
     await activate(page, person.getByRole("button", { name: "Send to a person", exact: true }), touch);
-    await expect(person.getByRole("status")).toHaveText("On your own site, this sends your request to Huston Logic.");
+    await expect(person.getByRole("status")).toHaveText("Nothing was sent, because this is a demo. On your own site, this sends your request to Huston Logic.");
     await expect(bar.getByText("No changes yet")).toBeVisible();
     expectNoWrites(seen);
   });
@@ -124,7 +124,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await axeClean(page);
     await activate(page, times.getByRole("button").first(), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    await expect(page.getByRole("region", { name: "What changed" })).toContainText("Changed: ");
+    await expect(page.getByRole("region", { name: "What changed" })).toContainText(/^Changed: Announcement \(1 of 2\)\. It replaces “Now taking holiday orders”\./);
     await activate(page, bar.getByRole("button", { name: /^Undo: \d+ changes you asked for$/ }), touch);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     expectNoWrites(seen);

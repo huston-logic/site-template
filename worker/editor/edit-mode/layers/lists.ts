@@ -602,23 +602,27 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     if (words1) group.appendChild(el("p", "partsub", words1));
     if (itemPairs(group, ctx)) body.appendChild(group);
   }
-  function moveItem(list, ref, dir) {
+  function moveItem(list, ref, dir, after) {
     return layoutCall({ action: "move-item", block: list.block, list: list.pointer, index: ref, direction: dir }, function () {
       var thing = null;
       fur.things.forEach(function (t) { if (t.list && t.list.block === list.block && t.list.pointer === list.pointer && t.ref === ref) thing = t; });
-      announce("Moved this " + itemOne(list) + " " + dir + (thing ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
+      if (list.row) announce("Moved this button " + (dir === "up" ? "first" : "second") + ", not published.");
+      else announce("Moved this " + itemOne(list) + " " + dir + (thing ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
+      if (after && sh.open) { after(); return; }
       var stays = sh.open && (sh.view === "more" || (sh.view === "main" && sh.ctx.kind === "item"));
       if (stays) {
         if (thing) thing.el.scrollIntoView({ block: "center", behavior: "auto" });
         /* The sheet stays, so an item can go up twice. */
         if (sh.ctx.kind === "item" && thing) { sh.ctx = itemCtx(thing); sh.opener = thing.btn; setTarget(thing.el); }
-        sh.keepFocus = "item-" + dir;
+        sh.keepFocus = list.row ? "button-move" : "item-" + dir;
         if (sh.view === "more") moreView(sh.ctx); else renderMain();
         return;
       }
       closeSheet({ noFocus: true });
       if (thing) afterPop(function () { if (thing.el.isConnected) bringTo(thing.el); });
+      var moved = list.row ? slots.filter(function (s) { return s.target === pagePath && s.ptr === "/blocks/" + list.block + "/content" + list.pointer + "/" + ref + "/action/label" && s.node.isConnected; })[0] : null;
       if (thing) thing.btn.focus({ preventScroll: true });
+      else if (moved) stopOf(moved.node).focus({ preventScroll: true });
       else focusMark(list.block);
     }, sheetSay);
   }

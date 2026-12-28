@@ -49,7 +49,7 @@ test.describe("the demo's ask line", () => {
     await box.fill("hide this");
     await activate(page, send, touch);
     await expect(sheet(page)).toBeHidden();
-    await expect(bar.getByText(/Done\. That one didn't use an ask\.$/)).toBeVisible();
+    await expect(bar.getByText(/^Hid the section: .+\.$/)).toBeVisible();
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expectNoWrites(seen);
   });

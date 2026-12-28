@@ -217,6 +217,108 @@ export function firstOwnerCases(mode: FirstOwners): void {
     await expect(words.locator("a")).toHaveText("plain text");
     mode.after(page);
   });
+
+  test("Where it goes marks where a button goes now, says what is wrong right under its box, and Back returns to the row it came from", async ({ page, browserName }, testInfo) => {
+    test.slow();
+    const touch = isTouch(testInfo);
+    await mode.open(page, browserName, ["steps"]);
+    await expect(count(page, "No changes yet")).toBeVisible();
+    await activate(page, part(page, "steps").first().locator('[data-hl-f="/buttons/0/action/label"]'), touch);
+    const goes = button(page, /^Where it goes: /);
+    const now = (await goes.innerText()).replace(/^Where it goes: /, "");
+    await activate(page, goes, touch);
+    const where = sheet(page, "Change where it goes");
+    const marked = where.getByRole("button", { pressed: true });
+    await expect(marked).toHaveCount(1);
+    await expect(marked).toHaveText(now);
+
+    // A web address that cannot be used: the reason stands right under the box and is read with it.
+    const address = where.getByRole("textbox", { name: "Web address" });
+    await address.fill("a cake shop");
+    await activate(page, button(where, "Use this address"), touch);
+    const wrong = "Type a web address that starts with https:// and is at most 300 characters.";
+    await expect(address).toBeFocused();
+    await expect(address).toHaveAttribute("aria-invalid", "true");
+    await expect(address).toHaveAccessibleDescription(wrong);
+    expect(await address.evaluate((box) => box.nextElementSibling?.textContent)).toBe(wrong);
+    await axeClean(page);
+    await address.fill("a cake shop b");
+    await expect(address).not.toHaveAttribute("aria-invalid", "true");
+    await expect(where.getByText(wrong)).toHaveCount(0);
+
+    const spot = button(where, "A spot on a page");
+    await activate(page, spot, touch);
+    const pages = sheet(page, "Pick the page");
+    const last = pages.locator('[data-act="spot-page"]').last();
+    const name = await last.innerText();
+    await activate(page, last, touch);
+    await activate(page, button(sheet(page, `A spot on ${name}`), "Back"), touch);
+    await expect(button(pages, name)).toBeFocused();
+    await activate(page, button(pages, "Back"), touch);
+    await expect(spot).toBeFocused();
+    for (const row of [where.locator('[data-act="call"]'), where.locator('[data-act="email"]'), button(where, "One of your files")]) {
+      await activate(page, row, touch);
+      await expect(where).toHaveCount(0);
+      await activate(page, button(page.getByRole("dialog"), "Back"), touch);
+      await expect(row).toBeFocused();
+    }
+
+    // The place it goes to already changes nothing.
+    await activate(page, marked, touch);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(count(page, "No changes yet")).toBeVisible();
+    mode.after(page);
+  });
+
+  test("a new button moves first and second with the keyboard left on the move, and an empty name is said under its box", async ({ page, browserName }, testInfo) => {
+    test.slow();
+    const touch = isTouch(testInfo);
+    await mode.open(page, browserName, ["faq"]);
+    await expect(count(page, "No changes yet")).toBeVisible();
+    for (const says of ["Order a cake", "See the shop"]) {
+      const more = await openMore(page, part(page, "faq").first().locator('[data-hl-f="/heading"]'), touch);
+      await activate(page, button(more, "Add a button"), touch);
+      const form = sheet(page, "New button");
+      await activate(page, button(form, "Save"), touch);
+      const box = form.getByRole("textbox", { name: "What the button says" });
+      await expect(box).toBeFocused();
+      await expect(box).toHaveAccessibleDescription("Write what the button says.");
+      await box.fill(says);
+      await expect(box).not.toHaveAttribute("aria-invalid", "true");
+      await activate(page, button(form, "Where it goes"), touch);
+      await activate(page, sheet(page, "Where it goes").getByRole("group", { name: "One of your pages" }).getByRole("button").first(), touch);
+      await activate(page, button(form, "Save"), touch);
+      await expect(button(page, `New button, not published: ${says}`)).toBeVisible();
+    }
+    await activate(page, button(page, "New button, not published: See the shop"), touch);
+    const own = sheet(page, "This button");
+    await activate(page, button(own, "Move it first"), touch);
+    await expect(button(own, "Move it second")).toBeFocused();
+    await expect(page.getByText("Moved this button first, not published.").first()).toBeAttached();
+    await activate(page, button(own, "Move it second"), touch);
+    await expect(button(own, "Move it first")).toBeFocused();
+    await expect(page.getByText("Moved this button second, not published.").first()).toBeAttached();
+    await axeClean(page);
+    mode.after(page);
+  });
+
+  test("Send to a person with nothing typed says so in the box's own words", async ({ page, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await mode.open(page, browserName, ["faq"]);
+    await activate(page, button(bar(page), "Quick changes"), touch);
+    await activate(page, button(sheet(page, "What do you want to do?"), "Send to a person"), touch);
+    const view = sheet(page, "Send to a person");
+    await activate(page, button(view, "Send to a person"), touch);
+    const box = view.getByRole("textbox");
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute("aria-invalid", "true");
+    await expect(box).toHaveAccessibleDescription(/Type what you need, in up to 1000 characters\.$/);
+    await axeClean(page);
+    await box.fill("Please add a map.");
+    await expect(box).not.toHaveAttribute("aria-invalid", "true");
+    await expect(view.getByText("Type what you need, in up to 1000 characters.")).toHaveCount(0);
+    mode.after(page);
+  });
 }
 
 /** A tap on the middle of a word as it is drawn in a typing box. */
