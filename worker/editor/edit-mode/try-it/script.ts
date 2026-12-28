@@ -2295,7 +2295,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   askDiscard = function () {
     tryClearDraft();
     try { sessionStorage.removeItem(TRY_HINT); } catch (e) { /* no storage */ }
-    location.reload();
+    loadAgain();
   };
 
   /* ---------- the demo bar ---------- */

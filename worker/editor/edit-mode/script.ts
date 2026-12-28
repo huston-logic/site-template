@@ -133,15 +133,22 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (isSignin(err)) signedOut();
     else (report || say)(NETWORK);
   }
+  /* Loads the page again (or another one). A closed sheet's step back in the browser's history can still be on its way, and one that lands
+     while a page is loading puts an end to that load: then it is asked for once more. */
+  function loadAgain(go) {
+    var load = go || function () { location.reload(); };
+    if (sh.ignorePop > 0) window.addEventListener("popstate", function () { window.setTimeout(load, 0); }, { once: true });
+    load();
+  }
   /* Reloading throws away an open edit or dialog, so it waits until both are closed. */
   function reloadSoon() {
     if (session || openDialogs > 0 || pend) { pendingReload = true; return; }
-    location.reload();
+    loadAgain();
   }
   function afterClose() {
     rescueFocus();
     /* Between two steps of a new item nothing is open, but what was typed is only here. */
-    if (pendingReload && !session && openDialogs === 0 && !pend) location.reload();
+    if (pendingReload && !session && openDialogs === 0 && !pend) loadAgain();
     showSaved();
     showAlso();
   }
@@ -6450,7 +6457,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         var still = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
         if (here && !still) {
           try { sessionStorage.setItem("hl-edit-note", text); } catch (e) { /* no storage */ }
-          if (lay.inPlace) location.reload(); else location.assign("/");
+          loadAgain(lay.inPlace ? null : function () { location.assign("/"); });
           return;
         }
         /* One live region speaks: the bar's status line. */
@@ -6527,7 +6534,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function exitEdit() {
     document.cookie = "hl_edit=; Path=/; Max-Age=0; Secure; SameSite=Lax";
-    location.reload();
+    loadAgain();
   }
 
   /* ---------- watching a published change ---------- */

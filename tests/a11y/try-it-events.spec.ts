@@ -115,6 +115,37 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await expect(page.getByRole("heading", { name: "Open evening" })).toHaveCount(0);
   });
 
+  test("Drop it is not lost when a closed sheet's step back in the browser's history lands while the page loads again", async ({ page }, testInfo) => {
+    const touch = touchOf(testInfo);
+    // The step back is held until Drop it is pressed, just before the page loads again, and that load is slow: a busy computer does the same.
+    await page.addInitScript(() => {
+      const back = History.prototype.back;
+      let held: (() => void) | null = null;
+      History.prototype.back = function () { held = () => back.call(this); };
+      document.addEventListener("click", (event) => {
+        const pressed = event.composedPath()[0];
+        if (held && pressed instanceof HTMLElement && pressed.textContent === "Drop it") window.setTimeout(held, 0);
+      }, true);
+    });
+    await page.goto("/?try-it");
+    const bar = page.getByRole("region", { name: "Edit mode demo" });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const ask = await openAsk(page, headline(page), touch);
+    await activate(page, ask.getByRole("button", { name: new RegExp("^" + EVENTS) }), touch);
+    await activate(page, sheet(page, "Sample answer").getByRole("button", { name: "Build", exact: true }), touch);
+    await expect(note(page)).toBeVisible();
+    await page.route((url) => url.pathname === "/", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      // A load that was put an end to has nobody left to answer.
+      await route.fallback().catch(() => undefined);
+    });
+    const loaded = page.waitForEvent("load");
+    await activate(page, note(page).getByRole("button", { name: "Drop it", exact: true }), touch);
+    await loaded;
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Open evening" })).toHaveCount(0);
+  });
+
   test("the medium sample outlines and scrolls to its first change before it changes, then the note steps through each and Undo takes it back", async ({ page }, testInfo) => {
     const touch = touchOf(testInfo);
     await page.goto("/?try-it");
