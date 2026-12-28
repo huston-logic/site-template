@@ -23,6 +23,7 @@ export const DRAFT_BODY: Readonly<Record<string, string | null>> = {
   endsOn: null,
   consent: null,
   spot: null,
+  label: null,
   post: "draft post",
   targets: "draft everywhere",
 };

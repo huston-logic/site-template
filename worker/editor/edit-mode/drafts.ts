@@ -125,6 +125,10 @@ const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
 const PUBLISHING = "Wait until your last publish is live, then change the sections.";
 /** Why adding, moving and removing wait: a change is going live, or it was stopped before it got there. */
+/** The made-up example a kind ships with (src/content/collections/<kind>/example.json): never something the owner took out. */
+const isShippedExample = (key: string): boolean => key.endsWith("/example");
+const NEW_BUTTON_LINK_RE = /^\/blocks\/\d+\/content\/buttons\/@[1-9][0-9]*\/action\/href$/;
+const SPOT_ON_ITS_WAY = "Wait until your last publish is live, then send the link to that spot.";
 const publishingWhy = (draft: Draft): string => (draft.published?.stuck === true ? WAITING_LINE : PUBLISHING);
 const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
 /** Every upload named anywhere in a piece of JSON. */
@@ -810,7 +814,7 @@ export interface DraftMethods {
    * `end` goes with an event's `/start`: the day and time it ends, or null for no end. `endsOn` goes with the announcement's words, its
    * last day. Either is saved in the same step. `consent` is the owner's tick for a review's words or name.
    */
-  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown; end?: unknown; endsOn?: unknown; consent?: unknown; spot?: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
+  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown; end?: unknown; endsOn?: unknown; consent?: unknown; spot?: unknown; /** Beside the link of a button not published yet: its words, saved with the link as one change. */ label?: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
   editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[]): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
@@ -2490,7 +2494,7 @@ function build(deps: DraftDeps): Built {
       const form = addFormFor(kind, deps);
       const why = draft.published ? publishingWhy(draft) : kind === "testimonials" && !form ? TESTIMONIAL_WHY : undefined;
       // Taken out in an earlier publish, each by its name (never a review's words).
-      const taken = [...items].flatMap(([key, json]) => (key.startsWith(`${kind}/`) && isObject(json) && json.status === "archived" && draft.items[key] === undefined ? [{ key, name: nameOfItem(json) ?? key.slice(kind.length + 1) }] : [])).sort((a, b) => a.name.localeCompare(b.name));
+      const taken = [...items].flatMap(([key, json]) => (key.startsWith(`${kind}/`) && !isShippedExample(key) && isObject(json) && json.status === "archived" && draft.items[key] === undefined ? [{ key, name: nameOfItem(json) ?? key.slice(kind.length + 1) }] : [])).sort((a, b) => a.name.localeCompare(b.name));
       out.push({ block, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), takenOut: taken, fields: form && why === undefined ? form.fields : [] });
     };
     blocks.forEach((block, index) => push(index, isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined));
@@ -2789,6 +2793,7 @@ function build(deps: DraftDeps): Built {
     if (!live) return null;
     const edits = heldAndDraft(draft);
     const gone = new Set<number>((own(draft.layouts, path) ?? []).flatMap((entry) => (!isNewEntry(entry) && entry.removed === true ? [entry.from] : [])));
+    const kinds = kindsShown(snapshot, draft);
     live.blocks.forEach((block, index) => {
       if (!isObject(block) || typeof block.type !== "string") return;
       const definition = registry.find((entry) => entry.type === block.type);
@@ -2800,7 +2805,6 @@ function build(deps: DraftDeps): Built {
       const content = ends !== undefined && isObject(block.content) ? { ...block.content, [ends]: typed(`/blocks/${index}/content/${ends}`, block.content[ends]) } : block.content;
       if (sectionIsOut({ type: block.type, hidden: typed(`/blocks/${index}/hidden`, block.hidden), content }, definition, todayNow(), (kind) => kinds.has(kind))) gone.add(index);
     });
-    const kinds = kindsShown(snapshot, draft);
     return { path, blocks: live.blocks, gone };
   }
 
@@ -2813,6 +2817,10 @@ function build(deps: DraftDeps): Built {
     const edits = heldAndDraft(draft);
     const found = page && named ? spotsOf(page, registry, edits).find((entry) => entry.block === named.block) : undefined;
     if (!page || !found) return { ok: false, problem: RULE_WORDS.noSpot };
+    // An address that is still on its way to the site, in a change being published: a link to it has to wait for it.
+    const block = page.blocks[found.block];
+    const settled = (isObject(block) && (typeof block.anchor === "string" || registry.find((entry) => entry.type === block.type)?.fixedAnchor !== undefined)) || draft.edits.some((edit) => edit.page === found.page && edit.pointer === `/blocks/${found.block}/anchor`);
+    if (found.anchor !== null && !settled) return { ok: false, problem: draft.published?.stuck === true ? WAITING_LINE : SPOT_ON_ITS_WAY };
     if (found.anchor !== null) return { ok: true, href: `${found.page}#${found.anchor}`, edits: draft.edits };
     const anchor = newAnchor(found.heading, anchorsOn(page, registry, edits));
     return { ok: true, href: `${found.page}#${anchor}`, edits: [...draft.edits, { page: found.page, pointer: `/blocks/${found.block}/anchor`, value: anchor, before: null, label: "Spot" }] };
@@ -3201,6 +3209,28 @@ function build(deps: DraftDeps): Built {
     }
     await buffer.flush();
     return result;
+  }
+
+  /** The words and the place of a button that is not published yet, from its one screen: both land as one step, or neither does. */
+  async function saveNewButton(owner: Owner, { label, ...link }: Parameters<DraftMethods["editSave"]>[1]): ReturnType<DraftMethods["editSave"]> {
+    const pointer = typeof link.pointer === "string" ? link.pointer : "";
+    if (!NEW_BUTTON_LINK_RE.test(pointer)) return problemsOf(["Say which button to change."]);
+    return guarded<EditSaveData | { problems: string[] }>(async () => {
+      const names = namesFor(await deps.readSite(), await load(owner));
+      let problems: string[] = [];
+      const done = await applyAsOne(owner, `button on ${whereWords(pageOf(link.page), names)}`, async (ops) => {
+        for (const step of [{ page: link.page, pointer: pointer.replace(/href$/, "label"), value: label }, link]) {
+          const saved = await ops.editSave(owner, step);
+          if (!saved.isError) continue;
+          problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
+          return { landed: 0, value: null };
+        }
+        return { landed: 1, value: null };
+      }, false);
+      if (done.isError) return problemsOf([done.text]);
+      if (problems.length > 0) return problemsOf(problems);
+      return { text: done.text, data: { count: done.data?.count ?? 0 } };
+    }, { problems: [GITHUB_DOWN] });
   }
 
   const pageOf = (value: unknown): string => (typeof value === "string" ? value : "/");
@@ -3691,6 +3721,16 @@ function build(deps: DraftDeps): Built {
       const both = input.pointer === "/start" && typeof input.page === "string" && input.page.startsWith("item:events/");
       const left = input.pointer === MENU_ORDER ? draft.edits.filter((edit) => edit.pointer !== MENU_ORDER) : typeof input.page === "string" && typeof input.pointer === "string" ? takenBack(draft.edits, input.page, input.pointer) : draft.edits;
       const edits = both ? left.filter((edit) => !(edit.page === input.page && edit.pointer === "/end")) : left;
+      // A page that goes back in the menu needs room there: a draft with too many at the top could save nothing more.
+      if (input.pointer === MENU) {
+        const full = await guarded<null>(async () => {
+          const snapshot = await deps.readSite();
+          const all = listPages(snapshot.pages.values()).map((entry) => [entry.path, snapshot.pages.get(entry.path)] as const);
+          const over = (list: readonly Edit[]): boolean => headerIsOver(menuInOrder(all, list));
+          return over(edits) && !over(draft.edits) ? fail(MENU_WORDS.full, null) : { text: "", data: null };
+        }, null);
+        if (full.isError) return full;
+      }
       const hadAsk = draft.lastAsk !== undefined;
       forgetAsk(draft, input.page, input.pointer);
       for (const gone of draft.edits) if (!edits.some((edit) => edit.page === gone.page && edit.pointer === gone.pointer)) forgetAsk(draft, gone.page, gone.pointer);
@@ -3721,16 +3761,6 @@ function build(deps: DraftDeps): Built {
           if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: changeName(located.field) });
           edits = withEdit(edits, held, page, item.pointer, located);
         }
-      // A page that goes back in the menu needs room there: a draft with too many at the top could save nothing more.
-      if (input.pointer === MENU) {
-        const full = await guarded<null>(async () => {
-          const snapshot = await deps.readSite();
-          const all = listPages(snapshot.pages.values()).map((entry) => [entry.path, snapshot.pages.get(entry.path)] as const);
-          const over = (list: readonly Edit[]): boolean => headerIsOver(menuInOrder(all, list));
-          return over(edits) && !over(draft.edits) ? fail(MENU_WORDS.full, null) : { text: "", data: null };
-        }, null);
-        if (full.isError) return full;
-      }
         const changed: AskItem[] = [];
         const labels: EditApplyData["changed"] = [];
         for (const [pointer, { prior, label }] of touched) {
@@ -3931,8 +3961,9 @@ function build(deps: DraftDeps): Built {
             else if (!isObject(live) || live.status !== "live") return problemsOf([`That ${word} isn't on the site.`]);
             else if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, `take out`));
             else items[key] = hides ? { status: "archived" } : { out: true };
-          } else if (!here && named.kind !== "catalog" && isObject(live) && live.status === "archived") {
-            // Taken out in an earlier publish: it goes back on the site.
+          } else if (!here && named.kind !== "catalog" && isObject(live) && live.status === "archived" && !isShippedExample(key)) {
+            // Taken out in an earlier publish: it goes back on the site. A review needs the owner's tick, as every save of one does.
+            if (named.kind === "testimonials" && input.consent !== true) return problemsOf([CONSENT_WHY]);
             if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, `put back`));
             items[key] = { status: "live" };
           } else {
@@ -4523,7 +4554,7 @@ function build(deps: DraftDeps): Built {
     },
     editHistory: stepHistory,
     historyLabels: async (owner) => nextLabels((await load(owner)).top),
-    editSave: (owner, input) => tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after, _result, names) => editLabel(before, after, pageOf(input.page), String(input.pointer), names, input.value)),
+    editSave: (owner, input) => input.label !== undefined ? saveNewButton(owner, input) : tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after, _result, names) => editLabel(before, after, pageOf(input.page), String(input.pointer), names, input.value)),
     editRevert: (owner, input) =>
       tracked(
         owner,
