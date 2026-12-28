@@ -1,7 +1,8 @@
 // `/catalog.json`: the one file the Worker reads prices from (spec R9, R15). `buildCatalogData` writes it at build time from
 // the visible items; `parseCatalogData` reads it back strictly, and returns null on any doubt so the Worker fails closed.
-// Import-free apart from siblings.
+// Import-free apart from siblings and the marks' reader (a name with bold words is read as plain words here).
 import type { LoadedItem } from "../collections/schema.ts";
+import { plainText } from "../lib/marks.ts";
 import { validatePricing } from "./validate.ts";
 import type { CatalogData, CatalogSettings, PricingTable } from "./schema.ts";
 
@@ -12,7 +13,7 @@ export function buildCatalogData(input: { items: readonly LoadedItem[]; settings
     if (item.kind !== "catalog" || (item.status !== "live" && item.status !== "draft")) continue;
     const { name, price, options, perPerson } = item.data;
     items[item.slug] = {
-      name: name as string,
+      name: plainText(name as string),
       price: price as CatalogData["items"][string]["price"],
       options: Array.isArray(options) ? [...(options as string[])] : [],
       perPerson: perPerson === true,

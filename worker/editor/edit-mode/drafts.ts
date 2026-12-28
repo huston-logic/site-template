@@ -19,7 +19,7 @@ import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../.
 import { tidyAddress, tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
-import { ALL_MARKS, markProblems, tokenize, visibleLength } from "../../../src/lib/marks.ts";
+import { ALL_MARKS, markProblems, plainText, tokenize, visibleLength } from "../../../src/lib/marks.ts";
 import { byItsWords, AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
@@ -4342,7 +4342,7 @@ function build(deps: DraftDeps): Built {
 
   const sameWords = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" && value.trim().length <= SAME_WORDS_MAX ? value.trim() : null);
   const cutWords = (text: string): string => {
-    const one = text.replace(/\s+/g, " ").trim();
+    const one = plainText(text).replace(/\s+/g, " ").trim();
     return one.length > 24 ? `${one.slice(0, 23).trimEnd()}\u2026` : one;
   };
 

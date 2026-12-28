@@ -2,6 +2,7 @@ import { CONTACT_PATH } from "@/blocks/contact-path.generated";
 import { bookingWords } from "@/content/booking";
 import { catalogWords } from "@/content/catalog";
 import { bookingItemHref } from "@/lib/booking";
+import { plainText } from "@/lib/marks";
 import type { CatalogView } from "@/blocks/types";
 import { Text } from "@/components/ui/Text";
 import { itemKey } from "@/edit-mode/doc-keys";
@@ -36,7 +37,7 @@ export function CatalogItemView({
   return (
     <article className="relative overflow-x-clip pb-16 pt-10 md:pb-24 md:pt-14" {...docMark(itemKey("catalog", view.slug))}>
       <Glow variant="green" className="hl-glow-hero" />
-      <ViewItemTracker slug={view.slug} name={view.name} />
+      <ViewItemTracker slug={view.slug} name={plainText(view.name)} />
       <Container className="relative z-10">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {pagePath === null ? null : (
@@ -49,7 +50,7 @@ export function CatalogItemView({
           {view.available ? null : <CatalogUnavailableTag />}
         </div>
         <div className="mt-6 grid items-start gap-10 split:grid-cols-[7fr_5fr] split:gap-14">
-          <ItemPhotos photos={view.photos} name={view.name} />
+          <ItemPhotos photos={view.photos} name={plainText(view.name)} />
           <div>
             {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
             <h1
@@ -88,7 +89,7 @@ export function CatalogItemView({
                     items={[
                       {
                         slug: view.slug,
-                        name: view.name,
+                        name: plainText(view.name),
                         price: view.price,
                         options: view.options,
                         perPerson: view.perPerson,

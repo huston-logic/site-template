@@ -6,6 +6,7 @@ import { QuoteBuilder } from "@/components/hl/on-demand";
 import { TextLink } from "@/components/hl/TextLink";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
+import { plainText } from "@/lib/marks";
 import type { BlockProps } from "@/blocks/types";
 import type { ContentOf } from "@/blocks/schema";
 import type { quoteBuilderDefinition } from "./definition";
@@ -56,7 +57,7 @@ export function QuoteBuilderBlock({
         )}
         items={forBrowser.map((view) => ({
           slug: view.slug,
-          name: view.name,
+          name: plainText(view.name),
           price: view.price,
           options: view.options,
           perPerson: view.perPerson,

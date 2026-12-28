@@ -1,4 +1,5 @@
-// Small pure helpers for the list blocks (dates, initials, reading item data). Import-free so it can be unit-tested.
+// Small pure helpers for the list blocks (dates, initials, reading item data). It imports only the marks' reader, so it can be unit-tested.
+import { plainText } from "../lib/marks.ts";
 
 /** A string field of an item, or undefined when it is missing or not a string. */
 export function itemText(data: Record<string, unknown>, key: string): string | undefined {
@@ -17,7 +18,7 @@ export function formatDate(iso: string): string {
 
 /** Up to two capital letters for a name: the first letters of its first and last words. Placeholder brackets are ignored. */
 export function initials(name: string): string {
-  const words = name.replace(/\[\[|\]\]/g, "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  const words = plainText(name).replace(/\[\[|\]\]/g, "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
   const letter = (w: string) => (/[\p{L}\p{N}]/u.exec(w)?.[0] ?? "").toUpperCase();
   const first = words[0];
   const last = words[words.length - 1];
