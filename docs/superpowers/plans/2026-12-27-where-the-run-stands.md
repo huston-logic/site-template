@@ -158,7 +158,14 @@ pull request and his yes.
   ports of build 13 to the three sites, the one real build with Grant, the film, STATUS in all four repos, the final summary.
 - The machine has 4 cores: at most two heavy jobs at once, or browser tests hit their 30-second limits.
 
-## State at 13:55 UTC, 28 December (the newest)
+## State at 14:30 UTC, 28 December (the newest)
+
+- **hustonlogic.com is live at be91da21**: the deploy after #143 (the launch gate fix) succeeded, so #140, #141 and #142 are live too. Grant was told it is ready to test, with the Build it for me setup list.
+- **Waiting for Grant:** he pushes `chore/big-ask-workflows` and says "pushed"; then open that pull request and queue it, and he taps the one real build.
+- **Ask for anything on hustonlogic.com:** `claude/b13-asks` 4e48c3e, full check running, then its pull request.
+- Then: the proof round, the film, the phone copy, Dylan's site, the jewelry site.
+
+## State at 13:55 UTC, 28 December
 
 - **hustonlogic.com has not deployed since 27 December, 09:55 UTC.** #141, #140 and #142 merged, but each production deploy failed at the launch gate (`build:launch`), which read `[["x", ...]]` in a test file as a placeholder. Fix: `claude/launch-gate` in both repos (worktrees `wt/hl-prod`, `wt/tpl-gate`).
 - **After every merge to a live site, look at the "Workers Builds" check on the merge commit.** Merged is not live. Grant's "it is live" message and the setup list wait for a green one.
