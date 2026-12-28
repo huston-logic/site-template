@@ -38,7 +38,7 @@ import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwa
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
 import { sectionIsOut } from "../../../src/blocks/sequence.ts";
-import { MENU, MENU_LABEL, MENU_ORDER, isMenuPointer, isSpotEdit, menuInOrder, menuOf, newMenuEntry, swapOrder, type MenuEntry } from "./places.ts";
+import { MENU, MENU_LABEL, MENU_ORDER, MENU_WORDS, headerIsOver, isMenuPointer, isSpotEdit, menuInOrder, menuOf, moveOrder, newMenuEntry, type MenuEntry } from "./places.ts";
 import { anchorsOn, newAnchor, spotsOf, withSpot, type PageLike, type Spot } from "../../../src/edit-mode/spots.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
 import { exampleWarnings, nameOnlyWarning, type AddedLine } from "../../../src/pristine/example.ts";
@@ -2850,7 +2850,9 @@ function build(deps: DraftDeps): Built {
       if (live(page) !== null) edits.push({ page, pointer: MENU, value: null, before: isObject(file) ? file.menu : null, label: "Menu" });
     } else if (pointer === MENU) {
       if (menuOf(page, file, draft.edits) !== null) return { text: countText(draft), data: { count: countOf(draft) } };
-      const made = newMenuEntry(isObject(value) ? value.label : undefined, now);
+      // A page's own entry comes back as it was: one that shows only in the footer takes no room at the top.
+      const own = live(page);
+      const made = newMenuEntry(isObject(value) ? value.label : undefined, own !== null && !own.places.includes("header") ? [] : now);
       if (!made.ok) return problemsOf([made.problem]);
       edits = edits.filter((edit) => !(edit.page === page && isMenuPointer(edit.pointer)));
       // Taken out in this draft and put back: the page's own entry returns.
@@ -2858,7 +2860,7 @@ function build(deps: DraftDeps): Built {
       else if (live(page)?.label !== made.entry.label) edits.push({ page, pointer: MENU_LABEL, value: made.entry.label, before: live(page)?.label, label: "Name in the menu" });
     } else if (pointer === MENU_ORDER) {
       if (value !== "earlier" && value !== "later") return problemsOf([CANNOT]);
-      const made = swapOrder(now, page, value);
+      const made = moveOrder(now, page, value, live(page)?.order);
       if (!made.ok) return problemsOf([made.problem]);
       for (const [path, order] of made.orders) change(path, { order });
     } else {
@@ -3719,6 +3721,16 @@ function build(deps: DraftDeps): Built {
           if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: changeName(located.field) });
           edits = withEdit(edits, held, page, item.pointer, located);
         }
+      // A page that goes back in the menu needs room there: a draft with too many at the top could save nothing more.
+      if (input.pointer === MENU) {
+        const full = await guarded<null>(async () => {
+          const snapshot = await deps.readSite();
+          const all = listPages(snapshot.pages.values()).map((entry) => [entry.path, snapshot.pages.get(entry.path)] as const);
+          const over = (list: readonly Edit[]): boolean => headerIsOver(menuInOrder(all, list));
+          return over(edits) && !over(draft.edits) ? fail(MENU_WORDS.full, null) : { text: "", data: null };
+        }, null);
+        if (full.isError) return full;
+      }
         const changed: AskItem[] = [];
         const labels: EditApplyData["changed"] = [];
         for (const [pointer, { prior, label }] of touched) {
