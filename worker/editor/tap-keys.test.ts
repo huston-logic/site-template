@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ABILITIES, abilitiesFor } from "../../src/edit-mode/abilities.ts";
+import { NEW_SPOT } from "../../src/edit-mode/spots.ts";
 import { POINTER_FAMILIES } from "./edit-mode/drafts.ts";
 import { ASK_POSTS, POSTS } from "./edit-mode/routes.ts";
 import { PLACE_KINDS } from "./edit-mode/own-rules.ts";
@@ -72,7 +73,7 @@ test("a pointer that is not on the list is never given a name", () => {
 const ASKED_LATER = [
   "add-button", "move-button", "remove-button",
   ...PLACE_KINDS.map((kind) => `button-to-${kind}`),
-  "format-bold", "format-italic", "format-accent", "format-link-page", "format-link-website", "format-list", "format-new-line",
+  "format-bold", "format-italic", "format-accent", ...PLACE_KINDS.map((kind) => `format-link-${kind}`), "format-list", "format-new-line",
   "menu-in", "menu-out", "menu-move", "put-back-item", "title-in-list",
 ];
 
@@ -92,6 +93,8 @@ test("every kind of place is a row of the Where it goes screen, and every row is
 test("what a value carries: where a button goes, and the marks in words", () => {
   for (const [href, tap] of [["/about", "page"], ["/about#hours", "spot"], ["/?try-it", "demo"], ["tel:+13035550142", "phone"], ["mailto:a@b.co", "email"], ["upload:abcd1234", "file"], ["/files/a-b.pdf", "file"], ["https://example.com", "website"], ["@booking", "booking"]]) assert.deepEqual(carriedBy("/blocks/1/content/action/href", href), [`goes to ${tap}`]);
   assert.deepEqual(carriedBy("/blocks/1/content/action/href", null, true), ["goes to spot"]);
-  assert.deepEqual(carriedBy("/x", "**a** *b* ==c==\n- [d](/e) [f](https://g.co)").sort(), ["mark accent", "mark bold", "mark italic", "mark link to a page", "mark link to a website", "mark list"]);
+  assert.deepEqual(carriedBy("/x", "**a** *b* ==c==\n- [d](/e) [f](https://g.co)").sort(), ["mark accent", "mark bold", "mark italic", "mark link to page", "mark link to website", "mark list"]);
   assert.deepEqual(carriedBy("/x", "a\nb"), ["mark newline"]);
+  // A link in words says each kind of place, a new spot and an owner's own file among them.
+  for (const [href, tap] of [["/about", "page"], [`/about#${NEW_SPOT}`, "spot"], ["/?try-it", "demo"], ["tel:+13035550142", "phone"], ["mailto:a@b.co", "email"], ["upload:abcd1234", "file"], ["https://example.com", "website"], ["@booking", "booking"]]) assert.deepEqual(carriedBy("/x", `[d](${href})`), [`mark link to ${tap}`]);
 });

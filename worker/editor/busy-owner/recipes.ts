@@ -8,8 +8,10 @@ import { SOCIAL_NETWORKS, WEEKDAYS } from "../../../src/settings/business-facts.
 import { NOTICE_MAX } from "../../../src/settings/notice.ts";
 import { MAX_DOC_KEYS, itemKey } from "../../../src/edit-mode/doc-fields.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
+import { NEW_SPOT } from "../../../src/edit-mode/spots.ts";
 import type { NewItemField } from "../../../src/edit-mode/new-item.ts";
 import type { EditorField, SectionChoice } from "../edit-mode/drafts.ts";
+import type { PlaceKind } from "../edit-mode/own-rules.ts";
 import { tapKeyOf } from "../edit-mode/tap-keys.ts";
 import type { ListView } from "../edit-mode/lists.ts";
 import type { Player } from "./player.ts";
@@ -87,21 +89,30 @@ const buttons: Recipe = async (player) => {
   }
 };
 
-/** Every section's row of buttons filled, each button sent to another kind of place, and the two of a row changed over. */
-const buttonRows: Recipe = async (player) => {
-  const pages = player.pages();
+interface Place {
+  kind: PlaceKind;
+  to: () => Promise<{ href: string }> | { href: string } | { spot: { page: string; block: number } };
+}
+/** One of every kind of place this site has for a button or a link in words. */
+async function placesOf(player: Player): Promise<Place[]> {
   const spots = (await player.state("/")).linkTo?.spots ?? [];
   const spot = spots.find((entry) => entry.page !== "/") ?? spots[0];
-  const places: { kind: string; to: () => Promise<Record<string, unknown>> | Record<string, unknown> }[] = [
-    { kind: "page", to: () => ({ href: pages[1] ?? "/" }) },
+  return [
+    { kind: "page", to: () => ({ href: player.pages()[1] ?? "/" }) },
     { kind: "phone", to: () => ({ href: "tel:+13035550142" }) },
     { kind: "email", to: () => ({ href: "mailto:hello@example.com" }) },
     { kind: "website", to: () => ({ href: "https://www.example.com/tickets?day=friday" }) },
     { kind: "file", to: async () => ({ href: await player.pdf() }) },
-    ...(spot ? [{ kind: "spot", to: () => ({ spot: { page: spot.page, block: spot.block } }) }] : []),
-    ...(player.allow.tryIt ? [{ kind: "demo", to: () => ({ href: "/?try-it" }) }] : []),
-    ...(player.allow.bookingLink ? [{ kind: "booking", to: () => ({ href: "@booking" }) }] : []),
+    ...(spot ? [{ kind: "spot", to: () => ({ spot: { page: spot.page, block: spot.block } }) } as const] : []),
+    ...(player.allow.tryIt ? [{ kind: "demo", to: () => ({ href: "/?try-it" }) } as const] : []),
+    ...(player.allow.bookingLink ? [{ kind: "booking", to: () => ({ href: "@booking" }) } as const] : []),
   ];
+}
+
+/** Every section's row of buttons filled, each button sent to another kind of place, and the two of a row changed over. */
+const buttonRows: Recipe = async (player) => {
+  const pages = player.pages();
+  const places = await placesOf(player);
   let turn = 0;
   for (const path of pages) {
     for (const start of ((await player.state(path)).lists ?? []).filter((entry) => entry.row)) {
@@ -129,7 +140,8 @@ const buttonRows: Recipe = async (player) => {
   }
   // The section's own button may go to a spot too.
   const own = (await fieldsOn(player, "/")).find(isButton);
-  if (own && spot) await player.set("/", `${own.at.slice(0, -"/label".length)}/href`, null, { spot: { page: spot.page, block: spot.block } });
+  const spot = await places.find((place) => place.kind === "spot")?.to();
+  if (own && spot && "spot" in spot) await player.set("/", `${own.at.slice(0, -"/label".length)}/href`, null, spot);
 };
 
 /** Every button of every row taken out. */
@@ -145,24 +157,38 @@ const bareButtons: Recipe = async (player) => {
   }
 };
 
-/** Every mark a field's words may carry, in a few of each design's fields: the rest keep the long words they have. */
+/** What the linked words say, for each kind of place. */
+const LINK_WORDS: Readonly<Record<PlaceKind, string>> = { page: "the other page", spot: "that part", demo: "the demo", phone: "our number", email: "our email", file: "the price list", website: "the maker's guide", booking: "a free time" };
+
+/** Every mark a field's words may carry, in a few of each design's fields: the rest keep the long words they have. A long text's two links go to the next two kinds of place. */
 const formats: Recipe = async (player) => {
   const seen = new Map<string, number>();
   const pages = player.pages();
-  const other = pages[1] ?? "/";
+  const places = await placesOf(player);
+  let turn = 0;
   for (const path of pages) {
     for (const block of (await player.outline(path)).blocks) {
       for (const field of block.fields) {
         if (field.kind !== "text" || !field.format?.length || field.max < 24) continue;
         const kind = `${block.type} ${field.pointer.replace(/\/\d+(?=\/|$)/g, "/*")}`;
         seen.set(kind, (seen.get(kind) ?? 0) + 1);
-        if ((seen.get(kind) ?? 0) > 2) continue;
         const has = (mark: NonNullable<typeof field.format>[number]): boolean => field.format?.includes(mark) === true;
+        const isLong = has("list") && field.max >= 130;
+        // A few of each kind, but not before words have linked to every kind of place.
+        if ((seen.get(kind) ?? 0) > 2 && !(isLong && turn < places.length)) continue;
         const short = ["Warm", has("accent") ? "==bread==" : has("italic") ? "*bread*" : "bread", has("bold") ? "**daily**" : "daily"].join(" ");
-        const long = `${short}. See [the other page](${other}) or [the maker's guide](https://www.example.com/guide).\nA line of its own.\n- the first thing\n- the **second** thing`;
+        let spot: { page: string; block: number } | undefined;
+        const links: string[] = [];
+        for (const place of isLong ? [places[turn % places.length], places[(turn + 1) % places.length]] : []) {
+          const to = await place.to();
+          if ("spot" in to) spot = to.spot;
+          links.push(`[${LINK_WORDS[place.kind]}](${"spot" in to ? `${to.spot.page}#${NEW_SPOT}` : to.href})`);
+        }
+        if (isLong) turn += 2;
+        const long = `${short}. See ${links.join(" or ")}.\nA line of its own.\n- the first thing\n- the **second** thing`;
         // What a visitor reads of the long one is about 110 letters.
-        const words = !has("list") ? short : field.max >= 260 ? `${wordsFor(player.seed(), field.max - 130, { long: true })} ${long}` : field.max >= 130 ? long : short;
-        await player.set(path, `/blocks/${block.index}/content${field.pointer}`, words, { kind: "text" });
+        const words = !isLong ? short : field.max >= 260 ? `${wordsFor(player.seed(), field.max - 130, { long: true })} ${long}` : long;
+        await player.set(path, `/blocks/${block.index}/content${field.pointer}`, words, { kind: "text", ...(spot ? { spot } : {}) });
       }
     }
   }
