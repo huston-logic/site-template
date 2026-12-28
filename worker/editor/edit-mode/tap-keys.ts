@@ -74,14 +74,14 @@ export const FAMILY_TAPS: Readonly<Record<keyof typeof POINTER_FAMILIES, readonl
 
 /**
  * Taps told apart by what they carry (build 13): a row of buttons goes through the list actions, a place through a button's link, a mark
- * through the words, the menu through a page's own fields, and what was taken out in an earlier publish through the item actions.
+ * through the words (a link once for each kind of place, as a button), the menu through a page's own fields, and what was taken out in an earlier publish through the item actions.
  */
 export const CARRIED_TAPS = {
   button: ["button add", "button move", "button remove"],
   place: PLACE_KINDS.map((kind) => `goes to ${kind}`),
   menu: ["menu in", "menu out", "menu move"],
   item: ["item put back"],
-  mark: ALL_MARKS.flatMap((mark) => (mark === "link" ? ["mark link to a page", "mark link to a website"] : [`mark ${mark}`])),
+  mark: ALL_MARKS.flatMap((mark) => (mark === "link" ? PLACE_KINDS.map((kind) => `mark link to ${kind}`) : [`mark ${mark}`])),
 } as const;
 
 /** The taps a saved value carries besides the field it is in: where a button goes, and the marks and links in words. */
@@ -90,7 +90,7 @@ export function carriedBy(pointer: string, value: unknown, spot = false): string
   if (typeof value !== "string") return [];
   const kinds = (tokens: readonly Token[]): string[] => tokens.flatMap((token) => (token.kind === "list" ? ["list", ...token.items.flatMap(kinds)] : token.kind === "link" ? kinds(token.children) : [token.kind === "break" ? "newline" : token.kind]));
   const marks = kinds(tokenize(value, ALL_MARKS)).filter((kind) => kind !== "text" && kind !== "placeholder");
-  return [...new Set([...marks.map((mark) => `mark ${mark}`), ...linksInWords(value).map((href) => (/^https:/i.test(href) ? "mark link to a website" : "mark link to a page"))])];
+  return [...new Set([...marks.map((mark) => `mark ${mark}`), ...linksInWords(value).map((href) => `mark link to ${placeKindOf(href)}`)])];
 }
 
 /** Every tap the draft code takes. */

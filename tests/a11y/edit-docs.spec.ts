@@ -138,7 +138,7 @@ test("the showcase marks a team member's photo as the document's, and shows the 
   if (has("team")) await expect(photo.first()).toBeAttached();
   else await expect(photo).toHaveCount(0);
   await expect(page.locator('[data-block="business-details"] [data-hl-doc]')).toHaveCount(0);
-  await expect(page.locator('[data-block="business-details"][data-hl-b] [data-hl-f]:not([data-hl-f="/heading"])')).toHaveCount(0);
+  await expect(page.locator('[data-block="business-details"] [data-hl-f]:not([data-hl-f="/heading"])')).toHaveCount(0);
 });
 
 test.describe("documents in try-it mode, at 390 wide", () => {

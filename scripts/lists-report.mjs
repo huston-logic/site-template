@@ -2,7 +2,7 @@
 // in Edit mode (the rule in docs/BLOCKS.md, "Repeated items are a list"). Three kinds of finding:
 //   numbered fields   a block definition with fields named step1, step2 ... (the same word and a number);
 //   lists of words    a list field whose items are plain text, photos or any other single value, not an object (never a collection's);
-//   after a build     repeated sibling elements in the /blocks showcase whose marks (data-hl-f) carry no list index, which is how a
+//   after a build     repeated sibling elements in the showcase (/blocks and /blocks/rows) whose marks (data-hl-f) carry no list index, which is how a
 //                     block that draws its own repeats from fixed fields looks in the page.
 // A report, not a gate: it exits 0 once the definitions are read. The template's own blocks come out clean (a test checks).
 import { existsSync, readFileSync } from "node:fs";
@@ -158,10 +158,14 @@ export function renderReport({ numbered, values, repeats }) {
   return `${lines.join("\n")}`;
 }
 
+/** The showcase pages of a build: every section in every variant, and every section with a row of buttons. */
+const SHOWCASE_PAGES = [{ file: "blocks.html", page: "/blocks" }, { file: "blocks/rows.html", page: "/blocks/rows" }];
+
 export async function run(outDir = join(process.cwd(), "out")) {
   const { registry } = await import("../src/blocks/definitions.ts");
   const showcase = join(outDir, "blocks.html");
-  const repeats = existsSync(showcase) ? findUnindexedRepeats(readFileSync(showcase, "utf8"), "/blocks") : [];
+  // The button rows are drawn on a showcase page of their own.
+  const repeats = SHOWCASE_PAGES.flatMap(({ file, page }) => (existsSync(join(outDir, file)) ? findUnindexedRepeats(readFileSync(join(outDir, file), "utf8"), page) : []));
   process.stdout.write(renderReport({ numbered: findNumberedFields(registry), values: findValueLists(registry), repeats }));
   if (!existsSync(showcase)) process.stdout.write("(No build found: the showcase check was skipped. Run npm run build first.)\n");
   return 0;

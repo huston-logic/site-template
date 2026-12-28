@@ -188,6 +188,8 @@ export interface TappableText {
   label: string;
   /** Finds it on the page that has the block (the first one). */
   selector: string;
+  /** The most letters it holds. */
+  max?: number;
 }
 
 type TextField = { label: string; required?: boolean; max?: number; word?: string };
@@ -197,7 +199,7 @@ const textFieldsOf = (block: string): [string, TextField][] => {
   return Object.entries(def.fields).flatMap(([name, field]) => (field.kind === "text" ? [[name, field as TextField] as [string, TextField]] : []));
 };
 
-const tappable = (block: string, pointer: string, field: TextField): TappableText => ({ block, pointer, label: ownerWord({ kind: "text", pointer, ...field }), selector: `[data-block="${block}"] [data-hl-f="${pointer}"]` });
+const tappable = (block: string, pointer: string, field: TextField): TappableText => ({ block, pointer, label: ownerWord({ kind: "text", pointer, ...field }), selector: `[data-block="${block}"] [data-hl-f="${pointer}"]`, max: field.max });
 
 /** The first text field of `block` that is required (a headline), or optional when `optional` (an introduction). */
 export function firstTextOf(block: string, optional = false): TappableText {
@@ -256,6 +258,8 @@ export const SECOND_LABEL = SECOND_TEXT.label;
 export const SECOND_LINKED: boolean = linkedTo(secondBlock);
 /** The type of the last section Home shows (the template's closing call to action). */
 export const HOME_LAST: string = String(homeBlocks.filter((b) => b.hidden !== true).at(-1)?.type);
+/** The words of the section just above that one: the last that can still be moved up, or not at all. */
+export const ABOVE_LAST: TappableText = firstTextOf(String(homeBlocks.filter((b) => b.hidden !== true).at(-2)?.type));
 /** Where that section sits on Home (0 is the top one), and its title as the sheet names it. */
 export const SECOND_INDEX = homeBlocks.indexOf(secondBlock);
 /** How the editor names a Home section: its own heading in quotes, cut at 40 letters. */
@@ -285,16 +289,35 @@ export const DESIGNED: { text: TappableText; now: string; others: string[] } | n
     })()
   : null;
 
-/** Another live page of this site: the first page file that is not Home and has a section with words. `name` is what the editor calls it (its menu name, else its title). */
+/** Another live page of this site: the first page file that is not Home or the blog (the editor's rig leaves the blog out) and has a section with words. `name` is what the editor calls it (its menu name, else its title). */
 interface PageFile { path?: string; title?: string; status?: string; menu?: { label?: string; places?: string[] }; blocks?: { type?: unknown }[] }
 const liveFiles = readdirSync("src/content/pages")
   .filter((file) => file.endsWith(".json"))
   .map((file) => ({ ...(JSON.parse(readFileSync(`src/content/pages/${file}`, "utf8")) as PageFile), file }))
   .filter((file) => file.status === "live" && typeof file.path === "string");
-const otherFile = liveFiles.find((file) => file.path !== "/" && typeof file.blocks?.[0]?.type === "string" && textFieldsOf(file.blocks[0].type as string).some(([, f]) => f.required !== false));
+const otherFile = liveFiles.find((file) => file.path !== "/" && file.path !== "/blog" && typeof file.blocks?.[0]?.type === "string" && textFieldsOf(file.blocks[0].type as string).some(([, f]) => f.required !== false));
 if (!otherFile) throw new Error("The specs need a second live page with a section that has words, besides Home.");
 export const OTHER_PAGE = { file: `src/content/pages/${otherFile.file}`, path: otherFile.path as string, name: otherFile.menu?.label ?? otherFile.title ?? (otherFile.path as string), text: firstTextOf(otherFile.blocks?.[0]?.type as string) };
-/** The address pattern of that page, as a RegExp that allows a trailing slash. */
+/** Whether any of this site's pages holds a picture under /images/ (the template's pages hold none), so "Change a photo" is among its jobs. */
+export const HAS_PHOTOS: boolean = /"(?:src|image)":\s*"\/images\//.test(pagesText);
+
+/**
+ * A job that adds to a list on a page: a question where a live page has a list of questions (the template's /services), else a
+ * service. `page` matches the address of the page with that list; `from` is a live page without it, to start on.
+ */
+export const ADD_JOB: { id: string; page: RegExp; from: string; button: RegExp } = (() => {
+  const serves = (need: "faq" | "services") => (type: unknown) => type === need || registry.find((d) => d.type === type)?.serves?.includes(need) === true;
+  // Home first: it is the first page the editor looks on.
+  const pages = [...liveFiles].sort((a, b) => Number(b.path === "/") - Number(a.path === "/"));
+  const need = pages.some((file) => file.blocks?.some((block) => serves("faq")(block.type))) ? "faq" : "services";
+  const has = (file: PageFile): boolean => file.blocks?.some((block) => serves(need)(block.type)) === true;
+  const on = pages.find(has);
+  const without = pages.find((file) => !has(file));
+  if (!on || !without) throw new Error("The specs need a list of questions or services on a live page, and a live page without it.");
+  const at = on.path === "/" ? "/" : `${asText(on.path as string)}/?`;
+  return { id: need === "faq" ? "question-answer" : "services", page: new RegExp(`^https?://[^/]+${at}(?:[?#].*)?$`), from: without.path as string, button: need === "faq" ? /^Add a question/ : /^Add a service/ };
+})();
+/** The address pattern of OTHER_PAGE, as a RegExp that allows a trailing slash. */
 export const otherPageUrl = (suffix = ""): RegExp => new RegExp(`${OTHER_PAGE.path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/?${suffix}$`);
 
 /** A live page other than Home that both the header's menu and the footer's link to; null on a site with none, or whose menu is code. */
@@ -333,6 +356,8 @@ export const NEW_PAGE_HEADLINE: TappableText = firstTextOf(newPageFirst ? newPag
 
 /** The Home page's first section is the first thing on the page: the headline the specs tap, wherever the site puts it. */
 export const headline = (page: Page): Locator => page.locator(HEADLINE.selector).first();
+/** The headline of a page the specs make, or of the sample page: their top section is the library's hero, whatever this site's Home opens with. */
+export const demoHeadline = (page: Page): Locator => page.locator(firstTextOf("hero").selector).first();
 
 /**
  * The demo's "Make this headline shorter" sample: a placeholder headline gets the prepared words; real words are cut at a word to

@@ -146,6 +146,11 @@ test("a component used only by the FAQ block maps to pages using faq and /blocks
   assert.deepEqual(routes(change(["M", "src/components/hl/Accordion.tsx"])), ["/blocks", "/services"]);
 });
 
+test("a section's change is also photographed on the page of button rows, where the site has one", () => {
+  const found = affectedPages({ files: change(["M", "src/components/hl/Accordion.tsx"]), sources, pageRoutes, allRoutes: [...allRoutes, "/blocks/rows"], pagesHead: pagesBefore, pagesBase: pagesBefore });
+  assert.deepEqual(found.map((p) => p.route), ["/blocks", "/blocks/rows", "/services"]);
+});
+
 const withVideoGrid = { ...pagesBefore, "/about": live("hero", "video-grid") };
 const routesWith = (files) => pages(files, withVideoGrid, withVideoGrid).map((p) => p.route);
 

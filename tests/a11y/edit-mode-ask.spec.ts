@@ -109,7 +109,7 @@ test("a change comes back as a draft on the page, and Drop last ask puts the ori
   await expect(headline(page)).toHaveAttribute("data-hl-changed", "draft");
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(headline(page)).toBeFocused();
-  await expect(bar.getByText("Changed: headline on Home, not yet published.")).toBeAttached();
+  await expect(bar.getByText(`Changed: ${HEADLINE_LABEL.toLowerCase()} on Home, not yet published.`)).toBeAttached();
   await axeClean(page);
 
   await fromChanges(page, "Drop last ask", touch);

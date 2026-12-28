@@ -116,6 +116,8 @@ function reachablePages(path, sources, pageRoutes) {
 const NO_VISUAL_EFFECT = /^(?:docs|scripts|tests|\.github|\.claude|worker)\/|\.md$|\.test\.(?:ts|mjs)$|^src\/lib\/routes\.ts$|^src\/forms\/registry\.generated\.ts$/;
 const BLOCK_CODE = /^src\/(?:blocks|site-blocks)\//;
 export const SHOWCASE_ROUTE = "/blocks";
+/** The showcase's page of button rows and marks in words, photographed with it when the build has it. */
+export const ROWS_ROUTE = "/blocks/rows";
 export const BLOG_ROUTE = "/blog";
 /** Files that restyle or relabel every page: the settings files and the files generated from brand.json. */
 const WHOLE_SITE_FILES = [...rules.settingsFiles, ...rules.generatedFiles];
@@ -214,6 +216,7 @@ export function affectedPages({ files, sources, pageRoutes = {}, allRoutes, page
       for (const route of new Set([...uses(pagesHead), ...uses(pagesBase)])) mark(route, `${path} changed (this page uses the "${type}" block)`);
     }
     mark(SHOWCASE_ROUTE, `${path} changed (the block showcase shows every block)`);
+    if (allRoutes.includes(ROWS_ROUTE)) mark(ROWS_ROUTE, `${path} changed (the block showcase draws every button row)`);
   };
   // The catalog page: every page, now or before, that holds a catalog block. Its pieces are pages at <catalog page>/<slug>.
   const holders = (pages) => Object.keys(pages).filter((route) => pages[route].types.includes(CATALOG_BLOCK));

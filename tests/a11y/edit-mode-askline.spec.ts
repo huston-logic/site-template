@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, openSheet, order, ownerSession, SECOND_LINKED, SECOND_TEXT, sheet, tile, type OwnerRig, openAsk, startWords } from "./edit-sheet-support";
+import { ABOVE_LAST, activate, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, openSheet, order, ownerSession, SECOND_LINKED, SECOND_TEXT, sheet, tile, type OwnerRig, openAsk, startWords } from "./edit-sheet-support";
 
 // Ask from anywhere (Edit mode, build 11): one line, on the Ask screen of whatever was tapped (build 12), signed in as the owner, at 390 wide on a
 // phone and at 1280 on a desktop. The built site, every /owner/** request answered by the real Worker routes over the editor's fakes,
@@ -96,7 +96,7 @@ test("a tap, then an ask about it: the fake AI sees which field was tapped, and 
   await l.box.fill("make this shorter");
   await activate(page, l.send, touch);
   await expect(headline(page)).toHaveText("A shorter headline");
-  await expect(bar.getByText("Changed: headline on Home, not yet published.")).toBeAttached();
+  await expect(bar.getByText(`Changed: ${HEADLINE_LABEL.toLowerCase()} on Home, not yet published.`)).toBeAttached();
 
   expect(posted).toHaveLength(1);
   expect(posted[0]).toMatchObject({ page: "/", block: 0, ask: "make this shorter", answering: false });
@@ -128,8 +128,8 @@ test("a small ask applies at once with the note, and Undo takes it back", async 
   else await line(page).box.press("Enter");
   await expect(sheet(page)).toBeHidden();
   await expect(headline(page)).toHaveText("A shorter headline");
-  await expect(bar.getByText("Changed: headline on Home, not yet published.")).toBeAttached();
-  const undo = bar.getByRole("button", { name: /^Undo: headline on Home$/ });
+  await expect(bar.getByText(`Changed: ${HEADLINE_LABEL.toLowerCase()} on Home, not yet published.`)).toBeAttached();
+  const undo = bar.getByRole("button", { name: `Undo: ${HEADLINE_LABEL.toLowerCase()} on Home`, exact: true });
   await expect(undo).toBeVisible();
   await activate(page, undo, touch);
   await expect(headline(page)).toHaveText(original);
@@ -288,12 +288,11 @@ test("with no way to listen the microphone says to use the keyboard's, and a rea
   await expect(headline(page)).not.toHaveText("A shorter headline");
 });
 
-test("Move this down from the line says why when the section cannot move (the template's Home has a hero and a closing section that stay put), and costs nothing", async ({ page, context, browserName }, testInfo) => {
+test("Move this down from the line says why when the section cannot move (the closing section stays last), and costs nothing", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const { rig } = await start(page, context, browserName, touch);
   const before = await order(page);
-  const second = page.locator(SECOND_TEXT.selector).first();
-  await openAsk(page, second, touch);
+  await openAsk(page, page.locator(ABOVE_LAST.selector).first(), touch);
   await line(page).box.fill("move this down");
   await activate(page, line(page).send, touch);
   // The reason is the Section screen's own for its Move down button, said in the line; no AI is asked and nothing moves.

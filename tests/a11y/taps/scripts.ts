@@ -230,6 +230,11 @@ export const SCRIPTS: Record<string, JobScript> = {
   "menu-links": async (d, page) => {
     const link = page.locator("footer nav a").first();
     await d.tap(link);
+    if (siteConfig.fixedMenu) {
+      await expect(press(page, "Go to this page")).toBeVisible();
+      await expect(press(page, "Change its name in the menu")).toHaveCount(0);
+      throw new CannotDo("This site's menu is code, so the editor has nothing to rename it with.");
+    }
     await d.tap(press(page, "Change its name in the menu"));
     await d.type("Our bakery", { replace: true });
     await d.tap(press(page, "Save"));
@@ -263,6 +268,11 @@ export const SCRIPTS: Record<string, JobScript> = {
   "logo-colors": async (d, page) => {
     await quick(d, page);
     await d.tap(press(page, "Style"));
+    if (siteConfig.fixedBrand) {
+      await expect(sheet(page).getByText("Your brand is set by Huston Logic.")).toBeVisible();
+      await expect(sheet(page).getByRole("button", { name: /Try the look/ })).toHaveCount(0);
+      throw new CannotDo("This site's brand is set by Huston Logic.");
+    }
     await d.tap(sheet(page).getByRole("button", { name: /Try the look/ }).first());
   },
   // The title for search (the part named first). The job puts the cursor in the box.
