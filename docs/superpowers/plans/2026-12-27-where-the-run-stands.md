@@ -72,3 +72,182 @@ Things the main session must not lose are in the scratchpad file `followups.md` 
   is pushed as `claude/<name>` before any stop.
 - A builder a usage limit stopped is resumed with a message, not replaced: its worktree holds its work.
 - Usage is the limit, not the machine: five or six builders at once ran the 5-hour window dry at midday.
+
+## Paused at 01:58 UTC, 28 December (Grant asked: pause until 9:51 pm Pacific, 05:51 UTC, when the usage limit resets)
+
+A wake-up is scheduled for 05:51 UTC (and the older one at 05:57). The hourly check-ins before that are turned off. On waking:
+check each pull request below, resume each builder from its report, then schedule check-ins for the next five hours again.
+
+**Pull requests**
+- Template: #152, #153, #154, #155 (Mac Chrome) merged. Open: none. Branches waiting: `claude/b13-taps` (the tap features with Build it
+  for me; integrator), `claude/b13-pr5a` at 4754405 (ask for anything, the Worker; done), `claude/b13-pr5b` (its screens; in progress),
+  `claude/b13-phone-copy` (new, below).
+- hustonlogic.com: **#141** (part A port) open, queued to merge itself; first GitHub run in progress when paused; Lighthouse and job
+  times never run before. It deploys the live site when it merges. **#140** (questionnaire) green on the old main, not queued; after
+  141 merges it needs the work in the brief below.
+- Dylan's site: **#46** open, queued; all green except `lighthouse` (busy copy 0.75 to 0.87 on three service pages). Cause confirmed:
+  an owner's hero photo has no phone-sized copy. Needs the phone copy from the template, then the port (flag the hero image fields;
+  also the home hero stretches a landscape upload: its picture has no object-fit).
+- Jewelry site: **#30** fully green at ec356845 (the busy owner's scans now run in the `check` job: 8 min 40 s on GitHub). Never queue
+  it. Its builder was porting template #154 and the Mac fix on top; if unfinished, the work is on `claude/port-154-wip`, not on the
+  pull request's branch. Then update the pull request's text (preview link, what changed) and tell Grant the order: #29 first.
+
+**The phone copy (new template work)**: design at `docs/superpowers/specs/2026-12-28-phone-copy-for-uploads-design.md` on
+`claude/b13-phone-copy` (built on taps 961680b). An image field may say `phoneCopy: true`; an upload published there also gets
+`<id>-small.webp` (800 wide), made at upload; `photoFile()` returns it as `small`. Builder a01616e4d11128745 (Opus) had just started.
+After it: a review workflow, a pull request once taps has merged (merge main in first), then ports to the three sites.
+
+**Asks**: on 5a's c3f5c07 files two fresh rounds gave plans 5/5 twice, small asks 58/58 and 57/58 (case 46 once answered with a value a
+strict tool cannot return; the judge now calls that `redo`, and the words for size and reach are clearer, 4754405). The two rounds
+that count run after 5a + 5b + taps are merged together (Haiku for the 58 small asks, Sonnet for the 5 plans, each ask twice).
+
+**Builders to resume** (SendMessage): integrator a68992c045640ae6d (report `b13-taps.md`), B5b ad82bce173d537da7 (`b13-pr5b.md`),
+jewelry a7e58017042b2fb40 (`port-a-jcs.md`), phone copy a01616e4d11128745 (`b13-phone-copy.md`). Done: B5a a0c79f40cd3be5b5b,
+hustonlogic port a7ba9055f284ca1e4, Dylan's port ade7023b24e8ea56b. Reports are in the scratchpad `reports/` folder if it survived;
+each builder was told to write "Where I stopped" at the top of its report and to push.
+
+**Order from here**: taps pull request (review workflow, full check, open, queue) and send Grant the setup list below the moment it
+merges; hustonlogic: 141 merges, then 140 (brief below), then the taps port so the one real build can run when Grant says his setup is
+done; phone copy pull request and its ports (unblocks Dylan's 46); PR 5 (5a + 5b on taps, two clean rounds of asks), PR 7 (proof
+round); build 13 ports to Dylan's and the jewelry site, everything off; the film; STATUS in all four repos; the final summary.
+
+**Unanswered question to Grant**: should the jewelry site's "payment stuck" alert be sent from the site's sending address
+(`contact.sendFromEmail`) instead of `siteEmail`? It is one line in `worker/payments/finish.ts` on its live main; it needs its own
+pull request and his yes.
+
+### Kept here in case the scratchpad is lost: Grant's setup list (send when the taps pull request merges)
+
+# Build it for me: your setup for hustonlogic.com (about 10 minutes)
+
+DRAFT. Send when the template's taps pull request merges. Before sending: re-copy the three files to `claude/big-ask-setup` if the review
+changed any workflow file, and re-check every SHA below against them.
+
+Nothing here costs money until a build runs (about $2 to $5 a build, an estimate nobody has measured yet), apart from a test message of a
+fraction of a cent on each change to `main`.
+
+## 1. Make a key just for this (Anthropic, 2 minutes)
+
+A key is a password a program uses to call the AI. Its own workspace keeps its bill apart and gives it its own limit.
+
+1. Open https://platform.claude.com and sign in.
+2. **Settings**, **Workspaces**, **Create workspace**. Name: `Site builds`.
+3. In that workspace: **Limits**, set a monthly spend limit. Suggested: `$50`.
+4. **API keys**, **Create key**. Name: `site-builds`. Workspace: `Site builds`. Copy the key; it is shown once.
+
+(The menu names on that site can change; I could not check them from here.)
+
+## 2. Give the key to GitHub (1 minute)
+
+1. Open https://github.com/ghuston/huston-tech-website/settings/secrets/actions
+2. **New repository secret**.
+3. Name: `ANTHROPIC_API_KEY`
+4. Secret: paste the key. **Add secret**.
+
+The key goes nowhere else: not in the site, not in Cloudflare, not in this chat.
+
+## 3. Set two variables (1 minute)
+
+1. Open https://github.com/ghuston/huston-tech-website/settings/variables/actions
+2. **New repository variable**, twice:
+
+| Name | Value |
+|---|---|
+| `EDITOR_BOT_LOGIN` | `huston-logic-editor[bot]` |
+| `BIG_ASKS` | `on` |
+
+## 4. Copy three files in (3 minutes, your Mac's terminal, in the site's folder)
+
+The files are ready on the branch `claude/big-ask-setup`, with nothing to fill in. Each command, one at a time:
+
+git switch main
+git pull --ff-only
+git switch -c chore/big-ask-workflows
+git fetch origin claude/big-ask-setup
+git show origin/claude/big-ask-setup:docs/proposals/big-ask-files/big-ask.yml.proposed > .github/workflows/big-ask.yml
+git show origin/claude/big-ask-setup:docs/proposals/big-ask-files/big-ask-ready.yml.proposed > .github/workflows/big-ask-ready.yml
+git show origin/claude/big-ask-setup:docs/proposals/big-ask-files/design-review.yml.proposed > .github/workflows/design-review.yml
+node .claude/hooks/selftest.mjs      (last line must say "All N passed")
+git add .github/workflows/big-ask.yml .github/workflows/big-ask-ready.yml .github/workflows/design-review.yml
+git commit -m "Build it for me: the three workflow files"
+git push -u origin chore/big-ask-workflows
+
+Then tell me "pushed". I open the pull request and queue it to merge when green.
+
+The tools those files use, each pinned to one exact version by its commit SHA:
+
+| Tool | SHA | Version |
+|---|---|---|
+| `anthropics/claude-code-action` | `bbf0250c9672175517039bce8e01e0ec1dfc7b23` | v1.0.298 |
+| `actions/checkout` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | v7.0.1 |
+| `actions/setup-node` | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | v7.2.0 |
+| `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | v7.0.2 |
+| `actions/download-artifact` | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | v8.0.2 |
+
+## 5. After it merges
+
+- Under **Actions** on GitHub, a run named **big-ask-ready** should go green. If it is red, open it: one line says what is wrong (it never
+  prints a value). Fix that, then **Actions**, **big-ask-ready**, **Run workflow**.
+- The offer appears in your editor by itself, within about ten minutes of that green run, once the editor update is live on
+  hustonlogic.com (I will tell you when).
+
+## 6. The one real build (you tap, I watch)
+
+Only your signed-in editor can start a build, so this part is yours:
+
+1. Open https://hustonlogic.com/owner, **Edit this site**, **Quick changes**.
+2. Type: `a section that shows three prices as cards`
+3. Under the answer, press **Build it for me** (it says "1 of your 2 this month").
+4. Tell me you pressed it. I watch GitHub from there and report each step. Expect 10 to 40 minutes.
+
+
+### Kept here in case the scratchpad is lost: the brief for hustonlogic.com pull request 140
+
+# Brief: bring pull request 140 (the questionnaire at /start) onto the new main of hustonlogic.com
+
+You are an Opus subagent. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and
+`Claude-Session: https://claude.ai/code/session_01AZUwJzHWW499KfkDGrcumi`.
+
+## Where
+- Worktree `/home/user/wt/hl-start`, branch `claude/start-questionnaire-1` (pull request 140 on `ghuston/huston-tech-website`, green
+  and unmerged on the old main). `node_modules` is in place: never `npm install` or `npm ci`.
+- This site is LIVE and takes real contact messages. Work only in that folder; never `cd` elsewhere (absolute paths, `git -C`). Never
+  touch `.github/workflows` or `.claude/`. Never push to `main`. No new dependency. No change to the questionnaire's words or to what a
+  visitor sees: this task is plumbing only.
+- The machine is shared and slow. Never judge by time.
+
+## What happened
+Pull request 141 (the template's 152 to 154: no test may depend on the site's own content; the busy owner; a stopped change) merged
+into `main`. Pull request 140 was written before it and now has two problems a reviewer measured:
+
+1. **Three conflicts with `main`.** `scripts/config-rules.mjs` in two places (keep both sides: the port's `agencyEmailProblems` and
+   `configWarnings`, and this branch's `startProblems`), the imports of `worker/index.ts`, and `docs/HOSTING.md` (the row for rate
+   limiter 2103 must not say the editor is off: it is on).
+2. **Its tests read the site's own content**, which the port now forbids and the busy owner changes: `worker/site-start-files.test.ts`
+   (lines 26, 27 and 114 at the time of review) expect the public email from `src/content/business.json`, and `worker/site-start-http.ts`
+   reads `PUBLIC_EMAIL`. After the merge, `src/content/no-content-pins.test.ts` and the busy owner (`scripts/owner-edits.test.mjs`, and
+   the slow stage on GitHub) will fail on them.
+
+## Do
+1. `git fetch origin main`, then `git merge --no-edit origin/main` in the worktree (a merge, never a rebase: the branch is public).
+   Resolve the three conflicts as above. Read each resolved file whole afterwards.
+2. Move the questionnaire's tests off the live content: a test uses its own fixture value (an obviously fake address) passed in the way
+   the ported tests do it (read how `worker/site-contact.test.ts` and `worker/site-forms.test.ts` on the new main get their settings, and
+   `src/settings/owner-writable.ts` with `src/content/no-content-pins.test.ts` for the rule). The code keeps reading the real setting at
+   run time; only the tests stop expecting its value. If a test must still ask that the site's content is valid, it may, without naming
+   a value.
+3. Run, and fix at the cause until each passes: `npm run check:fast`; then `npm run check:busy -- --stage checks` (the busy owner makes
+   every owner edit in two copies and runs the checks on each: it will change the public email, the business name, hours and the
+   announcement, add pages and archive pages; the questionnaire's page, route and Worker handler must survive all of it). If the busy
+   owner can archive, rename or break `/start` in a way that stops the questionnaire, say so plainly: that is a finding, not something
+   to hide from the check.
+4. Anything the port added that the questionnaire must now follow: the snapshot (`npm run check:snapshot` says the editor is on, so it
+   compares nothing here), `AGENTS.md` (this branch adds its own paragraph: keep both), the rate limiter ids and `wrangler.jsonc`
+   (run `npm run sync:config` and confirm it changes nothing unexpected; say exactly what it changed).
+5. A production build compared with `origin/main`'s: only the questionnaire's own pages and scripts may differ.
+6. Commit (small, clear messages), push the branch. Do not queue the merge and do not edit the pull request's text: hand me what to add
+   to it.
+
+## Hand back
+Write `/tmp/claude-0/s/762986086811/scratchpad/reports/hl-140-after-port.md`: the conflicts and how each was resolved; every test that
+changed and why; the results with counts; what the busy owner did to the questionnaire; what was not run. Then six lines.
+
