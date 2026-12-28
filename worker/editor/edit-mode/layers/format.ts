@@ -289,6 +289,17 @@ export const FORMAT_SCRIPT = String.raw`
     renderText(box, raw);
     return fmSignature(fmRead(box)) === fmSignature(lines) ? raw : null;
   }
+  /* Why the words in a typing area would show their marks to a visitor (bold and italic with no space between, a star among bold words), or "".
+     Stars typed as marks only make the words shorter, so they pass. */
+  function fmLeak(node) {
+    var lines = fmRead(node);
+    var letters = lines.reduce(function (n, l) { return n + l.cells.length; }, lines.length - 1);
+    if (HLMarks.plainText(fmRaw(lines, longText(node))).length <= letters) return "";
+    var holds = function (test) { return lines.some(function (l) { return l.cells.some(test); }); };
+    if (holds(function (c) { return c.h && /[\[\]]/.test(c.ch); })) return "Take the square brackets out of the linked words, then press Done.";
+    if (holds(function (c) { return c.m === "a" && (c.h || c.ch === "="); })) return "Turn Accent off for the words with a link or an equals sign, then press Done.";
+    return "Put a space between the bold and italic words, or take the star out of them, then press Done.";
+  }
   function fmShow(node, raw, a, b) {
     renderText(node, raw);
     node.focus({ preventScroll: true });
