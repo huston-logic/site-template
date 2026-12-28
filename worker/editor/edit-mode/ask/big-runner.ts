@@ -88,7 +88,10 @@ export interface BigRunnerDeps {
 export function createBigRunner({ github, config, kv, now, selfServe, fetch: given, notify }: BigRunnerDeps): BigBuildRunner {
   const doFetch = given ?? fetch;
   const required = [...new Set([...(config.requiredChecks ?? DEFAULT_REQUIRED_CHECKS), ...(selfServe ? [SELF_SERVE_CHECK] : [])])];
-  const ignored = (name: string): boolean => config.ignoredChecks.some((entry) => name === entry || name.startsWith(`${entry}:`) || name.startsWith(`${entry} `));
+  // `ignoredChecks` is for an owner's ordinary change. On a build's branch change-scope reads the code the build wrote (check-change-scope.mjs
+  // --big-ask), so it always counts here.
+  const readsBuilds = (name: string): boolean => name === "change-scope" || name.startsWith("change-scope:") || name.startsWith("change-scope ");
+  const ignored = (name: string): boolean => !readsBuilds(name) && config.ignoredChecks.some((entry) => name === entry || name.startsWith(`${entry}:`) || name.startsWith(`${entry} `));
   const ready = createBigReady({ github, now, review: required.includes(REVIEW_CHECK) });
   const minutesSince = (iso: string | undefined): number => (iso === undefined ? 0 : (now().getTime() - Date.parse(iso)) / 60_000);
   const previewOrigin = (id: string): string => `https://build-ask-${id}-${config.workerName}.${config.workersSubdomain}.workers.dev`;
@@ -141,8 +144,7 @@ export function createBigRunner({ github, config, kv, now, selfServe, fetch: giv
   function told(id: string, rec: Rec): BigStatus {
     const again = waitsForMail(rec) ? { again: true as const } : {};
     if (rec.phase === "building") return { state: rec.running ? "building" : "queued" };
-    if (rec.phase === "ready") return { state: "ready", previewUrl: previewUrl(id, rec), ...again };
-    if (rec.phase === "accepted" || rec.phase === "held") return { state: "ready", previewUrl: previewUrl(id, rec), ...again };
+    if (rec.phase === "ready" || rec.phase === "accepted" || rec.phase === "held") return { state: "ready", previewUrl: previewUrl(id, rec), ...(rec.head ? { head: rec.head } : {}), ...again };
     return { state: rec.phase, ...again };
   }
   async function retried(id: string, rec: Rec): Promise<BigStatus> {
@@ -300,13 +302,14 @@ export function createBigRunner({ github, config, kv, now, selfServe, fetch: giv
       return retried(id, rec);
     },
 
-    async accept(id) {
+    async accept(id, head) {
       const rec = await load(id);
       if (rec.phase === "live") return { state: "merged" };
       if (rec.phase === "held") return { state: "held" };
       const again = rec.phase === "accepted";
       if (again && !selfServe) return { state: "accepted" };
-      if (!again && rec.phase !== "ready") return { state: "moved" };
+      // `head` is the commit whose preview the owner was shown; the timer, which only tries an accepted build again, has none.
+      if (!again && (rec.phase !== "ready" || head === undefined || head !== rec.head)) return { state: "moved" };
       const pull = await github.getPull(rec.pull ?? 0);
       if (pull?.merged) {
         await enter(id, rec, { phase: "live", next: "merged" }, again ? [] : ["accepted"]);

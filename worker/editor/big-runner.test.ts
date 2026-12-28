@@ -78,7 +78,8 @@ async function send<T = BigAnswer>(r: Rig, method: "GET" | "POST", path: string,
   return { status: response.status, body: (await response.json()) as T };
 }
 const look = (r: Rig) => send(r, "GET", "ask/big/status");
-const accept = (r: Rig) => send(r, "POST", "ask/big/accept");
+/** Presses Accept on the preview the owner's screen shows now, or on `head`, one it showed before. */
+const accept = async (r: Rig, head?: string) => send(r, "POST", "ask/big/accept", { head: head ?? (await current(r))?.head });
 const drop = (r: Rig) => send(r, "POST", "ask/big/drop");
 const current = async (r: Rig): Promise<BigNow | null | undefined> => (await send<{ ask: { build?: BigNow | null } }>(r, "GET", "status")).body.ask.build;
 const later = (r: Rig, minutes: number): void => void (r.t.now.value = new Date(r.t.now.value.getTime() + minutes * 60_000));
@@ -295,6 +296,21 @@ test("a build that stops after it was ready keeps its count and says so", async 
   assert.equal(r.mails.at(-1)?.values.counted, true);
 });
 
+test("a build whose code the repository refused is never ready, whatever an ordinary change may ignore", async () => {
+  for (const name of ["change-scope", "change-scope: strict"]) {
+    const r = await rig();
+    assert.ok(r.t.config.ignoredChecks.includes("change-scope"));
+    const sha = await built(r, await start(r));
+    await look(r);
+    r.preview.commit = sha;
+    r.t.github.setChecks(sha, [...green(), { name, status: "in_progress", conclusion: null }]);
+    assert.equal((await look(r)).body.state, "checks", "still being read");
+    r.t.github.setChecks(sha, [...green(), { name, status: "completed", conclusion: "failure" }, { name: "change-report", status: "completed", conclusion: "failure" }]);
+    assert.equal((await look(r)).body.state, "failed");
+    assert.deepEqual(r.mails.map((mail) => [mail.kind, mail.values.reasons]), [["failed", [`a check failed: ${name}`]]]);
+  }
+});
+
 test("GitHub down during a look changes nothing, and the next look goes on", async () => {
   const r = await rig();
   const issue = await start(r);
@@ -335,6 +351,33 @@ test("Drop closes the pull request and the issue and deletes the branch, at any 
   await built(r, early);
   assert.equal((await look(r)).body.state, "none");
   assert.equal(r.t.github.pulls.length, 1);
+});
+
+test("Accept is for the commit the owner's screen showed, even after a look moved the build to a newer one", async () => {
+  for (const selfServe of [false, true]) {
+    const r = await rig({ selfServe });
+    const names = [...DEFAULT_REQUIRED_CHECKS, "big-ask-scope"];
+    const { issue, sha, pull } = await ready(r, names);
+    assert.equal((await current(r))?.head, sha);
+    const next = r.t.github.pushBuild(`build/ask-${issue}`, { ...BUILT, "public/images/late.webp": "x" });
+    assert.equal((await look(r)).body.state, "checks");
+    r.t.github.setChecks(next, green({}, names));
+    r.preview.commit = next;
+    const again = await look(r);
+    assert.deepEqual([again.body.state, again.body.message, again.body.head], ["ready", "Ready, and changed since the last preview. Open the new one before you accept.", next]);
+    assert.equal((await current(r))?.message, again.body.message);
+    // The first screen, still open: nothing is accepted, labelled or merged. Nor for an Accept that names no commit.
+    for (const body of [{ head: sha }, {}]) {
+      const refused = await send(r, "POST", "ask/big/accept", body);
+      assert.equal(refused.status, 409);
+      assert.equal(refused.body.message, "The preview changed after you opened it. Look at the new one before you accept.");
+      assert.equal((await look(r)).body.state, "ready");
+    }
+    assert.equal(r.t.github.pulls.find((entry) => entry.number === pull)?.merged, false);
+    assert.equal(kinds(r).includes("accepted"), false);
+    assert.equal((await accept(r, next)).status, 200);
+    assert.equal(r.t.github.pulls.find((entry) => entry.number === pull)?.merged, selfServe);
+  }
 });
 
 test("Accept takes only what the owner looked at", async () => {

@@ -8,7 +8,7 @@ import { ASK_MARKER, SIZE_TOOL } from "./edit-mode/ask/contract.ts";
 import { ASK_SCRIPT } from "./edit-mode/ask-script.ts";
 import { BIG_BUILD_SCRIPT } from "./edit-mode/layers/big-build.ts";
 import { EDIT_SCRIPT } from "./edit-mode/script.ts";
-import { MOCK_PREVIEW_URL, mockRunner, safePreviewUrl, type BigStatus, type MockRunner } from "./edit-mode/ask/big-build.ts";
+import { MOCK_HEAD, MOCK_PREVIEW_URL, mockRunner, safePreviewUrl, type BigStatus, type MockRunner } from "./edit-mode/ask/big-build.ts";
 import { accessToken, makeOwnerRig, RIG_SITE, toolReply, type OwnerRig } from "./edit-mode-rig.ts";
 import { seedFiles } from "./test-support.ts";
 
@@ -39,7 +39,7 @@ test("off (perMonth 0): the say-back carries no allowance and every big route is
   assert.equal(said.body.bigBuild, undefined);
   assert.equal((await start(r)).status, 404);
   assert.equal((await status(r)).status, 404);
-  assert.equal((await post(r, "/owner/edit/ask/big/accept", {})).status, 404);
+  assert.equal((await post(r, "/owner/edit/ask/big/accept", { head: MOCK_HEAD })).status, 404);
   assert.equal((await post(r, "/owner/edit/ask/big/drop", {})).status, 404);
   assert.equal(r.big?.calls.length, 0);
   // The editor script has no boot flag for it.
@@ -102,12 +102,12 @@ test("on: the big say-back offers the allowance, and start, status, ready and ac
   assert.equal(ready.body.message, "Ready: open the preview");
   assert.equal(ready.body.previewUrl, MOCK_PREVIEW_URL);
 
-  const accepted = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", {});
+  const accepted = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", { head: MOCK_HEAD });
   assert.equal(accepted.status, 200);
   assert.equal(accepted.body.message, "Sent to Huston Logic for a final look");
   assert.ok(runner.calls.some((call) => call.startsWith("accept:")));
   // Nothing is left to accept, and a second start is allowed (one left).
-  assert.equal((await post(r, "/owner/edit/ask/big/accept", {})).status, 400);
+  assert.equal((await post(r, "/owner/edit/ask/big/accept", { head: MOCK_HEAD })).status, 400);
   assert.equal((await status(r)).body.state, "none");
 });
 
@@ -116,7 +116,7 @@ test("Accept says it goes live once every check passes only when selfServe is on
   await bigAsk(r);
   await start(r);
   await status(r);
-  const accepted = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", {});
+  const accepted = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", { head: MOCK_HEAD });
   assert.equal(accepted.body.message, "Will go live once every check passes");
 });
 
@@ -125,7 +125,7 @@ test("Accept before the build is ready is refused, and Drop works at any point",
   const r = await rig(2, runner);
   await bigAsk(r);
   await start(r);
-  assert.equal((await post(r, "/owner/edit/ask/big/accept", {})).status, 409);
+  assert.equal((await post(r, "/owner/edit/ask/big/accept", { head: MOCK_HEAD })).status, 409);
   const dropped = await post<BigAnswer>(r, "/owner/edit/ask/big/drop", {});
   assert.equal(dropped.status, 200);
   assert.equal(dropped.body.message, "Dropped. Nothing changed on your site.");
@@ -164,7 +164,7 @@ test("the month's count: taken at start, refused at the limit, given back when t
   runner.script([{ state: "ready", previewUrl: MOCK_PREVIEW_URL }]);
   assert.equal((await start(r)).status, 200);
   assert.equal((await status(r)).body.state, "ready");
-  assert.equal((await post<BigAnswer>(r, "/owner/edit/ask/big/accept", {})).body.bigBuild?.left, 0);
+  assert.equal((await post<BigAnswer>(r, "/owner/edit/ask/big/accept", { head: MOCK_HEAD })).body.bigBuild?.left, 0);
   const third = await bigAsk(r);
   assert.deepEqual({ ...third.body.bigBuild, renews: "x" }, { perMonth: 1, left: 0, renews: "x" });
   assert.match(third.body.bigBuild?.renews ?? "", /^[A-Z][a-z]+ 1$/);
@@ -268,11 +268,11 @@ test("a KV write that fails after the runner accepted answers try again, and the
   const kv = r.t.kv;
   const real = kv.put.bind(kv);
   kv.put = async () => { throw new Error("KV down"); };
-  const refused = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", {});
+  const refused = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", { head: MOCK_HEAD });
   assert.equal(refused.status, 503);
   assert.match(refused.body.message, /Try again/);
   kv.put = real;
-  const retried = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", {});
+  const retried = await post<BigAnswer>(r, "/owner/edit/ask/big/accept", { head: MOCK_HEAD });
   assert.equal(retried.status, 200);
   assert.equal(runner.calls.filter((call) => call.startsWith("accept:")).length, 2);
 });

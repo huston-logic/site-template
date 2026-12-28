@@ -79,7 +79,7 @@ export const BIG_BUILD_SCRIPT = `
 
   /* An answer about the build: kept, painted in the bar and in the open panel. */
   function bigHear(r) {
-    big.now = r.state && r.state !== "none" ? { state: r.state, message: r.message || "", previewUrl: r.previewUrl || "" } : null;
+    big.now = r.state && r.state !== "none" ? { state: r.state, message: r.message || "", previewUrl: r.previewUrl || "", head: r.head || "" } : null;
     bigBar();
   }
   function bigBar() {
@@ -149,7 +149,7 @@ export const BIG_BUILD_SCRIPT = `
       var p = el("p", "");
       p.appendChild(link);
       big.body.appendChild(p);
-      var yes = button("Accept", "primary", function () { bigAct(panel, "accept", yes); });
+      var yes = button("Accept", "primary", function () { bigAct(panel, "accept", yes, b.head); });
       acts.appendChild(yes);
     }
     if (bigGoing()) {
@@ -186,7 +186,8 @@ export const BIG_BUILD_SCRIPT = `
     big.body.appendChild(acts);
     keep.focus({ preventScroll: true });
   }
-  function bigAct(panel, which, btn) {
+  /* head: the commit of the preview this screen drew. Accept is for that one only. */
+  function bigAct(panel, which, btn, head) {
     if (big.busy) return;
     big.busy = true;
     btn.setAttribute("aria-disabled", "true");
@@ -198,7 +199,7 @@ export const BIG_BUILD_SCRIPT = `
       bigSay(words1);
       btn.focus({ preventScroll: true });
     };
-    api("POST", "/owner/edit/ask/big/" + which, {}).then(function (r) {
+    api("POST", "/owner/edit/ask/big/" + which, head ? { head: head } : {}).then(function (r) {
       /* Not what the owner looked at: it is being checked again. */
       if (!r.ok && !r.state) { back(r.message || "That did not work. Try again."); return; }
       big.busy = false;

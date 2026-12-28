@@ -349,6 +349,8 @@ export interface BigNow {
   state: BigState | "live" | "accepted";
   message: string;
   previewUrl?: string;
+  /** ready: the commit the preview was made from. */
+  head?: string;
 }
 
 /** The answers of POST /owner/edit/ask/big/start, /accept and /drop and GET /owner/edit/ask/big/status. `message` is always plain words. */
@@ -357,8 +359,9 @@ export interface BigAnswer {
   /** Where the build is. "none" when there is none, or it has ended and nothing is left to read. */
   state?: BigNow["state"] | "none";
   message: string;
-  /** ready: the preview link, always an https address the runner returned. */
+  /** ready: the preview link, always an https address the runner returned, and the commit it was made from, which Accept sends back. */
   previewUrl?: string;
+  head?: string;
   /** start and status: the month's allowance after this answer. */
   bigBuild?: { perMonth: number; left: number; renews: string };
   /** start, refused because the site's GitHub setup is no longer there: the screen takes the offer away. */

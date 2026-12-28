@@ -486,7 +486,7 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/ask/big/start", prep: bigAsk, run: (w) => w.owner("POST", "/owner/edit/ask/big/start", {}), ok: stateIs("queued") },
   { name: "GET /owner/edit/ask/big/status (opens the pull request)", prep: bigBuilt, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: stateIs("checks") },
   { name: "GET /owner/edit/ask/big/status (becomes ready)", prep: bigGreen, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: stateIs("ready") },
-  { name: "POST /owner/edit/ask/big/accept", world: { selfServe: true }, prep: bigReady, run: (w) => w.owner("POST", "/owner/edit/ask/big/accept", {}), ok: (a) => jsonOk(a) && /goes live in a few minutes/.test((a.body as { message: string }).message) },
+  { name: "POST /owner/edit/ask/big/accept", world: { selfServe: true }, prep: bigReady, run: (w) => w.owner("POST", "/owner/edit/ask/big/accept", { head: w.previewCommit }), ok: (a) => jsonOk(a) && /goes live in a few minutes/.test((a.body as { message: string }).message) },
   { name: "POST /owner/edit/ask/big/drop", prep: bigReady, run: (w) => w.owner("POST", "/owner/edit/ask/big/drop", {}), ok: jsonOk },
   { name: "the 5-minute timer (a change in flight and a build that becomes ready)", prep: async (w) => (await bigGreen(w), await openChange(w)), run: ticked, ok: (a) => (a.body as { phase?: string }).phase === "ready" },
 
