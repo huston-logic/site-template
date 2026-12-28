@@ -2,10 +2,17 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
+import { homedir } from "node:os";
+import { posix } from "node:path";
 import { cleanEnv } from "../site-copy.mjs";
 
-/** The machine's own Google Chrome: on GitHub's image, and in a cloud session. */
-const CHROME = "/usr/bin/google-chrome";
+/** Where each system keeps an installed Google Chrome (or, on Linux, Chromium), the first found wins. GitHub's image and a cloud session have the first Linux one. */
+const MAC_CHROME = "Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const installedChromes = (platform, home) =>
+  ({
+    darwin: [`/${MAC_CHROME}`, posix.join(home, MAC_CHROME)],
+    linux: ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"],
+  })[platform] ?? [];
 const SHOWN_LINES = 80;
 
 /** Whether a stage runs after a job's own work: on GitHub, and never on an owner's own publish, which must not get slower. */
@@ -18,13 +25,14 @@ export function copyEnv(extra = {}) {
   return env;
 }
 
-/** Which browser the page scans use: the one asked for (PW_CHROME), Playwright's own, or the machine's Google Chrome. With none it throws: scans that cannot run have not passed. */
-export async function browserEnv(env = process.env, has = existsSync) {
+/** Which browser the page scans use: the one asked for (PW_CHROME), Playwright's own, or the machine's installed Chrome. With none it throws: scans that cannot run have not passed. */
+export async function browserEnv(env = process.env, has = existsSync, platform = process.platform, home = homedir()) {
   if (env.PW_CHROME) return { PW_CHROME: env.PW_CHROME };
   const { chromium } = await import("@playwright/test");
   if (has(chromium.executablePath())) return {};
-  if (has(CHROME)) return { PW_CHROME: CHROME };
-  throw new Error(`There is no browser to scan the pages with: neither Playwright's own (npx playwright install chromium) nor ${CHROME}. PW_CHROME can name another.`);
+  const chrome = installedChromes(platform, home).find((path) => has(path));
+  if (chrome !== undefined) return { PW_CHROME: chrome };
+  throw new Error("There is no browser to scan the pages with. Install Google Chrome (on a Mac, in Applications; on Linux, the google-chrome or chromium package), or set PW_CHROME to a Chrome or Chromium program.");
 }
 
 /** Two or more ports nothing listens on, all different: each is held open until the last is found. */

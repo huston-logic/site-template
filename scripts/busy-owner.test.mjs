@@ -75,11 +75,29 @@ test("the ports are free and different", async () => {
   assert.ok(ports.every((port) => port > 1023));
 });
 
-test("the page scans take Playwright's browser, then the machine's Chrome; with neither they are an error, never a pass", async () => {
-  assert.deepEqual(await browserEnv({ PW_CHROME: "/mine" }, () => false), { PW_CHROME: "/mine" });
-  assert.deepEqual(await browserEnv({}, () => true), {});
-  assert.deepEqual(await browserEnv({}, (path) => path === "/usr/bin/google-chrome"), { PW_CHROME: "/usr/bin/google-chrome" });
-  await assert.rejects(browserEnv({}, () => false), /There is no browser to scan the pages with/);
+test("the page scans take the browser asked for, then Playwright's own, then an installed Chrome where the system keeps it", async () => {
+  const { chromium } = await import("@playwright/test");
+  const own = chromium.executablePath();
+  const found = (platform, ...there) => browserEnv({}, (path) => there.includes(path), platform, "/home/someone");
+  assert.deepEqual(await browserEnv({ PW_CHROME: "/mine" }, () => true, "linux", "/home/someone"), { PW_CHROME: "/mine" });
+  const lists = {
+    darwin: ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/home/someone/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"],
+    linux: ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"],
+  };
+  for (const [platform, paths] of Object.entries(lists)) {
+    assert.deepEqual(await found(platform, own, ...paths), {});
+    for (const [at, path] of paths.entries()) assert.deepEqual(await found(platform, ...paths.slice(at)), { PW_CHROME: path });
+  }
+});
+
+test("with no browser the page scans are an error that says what to do, never a pass", async () => {
+  for (const platform of ["darwin", "linux", "win32"]) {
+    await assert.rejects(browserEnv({}, () => false, platform, "/home/someone"), (error) => {
+      assert.match(error.message, /There is no browser to scan the pages with\. Install Google Chrome \(on a Mac, in Applications; on Linux, the google-chrome or chromium package\), or set PW_CHROME to a Chrome or Chromium program\./);
+      assert.doesNotMatch(error.message, /playwright install/);
+      return true;
+    });
+  }
 });
 
 test("the proposed short lane for an owner's publish opens for the site editor's own App and no other", () => {
