@@ -344,12 +344,13 @@ export const TIDY_TOO_LONG = "That's too long to tidy in one go. Tidy it in two 
 export const BIG_STATES = ["queued", "building", "checks", "ready", "failed"] as const;
 export type BigState = (typeof BIG_STATES)[number];
 
-/** The month's builds: how many there are, how many are left and when they renew. `stopped`: none can start, though builds are left, because too many were started; the line to show. */
+/** The month's builds: how many there are, how many are left and when they renew. `stopped`: none can start, though builds are left, because too many were started; the line to show. `fewer`: some can, but not all that are left, for the same reason. */
 export interface BigAllowance {
   perMonth: number;
   left: number;
   renews: string;
   stopped?: string;
+  fewer?: true;
 }
 
 /** The owner's build in the state answers' `ask.build`: where it was when last looked at. "live" and "accepted": it has ended, and the owner has not read how. */

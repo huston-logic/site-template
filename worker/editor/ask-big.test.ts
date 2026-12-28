@@ -196,6 +196,19 @@ test("starts have a monthly limit of their own that a failed build does not give
   assert.deepEqual({ ...(await bigAsk(r)).body.bigBuild, renews: "x" }, { perMonth: 1, left: 1, renews: "x" });
 });
 
+test("when failed builds leave fewer starts than builds, the offer is told so: it is not 'the last of your 2'", async () => {
+  const r = await rig(2, mockRunner({ script: [{ state: "failed" }] }));
+  const seen: unknown[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    const { renews: _renews, ...rest } = (await bigAsk(r)).body.bigBuild ?? { renews: "" };
+    seen.push(rest);
+    await start(r);
+    await status(r);
+  }
+  assert.deepEqual(seen, [{ perMonth: 2, left: 2 }, { perMonth: 2, left: 2 }, { perMonth: 2, left: 2 }, { perMonth: 2, left: 1, fewer: true }]);
+  assert.equal((await bigAsk(r)).body.bigBuild?.fewer, undefined);
+});
+
 test("a start the runner refuses costs nothing and keeps the write-up to send", async () => {
   const r = await rig(2, mockRunner({ failStart: true }));
   await bigAsk(r);
