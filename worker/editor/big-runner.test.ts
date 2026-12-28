@@ -443,6 +443,15 @@ test("selfServe asks for the repository's own fence check too, and never merges 
   assert.equal(s.t.github.pulls.at(-1)?.merged, false);
 });
 
+test("with selfServe a site whose ci.yml has no job big-ask-scope is offered no build, and without it that job is not asked for", async () => {
+  for (const selfServe of [true, false]) {
+    const r = await rig({ selfServe });
+    r.t.github.commitToMain({ ".github/workflows/ci.yml": "jobs:\n  check:\n    runs-on: ubuntu-latest\n" });
+    r.t.github.proveBuilds();
+    assert.equal("bigBuild" in (await ask(r)).body, !selfServe);
+  }
+});
+
 test("selfServe: while the rules do not let it in, the owner reads that, the timer merges it later, and one that cannot is handed over", async () => {
   const r = await rig({ selfServe: true });
   const { pull } = await ready(r, SELF);

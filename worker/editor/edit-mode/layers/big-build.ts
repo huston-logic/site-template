@@ -14,6 +14,7 @@ export const BIG_BUILD_SCRIPT = `
 
   /* What one costs, from the setting and the month's count. */
   function bigUses(a) {
+    if (a.fewer) return a.left === 1 ? "This is the last build you can start this month, because some couldn't finish. It takes about 40 minutes." : "You can start " + a.left + " more builds this month, because some couldn't finish. Each takes about 40 minutes.";
     var many = a.left === a.perMonth ? "1 of your " + a.perMonth + " this month" : a.left === 1 ? "the last of your " + a.perMonth + " this month" : "1 of the " + a.left + " you have left this month";
     return "This uses " + (a.perMonth === 1 ? "your 1 build this month" : many) + " and takes about 40 minutes.";
   }
@@ -140,6 +141,8 @@ export const BIG_BUILD_SCRIPT = `
   function bigDraw(panel, b) {
     clear(big.body);
     panel.setAttribute("data-state", b.state);
+    /* The commit Accept below is for. */
+    panel.setAttribute("data-head", b.head || "");
     bigSay(b.message);
     var acts = el("div", "acts");
     if (b.state === "ready" && /^https:\\/\\//.test(b.previewUrl)) {
@@ -229,7 +232,7 @@ export const BIG_BUILD_SCRIPT = `
       var was = panel.getAttribute("data-state");
       bigHear(r);
       if (!big.now) { panel.remove(); big.panel = null; return; }
-      if (was !== big.now.state) {
+      if (was !== big.now.state || panel.getAttribute("data-head") !== (big.now.head || "")) {
         var held = big.body.contains(ui.root.activeElement);
         bigDraw(panel, big.now);
         if (held) panel.querySelector(".part").focus({ preventScroll: true });

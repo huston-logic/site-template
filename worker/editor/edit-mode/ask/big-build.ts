@@ -288,7 +288,9 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
   async function allowanceOf(kv: RequestKv, month: string): Promise<BigAllowance> {
     const [used, starts] = [await usedIn(kv, month), await startsIn(kv, month)];
     const builds = Math.max(0, settings.perMonth - used);
-    return { perMonth: settings.perMonth, left: Math.min(builds, Math.max(0, startsAtMost - starts)), renews: renewsOn(month), ...(builds > 0 && starts >= startsAtMost ? { stopped: stopped(month) } : {}) };
+    const left = Math.min(builds, Math.max(0, startsAtMost - starts));
+    const short = left === builds ? {} : left === 0 ? { stopped: stopped(month) } : { fewer: true as const };
+    return { perMonth: settings.perMonth, left, renews: renewsOn(month), ...short };
   }
   const reply = (status: number, body: BigAnswer): Reply => ({ status, body });
   const no = (status: number, message: string) => reply(status, { ok: false, message });

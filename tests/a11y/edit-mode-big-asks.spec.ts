@@ -163,6 +163,38 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
     await expect(panel.getByRole("status")).toHaveText("Sent to Huston Logic for a final look");
   });
 
+  test("a look that finds a newer preview ready puts its commit behind Accept, so one press is enough", async ({ page, context, browserName }, testInfo) => {
+    const touch = touchOf(testInfo);
+    await page.clock.install();
+    const runner = await start(page, context, browserName, 2, [{ state: "ready", previewUrl: PREVIEW, head: "one" }]);
+    const view = await bigAsk(page, touch);
+    await activate(page, button(view, "Build it for me"), touch);
+    const panel = view.getByRole("group", { name: "Your build" });
+    await expect(panel.getByRole("status")).toHaveText("Ready: open the preview");
+    runner.script([{ state: "ready", previewUrl: PREVIEW, head: "two" }]);
+    await page.clock.runFor(31_000);
+    await expect(panel.getByRole("status")).toHaveText("Ready, and changed since the last preview. Open the new one before you accept.");
+    await activate(page, button(panel, "Accept"), touch);
+    await expect(panel.getByRole("status")).toHaveText("Sent to Huston Logic for a final look");
+  });
+
+  test("after builds that couldn't finish, the offer says how many can still be started", async ({ page, context, browserName }, testInfo) => {
+    test.setTimeout(60_000);
+    const touch = touchOf(testInfo);
+    await start(page, context, browserName, 2, [{ state: "failed" }]);
+    for (let i = 0; i < 3; i += 1) {
+      const view = await bigAsk(page, touch);
+      await expect(view.getByText("This uses 1 of your 2 this month and takes about 40 minutes.")).toBeVisible();
+      await activate(page, button(view, "Build it for me"), touch);
+      const panel = view.getByRole("group", { name: "Your build" });
+      await expect(panel.getByRole("status")).toHaveText("Couldn't finish. Nothing changed and it wasn't counted.");
+      await activate(page, button(panel, "Done"), touch);
+      await activate(page, button(view, "Close"), touch);
+    }
+    const view = await bigAsk(page, touch);
+    await expect(button(view, "Build it for me")).toHaveAccessibleDescription("This is the last build you can start this month, because some couldn't finish. It takes about 40 minutes.");
+  });
+
   test("looks every 30 seconds while it is open, not at all once closed; one build at a time, and a build that fails says so", async ({ page, context, browserName }, testInfo) => {
     test.setTimeout(60_000);
     const touch = touchOf(testInfo);
