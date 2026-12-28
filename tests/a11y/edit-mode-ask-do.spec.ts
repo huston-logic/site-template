@@ -156,6 +156,7 @@ test("a part that needs building, with builds on: Build it for me first, then th
   await expect(build).toBeVisible();
   expect((await build.boundingBox())!.y).toBeLessThan((await person.boundingBox())!.y);
   await axeClean(page);
+  await expect(person).toBeInViewport();
   await shot(page, "5-build-first");
   await activate(page, build, touch);
   await expect(view.getByRole("group", { name: "Your build" })).toBeVisible();

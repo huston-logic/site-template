@@ -275,6 +275,8 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         });
         sayBox.hidden = false;
         lineBoth(true);
+        /* With something to build there are two buttons and their lines: the sheet is made tall, so both are on the screen. */
+        if (res.bigBuild && BIGHOOK) { sh.dlg.classList.add("tall"); grabState(); }
         askFocus(head);
       };
       ask.answering = false;
