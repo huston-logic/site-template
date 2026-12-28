@@ -8,6 +8,7 @@ import { CONTACT_PATH } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { ownerWord } from "../../src/edit-mode/owner-words";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
+import { addJobPages, ownPages, type PageFile } from "./page-picks";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
 
@@ -290,11 +291,7 @@ export const DESIGNED: { text: TappableText; now: string; others: string[] } | n
   : null;
 
 /** Another live page of this site: the first page file that is not Home or the blog (the editor's rig leaves the blog out) and has a section with words. `name` is what the editor calls it (its menu name, else its title). */
-interface PageFile { path?: string; title?: string; status?: string; menu?: { label?: string; places?: string[] }; blocks?: { type?: unknown }[] }
-const liveFiles = readdirSync("src/content/pages")
-  .filter((file) => file.endsWith(".json"))
-  .map((file) => ({ ...(JSON.parse(readFileSync(`src/content/pages/${file}`, "utf8")) as PageFile), file }))
-  .filter((file) => file.status === "live" && typeof file.path === "string");
+const liveFiles = ownPages(readdirSync("src/content/pages").filter((file) => file.endsWith(".json")).map((file) => ({ ...(JSON.parse(readFileSync(`src/content/pages/${file}`, "utf8")) as PageFile), file })));
 const otherFile = liveFiles.find((file) => file.path !== "/" && file.path !== "/blog" && typeof file.blocks?.[0]?.type === "string" && textFieldsOf(file.blocks[0].type as string).some(([, f]) => f.required !== false));
 if (!otherFile) throw new Error("The specs need a second live page with a section that has words, besides Home.");
 export const OTHER_PAGE = { file: `src/content/pages/${otherFile.file}`, path: otherFile.path as string, name: otherFile.menu?.label ?? otherFile.title ?? (otherFile.path as string), text: firstTextOf(otherFile.blocks?.[0]?.type as string) };
@@ -306,16 +303,9 @@ export const HAS_PHOTOS: boolean = /"(?:src|image)":\s*"\/images\//.test(pagesTe
  * service. `page` matches the address of the page with that list; `from` is a live page without it, to start on.
  */
 export const ADD_JOB: { id: string; page: RegExp; from: string; button: RegExp } = (() => {
-  const serves = (need: "faq" | "services") => (type: unknown) => type === need || registry.find((d) => d.type === type)?.serves?.includes(need) === true;
-  // Home first: it is the first page the editor looks on.
-  const pages = [...liveFiles].sort((a, b) => Number(b.path === "/") - Number(a.path === "/"));
-  const need = pages.some((file) => file.blocks?.some((block) => serves("faq")(block.type))) ? "faq" : "services";
-  const has = (file: PageFile): boolean => file.blocks?.some((block) => serves(need)(block.type)) === true;
-  const on = pages.find(has);
-  const without = pages.find((file) => !has(file));
-  if (!on || !without) throw new Error("The specs need a list of questions or services on a live page, and a live page without it.");
-  const at = on.path === "/" ? "/" : `${asText(on.path as string)}/?`;
-  return { id: need === "faq" ? "question-answer" : "services", page: new RegExp(`^https?://[^/]+${at}(?:[?#].*)?$`), from: without.path as string, button: need === "faq" ? /^Add a question/ : /^Add a service/ };
+  const { need, on, from } = addJobPages(liveFiles, (type, wanted) => type === wanted || registry.find((d) => d.type === type)?.serves?.includes(wanted) === true);
+  const at = on === "/" ? "/" : `${asText(on)}/?`;
+  return { id: need === "faq" ? "question-answer" : "services", page: new RegExp(`^https?://[^/]+${at}(?:[?#].*)?$`), from, button: need === "faq" ? /^Add a question/ : /^Add a service/ };
 })();
 /** The address pattern of OTHER_PAGE, as a RegExp that allows a trailing slash. */
 export const otherPageUrl = (suffix = ""): RegExp => new RegExp(`${OTHER_PAGE.path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/?${suffix}$`);
