@@ -14,6 +14,8 @@ test("a stopped change: the bar's line, and the changed words still on the page"
   const bar = page.getByRole("region", { name: "Edit mode" });
   const shown = bar.locator(".ol").filter({ hasText: LINE });
   const node = headline(page);
+  // The words can be typed only once the editor has drawn its bar: a press before that goes to a page with no editor on it yet.
+  await expect(bar).toBeVisible();
   await changeWords(page, node, touch, "A headline I typed");
   await activate(page, bar.getByRole("button", { name: "Publish" }), touch);
   const dialog = page.getByRole("dialog", { name: "Ready to publish" });
