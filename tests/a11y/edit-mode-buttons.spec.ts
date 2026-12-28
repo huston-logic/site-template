@@ -2,7 +2,8 @@
 // to a spot on a page, taken out again; a post's title typed where it is listed; a page moved in the menu; a team member put back.
 // A tap edit never asks the AI. Phone width and 1280; at 1280 everything is done with the keyboard.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, isTouch, openOwnerDemo, openMore, press, sheet, SITE, support, watch } from "./edit-sheet-support";
+import { MAX_HEADER_LINKS } from "../../src/blocks/validate";
+import { activate, axeClean, isTouch, openOwnerDemo, openMore, pageFiles, press, sheet, SITE, support, watch } from "./edit-sheet-support";
 
 const block = (page: Page, type: string): Locator => page.locator(`[data-block="${type}"]`);
 const noAsks = (seen: { url(): string }[]): void => expect(seen.filter((request) => request.url().includes("/owner/edit/ask"))).toHaveLength(0);
@@ -165,6 +166,31 @@ test("Your menu stays where it is after a tap, and after a page is renamed", asy
   await expect(menu.getByRole("button", { name: "Change its name: Charles", exact: true })).toBeFocused();
   await expect(menu.getByRole("button", { name: "Change its name: Charles", exact: true })).toBeInViewport();
   noAsks(seen);
+});
+
+test("Your menu with no room left at the top says so under the page it was about, in view", async ({ page, browserName }, testInfo) => {
+  test.skip(SITE.fixedMenu, "this site's menu is code");
+  const touch = isTouch(testInfo);
+  // The site's own pages at the top, filled up to the limit, and one page more that is in no menu.
+  const atTop = Object.values(pageFiles()).map((text) => JSON.parse(text) as { status: string; menu?: { places?: string[] } }).filter((file) => file.status === "live" && file.menu && (file.menu.places ?? ["header"]).includes("header")).length;
+  const names = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"].slice(0, MAX_HEADER_LINKS - atTop);
+  const file = (name: string, order: number | null): [string, string] => [`src/content/pages/${name.toLowerCase()}.json`, `${JSON.stringify({ path: `/${name.toLowerCase()}`, title: `${name} page`, description: `The ${name} page says a fair amount about itself, so this description is long enough.`, status: "live", ...(order === null ? {} : { menu: { label: name, order, places: ["header"] } }), blocks: [{ type: "hero", content: { title: name } }] }, null, 2)}\n`];
+  await openOwnerDemo(page, browserName, ["faq"], { files: Object.fromEntries([...names.map((name, at) => file(name, 900 + at * 10)), file("Zulu", null)]) });
+  const more = await openMore(page, block(page, "faq").locator('[data-hl-f="/heading"]'), touch);
+  await activate(page, more.getByRole("button", { name: "Switch page", exact: true }), touch);
+  await activate(page, sheet(page, "Switch page").getByRole("button", { name: "Your menu", exact: true }), touch);
+  const menu = sheet(page, "Your menu");
+  const group = menu.getByRole("group").filter({ has: page.getByRole("switch", { name: /^In the menu: Zulu/ }) });
+  const on = group.getByRole("switch");
+  await expect(on).toHaveAttribute("aria-checked", "false");
+  await activate(page, on, touch);
+  const said = group.getByRole("alert");
+  await expect(said).toHaveText(`The top of the site has room for ${MAX_HEADER_LINKS} pages. Take one out of the menu first.`);
+  await expect(said).toBeInViewport({ ratio: 1 });
+  await expect(menu.getByRole("alert").filter({ hasText: "has room for" })).toHaveCount(1);
+  await expect(on).toHaveAttribute("aria-checked", "false");
+  await expect(count(page, "No changes yet")).toBeVisible();
+  await axeClean(page);
 });
 
 test("a review taken out before goes back only once the owner ticks that it is real", async ({ page, browserName }, testInfo) => {
