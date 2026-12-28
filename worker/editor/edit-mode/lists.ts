@@ -136,12 +136,14 @@ export function parseListKey(key: string): { block: number; pointer: string } | 
   return match ? { block: Number(match[1]), pointer: match[2] } : null;
 }
 
-/** The lists of a block definition the owner may add to and take from: top-level lists of objects (never a collection's block). */
+/** Whether a list of a section is the owner's to add to and take from: every one, but only its row of buttons in a section that lists a collection. */
+export const listIsOffered = (definition: AnyBlockDefinition, name: string): boolean => definition.collection === undefined || (name === BUTTON_LIST && definition.buttons === "row");
+
+/** The lists of a block definition the owner may add to and take from: top-level lists of objects. */
 export function listSpecs(definition: AnyBlockDefinition): ListSpec[] {
-  if (definition.collection !== undefined) return [];
   const out: ListSpec[] = [];
   for (const [name, field] of Object.entries(definition.fields)) {
-    if (field.kind === "list" && field.of.kind === "object" && LIST_POINTER_RE.test(`/${name}`)) out.push({ name, pointer: `/${name}`, field: { ...field, of: field.of }, item: field.of, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type: definition.type, word: field.itemWord }), type: definition.type });
+    if (listIsOffered(definition, name) && field.kind === "list" && field.of.kind === "object" && LIST_POINTER_RE.test(`/${name}`)) out.push({ name, pointer: `/${name}`, field: { ...field, of: field.of }, item: field.of, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type: definition.type, word: field.itemWord }), type: definition.type });
   }
   return out;
 }

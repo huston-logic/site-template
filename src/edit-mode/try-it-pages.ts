@@ -55,8 +55,8 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
       const form = addFormFor(definition.collection);
       collections.push({ block: index, kind: definition.collection, word, canAdd: form !== undefined, ...(form === undefined ? { why: TESTIMONIAL_WHY } : {}), fields: form?.fields ?? [] });
     }
-    // The lists of objects the demo may add to and take from (never a collection's block); the same rule as listSpecs in the Worker.
-    if (definition.collection === undefined && isRecord(content)) {
+    // The lists of objects the demo may add to and take from (of a collection's block only its row of buttons); the same rule as listSpecs in the Worker.
+    if (isRecord(content)) {
       for (const [name, field] of Object.entries(definition.fields)) {
         // A row of buttons that is not in the file yet is empty, as the Worker reads it (lists.ts, liveListOf).
         const row = name === "buttons" && definition.buttons === "row";
@@ -66,6 +66,7 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
           lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type, word: field.itemWord }), min: field.min, max: field.max, live: items.length, ...(hidden.length > 0 ? { hidden } : {}), needsPhoto: needsPhoto({ ...field, of: field.of }, items), fields: newItemFields(type, { ...field, of: field.of }, isRecord(definition.example) ? definition.example[name] : undefined), ...(row ? { row: true as const } : {}) });
         }
       }
+        if (definition.collection !== undefined && !row) continue;
     }
     const fields = blockFields(type, definition.fields, block["content"]);
     if (fields.length === 0) return;
