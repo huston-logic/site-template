@@ -184,6 +184,16 @@ branches `claude/b13-taps-fx-{a,b,c,d1,d2}`; each builder was told to finish its
 - Integrator a68992c045640ae6d: when all five have pushed, merge a, c, d1, b, d2, `sync:config`, `blocks:catalog`, full check once, the named
   specs, push. Then rewrite the pull request's text (owner words: scratchpad `briefs/tpl-pr-taps-words.md` plus each fix report), queue it.
 
+**Where all six stopped (07:25 UTC; everything pushed, `check:fast` not run on any round 2 branch).** Round 2 heads: a 8289c28, b 3ffc54d, c 4224038,
+d1 5d8c3ea, d2 (all items done; see its report). `npm run check` passed on the joined head 63bdc5c (3,482 Worker and 1,181 script tests, both copies).
+Left to do, in this order:
+- A: the browser cases for N6 and N7, then the Drop failure (`edit-mode-big-asks.spec.ts:120`; read `layers/big-build.ts`).
+- B: build, `edit-mode-build10-same.spec.ts`, a browser test for two fixed images in one section, N3 and N17 (AGENTS.md), EDITING.md.
+- C: N11's browser test, then the `edit-mode-buttons` spec.
+- Then the integrator: merge the five, `sync:config`, `blocks:catalog`, commit, `bash <scratchpad>/taps/join.sh`, push.
+Builders keep scratch scripts in a folder of their own (two of them once shared a file name and one ran the other's script; put right).
+In the port, space hustonlogic.com's menu numbers 10 apart, so a menu move always changes one page (at 1 apart it changes up to 4).
+
 **The port of #156 to hustonlogic.com** (Sonnet): from its main (part A and the questionnaire are in). Set `bigAsks.perMonth` to 2; take the
 template's specs named in `reports/taps-fx-d2.md` and keep that site's two-line headline edits; bring #155 (Mac Chrome) with it. Refresh
 `claude/big-ask-setup` from the merged proposal files before sending Grant the list below, and re-check its SHAs and values.
