@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { defineBlock, fileForPath, GENERIC_ALT_WORDS, IMAGE_FOCUS, PAGE_PATH_RE, RESERVED_FIRST_SEGMENTS } from "../src/blocks/schema.ts";
 import { BLOG_PATH } from "../src/lib/blog.ts";
 import { embedOrigins, embedUrl, parseVideoUrl, videoProviders, watchUrl } from "../src/blocks/embeds.ts";
-import { validateContent, validatePages, validateRegistry } from "../src/blocks/validate.ts";
+import { phoneCopyProblems, validateContent, validatePages, validateRegistry } from "../src/blocks/validate.ts";
 import { thanksPageLinks } from "../src/lib/thanks-links.ts";
 import { livePages, pathForFile, readPageFiles } from "../src/lib/page-files.ts";
 import { rules } from "./change-scope-rules.mjs";
@@ -649,6 +649,20 @@ test("registry: an image field needs a valid shape", () => {
   assert.deepEqual(validateRegistry([withShape("16:9")]), []);
   assert.match(validateRegistry([withShape(undefined)])[0], /"image" needs a shape: 3:2, 4:3, 4:5, 1:1 or 16:9/);
   assert.match(validateRegistry([withShape("2:1")])[0], /"image" needs a shape/);
+});
+
+test("registry: phoneCopy goes on an image field only, at any depth, and is true or left out", () => {
+  const image = (more) => ({ kind: "image", label: "Picture", shape: "3:2", ...more });
+  const withFields = (fields, example = {}) => validateRegistry([{ ...picture, fields, example }]);
+  assert.deepEqual(validateRegistry([{ ...picture, fields: { image: image({ phoneCopy: true }) } }]), []);
+  const slides = (slide) => ({ slides: { kind: "list", label: "Slides", min: 0, max: 3, of: { kind: "object", label: "Slide", fields: slide } } });
+  assert.deepEqual(withFields(slides({ photo: image({ phoneCopy: true }) }), { slides: [] }), []);
+  const refused = 'asks for a phone copy (phoneCopy), but it is not an image. Put it on an image field.';
+  assert.deepEqual(withFields(slides({ words: { kind: "text", label: "Words", max: 9, phoneCopy: true } }), { slides: [] }), [`block "picture": the field "slides.words" ${refused}`]);
+  assert.deepEqual(withFields({ slides: { ...slides({ photo: image() }).slides, phoneCopy: true } }, { slides: [] }), [`block "picture": the field "slides" ${refused}`]);
+  assert.deepEqual(withFields({ image: image({ phoneCopy: false, required: false }) }), ['block "picture": phoneCopy on the image field "image" must be true, or be left out.']);
+  // A post's or a person's photo never gets one, so asking there would do nothing and say nothing.
+  assert.deepEqual(phoneCopyProblems({ photo: image({ phoneCopy: true }) }, 'collection "team"', false), ['collection "team": the field "photo" asks for a phone copy (phoneCopy), but only a picture in a section gets one. Take it out.']);
 });
 
 test("image focus is optional and limited to the allowed words", () => {

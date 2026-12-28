@@ -161,6 +161,16 @@ test("an image field shows its shape, and the page rules cover focus and files",
   assert.match(md, /- \*\*Files\.\*\* A link may point to a PDF under \/files\//);
 });
 
+test("an image field that asks for a phone copy says so; one that does not is as it was", () => {
+  const photo = (more) => ({ ...gallery, fields: { photo: { kind: "image", label: "Photo", shape: "3:2", ...more } } });
+  const asked = buildCatalog([photo({ phoneCopy: true })]);
+  assert.equal(asked.blocks[0].fields[0].phoneCopy, true);
+  assert.match(renderBlocksMarkdown(asked), /shape 3:2; an uploaded one also gets a copy for phones/);
+  const plain = buildCatalog([photo({})]);
+  assert.equal("phoneCopy" in plain.blocks[0].fields[0], false);
+  assert.doesNotMatch(renderBlocksMarkdown(plain), /copy for phones/);
+});
+
 // ---- collections, settings and the new field kinds ---------------------------------------------------------------
 
 test("the new field kinds are described in plain words with their limits", () => {
