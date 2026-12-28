@@ -92,6 +92,17 @@ check each pull request below, resume each builder from its report, then schedul
   it. Its builder was porting template #154 and the Mac fix on top; if unfinished, the work is on `claude/port-154-wip`, not on the
   pull request's branch. Then update the pull request's text (preview link, what changed) and tell Grant the order: #29 first.
 
+**Added after the builders stopped (02:00 UTC):**
+- Jewelry site: the port of template #154 and #155 is done and checked as commit 9d5df2f, pushed to `claude/port-154-wip`, NOT to pull
+  request 30's branch (which stays green at ec356845). Reason: at ec356845 the first accessibility shard took 14 min 17 s of its 15
+  with no scan in it, so a new run may go red. Before pushing 9d5df2f to the pull request: relieve the first shard within the rules if
+  possible (how the specs are grouped), else write a fourth shard as `ci.yml.proposed` for Grant. The three CLAUDE.md Commands lines
+  for this site are at the end of the builder's report (`port-a-jcs.md`); the main session puts them in.
+- Ask screens: `claude/b13-pr5b` pushed at de8182f (not checked; 86e2d70 is the last checked commit); 5a's 4754405 not merged in yet.
+- Phone copy: `claude/b13-phone-copy` pushed at 1fcf476 (not checked). R1 written; R2 written, never run; R3 to R7 not started. The
+  builder found: the count (R4) needs the section type, which `newFiles()` does not get today; R6 must also cover three places that
+  clone or draw items, which hustonlogic.com's version does not handle.
+
 **The phone copy (new template work)**: design at `docs/superpowers/specs/2026-12-28-phone-copy-for-uploads-design.md` on
 `claude/b13-phone-copy` (built on taps 961680b). An image field may say `phoneCopy: true`; an upload published there also gets
 `<id>-small.webp` (800 wide), made at upload; `photoFile()` returns it as `small`. Builder a01616e4d11128745 (Opus) had just started.
