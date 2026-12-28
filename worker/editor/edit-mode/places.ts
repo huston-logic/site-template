@@ -60,40 +60,106 @@ export const MENU_WORDS = {
   last: "This page is already last in the menu.",
 } as const;
 
-/** A new menu entry for a page that has none, after the others; or why it cannot go in. */
-export function newMenuEntry(label: unknown, current: readonly (MenuEntry & { path: string })[]): { ok: true; entry: MenuEntry } | { ok: false; problem: string } {
+/** A new menu entry for a page that has none, after the others; or why it cannot go in. `added`: the new pages of the draft that go in the menu. */
+export function newMenuEntry(label: unknown, current: readonly (MenuEntry & { path: string })[], added = 0): { ok: true; entry: MenuEntry } | { ok: false; problem: string } {
   const name = typeof label === "string" ? label.trim() : "";
   if (name === "" || name.length > MENU_LABEL_MAX) return { ok: false, problem: MENU_WORDS.long };
   if (vagueLinkProblem(name, "") !== null) return { ok: false, problem: RULE_WORDS.menuName(name) };
-  if (current.filter((entry) => entry.places.includes("header")).length >= MAX_HEADER_LINKS) return { ok: false, problem: MENU_WORDS.full };
+  if (current.filter((entry) => entry.places.includes("header")).length + added >= MAX_HEADER_LINKS) return { ok: false, problem: MENU_WORDS.full };
   return { ok: true, entry: { label: name, order: current.reduce((top, entry) => Math.max(top, entry.order), 0) + 10, places: ["header", "footer"] } };
 }
 
-/** Whether more pages show at the top of the site than fit. */
-export const headerIsOver = (entries: readonly MenuEntry[]): boolean => entries.filter((entry) => entry.places.includes("header")).length > MAX_HEADER_LINKS;
+/** Whether more pages show at the top of the site than fit. `added`: the new pages of the draft that go in the menu. */
+export const headerIsOver = (entries: readonly MenuEntry[], added = 0): boolean => entries.filter((entry) => entry.places.includes("header")).length + added > MAX_HEADER_LINKS;
+
+type Listed = MenuEntry & { path: string };
+/** Which pages keep their number on the site, and the numbers of the rest. */
+interface Numbering {
+  /** Each page's number on the site; null for a page only this draft put in the menu. */
+  live: (path: string) => number | null;
+  /** The pages the draft changes anyway: a new number on one of them costs nothing. */
+  touched: ReadonlySet<string>;
+  /** How many more pages the draft may change. */
+  room: number;
+}
+
+/** Numbers that put `wanted` in its order while every page but those of `moving` keeps its number on the site; null when there are none. Two pages with the same number stand by name: `ties` uses that too. */
+function numbersFor(wanted: readonly Listed[], moving: ReadonlySet<string>, live: Numbering["live"], ties: boolean): number[] | null {
+  const kept = wanted.map((entry) => (moving.has(entry.path) ? null : live(entry.path)));
+  /** How far apart two pages have to be, the first before the second; null when no menu shows both. */
+  const apart = (a: number, b: number): number | null => {
+    if (!wanted[a].places.some((place) => wanted[b].places.includes(place))) return null;
+    const byName = wanted[a].label < wanted[b].label;
+    return byName && (ties || (kept[a] !== null && kept[a] === kept[b])) ? 0 : 1;
+  };
+  // The most each page may be: its own number, and below every kept page after it.
+  const most = wanted.map(() => Infinity);
+  for (let a = wanted.length - 1; a >= 0; a--) {
+    most[a] = kept[a] ?? Infinity;
+    for (let b = a + 1; b < wanted.length; b++) {
+      const gap = apart(a, b);
+      if (gap !== null) most[a] = Math.min(most[a], most[b] - gap);
+    }
+  }
+  const out: number[] = [];
+  for (let b = 0; b < wanted.length; b++) {
+    let least = -Infinity;
+    for (let a = 0; a < b; a++) {
+      const gap = apart(a, b);
+      if (gap !== null) least = Math.max(least, out[a] + gap);
+    }
+    const own = kept[b];
+    if (least > most[b] || (own !== null && own !== most[b])) return null;
+    // In the middle of the room there is, 10 away at an end, so the next move has room too.
+    out.push(own ?? (Number.isFinite(least) && Number.isFinite(most[b]) ? Math.floor((least + most[b]) / 2) : Number.isFinite(least) ? least + 9 : Number.isFinite(most[b]) ? most[b] - 9 : 10));
+  }
+  return out;
+}
+
+/** Every choice of `size` of the names, the first names first. */
+function* choices(names: readonly string[], size: number, from = 0): Generator<string[]> {
+  if (size === 0) yield [];
+  else for (let at = from; at <= names.length - size; at++) for (const rest of choices(names, size - 1, at + 1)) yield [names[at], ...rest];
+}
+
+/** The most pages a move gives new numbers: more could never be published at once (operations.ts, MAX_PAGES). */
+const MOVED_MAX = 5;
+/** The most ways one move tries (every one there is with 14 pages in the menu), so a very long menu never makes the Worker wait. */
+const TRIES_MAX = 4000;
 
 /**
- * The new places when a page moves past its neighbour, the nearest page that shows in one of the same menus. Only the moved page gets a new
- * number where there is room between the neighbour and the page after it, because one publish changes few pages; `home`, its number on
- * the site, is used again where it fits, so moving a page back leaves no change. With no room the two change numbers.
+ * The menu's numbers when a page moves past its neighbour, the nearest page that shows in one of the same menus. The order is worked out
+ * from the numbers on the site, not from the last move, so however many moves a draft holds only the fewest pages get a new number (one,
+ * where there is room) and a page moved back leaves no change. Numbers that tie, and so go by name, are used only when nothing else fits
+ * in one publish.
  */
-export function moveOrder(current: readonly (MenuEntry & { path: string })[], path: string, direction: "earlier" | "later", home?: number): { ok: true; orders: [string, number][] } | { ok: false; problem: string } {
+export function moveOrder(current: readonly Listed[], path: string, direction: "earlier" | "later", { live, touched, room }: Numbering): { ok: true; orders: [string, number][] } | { ok: false; problem: string } {
   const at = current.findIndex((entry) => entry.path === path);
   if (at === -1) return { ok: false, problem: MENU_WORDS.out };
   const me = current[at];
   const step = direction === "earlier" ? -1 : 1;
-  const nextFrom = (from: number): number => {
-    let next = from + step;
-    while (next >= 0 && next < current.length && !current[next].places.some((place) => me.places.includes(place))) next += step;
-    return next;
-  };
-  const next = nextFrom(at);
-  const other = current[next];
-  if (!other) return { ok: false, problem: direction === "earlier" ? MENU_WORDS.first : MENU_WORDS.last };
-  const beyond = current[nextFrom(next)]?.order;
-  const fits = (order: number): boolean => (order - other.order) * step > 0 && (beyond === undefined || (beyond - order) * step > 0);
-  if (home !== undefined && fits(home)) return { ok: true, orders: [[path, home]] };
-  const between = beyond === undefined ? other.order + 10 * step : Math.floor((other.order + beyond) / 2);
-  if (fits(between)) return { ok: true, orders: [[path, between]] };
-  return { ok: true, orders: other.order === me.order ? [[path, other.order + step]] : [[path, other.order], [other.path, me.order]] };
+  let next = at + step;
+  while (next >= 0 && next < current.length && !current[next].places.some((place) => me.places.includes(place))) next += step;
+  if (!current[next]) return { ok: false, problem: direction === "earlier" ? MENU_WORDS.first : MENU_WORDS.last };
+  const wanted = current.filter((entry) => entry !== me);
+  wanted.splice(next, 0, me);
+  const fresh = wanted.filter((entry) => live(entry.path) === null).map((entry) => entry.path);
+  // The page being moved first, so of two ways that change as many pages the one that renumbers it is used.
+  const names = [path, ...wanted.map((entry) => entry.path).filter((name) => name !== path)].filter((name) => !fresh.includes(name));
+  let first: number[] | null = null;
+  let tries: number;
+  for (const ties of [false, true]) {
+    tries = 0;
+    for (let size = 0; size <= Math.min(MOVED_MAX, names.length); size++) {
+      for (const some of choices(names, size)) {
+        if ((tries += 1) > TRIES_MAX) break;
+        const numbers = numbersFor(wanted, new Set([...fresh, ...some]), live, ties);
+        if (numbers === null) continue;
+        first ??= numbers;
+        if (some.filter((name) => !touched.has(name)).length <= room) return { ok: true, orders: wanted.map((entry, index) => [entry.path, numbers[index]]) };
+      }
+    }
+  }
+  const numbers = first ?? wanted.map((_, index) => (index + 1) * 10);
+  return { ok: true, orders: wanted.map((entry, index) => [entry.path, numbers[index]]) };
 }

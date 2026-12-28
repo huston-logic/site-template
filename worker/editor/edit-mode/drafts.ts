@@ -124,11 +124,11 @@ const DRAFT_TTL = 2_592_000;
 const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
 const PUBLISHING = "Wait until your last publish is live, then change the sections.";
-/** Why adding, moving and removing wait: a change is going live, or it was stopped before it got there. */
 /** The made-up example a kind ships with (src/content/collections/<kind>/example.json): never something the owner took out. */
 const isShippedExample = (key: string): boolean => key.endsWith("/example");
 const NEW_BUTTON_LINK_RE = /^\/blocks\/\d+\/content\/buttons\/@[1-9][0-9]*\/action\/href$/;
 const SPOT_ON_ITS_WAY = "Wait until your last publish is live, then send the link to that spot.";
+/** Why adding, moving and removing wait: a change is going live, or it was stopped before it got there. */
 const publishingWhy = (draft: Draft): string => (draft.published?.stuck === true ? WAITING_LINE : PUBLISHING);
 const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
 /** Every upload named anywhere in a piece of JSON. */
@@ -2826,6 +2826,9 @@ function build(deps: DraftDeps): Built {
     return { ok: true, href: `${found.page}#${anchor}`, edits: [...draft.edits, { page: found.page, pointer: `/blocks/${found.block}/anchor`, value: anchor, before: null, label: "Spot" }] };
   }
 
+  /** How many of the draft's new pages go in the menu: each shows at the top of the site too. */
+  const newInMenu = (draft: Draft): number => Object.values(draft.pages).filter((entry) => entry.menu).length;
+
   /** The menu's own changes (build 13): a page in or out, one place earlier or later, and the name of a page only this draft put in. Null when the plain edit path takes it. */
   async function menuSave(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }> | null> {
     const pending = draft.edits.find((edit) => edit.page === page && edit.pointer === MENU);
@@ -2860,7 +2863,7 @@ function build(deps: DraftDeps): Built {
       if (menuOf(page, file, draft.edits) !== null) return { text: countText(draft), data: { count: countOf(draft) } };
       // A page's own entry comes back as it was: one that shows only in the footer takes no room at the top.
       const own = live(page);
-      const made = newMenuEntry(isObject(value) ? value.label : undefined, own !== null && !own.places.includes("header") ? [] : now);
+      const made = newMenuEntry(isObject(value) ? value.label : undefined, own !== null && !own.places.includes("header") ? [] : now, own !== null && !own.places.includes("header") ? 0 : newInMenu(draft));
       if (!made.ok) return problemsOf([made.problem]);
       edits = edits.filter((edit) => !(edit.page === page && isMenuPointer(edit.pointer)));
       // Taken out in this draft and put back: the page's own entry returns.
@@ -2868,7 +2871,8 @@ function build(deps: DraftDeps): Built {
       else if (live(page)?.label !== made.entry.label) edits.push({ page, pointer: MENU_LABEL, value: made.entry.label, before: live(page)?.label, label: "Name in the menu" });
     } else if (pointer === MENU_ORDER) {
       if (value !== "earlier" && value !== "later") return problemsOf([CANNOT]);
-      const made = moveOrder(now, page, value, live(page)?.order);
+      const others = pagesOf(operationsFor({ edits: draft.edits.filter((edit) => edit.pointer !== MENU_ORDER), layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items: draft.items }));
+      const made = moveOrder(now, page, value, { live: (path) => live(path)?.order ?? null, touched: others, room: MAX_PAGES - others.size });
       if (!made.ok) return problemsOf([made.problem]);
       for (const [path, order] of made.orders) change(path, { order });
     } else {
@@ -3726,7 +3730,7 @@ function build(deps: DraftDeps): Built {
         const full = await guarded<null>(async () => {
           const snapshot = await deps.readSite();
           const all = listPages(snapshot.pages.values()).map((entry) => [entry.path, snapshot.pages.get(entry.path)] as const);
-          const over = (list: readonly Edit[]): boolean => headerIsOver(menuInOrder(all, list));
+          const over = (list: readonly Edit[]): boolean => headerIsOver(menuInOrder(all, list), newInMenu(draft));
           return over(edits) && !over(draft.edits) ? fail(MENU_WORDS.full, null) : { text: "", data: null };
         }, null);
         if (full.isError) return full;

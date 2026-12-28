@@ -265,12 +265,44 @@ test("the last of six pages goes to the front of the menu in one draft, and back
   assert.deepEqual(await inMenu(t), ["Arctic", "Alpha", "Charlie", "Bravo", "Delta", "Echo"]);
 });
 
-test("pages with no room between them change numbers, as before", async () => {
-  const t = menuSite([], { "src/content/pages/alpha.json": menuFile("Alpha", 1), "src/content/pages/bravo.json": menuFile("Bravo", 2), "src/content/pages/charlie.json": menuFile("Charlie", 3) });
-  ok(await menu(t, "Charlie", "/menu/order", "earlier"));
-  assert.deepEqual(await inMenu(t), ["Alpha", "Charlie", "Bravo"]);
-  ok(await menu(t, "Charlie", "/menu/order", "earlier"));
-  assert.deepEqual(await inMenu(t), ["Charlie", "Alpha", "Bravo"]);
+/** Ten pages in the menu, numbered 1 to 10 as a real site of ours is, with the names in no helpful order. */
+const ten = ["Juliet", "India", "Hotel", "Golf", "Foxtrot", "Echo", "Delta", "Charlie", "Bravo", "Alpha"];
+const tenSite = () => menuSite([], Object.fromEntries(ten.map((name, at) => [`src/content/pages/${slugOf(name)}.json`, menuFile(name, at + 1, at < 6 ? ["header", "footer"] : ["footer"])])));
+
+test("pages numbered 1 apart: a move of six places fits in a draft beside a change to another page, and back leaves none", async () => {
+  for (const [name, direction] of [["Alpha", "earlier"], ["Charlie", "earlier"], ["Juliet", "later"], ["Golf", "later"]] as const) {
+    const t = tenSite();
+    ok(await save(t, "/title", "Help and answers"));
+    const at = ten.indexOf(name);
+    for (let n = 1; n <= 6; n++) {
+      ok(await menu(t, name, "/menu/order", direction));
+      const wanted = ten.filter((entry) => entry !== name);
+      wanted.splice(direction === "earlier" ? at - n : at + n, 0, name);
+      assert.deepEqual(await inMenu(t), wanted, `${name}, ${n} ${direction}`);
+    }
+    assert.ok(new Set((await state(t)).draft.edits.map((edit) => edit.page)).size <= 5);
+    for (let n = 0; n < 6; n++) ok(await menu(t, name, "/menu/order", direction === "earlier" ? "later" : "earlier"));
+    assert.deepEqual(await inMenu(t), ten);
+    assert.equal((await state(t)).draft.count, 1, "only the other page's change is left");
+  }
+});
+
+test("the page moved to an end of a menu numbered 1 apart is the only one that changes", async () => {
+  const t = tenSite();
+  for (let n = 0; n < 9; n++) ok(await menu(t, "Alpha", "/menu/order", "earlier"));
+  assert.deepEqual(await inMenu(t), ["Alpha", ...ten.slice(0, 9)]);
+  assert.deepEqual((await state(t)).draft.edits.map((edit) => edit.page), ["/alpha"]);
+});
+
+test("a new page in the draft takes its place at the top of the site, for Take back and for Put in", async () => {
+  const t = menuSite(heads, { "src/content/pages/foxtrot.json": menuFile("Foxtrot", null) });
+  ok(await menu(t, "Alpha", "/menu", null));
+  ok(await t.editor.pageSave(owner, { name: "Gift ideas", title: "Gift ideas from the shop", description: "A page of gift ideas for every budget, with what each one costs and how to order it.", menu: true }));
+  const refused = await t.editor.editRevert(owner, { page: "/alpha", pointer: "/menu" });
+  assert.deepEqual([refused.isError, refused.text], [true, FULL]);
+  assert.deepEqual(said(await menu(t, "Foxtrot", "/menu", { label: "Foxtrot" })), [FULL]);
+  assert.deepEqual(said(await menu(t, "Alpha", "/menu", { label: "Alpha" })), [FULL]);
+  ok(await save(t, "/title", "Help and answers"));
 });
 
 test("a page taken back into a full menu is refused in plain words, and the draft still saves", async () => {
