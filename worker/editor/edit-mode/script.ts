@@ -3362,7 +3362,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var SAMPLES = null;
 
   function buildAskLine() {
-    var wrap = el("div", "askline");
+    var wrap = line.wrap = el("div", "askline");
     var chipRow = el("div", "chiphead");
     line.chipText = el("span", "chiptext", LINE_WHOLE);
     line.chipText.id = "hl-line-chip";
@@ -3400,9 +3400,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.usWrap = el("div", "");
     line.usWrap.appendChild(line.us);
     line.usWrap.appendChild(el("p", "help", PERSON_LINE));
-    line.usWrap.hidden = true;
     line.chipWrap = chipRow;
-    [chipRow, row, line.aiNote, line.hint, line.count, line.status, line.usWrap].forEach(function (n) { wrap.appendChild(n); });
+    [chipRow, row, line.aiNote, line.hint, line.count, line.status].forEach(function (n) { wrap.appendChild(n); });
     line.box.addEventListener("input", function () {
       line.box.removeAttribute("aria-invalid");
       lineGrow();
@@ -3431,9 +3430,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.aiNote.hidden = !lineHere() || !Array.prototype.some.call(sh.dlg.querySelectorAll("[data-person]"), function (b) { return !b.closest("[hidden]"); });
   }
   /* The line's own way to a person, under a "can't" it has just said. A screen that ends with one of its own (.personfoot: Quick
-     changes) puts that away meanwhile, so there is never a second. */
+     changes) puts that away meanwhile, so there is never a second. It is in the sheet only while it shows. */
   function linePerson(on) {
-    line.usWrap.hidden = !on;
+    if (on) line.wrap.appendChild(line.usWrap); else line.usWrap.remove();
     var foot = sh.body ? sh.body.querySelector(".personfoot") : null;
     if (foot) foot.hidden = !!on;
     lineBoth();

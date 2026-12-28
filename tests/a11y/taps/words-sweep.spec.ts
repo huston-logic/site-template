@@ -85,6 +85,7 @@ async function look(page: Page): Promise<Surface | null> {
   return wide && { ...wide, wrapped: [...wide.wrapped, ...(narrow?.wrapped ?? []).map((name) => `${name} (at 320)`)] };
 }
 
+const PEOPLE = "Send to a person";
 /** The line under each of the two, on a screen that has both (the demo says its own of the second). */
 const BOTH = [/^The AI changes your draft\. Nothing is live until you publish\.$/, /^(?:Goes to Grant at Huston Logic\.|On your own site, this sends your request)/];
 
@@ -98,6 +99,8 @@ function problems(where: string, s: Surface | null): string[] {
   const people = s.buttons.filter((b) => b === "Send to a person").length;
   if (people > 1) out.push(`${where}, ${s.title}: ${people} buttons that send to a person`);
   if (people > 0 && s.buttons.includes("Ask AI")) for (const said of BOTH) if (!s.texts.some((text) => said.test(text))) out.push(`${where}, ${s.title}: Ask AI and Send to a person with no line ${String(said)}`);
+  const saidWho = s.texts.filter((text) => BOTH[1]!.test(text)).length;
+  if (saidWho > 1 || (saidWho === 0 && s.title === PEOPLE)) out.push(`${where}, ${s.title}: where a request to a person goes is said ${saidWho} times`);
   for (const b of s.wrapped) out.push(`${where}, ${s.title}: the button "${b}" takes two lines`);
   // A title of ours is found alone, or after "in", "after" or a colon: inside a sentence its words are plain English.
   for (const text of s.texts) for (const name of OURS) if (text === name || new RegExp(`(?:: |, in |^in |after |^About )${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.?$`, "i").test(text)) out.push(`${where}, ${s.title}: "${text}" shows our own name "${name}"`);
@@ -204,7 +207,6 @@ test("a section that is moved, hidden and removed keeps its own words in the row
 });
 
 const QUICK = "What do you want to do?";
-const PEOPLE = "Send to a person";
 const jobWords = new Set(JOBS.map((job) => job.words));
 /** Quick changes, by the rules of every other screen. A job is said in full, so a long one may take two lines; nothing else may. */
 const quickProblems = (where: string, s: Surface | null): string[] =>
@@ -273,6 +275,9 @@ for (const door of DOORS) {
       // The line speaks again, with the way to a person still there.
       await say(page, "");
       found.push(...problems("the answer, nothing typed", await look(page)));
+      await person.tap();
+      await expect(sheet(page, PEOPLE)).toBeVisible();
+      found.push(...problems("the request", await look(page)));
     } else {
       await expect(page.locator("dialog[open] #hl-line-status")).not.toBeEmpty();
       const now = (await look(page))!;
@@ -281,6 +286,7 @@ for (const door of DOORS) {
       // The one that is there takes along what was typed.
       await page.locator("dialog[open]").getByRole("button", { name: PEOPLE, exact: true }).tap();
       await expect(sheet(page, PEOPLE).getByLabel("What do you need? Say it in your own words.")).toHaveValue("add a section about our team");
+      found.push(...problems("the request", await look(page)));
       await sheet(page, PEOPLE).getByRole("button", { name: "Back", exact: true }).tap();
       await expect(sheet(page, QUICK)).toBeVisible();
       found.push(...quickProblems("Quick changes, back again", await look(page)));
@@ -324,5 +330,8 @@ test("the sweep sees what it is for: a design's name, a field's label, an unknow
   expect(problems("x", screen({ buttons: ["Send to a person", "Send to a person"] }))).toHaveLength(1);
   expect(problems("x", screen({ buttons: ["Ask AI", "Send to a person"] }))).toHaveLength(2);
   expect(problems("x", screen({ buttons: ["Ask AI", "Send to a person"], texts: ["The AI changes your draft. Nothing is live until you publish.", "Goes to Grant at Huston Logic. He replies by email within two business days."] }))).toEqual([]);
+  expect(problems("x", screen({ title: PEOPLE, buttons: [PEOPLE], texts: ["On your own site, this sends your request to Huston Logic."] }))).toEqual([]);
+  expect(problems("x", screen({ title: PEOPLE, buttons: [PEOPLE] }))).toHaveLength(1);
+  expect(problems("x", screen({ title: PEOPLE, buttons: [PEOPLE], texts: ["On your own site, this sends your request to Huston Logic.", "On your own site, this sends your request to Huston Logic."] }))).toHaveLength(1);
   for (const text of ["Hero", "Headline, in Hero", "Removed: Highlights", "After: Questions and answers", labelsOf(registry.find((def) => def.type === "photo-text")!.fields).find((label) => OURS.includes(label))!]) expect(problems("x", screen({ texts: [text] })), text).not.toEqual([]);
 });
