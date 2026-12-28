@@ -21,21 +21,26 @@ export function changedLine(labels: string[], where: string): string {
   return `Changed: ${what}${where === "" ? "" : ` on ${where}`}, not yet published.`;
 }
 
-/** One part of an ask that no step could do, in the Worker's plain sentence: it needs something new built, or a person. */
+/** One part of an ask that was not made, in the Worker's plain sentence. With no kind, the owner does that part here themselves. */
 export interface LeftPart {
   what: string;
-  kind: "build" | "person";
+  kind?: "build" | "person";
 }
 
 /**
- * The screen for the parts that could not be done, and the one place that decides its buttons: **Send to a person** always, with
- * those parts' words, and the offer to build it before that only where a part needs building and the site has builds on.
+ * The screen for the parts that were not made, and the one place that decides its buttons. A part with no kind is a plain line
+ * (`notes`): no heading of its own and no button. Parts that no step could do are counted under "I couldn't do", with
+ * **Send to a person** (`person`, with those parts' `words`) and, only where one needs building and the site has builds on,
+ * the offer to build it before that.
  */
-export function leftView(left: LeftPart[], buildsOn: boolean): { head: string; parts: string[]; build: boolean; words: string } {
-  const parts = left.map((part) => part.what.trim()).filter((what) => what !== "").map((what) => (/[.!?…]$/.test(what) ? what : `${what}.`));
+export function leftView(left: LeftPart[], buildsOn: boolean): { head: string; parts: string[]; notes: string[]; person: boolean; build: boolean; words: string } {
+  const lines = (list: LeftPart[]): string[] => list.map((part) => part.what.trim()).filter((what) => what !== "").map((what) => (/[.!?…]$/.test(what) ? what : `${what}.`));
+  const parts = lines(left.filter((part) => part.kind !== undefined));
   return {
-    head: `I couldn't do ${parts.length} ${parts.length === 1 ? "part" : "parts"}:`,
+    head: parts.length === 0 ? "" : `I couldn't do ${parts.length} ${parts.length === 1 ? "part" : "parts"}:`,
     parts,
+    notes: lines(left.filter((part) => part.kind === undefined)),
+    person: parts.length > 0,
     build: buildsOn && left.some((part) => part.kind === "build"),
     words: parts.join(" "),
   };

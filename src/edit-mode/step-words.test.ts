@@ -20,6 +20,8 @@ test("what could not be done: the count, each part as a sentence, and one way to
   assert.deepEqual(leftView([{ what: "A countdown clock needs to be built", kind: "build" }], false), {
     head: "I couldn't do 1 part:",
     parts: ["A countdown clock needs to be built."],
+    notes: [],
+    person: true,
     build: false,
     words: "A countdown clock needs to be built.",
   });
@@ -27,6 +29,15 @@ test("what could not be done: the count, each part as a sentence, and one way to
   assert.equal(two.head, "I couldn't do 2 parts:");
   assert.equal(two.words, "A clock needs to be built. Square needs a person!");
   assert.equal(two.build, true);
+});
+
+test("a part the owner does here is a plain line, with no heading and nobody to send it to", () => {
+  const line = "23 more changes did not fit: one publish holds 40. Publish these, then ask again.";
+  assert.deepEqual(leftView([{ what: line }], true), { head: "", parts: [], notes: [line], person: false, build: false, words: "" });
+  const mixed = leftView([{ what: line }, { what: "Square needs a person.", kind: "person" }], true);
+  assert.equal(mixed.head, "I couldn't do 1 part:");
+  assert.deepEqual(mixed.notes, [line]);
+  assert.equal(mixed.words, "Square needs a person.");
 });
 
 test("Build it for me is offered only for a part that needs building, and only with builds on", () => {

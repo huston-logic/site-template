@@ -75,8 +75,11 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     askList(host, res.lines, "hl-ask-lines");
     if (res.left && res.left.length) {
       var rest = HLSteps.leftView(res.left, false);
-      host.appendChild(el("p", "", rest.head));
-      askList(host, rest.parts);
+      rest.notes.forEach(function (note) { host.appendChild(el("p", "", note)); });
+      if (rest.head) {
+        host.appendChild(el("p", "", rest.head));
+        askList(host, rest.parts);
+      }
     }
     var row = el("div", "acts");
     if (res.blank) askBlank(host, res.blank, on.act);
@@ -102,6 +105,35 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     host.appendChild(group);
     return head;
   }
+  /* A photo that needs its description before anything is made: the question where Do it would be, with a box for the words.
+     on: { act(words, control), change(), cancel() }. */
+  function askWordsDraw(host, question, on) {
+    clear(host);
+    var head = askHead(host, question, "");
+    head.id = "hl-ask-question";
+    var box = el("textarea", "");
+    box.id = "hl-ask-words";
+    box.setAttribute("rows", "2");
+    box.setAttribute("maxlength", "200");
+    box.setAttribute("aria-describedby", head.id);
+    var lab = el("label", "fld", "Your answer");
+    lab.setAttribute("for", box.id);
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var use = button("Use these words", "primary", function () {
+      err.textContent = "";
+      box.removeAttribute("aria-invalid");
+      if (box.value.trim() === "") { err.textContent = "Say what the photo shows first."; box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
+      on.act(box.value.trim(), use);
+    });
+    box.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); use.click(); } });
+    var row = el("div", "acts");
+    row.appendChild(use);
+    row.appendChild(button("Change my ask", "", on.change));
+    row.appendChild(button("Cancel", "", on.cancel));
+    [lab, box, err, row].forEach(function (n) { host.appendChild(n); });
+    return head;
+  }
   /* The parts no step could do. on: { said: what did change, note, offer: the offer to build it (or null), started(), send(words), done() or null }.
      HLSteps.leftView decides the buttons: one way to a person, and the offer to build it before that where a part needs building. */
   function askLeftDraw(host, res, on) {
@@ -109,21 +141,28 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     if (on.said) host.appendChild(el("p", "", on.said));
     var left = res.left && res.left.length ? res.left : [{ what: res.message || "That could not be done", kind: "person" }];
     var view = HLSteps.leftView(left, !!(res.bigBuild && on.offer));
-    var head = askHead(host, view.head, "hl-ask-left");
-    askList(host, view.parts, "hl-ask-left");
+    /* What the owner does here is said as it comes; only what nobody here can do gets the heading and a button. */
+    var head = view.head ? null : askHead(host, view.notes[0] || "", "");
+    view.notes.slice(head ? 1 : 0).forEach(function (note) { host.appendChild(el("p", "", note)); });
+    if (view.head) {
+      head = askHead(host, view.head, "hl-ask-left");
+      askList(host, view.parts, "hl-ask-left");
+    }
     if (on.note) host.appendChild(el("p", "", on.note));
-    var person = personButton("primary", function () { on.send(view.words); });
-    if (view.build) {
-      person.className = "";
-      host.appendChild(on.offer(res.bigBuild, person, on.started));
-    } else {
-      var box = el("div", "personbox");
-      var help = el("p", "help", PERSON_LINE);
-      help.id = "hl-ask-person";
-      person.setAttribute("aria-describedby", help.id);
-      box.appendChild(person);
-      box.appendChild(help);
-      host.appendChild(box);
+    if (view.person) {
+      var person = personButton("primary", function () { on.send(view.words); });
+      if (view.build) {
+        person.className = "";
+        host.appendChild(on.offer(res.bigBuild, person, on.started));
+      } else {
+        var box = el("div", "personbox");
+        var help = el("p", "help", PERSON_LINE);
+        help.id = "hl-ask-person";
+        person.setAttribute("aria-describedby", help.id);
+        box.appendChild(person);
+        box.appendChild(help);
+        host.appendChild(box);
+      }
     }
     if (on.done) {
       var acts = el("div", "acts");
@@ -168,7 +207,7 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
       ".sayback .chips,.sayback .choices{margin:0 0 8px}",
       ".choices{display:flex;flex-wrap:wrap;gap:8px}",
       ".choices button.chip{white-space:normal;margin:0}",
-      ".sayback input[type=time]{display:block;width:100%;margin:0 0 8px}",
+      ".sayback input[type=time],.sayback textarea{display:block;width:100%;margin:0 0 8px}",
       ".sampletag{display:inline-block;margin-left:8px;padding:0 8px;border:1px solid currentColor;border-radius:999px;font-size:.8125rem;line-height:1.5}",
       ".sayback .personbox button,.sayback>button{margin:0 0 8px}"
     ].join("\n");

@@ -13,7 +13,10 @@ function pages(): Record<string, string> {
   const files = pageFiles();
   const home = JSON.parse(files["src/content/pages/home.json"]!) as { blocks: { content: Record<string, unknown> }[] };
   home.blocks[1]!.content.heading = HEADING;
-  return { ...files, "src/content/pages/home.json": JSON.stringify(home) };
+  // Regular hours, so "closing early" can offer four times, and a phone number to tap.
+  const hours = Object.fromEntries(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [day, { opens: "09:00", closes: "17:00" }]));
+  const business = { name: "Example Shop", phone: "(555) 010-0143", email: "hello@example.com", address: [], hours, social: [], listings: [], staffedLocation: false };
+  return { ...files, "src/content/pages/home.json": JSON.stringify(home), "src/content/business.json": JSON.stringify(business) };
 }
 
 type Extra = Parameters<typeof ownerSession>[4];
@@ -65,7 +68,8 @@ test("the named sentence: said back with both steps and one time, and a tap on a
   await times.getByRole("button").first().scrollIntoViewIfNeeded();
   await shot(page, "2-time-question");
 
-  const calls = rig.requests.length;
+  const asked = (rig as unknown as { requests: unknown[] }).requests;
+  const calls = asked.length;
   const chip = times.getByRole("button").nth(3);
   if (touch) await chip.tap();
   else {
@@ -76,7 +80,7 @@ test("the named sentence: said back with both steps and one time, and a tap on a
   }
   await expect(view).toBeHidden();
   await expect(page.getByRole("region", { name: "What changed" })).toContainText("Changed: ");
-  expect(rig.requests.length).toBe(calls);
+  expect(asked.length).toBe(calls);
   await page.getByRole("region", { name: "What changed" }).getByRole("button", { name: "Undo" }).click();
   const bar = page.getByRole("region", { name: "Edit mode" });
   await expect(bar.getByText(/Undid: \d+ changes you asked for\./)).toBeAttached();
@@ -172,15 +176,40 @@ test("a question back has its answers on chips, and a chip answers it", async ({
   await expect(headline(page)).toHaveText("Closed on the days you named");
 });
 
-test("an ask from a tapped phone number says which words were tapped, and typing them by tap asks nothing", async ({ page, context, browserName }, testInfo) => {
+// The next two answer the browser with the Worker's shapes (worker/editor/edit-mode/ask/service.ts): the rig's fake AI has no words for them.
+const PHOTO = "What does your photo \u201cthe new oven\u201d show? A few words, for people who can't see it.";
+const NO_ROOM = "23 more changes did not fit: one publish holds 40. Publish these, then ask again.";
+const answered = (page: Page, path: string, body: Record<string, unknown>): Promise<void> => page.route(`**/owner/edit/${path}`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));
+
+test("a photo with no description is asked about, and the words go with no new ask", async ({ page, context, browserName }, testInfo) => {
   const touch = touchOf(testInfo);
-  const rig = await start(page, context, browserName);
-  const phone = page.locator('footer [data-hl-doc="settings:business"] [data-hl-f="/phone"]').first();
-  await openAsk(page, phone, touch, /phone/i);
-  const view = sheet(page);
-  expect(rig.requests.length).toBe(0);
-  const sent = page.waitForRequest((request) => request.url().endsWith("/owner/edit/ask"));
-  await view.getByLabel("Ask for a change").fill("make this shorter");
-  await activate(page, button(view, "Ask AI"), touch);
-  expect((await sent).postDataJSON()).toMatchObject({ tapped: "settings:business/phone" });
+  await start(page, context, browserName);
+  await answered(page, "ask", { ok: true, outcome: "question", message: "I have one question before I change anything.", question: PHOTO, choices: [] });
+  await answered(page, "ask/do", { ok: true, outcome: "done", message: "Changed: photo on Home, not yet published.", count: 1, changed: [] });
+  const view = await ask(page, "use the photo of the new oven here", touch);
+  await expect(view.locator("#hl-ask-question")).toHaveText(PHOTO);
+  await expect(view.locator("#hl-ask-question")).toBeFocused();
+  await expect(view.getByLabel("Your answer", { exact: true }).filter({ visible: true }).last()).toBeVisible();
+  await axeClean(page);
+  await shot(page, "7-photo-question");
+  await activate(page, button(view, "Use these words"), touch);
+  await expect(view.getByRole("alert").filter({ hasText: "Say what the photo shows first." })).toBeVisible();
+  const sent = page.waitForRequest((request) => request.url().endsWith("/owner/edit/ask/do"));
+  await view.locator("#hl-ask-words").fill("A new steel oven with two doors");
+  await activate(page, button(view, "Use these words"), touch);
+  expect((await sent).postDataJSON()).toEqual({ answer: "A new steel oven with two doors" });
+  await expect(view).toBeHidden();
+});
+
+test("a line the owner acts on here has no heading of its own and nobody to send it to", async ({ page, context, browserName }, testInfo) => {
+  const touch = touchOf(testInfo);
+  await start(page, context, browserName);
+  await answered(page, "ask", { ok: true, outcome: "partial", message: "Changed: 40 things, not yet published.", count: 40, changed: [], left: [{ what: NO_ROOM }] });
+  const view = await ask(page, "rewrite every page", touch);
+  await expect(view.locator(".sayhead")).toHaveText(NO_ROOM);
+  await expect(view.getByText("Changed: 40 things, not yet published.").filter({ visible: true }).first()).toBeVisible();
+  await expect(view.getByText(/I couldn't do/)).toHaveCount(0);
+  await expect(view.getByRole("button", { name: /person|Huston Logic|Build/ })).toHaveCount(0);
+  await axeClean(page);
+  await shot(page, "8-did-not-fit");
 });

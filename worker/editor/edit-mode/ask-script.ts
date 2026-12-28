@@ -172,6 +172,43 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       lineLock(true, LOCK_HELD);
       head.focus();
     }
+    function showWords(res) {
+      ask.answering = false;
+      lineLabel(null);
+      putBox(myWords);
+      var head = askWordsDraw(sayBox, res.question, {
+        act: function (text, control) {
+          if (busy) return;
+          busy = true;
+          control.setAttribute("aria-disabled", "true");
+          var back = function () { busy = false; control.removeAttribute("aria-disabled"); };
+          api("POST", "/owner/edit/ask/do", { answer: text }).then(function (next) {
+            back();
+            /* Words that are too long keep the box; a question that has run out, or a changed site, frees the line. */
+            if (next.outcome === "refused") {
+              show([next.message], next.problems);
+              if (/^Those words/.test(next.message || "")) control.focus({ preventScroll: true });
+              else showActs();
+              return;
+            }
+            if (!next.ok && next.outcome !== "unusable") { show([next.message || "That did not work. Try again."]); control.focus({ preventScroll: true }); return; }
+            lineLock(false);
+            sayUp = false;
+            sayBox.hidden = true;
+            onAnswer(next, true);
+          }).catch(function (err) {
+            back();
+            if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); control.focus({ preventScroll: true }); }
+          });
+        },
+        change: changeAsk,
+        cancel: function () { if (busy) return; forget(); closeSheet({}); }
+      });
+      sayBox.hidden = false;
+      sayUp = true;
+      lineLock(true, LOCK_HELD);
+      head.focus();
+    }
     function doIt(said, answer, control) {
       if (busy) return;
       busy = true;
@@ -403,6 +440,8 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         return;
       }
       if (res.outcome === "big") { show([]); showBig(res); return; }
+      /* A photo's description (the Worker's fixed question): a box for the words, and no AI call to answer it. */
+      if (res.outcome === "question" && /^What does your photo .+ who can't see it\.$/.test(res.question || "")) { show([]); showWords(res); return; }
       ask.spent = res.outcome === "no-credits";
       lineSpent(ask.spent);
       var focusOn = box;
