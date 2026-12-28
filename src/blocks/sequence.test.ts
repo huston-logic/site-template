@@ -14,7 +14,7 @@ const block = (type: string, more: Partial<BlockInstance> = {}): BlockInstance =
 const offer = block("offer", { content: { heading: "An offer", endsOn: "2026-12-26" } });
 const run = (blocks: BlockInstance[], today: string, marks: boolean, items: readonly string[] = []) =>
   pageSequence(blocks, definitions, { today, marks, endedWord: "Ended", itemsOf: () => items, headingOf: () => "" }).map((slot) =>
-    "gone" in slot ? { gone: slot.gone.name, file: slot.gone.fileIndex, ended: slot.gone.ended } : { type: slot.shown.block.type, file: slot.shown.fileIndex, place: slot.shown.index, after: slot.shown.previous?.type },
+    "place" in slot ? { place: slot.place.anchor, file: slot.place.fileIndex } : "gone" in slot ? { gone: slot.gone.name, file: slot.gone.fileIndex, ended: slot.gone.ended } : { type: slot.shown.block.type, file: slot.shown.fileIndex, place: slot.shown.index, after: slot.shown.previous?.type },
   );
 
 type Shows = Parameters<typeof regionHeading>[2];
@@ -43,6 +43,14 @@ describe("the sections a page is built from", () => {
       { gone: "Ended December 26: Special offer", file: 1, ended: "2026-12-26" },
       { type: "faq", file: 2, place: 1, after: "hero" },
     ]);
+  });
+  it("keeps the address of a section that is out by itself, so a link already made to it still lands there, and none for a hidden one", () => {
+    const sale = { ...offer, anchor: "spring-sale" };
+    assert.deepEqual(run([block("hero"), sale, block("faq")], "2026-12-27", false).slice(1), [{ place: "spring-sale", file: 1 }, { type: "faq", file: 2, place: 1, after: "hero" }]);
+    assert.deepEqual(run([block("hero"), sale], "2026-12-27", true).slice(1), [{ place: "spring-sale", file: 1 }, { gone: "Ended December 26: Special offer", file: 1, ended: "2026-12-26" }]);
+    assert.deepEqual(run([block("hero"), block("team", { anchor: "who-we-are" })], "2026-12-27", false)[1], { place: "who-we-are", file: 1 });
+    assert.equal(run([block("hero"), { ...sale, hidden: true }], "2026-12-27", false).length, 1);
+    assert.equal(run([block("hero"), sale], "2026-12-26", false).some((slot) => slot.place === "spring-sale"), false, "it shows, so its own element has the address");
   });
   it("treats a hidden section the same way, named by its title", () => {
     const hidden = [block("hero"), block("faq", { hidden: true })];

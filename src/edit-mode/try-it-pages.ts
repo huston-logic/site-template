@@ -4,6 +4,7 @@
 // field rules, so scripts/finish-build.mjs, the Worker and the tests share it.
 import type { TryItLayoutEntry, TryItList, TryItPage } from "../../worker/editor/edit-mode/try-it/contract.ts";
 import { fileForPath } from "../blocks/schema.ts";
+import { sectionIsOut } from "../blocks/sequence.ts";
 import { spotsOf } from "./spots.ts";
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
 import { blockFields, valueAt } from "./fields.ts";
@@ -15,7 +16,12 @@ import { mustKeep } from "./sections.ts";
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Where the page's blocks sit and which must stay (contact page, catalog page); given, the page also lists every block in `layout`. */
-export type TryItLayoutContext = { contactPath: string; catalogPath: string | null };
+export type TryItLayoutContext = {
+  contactPath: string;
+  catalogPath: string | null;
+  /** Today in the site's time zone and the collections with something to show: a section the build leaves out is no spot for a link. */
+  shows?: { today: string; kinds: ReadonlySet<string> };
+};
 
 /**
  * The page's editable blocks, or null unless the file is a live page with at least one editable block. A block with no editable
@@ -60,13 +66,13 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
       for (const [name, field] of Object.entries(definition.fields)) {
         // A row of buttons that is not in the file yet is empty, as the Worker reads it (lists.ts, liveListOf).
         const row = name === "buttons" && definition.buttons === "row";
+        if (definition.collection !== undefined && !row) continue;
         const items = content[name] === undefined && row ? [] : content[name];
         if (field.kind === "list" && field.of.kind === "object" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(name) && Array.isArray(items)) {
           const hidden = items.flatMap((item, at) => (isRecord(item) && item["hidden"] === true ? [at] : []));
           lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type, word: field.itemWord }), min: field.min, max: field.max, live: items.length, ...(hidden.length > 0 ? { hidden } : {}), needsPhoto: needsPhoto({ ...field, of: field.of }, items), fields: newItemFields(type, { ...field, of: field.of }, isRecord(definition.example) ? definition.example[name] : undefined), ...(row ? { row: true as const } : {}) });
         }
       }
-        if (definition.collection !== undefined && !row) continue;
     }
     const fields = blockFields(type, definition.fields, block["content"]);
     if (fields.length === 0) return;
@@ -74,7 +80,10 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
   });
   // A page with nothing to change gets no file, so the demo says the page can't be edited here.
   // What **Where it goes** offers on this page, and why a section takes no buttons.
-  const spots = spotsOf({ path, blocks: file["blocks"], gone: new Set(file["blocks"].flatMap((block: unknown, index) => (isRecord(block) && block["hidden"] === true ? [index] : []))) }, registry, []);
+  const shows = context?.shows;
+  const isOut = (block: Record<string, unknown>): boolean =>
+    shows === undefined ? block["hidden"] === true : sectionIsOut({ type: String(block["type"]), hidden: block["hidden"], content: block["content"] }, registry.find((entry) => entry.type === block["type"]), shows.today, (kind) => shows.kinds.has(kind));
+  const spots = spotsOf({ path, blocks: file["blocks"], gone: new Set(file["blocks"].flatMap((block: unknown, index) => (isRecord(block) && isOut(block) ? [index] : []))) }, registry, []);
   const noButtons = file["blocks"].flatMap((block: unknown, index) => {
     const rule = isRecord(block) ? registry.find((entry) => entry.type === block["type"])?.buttons : undefined;
     return typeof rule === "object" ? [{ block: index, reason: rule.none }] : [];

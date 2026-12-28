@@ -37,6 +37,7 @@ import { MAX_ITEM_OPTIONS, type CatalogSettings, type PricingTable } from "../..
 import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type PageEntry, type Swatch } from "../../../src/edit-mode/site-view.ts";
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
+import { sectionIsOut } from "../../../src/blocks/sequence.ts";
 import { MENU, MENU_LABEL, MENU_ORDER, isMenuPointer, isSpotEdit, menuInOrder, menuOf, newMenuEntry, swapOrder, type MenuEntry } from "./places.ts";
 import { anchorsOn, newAnchor, spotsOf, withSpot, type PageLike, type Spot } from "../../../src/edit-mode/spots.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
@@ -2775,16 +2776,31 @@ function build(deps: DraftDeps): Built {
     }, { problems: [GITHUB_DOWN] });
   }
 
-  /** A page as the spots read it: its sections, without those the draft takes out or hides. */
+  /** The collections that have something to show once the draft is live. */
+  function kindsShown(snapshot: Snapshot, draft: Draft): Set<string> {
+    const kinds = new Set([...snapshot.items].flatMap(([key, item]) => (isObject(item) && item.status === "live" && draft.items[key] === undefined ? [key.split("/")[0]] : [])));
+    for (const [key, entry] of Object.entries(draft.items)) if (isAdded(entry) ? entry.status !== "draft" : isStatusChange(entry) && entry.status === "live") kinds.add(key.split("/")[0]);
+    return kinds;
+  }
+
+  /** A page as the spots read it: its sections, without those the draft takes out or hides and those a page built today leaves out. */
   function pageLike(snapshot: Snapshot, draft: Draft, path: string): PageLike | null {
     const live = livePage(snapshot, path);
     if (!live) return null;
     const edits = heldAndDraft(draft);
     const gone = new Set<number>((own(draft.layouts, path) ?? []).flatMap((entry) => (!isNewEntry(entry) && entry.removed === true ? [entry.from] : [])));
     live.blocks.forEach((block, index) => {
-      const hidden = edits.filter((edit) => edit.page === path && edit.pointer === `/blocks/${index}/hidden`).pop();
-      if (hidden ? hidden.value === true : isObject(block) && block.hidden === true) gone.add(index);
+      if (!isObject(block) || typeof block.type !== "string") return;
+      const definition = registry.find((entry) => entry.type === block.type);
+      const typed = (pointer: string, was: unknown): unknown => {
+        const edit = edits.filter((entry) => entry.page === path && entry.pointer === pointer).pop();
+        return edit ? edit.value : was;
+      };
+      const ends = definition?.endsOn;
+      const content = ends !== undefined && isObject(block.content) ? { ...block.content, [ends]: typed(`/blocks/${index}/content/${ends}`, block.content[ends]) } : block.content;
+      if (sectionIsOut({ type: block.type, hidden: typed(`/blocks/${index}/hidden`, block.hidden), content }, definition, todayNow(), (kind) => kinds.has(kind))) gone.add(index);
     });
+    const kinds = kindsShown(snapshot, draft);
     return { path, blocks: live.blocks, gone };
   }
 

@@ -105,6 +105,7 @@ export function BlockRenderer({ blocks, page, path, own }: { blocks: readonly Bl
   return (
     <div className="relative overflow-x-clip" {...(path === undefined ? {} : pageMark(path))}>
       {sequence.map((slot) => {
+        if ("place" in slot) return <div key={`place-${slot.place.fileIndex}`} id={slot.place.anchor} className="scroll-mt-24" />;
         if ("gone" in slot) return <div key={`gone-${slot.gone.fileIndex}`} {...goneMark(slot.gone.fileIndex, slot.gone.name, slot.gone.ended)} />;
         const { block, items, fileIndex, index, previous, repeats } = slot.shown;
         return (
