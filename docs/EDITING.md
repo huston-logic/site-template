@@ -1180,6 +1180,8 @@ Photos and PDFs can be sent to the site from the owner page. Uploads need the on
 
 **What happens to a photo.** Any normal phone photo works, including iPhone HEIC. JPEG, PNG and WebP work too. The site keeps a web-ready WebP file: at most 1600 pixels on the long side and at most 450 KB. Camera and location data are removed. The original is never kept. The owner never has to resize or convert a photo.
 
+**The other sizes kept with it.** At upload the site also makes a small picture for the owner's own lists (480 pixels, JPEG), a card for the catalog (720 by 900, at most 150 KB) and, for a photo that is wider than 800 pixels, a phone copy (800 wide, at most 150 KB). The card and the phone copy go to the site only where they are used. A phone copy that cannot be made or kept is left out, and the upload goes on without it.
+
 **What happens to a PDF.** Visitors download a PDF; it never opens inside the site. A PDF that holds a script, a form action or an attached file is refused, and the message says how to save it again as a plain PDF. Document properties, such as the author, are kept.
 
 **The private inbox.** An upload is not public. It is not in the site's repository until a proposal that uses it is previewed or published. A preview link can show it to anyone who has that link.
@@ -1924,8 +1926,8 @@ Commit the result, open a pull request and merge it.
 
 These figures come from the design spec (`docs/superpowers/specs/2026-11-25-uploads-and-photos-design.md`).
 
-- **R2 storage** is shared by all sites on the Cloudflare account. Each month the account gets 10 GB-months of storage, 1 million writes and 10 million reads free. Deletes are free. Past that: $0.015 per GB-month of storage, $4.50 per million writes and $0.36 per million reads. No egress fees. Only converted files are kept (at most 450 KB each, plus a 30 KB preview), never originals, and each site's inbox is capped at 200 MB. A full site costs at most $0.003 a month past the free tier.
-- **Images** on the Free plan include 5,000 unique transformations a month per account, shared by all sites. Each photo takes 2 to 5 (the web file, the preview, and up to 3 retries for size), so that is about 1,000 to 2,500 photos a month before the limit. Past the limit the Free plan refuses (error 9422) and charges nothing. The paid plan is $0.50 per 1,000 beyond 5,000.
+- **R2 storage** is shared by all sites on the Cloudflare account. Each month the account gets 10 GB-months of storage, 1 million writes and 10 million reads free. Deletes are free. Past that: $0.015 per GB-month of storage, $4.50 per million writes and $0.36 per million reads. No egress fees. Only converted files are kept (at most 450 KB each, plus a preview of about 30 KB and, for a photo, a card and a phone copy of at most 150 KB each), never originals, and each site's inbox is capped at 200 MB. A full site costs at most $0.003 a month past the free tier.
+- **Images** on the Free plan include 5,000 unique transformations a month per account, shared by all sites. Each photo takes 4 (the web file, the preview, the card and the phone copy) when every first try fits, and at most 11 with retries for size: 1 to 4 for the web file, 1 for the preview, 1 to 3 for the card and 1 to 3 for the phone copy, which a narrow photo does not get. So that is about 450 to 1,250 photos a month before the limit. Past the limit the Free plan refuses (error 9422) and charges nothing. A photo whose phone copy is the call refused is still saved. The paid plan is $0.50 per 1,000 beyond 5,000.
 - **Workers**: uploads run on the existing Workers Paid plan ($5 a month in total). No change.
 - **Result**: next to nothing per site, and $0 at the expected volume of tens of photos per site a month.
 
