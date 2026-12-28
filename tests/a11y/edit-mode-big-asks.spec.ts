@@ -142,6 +142,36 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
     await expect(button(view, "Build it for me")).toHaveAttribute("aria-disabled", "true");
   });
 
+  test("a look that lands while the keyboard is on Drop leaves it on Drop; on Accept it goes to the heading, so a new preview is looked at first", async ({ page, context, browserName }, testInfo) => {
+    const touch = touchOf(testInfo);
+    await page.clock.install();
+    const runner = await start(page, context, browserName, 2, [{ state: "building" }]);
+    // The panel's first look is held back until Drop has the keyboard.
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/owner/edit/ask/big/status", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const view = await bigAsk(page, touch);
+    await activate(page, button(view, "Build it for me"), touch);
+    const panel = view.getByRole("group", { name: "Your build" });
+    await button(panel, "Drop").focus();
+    runner.script([{ state: "ready", previewUrl: PREVIEW, head: "one" }]);
+    release();
+    await expect(panel.getByRole("status")).toHaveText("Ready: open the preview");
+    await expect(button(panel, "Drop")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(panel.getByText("Drop this build? It still counts as one of this month's.")).toBeVisible();
+
+    await page.keyboard.press("Enter");
+    await expect(button(panel, "Accept")).toBeFocused();
+    runner.script([{ state: "ready", previewUrl: PREVIEW, head: "two" }]);
+    await page.clock.runFor(31_000);
+    await expect(panel.getByRole("status")).toHaveText("Ready, and changed since the last preview. Open the new one before you accept.");
+    await expect(panel.getByRole("heading", { name: "Your build" })).toBeFocused();
+  });
+
   test("a preview replaced while its screen was open cannot be accepted from there: the owner is told, and offered the new one", async ({ page, context, browserName }, testInfo) => {
     const touch = touchOf(testInfo);
     await page.clock.install();

@@ -158,7 +158,9 @@ export const BIG_BUILD_SCRIPT = `
     }
     if (bigGoing()) {
       if (b.state !== "ready") big.body.appendChild(el("p", "help", "It takes about 40 minutes. You can close this and carry on; the bar shows where it is."));
-      acts.appendChild(button("Drop", "", function () { bigAskDrop(panel, b); }));
+      var drop = button("Drop", "", function () { bigAskDrop(panel, b); });
+      drop.setAttribute("data-act", "big-drop");
+      acts.appendChild(drop);
     } else {
       acts.appendChild(button("Done", "primary", function () {
         /* Puts the line away for good; were that not to reach the site, it would only show once more. */
@@ -233,9 +235,12 @@ export const BIG_BUILD_SCRIPT = `
       bigHear(r);
       if (!big.now) { panel.remove(); big.panel = null; return; }
       if (was !== big.now.state || panel.getAttribute("data-head") !== (big.now.head || "")) {
-        var held = big.body.contains(ui.root.activeElement);
+        var on = ui.root.activeElement;
+        var held = big.body.contains(on);
+        var onDrop = held && on.getAttribute("data-act") === "big-drop";
         bigDraw(panel, big.now);
-        if (held) panel.querySelector(".part").focus({ preventScroll: true });
+        /* Drop means the same as before, so the keyboard stays on it. Anything else, Accept above all, goes to the heading: a new preview is looked at first. */
+        if (held) ((onDrop && big.body.querySelector("[data-act=big-drop]")) || panel.querySelector(".part")).focus({ preventScroll: true });
       } else bigSay(big.now.message);
       if (bigGoing()) bigLater(panel);
     }).catch(function (e) {
