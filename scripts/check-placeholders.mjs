@@ -165,7 +165,8 @@ export function checkPlaceholders({ root, config }) {
     for (const entry of readdirSync(dir)) {
       const full = join(dir, entry);
       if (statSync(full).isDirectory()) walk(full);
-      else if (/\.(ts|tsx|md|mdx|json)$/.test(entry)) scan(full);
+      // A test file is code that ships nowhere: its fixtures may hold double brackets.
+      else if (/\.(ts|tsx|md|mdx|json)$/.test(entry) && !/\.test\.tsx?$/.test(entry)) scan(full);
     }
   };
   scanDirs.forEach(walk);
