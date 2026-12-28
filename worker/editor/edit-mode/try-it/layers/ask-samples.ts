@@ -79,13 +79,13 @@ export const TRY_IT_ASK_SCRIPT = String.raw`  /* ---------- the demo's sample as
     var e = hiring || hideable[hideable.length - 1];
     var name = tryEntryName(e);
     return {
-      ask: hiring ? "hide the hiring section, we're full up" : "hide the part " + name + " for now",
+      ask: hiring ? "Hide the hiring section, we're full up" : "Hide the part " + name + " for now",
       held: { lines: ["Hide " + name + ". It can be shown again."] },
       steps: function () { return [{ hide: { key: e.key, name: name } }]; }
     };
   }
   function tryLeftSample() {
-    return { ask: "add a countdown clock to the holiday", left: [{ what: SAMPLE_CLOCK, kind: "build" }] };
+    return { ask: "Add a countdown clock to the holiday", left: [{ what: SAMPLE_CLOCK, kind: "build" }] };
   }
 
   /* The sample's say-back, on the owner's own screen: Do it, or a time, makes it in this tab as one step. */

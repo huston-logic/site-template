@@ -4,7 +4,7 @@
 // the owner's words in it are kept apart, as draft edits at /blocks/<n>/content<list>/@<id><field>, and fold into the item at publish.
 // It turns that into the editor's own `remove_item` and `insert_item` operations, which run after the sets and before the section moves.
 import type { AnyBlockDefinition, ListField, ObjectField } from "../../../src/blocks/schema.ts";
-import { ACTION_STYLES, PAGE_PATH_RE } from "../../../src/blocks/schema.ts";
+import { ACTION_STYLES, PAGE_PATH_RE, rowRoom } from "../../../src/blocks/schema.ts";
 import { vagueLinkProblem } from "../../../src/blocks/validate.ts";
 import { editableFields, valueAt, type EditableField } from "../../../src/edit-mode/fields.ts";
 import { checkNewItem, needsPhoto, newItemFields, type NewItemField } from "../../../src/edit-mode/new-item.ts";
@@ -314,6 +314,16 @@ export function addedFields(spec: ListSpec, id: number, place: number, content: 
   })));
 }
 
+/**
+ * A list as it is now: a section's row of buttons takes two once the section's own button is out, here or on the live page
+ * (`rowRoom`). `block` is the live block; every other list is as its design says.
+ */
+export function specNow(definition: AnyBlockDefinition, spec: ListSpec, content: unknown, page: string, block: number, edits: readonly EditLike[]): ListSpec {
+  if (!isButtonRow(spec) || definition.buttons !== "row") return spec;
+  const max = rowRoom(definition.fields, content, (name) => edits.some((edit) => edit.page === page && edit.pointer === `/blocks/${block}/content/${name}` && edit.value === null));
+  return { ...spec, field: { ...spec.field, max } };
+}
+
 /** The block's lists as the owner sees them. `blocks` is the live page file's blocks; a block the layout removed has no lists. */
 export function listViews(
   blocks: readonly unknown[],
@@ -329,7 +339,8 @@ export function listViews(
     if (!isObject(block) || typeof block.type !== "string" || !isObject(block.content) || blockRemoved(layouts, page, index)) return;
     const definition = registry.find((entry) => entry.type === block.type);
     if (!definition) return;
-    for (const spec of listSpecs(definition)) {
+    for (const asDesigned of listSpecs(definition)) {
+      const spec = specNow(definition, asDesigned, block.content, page, index, edits);
       const live = liveListOf(definition, spec, block.content);
       if (!live) continue;
       const row = isButtonRow(spec);

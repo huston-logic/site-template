@@ -1053,21 +1053,48 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     hrLineSay(text, good);
     if (hr.undo) hr.undo.remove();
     hr.undo = null;
+    if (hr.which) hr.which.remove();
+    hr.which = null;
   };
+  /* What stands right under the line's answer. The line grew: the sheet does too, so what is under it stays in reach. */
+  function hrUnderLine(node) {
+    line.status.parentNode.insertBefore(node, line.status.nextSibling);
+    sh.dlg.classList.add("tall");
+    grabState();
+  }
+  /* "next Friday" is meant two ways: which one is asked here, free, with the two dates to tap. */
+  function hrWhich(found) {
+    lineSay(found.which, true);
+    var group = hr.which = el("div", "choices");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-labelledby", line.status.id);
+    found.choices.forEach(function (choice) {
+      var chip = button(choice.words, "chip", function () { hrLineClose(choice.entry); });
+      chip.setAttribute("data-act", "closure-" + choice.entry.from);
+      group.appendChild(chip);
+    });
+    hrUnderLine(group);
+    group.firstChild.focus({ preventScroll: true });
+    return true;
+  }
   var hrRun = freeRun;
   freeRun = function (cmd) {
     if (cmd.cmd !== "closure") return hrRun(cmd);
     if (cmd.found.ask) return freeWhy(cmd.found.ask);
+    return cmd.found.which ? hrWhich(cmd.found) : hrLineClose(cmd.found.entry);
+  };
+  function hrLineClose(entry) {
     if (lay.busy || ui.stepping) return freeWhy(BUSY_WORDS);
     lineBusy(true);
-    api("POST", "/owner/edit/closure", { entry: cmd.found.entry }).then(function (res) {
+    var was = hrShowing();
+    api("POST", "/owner/edit/closure", { entry: entry }).then(function (res) {
       if (!res.ok) { lineBusy(false); lineSay(words(res.problems, res.message || "That could not be changed.")); return null; }
       return refresh().then(function () {
         lineBusy(false);
         if (!sh.open) return;
         lineClear();
         if (Array.isArray(res.changed) && res.changed.length === 0) { lineSay("Your site already says that, so nothing changed."); return; }
-        lineSay("Done: " + res.closure + ". That one didn't use an ask." + (res.showsHours === false ? " " + NO_HOURS_SHOWN : ""), true);
+        lineSay("Done: " + res.closure + "." + freeNote() + (res.showsHours === false ? " " + NO_HOURS_SHOWN : "") + (res.announced ? (" " + HLSteps.replacedLine(was, res.text, hrToday())).trimEnd() : ""), true);
         hr.undo = button("Undo", "", function () {
           stepHistory("undo").then(function (r) {
             if (!sh.open) return;
@@ -1077,12 +1104,9 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
           });
         });
         hr.undo.setAttribute("data-act", "line-undo");
-        line.status.parentNode.insertBefore(hr.undo, line.status.nextSibling);
-        /* The line grew: the sheet does too, so what is under it stays in reach. */
-        sh.dlg.classList.add("tall");
-        grabState();
+        hrUnderLine(hr.undo);
         if (!useCard()) line.box.focus({ preventScroll: true });
       });
     }).catch(function (e) { lineBusy(false); if (isSignin(e)) { closeSheet({}); signedOut(); } else lineSay(NETWORK); });
     return true;
-  };`;
+  }`;

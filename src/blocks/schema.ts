@@ -288,6 +288,17 @@ function buttonsField(fields: Fields): ButtonsField {
   };
 }
 
+/**
+ * How many buttons a section's row takes with this content: two, less the section's own button while it is there. A section whose
+ * own button may be left out, and is, has room for two in its row, so it never holds fewer than it did. `isOut` says a button the
+ * content still has is taken out by a change that is not published.
+ */
+export function rowRoom(fields: Fields, content: unknown, isOut: (name: string) => boolean = () => false): number {
+  const has = typeof content === "object" && content !== null ? (content as Readonly<Record<string, unknown>>) : {};
+  const own = Object.keys(fields).some((name) => fields[name]?.kind === "action" && has[name] !== undefined && !isOut(name));
+  return own ? ROW_BUTTONS_MAX - 1 : ROW_BUTTONS_MAX;
+}
+
 type WithRow<F extends Fields, B> = B extends "row" ? F & { readonly buttons: ButtonsField } : F;
 
 export type BlockDefinition<F extends Fields = Fields> = {

@@ -39,6 +39,7 @@ import {
   fileForPath,
   pathForFile,
   presetMarks,
+  rowRoom,
   textPreset,
 } from "./schema.ts";
 import type { AnyBlockDefinition, BodyField, Field, Fields, TextField } from "./schema.ts";
@@ -552,8 +553,14 @@ export function validateFields(fields: Fields, value: unknown, where: string, ct
 /** Checks one block's content against its definition. `where` names the place, such as "services.json, block 3 (faq)". */
 export function validateContent(def: AnyBlockDefinition, content: unknown, where: string, ctx: Context): string[] {
   const out: string[] = [];
-  checkObject(withoutRefusedRow(def, content, where, out), def.fields, "", "this block accepts", where, ctx, out);
+  checkObject(withoutRefusedRow(def, content, where, out), withRowRoom(def, content), "", "this block accepts", where, ctx, out);
   return out;
+}
+
+/** The section's fields with the room its row of buttons has beside this content (`rowRoom`). */
+function withRowRoom(def: AnyBlockDefinition, content: unknown): Fields {
+  const row = def.buttons === "row" ? def.fields["buttons"] : undefined;
+  return row?.kind === "list" ? { ...def.fields, buttons: { ...row, max: rowRoom(def.fields, content) } } : def.fields;
 }
 
 /** A `buttons` list on a section that takes none is refused in its own words, then left out so it is not refused twice. */

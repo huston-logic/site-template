@@ -102,11 +102,11 @@ test("a button on the page has Remove under its words, and Where it goes offers 
   await activate(page, words, touch);
   await activate(page, page.getByRole("button", { name: /^Where it goes: / }), touch);
   const where = sheet(page, "Change where it goes");
-  for (const name of ["A spot on a page", "Call a number", "Send an email", "One of your files", "Use this address"]) await expect(where.getByRole("button", { name, exact: true })).toBeVisible();
+  for (const name of ["A spot on a page", /^Call (?:a|another) number$/, /^(?:Send an email|Email another address)$/, "One of your files", "Use this address"]) await expect(where.getByRole("button", { name, exact: true })).toBeVisible();
   await expect(where.getByRole("button", { name: "The demo", exact: true })).toHaveCount(0);
   // The other kinds of place stand apart from the list of pages.
   const other = where.getByRole("group", { name: "Or somewhere else", exact: true });
-  for (const name of ["A spot on a page", "Call a number", "One of your files", "Use this address"]) await expect(other.getByRole("button", { name, exact: true })).toBeVisible();
+  for (const name of ["A spot on a page", /^Call (?:a|another) number$/, "One of your files", "Use this address"]) await expect(other.getByRole("button", { name, exact: true })).toBeVisible();
   await expect(where.getByRole("group", { name: "One of your pages", exact: true }).getByRole("button", { name: "A spot on a page", exact: true })).toHaveCount(0);
   await axeClean(page);
   await activate(page, where.getByRole("button", { name: "One of your files", exact: true }), touch);
@@ -180,7 +180,7 @@ test("Your menu with no room left at the top says so under the page it was about
   await activate(page, more.getByRole("button", { name: "Switch page", exact: true }), touch);
   await activate(page, sheet(page, "Switch page").getByRole("button", { name: "Your menu", exact: true }), touch);
   const menu = sheet(page, "Your menu");
-  const group = menu.getByRole("group").filter({ has: page.getByRole("switch", { name: /^In the menu: Zulu/ }) });
+  const group = menu.getByRole("group").filter({ has: page.getByRole("switch", { name: "In the menu: No, Zulu page" }) });
   const on = group.getByRole("switch");
   await expect(on).toHaveAttribute("aria-checked", "false");
   await activate(page, on, touch);

@@ -287,7 +287,7 @@ test.describe("the request screen from the ask line, with the ask box off, signe
     const box = view.getByLabel("What do you need? Say it in your own words.");
     await page.route("**/owner/edit/request", (route) => route.fulfill({ status: 502, json: { ok: false, message: "GitHub could not be reached right now." } }), { times: 1 });
     await activate(page, view.getByRole("button", { name: "Send to a person", exact: true }), touch);
-    await expect(view.getByRole("alert")).toHaveText("GitHub could not be reached right now.");
+    await expect(view.getByRole("alert").filter({ hasText: /\S/ })).toHaveText("GitHub could not be reached right now.");
     await expect(box).toHaveValue("Please add a gallery.");
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/request");
     await activate(page, view.getByRole("button", { name: "Send to a person", exact: true }), touch);

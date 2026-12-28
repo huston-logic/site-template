@@ -254,25 +254,36 @@ export const FORMAT_SCRIPT = String.raw`
     var b = fmPoint(lines, end);
     if (a && b) sel.setBaseAndExtent(a[0], a[1], b[0], b[1]);
   }
-  /* The words as one run of letters (a new line is one), with the chosen range: the selection, else the word at the caret. */
-  function fmPick(node, sel) {
-    var lines = fmRead(node);
+  function fmFlat(lines) {
     var flat = [];
     lines.forEach(function (l, i) {
       if (i > 0) flat.push({ ch: "\n", nl: true, line: i });
       l.cells.forEach(function (c) { c.line = i; flat.push(c); });
     });
+    return flat;
+  }
+  /* The word at a place, without the full stop or comma after it. */
+  function fmWord(flat, k) {
+    var a = k;
+    var b = k;
+    while (a > 0 && !/\s/.test(flat[a - 1].ch)) a--;
+    while (b < flat.length && !/\s/.test(flat[b].ch)) b++;
+    var end = b;
+    while (end > a && /[.,;:!?]/.test(flat[end - 1].ch)) end--;
+    return { a: a, b: end > a ? end : b };
+  }
+  /* The words as one run of letters (a new line is one), with the chosen range: the selection, else the word at the caret. */
+  function fmPick(node, sel) {
+    var lines = fmRead(node);
+    var flat = fmFlat(lines);
     var o = offsets(node) || sel || { start: flat.length, end: flat.length };
     var a = Math.min(o.start, o.end);
     var b = Math.max(o.start, o.end);
     var caret = a === b;
     if (caret) {
-      while (a > 0 && !/\s/.test(flat[a - 1].ch)) a--;
-      while (b < flat.length && !/\s/.test(flat[b].ch)) b++;
-      /* The word, without the full stop or comma after it. */
-      var end = b;
-      while (end > a && /[.,;:!?]/.test(flat[end - 1].ch)) end--;
-      if (end > a) b = end;
+      var at = fmWord(flat, a);
+      a = at.a;
+      b = at.b;
     }
     return { lines: lines, flat: flat, a: a, b: b, caret: caret, at: o.start };
   }
@@ -304,6 +315,122 @@ export const FORMAT_SCRIPT = String.raw`
     renderText(node, raw);
     node.focus({ preventScroll: true });
     setOffsets(node, a, b);
+  }
+
+  /* ---------- on a touch screen: words are picked by tapping them ---------- */
+
+  /* A finger cannot see where the caret stands, and dragging over words is hard. While Format is open, a tap in the box picks that word
+     and a second tap picks everything from the first word to that one. s.pick: { a, b: what is picked (b is 0 for nothing), first: the
+     word the run goes from, many: more than one word }. s.placed: the owner put the caret somewhere before that, by a tap, a key or typing. */
+  var FM_TAP = "Tap a word. For more than one, tap the first, then the last.";
+  function fmPickLine(text, quiet) {
+    var s = session;
+    if (!s.pickLine) {
+      s.pickLine = el("p", "snote pickline");
+      s.lim.count.parentNode.insertBefore(s.pickLine, s.lim.count.nextSibling);
+    }
+    if (s.pickLine.textContent !== text) {
+      s.pickLine.textContent = text;
+      s.measure = true;
+      cardPlace();
+    }
+    if (!quiet) announce(text);
+  }
+  function fmPickedWords(node, a, b) {
+    var said = fmFlat(fmRead(node)).slice(a, b).map(function (c) { return c.ch; }).join("").replace(/\s+/g, " ").trim();
+    return "Picked: \u201c" + cutWords(said, 60) + "\u201d";
+  }
+  function fmPickStart() {
+    var s = session;
+    if (!s || !s.card) return;
+    var o = offsets(wordsNode());
+    s.pick = { a: 0, b: 0, first: null, many: false };
+    if (o && o.start !== o.end) {
+      s.pick.a = Math.min(o.start, o.end);
+      s.pick.b = Math.max(o.start, o.end);
+      fmPickLine(fmPickedWords(wordsNode(), s.pick.a, s.pick.b));
+    } else fmPickLine(FM_TAP);
+  }
+  function fmPickEnd() {
+    var s = session;
+    if (!s || !s.pick) return;
+    s.pick = null;
+    if (s.pickLine) { s.pickLine.remove(); s.pickLine = null; s.measure = true; cardPlace(); }
+  }
+  /* Nothing is chosen and the caret is where the card put it: a mark would land on a word the owner never named. */
+  function fmUnpicked() {
+    var s = session;
+    if (!s.card || s.placed) return false;
+    var o = offsets(wordsNode()) || s.sel;
+    return !o || o.start === o.end;
+  }
+  /* The letter under a finger, by where the letters are drawn; -1 where there is none. */
+  function fmLetterAt(flat, x, y) {
+    var r = document.createRange();
+    var near = -1;
+    var best = 24;
+    flat.forEach(function (c, i) {
+      if (c.nl) return;
+      r.setStart(c.before[0], c.before[1]);
+      r.setEnd(c.after[0], c.after[1]);
+      Array.prototype.forEach.call(r.getClientRects(), function (box) {
+        if (y < box.top - 4 || y > box.bottom + 4) return;
+        var away = x < box.left ? box.left - x : x > box.right ? x - box.right : 0;
+        if (away < best && !/\s/.test(c.ch)) { best = away; near = i; }
+      });
+    });
+    return near;
+  }
+  function fmTap(e) {
+    var s = session;
+    if (!s || !s.card || s.saving) return;
+    var node = wordsNode();
+    if (!node.contains(e.target)) return;
+    if (!s.pick) { s.placed = true; return; }
+    var flat = fmFlat(fmRead(node));
+    var k = fmLetterAt(flat, e.clientX, e.clientY);
+    if (k < 0) {
+      var o = offsets(node);
+      k = o ? o.start : -1;
+    }
+    var w = k < 0 ? null : fmWord(flat, k);
+    if (!w || w.a === w.b) return;
+    var p = s.pick;
+    var inside = w.a >= p.a && w.b <= p.b;
+    var from = p.first && !(p.many && inside) ? p.first : w;
+    p.first = from;
+    p.a = Math.min(from.a, w.a);
+    p.b = Math.max(from.b, w.b);
+    p.many = from !== w && (p.a < from.a || p.b > from.b);
+    s.err.textContent = "";
+    node.focus({ preventScroll: true });
+    setOffsets(node, p.a, p.b);
+    s.sel = offsets(node) || s.sel;
+    fmPickLine(fmPickedWords(node, p.a, p.b));
+    fmPressed();
+  }
+  /* Typing, and moving with the keys, is the owner's own place in the words. */
+  function fmPlaced(typed) {
+    if (!session || !session.card) return;
+    session.placed = true;
+    if (typed) fmPickEnd();
+  }
+  function fmWatch(card) {
+    if (card.hlPicks) return;
+    card.hlPicks = true;
+    card.addEventListener("click", fmTap);
+    card.addEventListener("input", function (e) { if (session && session.card === card && wordsNode().contains(e.target)) fmPlaced(true); });
+    card.addEventListener("keydown", function (e) { if (/^(Arrow|Home$|End$|Page)/.test(String(e.key)) && session && session.card === card && wordsNode().contains(e.target)) fmPlaced(false); });
+  }
+  /* A selection made any other way (a long press, a drag, the keys) is what is picked. */
+  function fmPickFollow(o) {
+    var p = session.pick;
+    if (!p || o.start === o.end) return;
+    var a = Math.min(o.start, o.end);
+    var b = Math.max(o.start, o.end);
+    if (a === p.a && b === p.b) return;
+    session.pick = { a: a, b: b, first: null, many: false };
+    fmPickLine(fmPickedWords(wordsNode(), a, b), true);
   }
 
   /* ---------- the changes ---------- */
@@ -370,6 +497,7 @@ export const FORMAT_SCRIPT = String.raw`
   }
   function insertPlain(node, text) {
     var clean = String(text).replace(/\r\n?|[\u2028\u2029]/g, "\n");
+    fmPlaced(true);
     clean = longText(node) ? clean.replace(/[^\S\n]+/g, " ") : clean.replace(/\s+/g, " ");
     fmInsert(node, session && session.sel, clean.slice(0, PASTE_MAX));
   }
@@ -472,12 +600,24 @@ export const FORMAT_SCRIPT = String.raw`
   function formatDo(kind) {
     var s = session;
     if (!s || !allows(s.slot, kind) || (kind === "link" && s.slot.pending)) return;
+    /* A list and a new line are for the line the caret is in; a mark and a link are for words, and only for words that were named. */
+    if (kind !== "list" && kind !== "newline" && fmUnpicked()) {
+      s.err.textContent = "";
+      if (!s.pick) fmPickStart(); else fmPickLine(FM_TAP);
+      return;
+    }
     if (kind === "link") { fmLink(); return; }
     var node = wordsNode();
+    if (kind === "newline") fmPlaced(true);
     var r = kind === "list" ? fmList(node, s.sel) : kind === "newline" ? fmBreak(node, s.sel) : fmToggle(node, s.sel, kind);
     if (r.err) { if (s.card) s.err.textContent = r.err; else toolbarError(r.err); return; }
     if (s.card) { s.err.textContent = ""; cardPaint(); cardPlace(); } else { toolbarError(""); updateCounter(); }
     s.sel = offsets(node) || s.sel;
+    /* These words are done: the next tap starts at another word. */
+    if (s.pick && kind !== "list") {
+      s.pick = { a: Math.min(s.sel.start, s.sel.end), b: Math.max(s.sel.start, s.sel.end), first: null, many: false };
+      fmPickLine(fmPickedWords(node, s.pick.a, s.pick.b), true);
+    }
     announce(r.said);
     fmPressed();
   }
@@ -495,6 +635,7 @@ export const FORMAT_SCRIPT = String.raw`
   function formatActs(host, slot) {
     var marks = fmOffered(slot);
     if (marks.length === 0) return null;
+    if (session && session.card) fmWatch(session.card);
     if (marks.length === 1) { host.appendChild(fmButton(marks[0])); return null; }
     var row = el("div", "fmt");
     row.setAttribute("role", "group");
@@ -504,7 +645,11 @@ export const FORMAT_SCRIPT = String.raw`
     var open = button("Format", "", function () {
       row.hidden = !row.hidden;
       open.setAttribute("aria-expanded", String(!row.hidden));
-      if (session && session.card) { session.measure = true; cardPlace(); } else placeToolbar();
+      if (session && session.card) {
+        session.measure = true;
+        cardPlace();
+        if (row.hidden) fmPickEnd(); else fmPickStart();
+      } else placeToolbar();
       fmPressed();
     });
     open.setAttribute("data-act", "format");
@@ -594,6 +739,7 @@ export const FORMAT_SCRIPT = String.raw`
     if (!session || !session.slot || session.slot.field.kind !== "text") { fmBesideGone(); return; }
     var o = offsets(wordsNode());
     if (o) session.sel = o;
+    if (o && session.pick) fmPickFollow(o);
     fmBesidePaint();
     fmPressed();
   });

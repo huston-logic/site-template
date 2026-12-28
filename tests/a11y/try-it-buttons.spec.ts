@@ -21,12 +21,12 @@ test("a button is added, goes to a spot or a number, and comes out again, kept i
   await activate(page, form.getByRole("button", { name: "Where it goes", exact: true }), touch);
   const where = sheet(page, "Where it goes");
   await expect(where.getByRole("button", { name: "The demo", exact: true })).toBeVisible();
-  await activate(page, where.getByRole("button", { name: "Call a number", exact: true }), touch);
-  const call = sheet(page, "Call a number");
+  await activate(page, where.getByRole("button", { name: /^Call (?:a|another) number$/ }), touch);
+  const call = sheet(page, /^Call (?:a|another) number$/);
   await axeClean(page);
   await call.getByRole("textbox").fill("12");
   await activate(page, call.getByRole("button", { name: "Use this number", exact: true }), touch);
-  await expect(call.getByRole("alert")).toHaveText("That doesn't look like a phone number. Use numbers, like 555 0142.");
+  await expect(call.getByRole("alert").filter({ hasText: /\S/ })).toHaveText("That doesn't look like a phone number. Use numbers, like 555 0142.");
   await call.getByRole("textbox").fill("(555) 014-2000");
   await activate(page, call.getByRole("button", { name: "Use this number", exact: true }), touch);
   await activate(page, sheet(page, "New button").getByRole("button", { name: "Save", exact: true }), touch);
@@ -130,7 +130,7 @@ test("a page this tab put in the demo's menu can be renamed there, and its chang
   await activate(page, more.getByRole("button", { name: "Switch page", exact: true }), touch);
   await activate(page, sheet(page, "Switch page").getByRole("button", { name: "Your menu", exact: true }), touch);
   const menu = sheet(page, "Your menu");
-  await activate(page, menu.getByRole("switch", { name: "In the menu: Try demo", exact: true }), touch);
+  await activate(page, menu.getByRole("switch", { name: /^In the menu: (?:Yes|No), Try demo$/ }), touch);
   await activate(page, menu.getByRole("button", { name: "Change its name: Try demo", exact: true }), touch);
   await sheet(page, "Name in the menu").getByRole("textbox").fill("Try me");
   await activate(page, sheet(page, "Name in the menu").getByRole("button", { name: "Save", exact: true }), touch);

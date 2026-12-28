@@ -57,7 +57,7 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     (page.lists || []).forEach(function (l) { if (l.row && l.block === body.block && l.pointer === body.list) list = l; });
     if (!list || body.action !== "add-item") return tryButtonsListAction(page, body);
     var d = tryItemDraft(list);
-    if (tryShownRefs(list, d).length >= list.max) return tryRefuse("This section can show at most " + list.max + (list.max === 1 ? " button" : " buttons") + ". Take one out before adding another.");
+    if (tryShownRefs(list, d).length >= tryRoom(list)) return tryRefuse("This section can show at most " + tryRoom(list) + (tryRoom(list) === 1 ? " button" : " buttons") + ". Take one out before adding another.");
     var action = body.content && body.content.action;
     var says = action && typeof action.label === "string" ? action.label.trim() : "";
     if (says === "") return tryRefuse("Write what the button says.");

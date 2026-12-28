@@ -65,8 +65,8 @@ async function walk(page: Page, touch: boolean, here: { name: string; path: stri
 
   // The way back out of a kind of place keeps Take the link off.
   where = await linkWords(page, touch, "Change where it goes", false);
-  await activate(page, where.getByRole("button", { name: "Call a number", exact: true }), touch);
-  await activate(page, sheet(page, "Call a number").getByRole("button", { name: "Back", exact: true }), touch);
+  await activate(page, where.getByRole("button", { name: /^Call (?:a|another) number$/ }), touch);
+  await activate(page, sheet(page, /^Call (?:a|another) number$/).getByRole("button", { name: "Back", exact: true }), touch);
   await activate(page, sheet(page, "Change where it goes").getByRole("button", { name: "Take the link off", exact: true }), touch);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(paragraph(page).locator("a")).toHaveCount(0);

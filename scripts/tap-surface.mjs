@@ -80,3 +80,17 @@ export function readHit({ x, y }) {
     inEditor,
   };
 }
+
+/**
+ * How far the page is scrolled, and the part of the open sheet or card that scrolls: how far it is, and the middle of what shows of it. Null with none open.
+ * @returns {{ page: number, list: { top: number, height: number, room: number, x: number, y: number } | null }}
+ */
+export function readScroll() {
+  const root = document.getElementById("hl-edit-host")?.shadowRoot;
+  const open = [...(root?.querySelectorAll("dialog[open]") ?? [])].at(-1);
+  const list = open ? (open.querySelector(".sbody") ?? open) : null;
+  if (!list) return { page: window.scrollY, list: null };
+  const box = list.getBoundingClientRect();
+  const [top, bottom] = [Math.max(0, box.top), Math.min(window.innerHeight, box.bottom)];
+  return { page: window.scrollY, list: { top: list.scrollTop, height: list.scrollHeight, room: list.clientHeight, x: Math.round((box.left + box.right) / 2), y: Math.round((top + bottom) / 2) } };
+}

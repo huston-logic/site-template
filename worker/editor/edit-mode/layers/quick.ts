@@ -21,6 +21,8 @@ export const QUICK_SCRIPT = `
     button: "Tap the button you want to change.",
     section: "Tap the part of the page you want to hide."
   };
+  /* A job that asks for a part of the page for something other than hiding it says what for. */
+  var QUICK_SAYS = { "add-button": "Tap the part of the page that needs a button." };
   /* The label and the grey words are the same, so saying what is shown finds the box. */
   var QUICK_NAME = "Say it in a sentence";
   var QUICK_NONE = "That can't be added here.";
@@ -202,7 +204,9 @@ export const QUICK_SCRIPT = `
     var inPart = function (n) { return !part || !!n.closest('[data-block="' + part + '"]'); };
     if (kind === "section") {
       var parts = pageEl ? Array.prototype.slice.call(pageEl.querySelectorAll("[data-hl-b]")) : [];
-      return parts.filter(function (n) { return isShowable(n) && (!part || n.getAttribute("data-block") === part); });
+      /* A part that takes no button, or no more of them, is not offered for one. */
+      var takes = function (n) { var row = rowOf(n.getAttribute("data-hl-b")); return !!row && row.canAdd; };
+      return parts.filter(function (n) { return isShowable(n) && (!part || n.getAttribute("data-block") === part) && (job.id !== "add-button" || takes(n)); });
     }
     var found = slots.filter(function (s) {
       /* An offer's last day is a date on the page: it is pointed at with the offer's words. */
@@ -361,7 +365,7 @@ export const QUICK_SCRIPT = `
     quick.nodes = nodes;
     nodes.forEach(function (n) { n.setAttribute("data-hl-point", ""); });
     ui.saved.textContent = "";
-    ui.point.textContent = QUICK_POINT[kind];
+    ui.point.textContent = QUICK_SAYS[job.id] || QUICK_POINT[kind];
     fitBody();
     hintPlace();
     var first = quickFirst(nodes);
