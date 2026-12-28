@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { activate, axeClean, comesBack, isTouch, openMore, openOwnerDemo, ownerSession, pageFiles, press, sheet, tile, typingBox } from "./edit-sheet-support";
+import { activate, axeClean, comesBack, isTouch, openMore, openOwnerDemo, ownerSession, pageFiles, press, sheet, SITE, tile, typingBox } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3: Quick changes, for the signed-in owner over the rig, on the site's own built pages. The demo's twin is
 // try-it-quick.spec.ts.
@@ -117,6 +117,13 @@ for (const [id, title] of [["logo-colors", "Style"], ["search-text", "This page"
     await ownerSession(page, context, browserName);
     await open(page, "/");
     await openList(page, touch);
+    // A site whose menu is code or whose brand is fixed is never offered the job that would change it.
+    if ((id === "menu-links" && SITE.fixedMenu) || (id === "logo-colors" && SITE.fixedBrand)) {
+      await activate(page, list(page).getByRole("button", { name: "More things you can do" }), touch);
+      await expect(job(page, "search-text")).toBeVisible();
+      await expect(job(page, id)).toHaveCount(0);
+      return;
+    }
     await choose(page, id, touch);
     const dlg = sheet(page, title);
     await expect(dlg).toBeVisible();

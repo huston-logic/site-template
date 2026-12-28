@@ -1,8 +1,10 @@
 // Format (Edit mode build 13, design section 7), in the demo: the row a heading, a line and a long text show, the row beside words
-// picked with a mouse, the shortcuts, a link to a page, a list, and that a tap edit asks nothing. The sample page holds the fields.
+// picked with a mouse, the shortcuts, a link to a page, a list, and that a tap edit asks nothing. The sample page holds the fields; the link
+// is tried on a demo page made here, to whichever page the site has first, so nothing here depends on a site's own pages.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, isTouch, press, sheet, watch, webkitHeaders } from "./edit-sheet-support";
-import { demoReady, openSample } from "./taps/driver";
+import { HAS_SECOND_VOICE } from "../../src/brand/second-voice";
+import { activate, axeClean, expectNoWrites, isTouch, openTryDemo, press, sheet, watch } from "./edit-sheet-support";
+import { openSample } from "./taps/driver";
 
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode demo" });
 const toolbar = (page: Page, touch: boolean): Locator => (touch ? page.getByRole("dialog") : page.getByRole("region", { name: "Edit text" }));
@@ -54,14 +56,17 @@ test("Format offers only what each field allows: a heading, a line and a long te
   const seen = watch(page);
   await openSample(page, browserName);
   for (const [name, field, buttons] of [
-    ["heading", heading(page), ["Bold", "Accent"]],
+    // A site with one typeface has no accent words, and one mark alone needs no row: it is in the toolbar itself.
+    ["heading", heading(page), HAS_SECOND_VOICE ? ["Bold", "Accent"] : ["Bold"]],
     ["line", line(page), ["Bold", "Italic"]],
     ["paragraph", paragraph(page), ["Bold", "Italic", "Link", "List", "New line"]],
   ] as const) {
     await startWords(page, field, touch);
-    await expect(toolbar(page, touch).getByRole("button", { name: "Bold", exact: true })).toHaveCount(0);
-    const open = await openRow(page, touch);
-    await expect(open.getByRole("button")).toHaveText([...buttons]);
+    const alone = buttons.length === 1;
+    await expect(toolbar(page, touch).getByRole("button", { name: "Bold", exact: true })).toHaveCount(alone ? 1 : 0);
+    await expect(toolbar(page, touch).getByRole("button", { name: "Format", exact: true })).toHaveCount(alone ? 0 : 1);
+    const open = alone ? toolbar(page, touch) : await openRow(page, touch);
+    if (!alone) await expect(open.getByRole("button")).toHaveText([...buttons]);
     for (const button of await open.getByRole("button").all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThanOrEqual(44);
     await axeClean(page);
     if (shot && touch) await page.screenshot({ path: `${shot}/row-390-${name}.png` });
@@ -71,25 +76,27 @@ test("Format offers only what each field allows: a heading, a line and a long te
   expectNoWrites(seen);
 });
 
-test("bold, italic and accent are drawn as they are typed, say their state, and are kept", async ({ page, browserName }, testInfo) => {
+test("bold and accent are drawn as they are typed, say their state, and are kept", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
   await openSample(page, browserName);
   const editor = await startWords(page, heading(page), touch);
   await editor.press("ControlOrMeta+a");
   await page.keyboard.type("Good bread daily");
-  const open = await openRow(page, touch);
-  await pick(editor, "bread");
-  await press(open.getByRole("button", { name: "Accent" }), touch);
-  await expect(editor.locator(".hl-accent")).toHaveText("bread");
-  await expect(open.getByRole("button", { name: "Accent" })).toHaveAttribute("aria-pressed", "true");
+  const open = HAS_SECOND_VOICE ? await openRow(page, touch) : toolbar(page, touch);
+  if (HAS_SECOND_VOICE) {
+    await pick(editor, "bread");
+    await press(open.getByRole("button", { name: "Accent" }), touch);
+    await expect(editor.locator(".hl-accent")).toHaveText("bread");
+    await expect(open.getByRole("button", { name: "Accent" })).toHaveAttribute("aria-pressed", "true");
+  }
   await pick(editor, "daily");
   await press(open.getByRole("button", { name: "Bold" }), touch);
   await expect(editor.locator("strong")).toHaveText("daily");
   await expect(page.getByText("Bold on.").first()).toBeAttached();
   await expect(editor).not.toContainText("=");
   await finish(page, touch);
-  await expect(heading(page).locator(".hl-accent")).toHaveText("bread");
+  await expect(heading(page).locator(".hl-accent")).toHaveText(HAS_SECOND_VOICE ? ["bread"] : []);
   await expect(heading(page).locator("strong")).toHaveText("daily");
   expectNoWrites(seen);
 });
@@ -174,9 +181,8 @@ test("with a mouse, picked words show the same row beside them, and Ctrl or Cmd 
 test("words become a link to a page, and the link can be taken off", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
-  await webkitHeaders(page, browserName);
-  await page.goto("/about?try-it");
-  await demoReady(page);
+  await openTryDemo(page, browserName, ["prose"]);
+  const address = page.url();
   const long = page.locator('[data-block="prose"] [data-hl-f="/paragraphs/0/text"]').first();
   const editor = await startWords(page, long, touch);
   await editor.press("ControlOrMeta+a");
@@ -187,13 +193,13 @@ test("words become a link to a page, and the link can be taken off", async ({ pa
   const where = sheet(page, "Where it goes");
   await expect(where).toBeVisible();
   await axeClean(page);
-  await activate(page, where.getByRole("button", { name: "Services", exact: true }), touch);
+  await activate(page, where.getByRole("group", { name: "One of your pages" }).getByRole("button").first(), touch);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(long.locator("a")).toHaveText("prices");
-  await expect(long.locator("a")).toHaveAttribute("href", "/services");
+  await expect(long.locator("a")).toHaveAttribute("href", /^\/[a-z0-9/-]*$/);
   // Tapping the link opens the words, not the page it points to.
   const again = await startWords(page, long.locator("a"), touch);
-  await expect(page).toHaveURL(/\/about/);
+  expect(page.url()).toBe(address);
   const once = await openRow(page, touch);
   await pick(again, "prices");
   await press(once.getByRole("button", { name: "Link" }), touch);
