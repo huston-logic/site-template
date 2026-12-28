@@ -36,11 +36,12 @@ async function ask(page: Page, words: string, touch: boolean): Promise<Locator> 
   await activate(page, button(view, "Ask AI"), touch);
   return view;
 }
-async function shot(page: Page, name: string): Promise<void> {
+async function shot(page: Page, name: string, into?: Locator): Promise<void> {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 844 });
+  if (into) await into.scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
   await page.setViewportSize(size);
@@ -48,7 +49,7 @@ async function shot(page: Page, name: string): Promise<void> {
 
 test("the named sentence: said back with both steps and one time, and a tap on a time makes both as one step", async ({ page, context, browserName }, testInfo) => {
   const touch = touchOf(testInfo);
-  const rig = await start(page, context, browserName);
+  const rig = await start(page, context, browserName, { site: { tryIt: true } as Record<string, boolean> });
   const view = await ask(page, NAMED, touch);
   const head = view.locator(".sayhead");
   await expect(head).toHaveText("Here is what will change:");
@@ -60,13 +61,13 @@ test("the named sentence: said back with both steps and one time, and a tap on a
   await expect(times.getByRole("button").first()).toHaveText(/^\d{1,2}:\d\d [ap]m$/);
   await expect(view.getByLabel("Or type a time")).toBeVisible();
   await expect(button(view, "Do it")).toHaveCount(0);
-  await expect(view.getByLabel("Ask for a change")).toHaveValue(NAMED);
+  await expect(view.getByLabel("Ask for a change")).toBeHidden();
+  await expect(times.getByRole("button").first()).toBeInViewport();
   await expect(button(view, "Change my ask")).toBeVisible();
   await expect(button(view, "Cancel")).toBeVisible();
   await axeClean(page);
   await shot(page, "1-say-back-named");
-  await times.getByRole("button").first().scrollIntoViewIfNeeded();
-  await shot(page, "2-time-question");
+  await shot(page, "2-time-question", button(view, "Cancel"));
 
   const asked = (rig as unknown as { requests: unknown[] }).requests;
   const calls = asked.length;
@@ -179,7 +180,7 @@ test("a question back has its answers on chips, and a chip answers it", async ({
 // The next two answer the browser with the Worker's shapes (worker/editor/edit-mode/ask/service.ts): the rig's fake AI has no words for them.
 const PHOTO = "What does your photo \u201cthe new oven\u201d show? A few words, for people who can't see it.";
 const NO_ROOM = "23 more changes did not fit: one publish holds 40. Publish these, then ask again.";
-const answered = (page: Page, path: string, body: Record<string, unknown>): Promise<void> => page.route(`**/owner/edit/${path}`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));
+const answered = (page: Page, path: string, body: Record<string, unknown>) => page.route(`**/owner/edit/${path}`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));
 
 test("a photo with no description is asked about, and the words go with no new ask", async ({ page, context, browserName }, testInfo) => {
   const touch = touchOf(testInfo);

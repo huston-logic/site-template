@@ -107,6 +107,16 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       return api("POST", "/owner/edit/ask/send", { words: words, page: pagePath, what: sh.ctx ? whatOf(sh.ctx) : "" });
     }
     var sayUp = false;
+    /* A held answer has the sheet to itself: the line is put away and the sheet is tall, so what is asked is on the screen. Its
+       words stay in the box for Change my ask. */
+    var held = false;
+    function holding(on) {
+      if (held === !!on) return;
+      held = !!on;
+      lineHide(held);
+      sh.dlg.classList.toggle("tall", held);
+      grabState();
+    }
     var buildShort = false;
     var sayReach = "page";
     var alive = function () { return ask.cur === token && sh.open; };
@@ -141,6 +151,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       return h;
     }
     function showActs() {
+      holding(false);
       lock(false);
       sayUp = false;
       sayBox.hidden = true;
@@ -169,8 +180,8 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       });
       sayBox.hidden = false;
       sayUp = true;
-      lineLock(true, LOCK_HELD);
-      head.focus();
+      holding(true);
+      askFocus(head);
     }
     function showWords(res) {
       ask.answering = false;
@@ -192,7 +203,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
               return;
             }
             if (!next.ok && next.outcome !== "unusable") { show([next.message || "That did not work. Try again."]); control.focus({ preventScroll: true }); return; }
-            lineLock(false);
+            holding(false);
             sayUp = false;
             sayBox.hidden = true;
             onAnswer(next, true);
@@ -206,8 +217,8 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       });
       sayBox.hidden = false;
       sayUp = true;
-      lineLock(true, LOCK_HELD);
-      head.focus();
+      holding(true);
+      askFocus(head);
     }
     function doIt(said, answer, control) {
       if (busy) return;
@@ -264,10 +275,11 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         });
         sayBox.hidden = false;
         lineBoth(true);
-        head.focus({ preventScroll: true });
+        askFocus(head);
       };
       ask.answering = false;
       lineLabel(null);
+      holding(false);
       lineLock(false);
       sayUp = false;
       sayBox.hidden = true;
@@ -455,7 +467,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
           var head = askChoicesDraw(sayBox, res.question || res.message, res.choices, function (answer) { putBox(answer); send(); });
           sayBox.hidden = false;
           box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status hl-ask-status hl-ask-question");
-          head.focus({ preventScroll: true });
+          askFocus(head);
           return;
         }
         show([res.question || res.message]);
@@ -510,6 +522,8 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       go: send,
       onLeave: function () {
         if (sayUp) forget();
+        held = false;
+        sh.dlg.classList.remove("tall");
         reqNow = null;
         if (ask.cur === token) { ask.cur = null; ask.go = null; }
         ask.answering = false;

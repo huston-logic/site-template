@@ -8,8 +8,6 @@
 
 export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back from an ask (build 13) ---------- */
 
-  var LOCK_HELD = "Finish, change or cancel this ask first.";
-
   /* A list of plain lines. A bulk price ask's last line (for 10 or more prices) stands out as a warning and is announced once. */
   function askList(host, lines, id) {
     var ul = el("ul", "");
@@ -29,6 +27,11 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
       setTimeout(function () { announce(warning); }, 0);
     }
     return ul;
+  }
+  /* Focus on an answer's heading, brought to the top of the sheet so what is asked under it is on the screen. */
+  function askFocus(head) {
+    head.focus({ preventScroll: true });
+    head.scrollIntoView({ block: "start", behavior: "auto" });
   }
   /* The heading of an answer: focus moves to it, and that is what says it. */
   function askHead(host, text, describedby) {
