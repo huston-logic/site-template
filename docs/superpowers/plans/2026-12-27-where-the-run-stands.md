@@ -158,6 +158,18 @@ pull request and his yes.
   ports of build 13 to the three sites, the one real build with Grant, the film, STATUS in all four repos, the final summary.
 - The machine has 4 cores: at most two heavy jobs at once, or browser tests hit their 30-second limits.
 
+## Resumed 10:55 UTC, 28 December; state at 11:10 UTC
+
+- **Template #156:** all five round 2 branches are merged into `claude/b13-taps` at a42a6b6 (no conflicts, pushed). One new builder (Opus,
+  a58d71ddc2ec0c4b9) finishes it from scratchpad `briefs/taps-finish.md`: the lost press on Drop (cause: `bigLook` redraws the panel and moves the focus off Drop),
+  two browser tests, four doc sentences, then `taps/join.sh` (the full check). The final pull request text is `briefs/tpl-pr-taps-body-final.md`; only its
+  "What was run" is to be filled in. Then queue it.
+- **The port to hustonlogic.com:** started beside it (Sonnet, af57b0b556c07af18), worktree `wt/hl-taps`, branch `claude/b13-taps` there, brief
+  `briefs/hl-port-taps.md`. It merges from a42a6b6 and waits for #156's final commit and a go-ahead before its heavy checks.
+- **Grant's setup list** (`briefs/grant-setup-list.md`) is final: the three files come with the port, so he copies them from his own `main`. It replaces the
+  older list below, and the branch `claude/big-ask-setup` is not needed. Send it with "it is live".
+- Next check-in: 15:58 UTC, then 22:15 UTC.
+
 ## Grant's order from 07:15 UTC, 28 December (this replaces every earlier order in this note)
 
 About 12% of the weekly usage was left; the weekly limit resets Monday 28 December, 2 PM Pacific (22:00 UTC).
