@@ -1,6 +1,7 @@
 // The Format row stays one line on a phone, signed in and in the demo; Done never keeps marks a visitor would read as stars; the review
 // says where each side's links go; and an offer's two long buttons leave its words their room.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { rowsShowcaseRoute } from "../../src/lib/routes";
 import { activate, axeClean, isTouch, openOwnerDemo, openTryDemo, press, sheet } from "./edit-sheet-support";
 
 const paragraph = (page: Page): Locator => page.locator('[data-block="prose"] [data-hl-f="/paragraphs/0/text"]').first();
@@ -102,7 +103,7 @@ test("the old and new words say where their links go, even when they read the sa
 test("an offer's two long buttons leave its words their room at 1024 and 1280 wide", async ({ page }) => {
   for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/blocks");
+    await page.goto(rowsShowcaseRoute);
     const words = await page.evaluate(() => {
       for (const offer of document.querySelectorAll('[data-block="offer"]')) {
         const labels = [...offer.querySelectorAll<HTMLElement>("a[href]")];
