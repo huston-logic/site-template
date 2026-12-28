@@ -1,6 +1,6 @@
 // Which outside addresses the assistant may put in a link in words: only one that is already in the words it was shown, or one the owner
 // gave. The prompt says so too (MARKS_RULE); this is the check. A page, a file or a spot on the site is judged by own-rules.ts linkRefusal.
-import { linksInWords } from "../../../../src/lib/marks.ts";
+import { linksInWords, plainText } from "../../../../src/lib/marks.ts";
 
 /** Said when a small ask's words hold an address nobody gave; nothing is changed. */
 export const STRAY_LINK = "The assistant linked to an address you didn't give. Put the whole address in your ask, like example.com/menu, or tap the words and use Link.";
@@ -25,7 +25,7 @@ const pieces = (text: string): string[] =>
   [...text.split(/\s+/), ...text.split(/[\s<>"'`\u201c\u201d\u2018\u2019,;()[\]]+/)].map((piece) => piece.replace(/[.,;:!?*\u2026]+$/, "")).filter((piece) => piece !== "");
 
 export interface GivenLinks {
-  /** The words the assistant was shown, as they are stored: their links may be kept or moved. */
+  /** The words the assistant was shown, as they are stored: their links may be kept or moved, and an address written out in them made a link. */
   words: readonly string[];
   /** What the owner typed: the ask, and the answer to a question. */
   said: string;
@@ -37,7 +37,8 @@ export interface GivenLinks {
 export function strayLinks(given: GivenLinks): (text: string) => string | null {
   const links = given.words.flatMap(linksInWords);
   const facts = [given.facts?.phone, given.facts?.email].filter((fact): fact is string => typeof fact === "string");
-  const typed = [given.said, ...facts].join("\n");
+  // An address or a number written out in the words is there already too: making it a link adds nothing new.
+  const typed = [given.said, ...facts, ...given.words.map((words) => plainText(words))].join("\n");
   const known = new Set([...links, ...pieces(typed)].map(bare));
   const numbers = new Set([...links.filter((href) => /^tel:/i.test(href)), ...(typed.match(NUMBER) ?? [])].map(digits));
   return (text) => linksInWords(text).find((href) => OUTSIDE.test(href) && !(/^tel:/i.test(href) ? numbers.has(digits(href)) : known.has(bare(href)))) ?? null;

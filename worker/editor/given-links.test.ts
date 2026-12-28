@@ -21,6 +21,13 @@ test("an outside address nobody gave is found; one in the words, the ask or the 
   }
 });
 
+test("an address or a number that stands in the words as plain text may become a link", () => {
+  const stray = strayLinks({ words: ["Order at **order.example.com**, or call 555-010-0142. Write to shop@example.com."], said: "make those links" });
+  assert.equal(stray("Order at [order.example.com](https://order.example.com), or call [555-010-0142](tel:5550100142). Write to [shop@example.com](mailto:shop@example.com)."), null);
+  assert.equal(stray("Order at [order.example.com](https://orders.example.com)."), "https://orders.example.com");
+  assert.equal(stray("Call [555-010-0142](tel:5550100143)."), "tel:5550100143");
+});
+
 test("a change row and the words that were there are quoted as a visitor reads them, cut after the marks are gone", () => {
   assert.equal(quote("==Our== **prices**"), "Our prices");
   const old = `${"a ".repeat(56)}**some bold words that run over**`;
