@@ -17,7 +17,7 @@ test("at 320 wide, the longest names, prices and words fit the page, and no pric
       const box = node.getBoundingClientRect();
       if (box.left < 0 || box.right > window.innerWidth || node.scrollWidth > node.clientWidth) outside.push(`${node.getAttribute("data-hl-f")}: ${Math.round(box.left)} to ${Math.round(box.right)}`);
     });
-    const lines = [...document.querySelectorAll('[data-block="price-list"][data-hl-b] [data-hl-f="/items/0/price"]')].map((node) => Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight)));
+    const lines = [...document.querySelectorAll('[data-block="price-list"] [data-hl-f="/items/0/price"]')].map((node) => Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight)));
     return { outside, lines, page: document.documentElement.scrollWidth };
   });
   expect(found.outside).toEqual([]);
