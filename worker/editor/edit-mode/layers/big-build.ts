@@ -18,6 +18,7 @@ export const BIG_BUILD_SCRIPT = `
     return "This uses " + (a.perMonth === 1 ? "your 1 build this month" : many) + " and takes about 40 minutes.";
   }
   function bigSpent(a) {
+    if (a.stopped) return a.stopped;
     return a.perMonth === 1 ? "You have used this month's build. It renews on " + a.renews + "." : "You have used all " + a.perMonth + " of this month's builds. They renew on " + a.renews + ".";
   }
   function bigGoing() { return !!big.now && ["queued", "building", "checks", "ready"].indexOf(big.now.state) >= 0; }

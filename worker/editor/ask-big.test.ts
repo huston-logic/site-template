@@ -174,6 +174,28 @@ test("the month's count: taken at start, refused at the limit, given back when t
   assert.equal(runner.calls.filter((call) => call === "start").length, 2);
 });
 
+test("starts have a monthly limit of their own that a failed build does not give back, two above the month's builds", async () => {
+  const runner = mockRunner({ script: [{ state: "failed" }] });
+  const r = await rig(1, runner);
+  for (const left of [1, 1, 0]) {
+    await bigAsk(r);
+    assert.equal((await start(r)).status, 200);
+    const failed = await status(r);
+    assert.equal(failed.body.message, "Couldn't finish. Nothing changed and it wasn't counted.");
+    assert.equal(failed.body.bigBuild?.left, left);
+  }
+  const said = await bigAsk(r);
+  const line = /^3 builds were started this month, and that is the most, even when some couldn't finish\. You can start one again on [A-Z][a-z]+ 1\. Until then, use Send to a person\.$/;
+  assert.match(said.body.bigBuild?.stopped ?? "", line);
+  const refused = await start(r);
+  assert.equal(refused.status, 429);
+  assert.match(refused.body.message, line);
+  assert.equal(runner.started.length, 3);
+  // The next month starts again.
+  r.clock.advance(32 * 86_400_000);
+  assert.deepEqual({ ...(await bigAsk(r)).body.bigBuild, renews: "x" }, { perMonth: 1, left: 1, renews: "x" });
+});
+
 test("a start the runner refuses costs nothing and keeps the write-up to send", async () => {
   const r = await rig(2, mockRunner({ failStart: true }));
   await bigAsk(r);

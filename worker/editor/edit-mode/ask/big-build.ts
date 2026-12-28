@@ -8,7 +8,7 @@ import { log } from "../../../env.ts";
 import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
 import type { Owner } from "../../types.ts";
-import { BIG_STATES, type BigAnswer, type BigAsksSettings, type BigNow, type BigState } from "./contract.ts";
+import { BIG_STATES, type BigAllowance, type BigAnswer, type BigAsksSettings, type BigNow, type BigState } from "./contract.ts";
 import { monthStamp } from "./meter.ts";
 import type { BigReady } from "./big-ready.ts";
 import { RequestKv } from "./request-kv.ts";
@@ -164,6 +164,8 @@ export function safePreviewUrl(value: unknown): string | null {
   }
 }
 
+/** Starts a month above `perMonth`: a build that fails gives its count back but has cost money, so starts have a limit of their own. */
+export const EXTRA_STARTS = 2;
 const COUNT_TTL = 400 * 86_400;
 const RUN_TTL = 90 * 86_400;
 /** The site's builds the timer looks after, and the one place that says another owner has one going. */
@@ -230,7 +232,7 @@ type Reply = { status: number; body: BigAnswer };
 
 export interface BigDesk {
   /** The month's allowance, for the offer, or null while no build could start: then nothing about builds is said. */
-  allowance(): Promise<{ perMonth: number; left: number; renews: string } | null>;
+  allowance(): Promise<BigAllowance | null>;
   /** Where the owner's build was when last looked at, or null. Reads EDITOR_KV only: the state answer asks this on every page. */
   current(owner: Owner): Promise<BigNow | null>;
   start(owner: Owner): Promise<Reply>;
@@ -278,8 +280,16 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
     const [year, number] = month.split("-").map(Number);
     return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric" }).format(new Date(Date.UTC(year ?? 1970, number ?? 1, 1)));
   };
-  const allowanceFor = (month: string, used: number) => ({ perMonth: settings.perMonth, left: Math.max(0, settings.perMonth - used), renews: renewsOn(month) });
-  const allowanceOf = async (kv: RequestKv, month: string) => allowanceFor(month, await usedIn(kv, month));
+  const startsAtMost = settings.perMonth + EXTRA_STARTS;
+  /** Every start of the month, never given back. */
+  const startsIn = async (kv: RequestKv, month: string): Promise<number> => whole(await kv.get(`bigtries:${month}`, "text").then((raw) => (typeof raw === "string" ? Number(raw) : 0)));
+  const stopped = (month: string): string => `${startsAtMost} builds were started this month, and that is the most, even when some couldn't finish. You can start one again on ${renewsOn(month)}. Until then, use Send to a person.`;
+  /** What is left as the request has it: the smaller of the month's builds and its starts. */
+  async function allowanceOf(kv: RequestKv, month: string): Promise<BigAllowance> {
+    const [used, starts] = [await usedIn(kv, month), await startsIn(kv, month)];
+    const builds = Math.max(0, settings.perMonth - used);
+    return { perMonth: settings.perMonth, left: Math.min(builds, Math.max(0, startsAtMost - starts)), renews: renewsOn(month), ...(builds > 0 && starts >= startsAtMost ? { stopped: stopped(month) } : {}) };
+  }
   const reply = (status: number, body: BigAnswer): Reply => ({ status, body });
   const no = (status: number, message: string) => reply(status, { ok: false, message });
   const spent = (month: string): string => (settings.perMonth === 1 ? `You have used this month's build. It renews on ${renewsOn(month)}.` : `You have used all ${settings.perMonth} of this month's builds. They renew on ${renewsOn(month)}.`);
@@ -335,12 +345,8 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
       const ended: Run = { ...run, state: "failed", done: true, end: "failed" };
       await saveRun(kv, key, ended);
       await list(kv, run.id, mail);
-      let used = await usedIn(kv, run.month);
-      if (!run.ready) {
-        used = Math.max(0, used - 1);
-        await kv.put(`bigcount:${run.month}`, String(used), { expirationTtl: COUNT_TTL });
-      }
-      return reply(200, { ok: true, state: "failed", message: now(ended)?.message ?? BIG_LINES.failed, bigBuild: allowanceFor(run.month, used) });
+      if (!run.ready) await kv.put(`bigcount:${run.month}`, String(Math.max(0, (await usedIn(kv, run.month)) - 1)), { expirationTtl: COUNT_TTL });
+      return reply(200, { ok: true, state: "failed", message: now(ended)?.message ?? BIG_LINES.failed, bigBuild: await allowanceOf(kv, run.month) });
     }
     const head = state === "ready" ? found.head : undefined;
     const next: Run = { ...run, state, ready: run.ready || state === "ready", ...(link ? { previewUrl: link } : {}), ...(head ? { head, changed: run.changed === true || (run.head !== undefined && run.head !== head) } : {}) };
@@ -363,6 +369,8 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
       if (!isObject(held) || held.build !== true || typeof held.ask !== "string" || typeof held.page !== "string") return no(400, "There is nothing to build. Ask again first.");
       const used = await usedIn(kv, month);
       if (used >= settings.perMonth) return no(429, spent(month));
+      const starts = await startsIn(kv, month);
+      if (starts >= startsAtMost) return no(429, stopped(month));
       if (!(await live.runner.ready.fresh(kv))) return reply(409, { ok: false, gone: true, message: GONE });
       const understood = Array.isArray(held.understood) ? held.understood.filter((line): line is string => typeof line === "string") : [];
       const needs = typeof held.needs === "string" ? held.needs : "";
@@ -377,10 +385,11 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
       if (typeof id !== "string" || id === "") return no(502, "Couldn't start the build. Nothing was changed and it wasn't counted.");
       started = id;
       await kv.put(`bigcount:${month}`, String(used + 1), { expirationTtl: COUNT_TTL });
+      await kv.put(`bigtries:${month}`, String(starts + 1), { expirationTtl: COUNT_TTL });
       await saveRun(kv, key, { id, month, page: held.page, state: "queued", ready: false, done: false });
       await list(kv, id, { id, owner: key });
       await kv.delete(`askout:${key}`);
-      return reply(200, { ok: true, state: "queued", message: BIG_LINES.queued, bigBuild: allowanceFor(month, used + 1) });
+      return reply(200, { ok: true, state: "queued", message: BIG_LINES.queued, bigBuild: await allowanceOf(kv, month) });
     });
     // A build nobody has on record could never be accepted or dropped: it is stopped.
     if (result.status === 503 && started !== undefined) await live.runner.drop(started).catch(() => log("big_start_orphan"));
