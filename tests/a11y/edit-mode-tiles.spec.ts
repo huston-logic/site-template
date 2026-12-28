@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, fillNewItem, fromChanges, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openMore, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, startWords, tile, webkitHeaders, changeFooterPhone, openThing } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, demoHeadline, drawPhotoPage, fillNewItem, fromChanges, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openMore, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, startWords, tile, webkitHeaders, changeFooterPhone, openThing } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send to a person. Every
@@ -240,7 +240,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
 
-    const dlg = await openSheet(page, headline(page), touch);
+    const dlg = await openSheet(page, demoHeadline(page), touch);
     const files = await openScreen(page, dlg, "Files", touch);
     await expect(files.getByText("Nothing here yet.")).toBeVisible();
     await axeClean(page);
@@ -287,7 +287,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await expect(img).toHaveAttribute("alt", alt!);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     // The Files screen now says where the photo is used, and the description written beside it.
-    const used = await openSheet(page, headline(page), touch);
+    const used = await openSheet(page, demoHeadline(page), touch);
     const again = await openScreen(page, used, "Files", touch);
     const photoRow = again.getByRole("listitem").filter({ hasText: "team" }).first();
     await expect(photoRow.getByText(/^Used on .+/)).toBeVisible();

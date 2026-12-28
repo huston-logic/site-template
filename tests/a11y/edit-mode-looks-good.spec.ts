@@ -243,7 +243,10 @@ test("a change on another page is measured from that page, and shown there", asy
   await ownerSession(page, context, browserName);
   await page.goto(OTHER_PAGE.path);
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
-  await changeWords(page, page.locator(OTHER_PAGE.text.selector).first(), touch, "SLOW BREAD HONEST PRICES STRONG COFFEE AND SOMEWHERE WARM TO SIT ON MARKET DAYS");
+  // As long as that page's headline holds: cut back to a whole word.
+  const shout = "SLOW BREAD HONEST PRICES STRONG COFFEE AND SOMEWHERE WARM TO SIT ON MARKET DAYS";
+  const max = OTHER_PAGE.text.max ?? shout.length;
+  await changeWords(page, page.locator(OTHER_PAGE.text.selector).first(), touch, shout.length <= max ? shout : shout.slice(0, shout.lastIndexOf(" ", max)));
   await page.goto("/");
   await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
   await publish(page, touch);

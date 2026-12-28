@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { siteConfig } from "../../site.config";
 import { sampleSite } from "../../src/content/sample-site";
 import { todayIn } from "../../src/settings/notice";
-import { activate, axeClean, expectNoWrites, fromChanges, headline, isTouch, openAsk, openMore, press, sheet, typingBox, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, demoHeadline, expectNoWrites, fromChanges, isTouch, openAsk, openMore, press, sheet, typingBox, watch, webkitHeaders } from "./edit-sheet-support";
 import { shortDate } from "../../src/settings/special-hours";
 import { announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openClosure, openHours, SAMPLE, save, says, special, weekly } from "./hours-support";
 
@@ -247,7 +247,7 @@ test("Take it down from the words, and the Announcement screen from Business put
   await press(page.getByRole("button", { name: "Take it down" }), touch);
   await changes(page, 1);
   await expect(announcement(page)).toHaveText("This line will be removed");
-  const more = await openMore(page, headline(page), touch);
+  const more = await openMore(page, demoHeadline(page), touch);
   await activate(page, more.getByRole("button", { name: "Business", exact: true }), touch);
   await activate(page, sheet(page, "Business").getByRole("button", { name: "Announcement", exact: true }), touch);
   const view = sheet(page, "Announcement");
