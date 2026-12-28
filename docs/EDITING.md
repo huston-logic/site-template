@@ -825,7 +825,7 @@ Edit mode must be on first (`editor.editMode.enabled` is `true`). The ask box is
 5. Open a pull request, and merge it once its checks pass.
 6. Test one ask on a phone. Open `/owner`, choose **Edit this site**, tap some words, press **Ask**, and ask for a small change. Check that the bar says "1 change", then open **Your changes** and press **Drop last ask**.
 7. Optional: to compare the two models, run `npm run test:asks` with `ANTHROPIC_API_KEY` set in the environment, on Huston Logic's own machine. It runs 30 sample asks against the real AI for each model and prints valid answers, tokens and cost. It is never run in CI, and every sample costs money.
-   Without a key: `npm run asks:cases` writes the exact request of each of the 63 asks in `tests/asks/corpus.json` to `out-asks/`, one file a case, for a model to answer. Save each answer as `tests/asks/answers/<model>/<case>.json` and run `npm run asks:judge -- --model <model>`: it plays each answer through the real ask service on a made-up bakery and says which asks came out right, by what the site would then hold.
+   Without a key: `npm run asks:cases` writes the exact request of each of the 63 asks in `tests/asks/corpus.json` to `out-asks/`, one file a case, for a model to answer. Save each answer as `tests/asks/answers/<model>/<case>.json` and run `npm run asks:judge -- --model <model>`: it plays each answer through the real ask service on a made-up bakery and says which asks came out right, by what the site would then hold. An answer the real API could not return (a value its tool does not have) is listed as `redo`: gather it again.
 
 #### Known limits
 

@@ -198,13 +198,13 @@ const PRICE_CHANGE = object({
 
 function sizeTool(catalog: boolean): unknown {
   return tool(SIZE_TOOL, "Say that the ask is a big job, and change nothing yet. It stands alone.", {
-    size: one(SIZES, `medium: the other tools can do it, but on several pages, with a new page, or in more than ${ASK_LIMITS.maxSteps} steps. big: a whole project that has to be built, such as a shop. huston: a whole project about accounts, payments or outside systems. One thing you can't do is ${LEAVE_TOOL}, not this.`),
+    size: one(SIZES, `How much work it is, never where: page or site goes in reach. medium: the other tools can do it, but on several pages, with a new page, or in more than ${ASK_LIMITS.maxSteps} steps. big: a whole project that has to be built, such as a shop. huston: a whole project about accounts, payments or outside systems. One thing you can't do is ${LEAVE_TOOL}, not this.`),
     understood: list(text("A line."), "One to three short plain lines saying what the owner wants, each starting with \"You want\" or \"I will\"."),
     needs: text("big and huston: what has to be built or set up. Otherwise \"\"."),
     pages: list(text("A path."), "medium: the pages it touches, at most 5. Otherwise empty."),
     photos: list(text("A file's id."), `medium: the files to look at, at most ${ASK_LIMITS.maxPlanPhotos}. Otherwise empty.`),
     huston_part: text("medium: the part only a person can set up, as a short phrase with no full stop, like Connecting your calendar. Otherwise \"\"."),
-    reach: one(REACHES, "medium: page when it is only about this page, site when it reaches others. Otherwise page."),
+    reach: one(REACHES, "Where it is, never how much work. medium: page when it is only about this page, site when it reaches others. Otherwise page."),
     ...(catalog ? { price_change: PRICE_CHANGE } : {}),
   });
 }

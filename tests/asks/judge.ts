@@ -86,6 +86,36 @@ async function publish(rig: OwnerRig): Promise<string | null> {
 const texts = (value: unknown): string[] => (typeof value === "string" ? [value] : Array.isArray(value) ? value.flatMap(texts) : typeof value === "object" && value !== null ? Object.values(value).flatMap(texts) : []);
 const numbers = (text: string): string[] => text.match(/\d+(?:[.,:]\d+)*/g) ?? [];
 
+const plain = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Where a value leaves its schema, as "size must be one of ..."; null when it is exactly the shape. */
+function offSchema(schema: unknown, value: unknown, at: string): string | null {
+  const { type, enum: values, properties, items } = schema as { type?: unknown; enum?: unknown[]; properties?: Record<string, unknown>; items?: unknown };
+  if (values !== undefined && !values.includes(value)) return `${at} must be one of ${values.join(", ")}`;
+  if (type === "array") return Array.isArray(value) ? value.reduce<string | null>((found, entry, n) => found ?? offSchema(items, entry, `${at}[${n}]`), null) : `${at} must be an array`;
+  if (type !== "object" || properties === undefined) return fits(schema, value) ? null : `${at} must be a ${String(type)}`;
+  if (!plain(value)) return `${at} must be an object`;
+  const missing = Object.keys(properties).find((key) => !(key in value));
+  if (missing !== undefined) return `${at}.${missing} is required`;
+  const extra = Object.keys(value).find((key) => !(key in properties));
+  if (extra !== undefined) return `${at}.${extra} is not one of its keys`;
+  return Object.entries(properties).reduce<string | null>((found, [key, inner]) => found ?? offSchema(inner, value[key], `${at}.${key}`), null);
+}
+
+/**
+ * Why the real API could not have returned these calls, or null. A strict tool's input is held to its schema as it is written, which an answer
+ * written by hand is not: such an answer says nothing about the product, so it is asked for again and never judged.
+ */
+export function impossible(tools: readonly unknown[], calls: readonly ToolCall[]): string | null {
+  const strict = tools as { name: string; strict?: boolean; input_schema: unknown }[];
+  for (const call of calls) {
+    const tool = strict.find((entry) => entry.name === call.name && entry.strict === true);
+    const off = tool ? offSchema(tool.input_schema, call.input, call.name) : null;
+    if (off !== null) return `the real API cannot return this: ${off}`;
+  }
+  return null;
+}
+
 /** What is wrong with a model's reply to a case; empty when it passes. */
 export async function judge(entry: AskCase, calls: readonly ToolCall[]): Promise<{ problems: string[]; judged: Judged }> {
   resetAccessKeyCache();
