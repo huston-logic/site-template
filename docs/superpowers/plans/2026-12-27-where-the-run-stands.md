@@ -158,6 +158,16 @@ pull request and his yes.
   ports of build 13 to the three sites, the one real build with Grant, the film, STATUS in all four repos, the final summary.
 - The machine has 4 cores: at most two heavy jobs at once, or browser tests hit their 30-second limits.
 
+## State at 12:25 UTC, 28 December (the newest; the parts below are history where they differ)
+
+- **Template #156 MERGED 12:07 UTC.** Main is exactly the checked commit 6d1e029.
+- **hustonlogic.com port** (`claude/b13-taps` there, worktree `wt/hl-taps`, Sonnet af57b0b556c07af18): merged through 6d1e029; full check passed but for one page scan (a 20 px
+  phone link in a sample's footer), being fixed. Then the browser specs, the page comparison, the pull request, "it is live" with the setup list (`briefs/grant-setup-list.md`).
+- **Ask for anything** (`claude/b13-pr5`, `wt/tpl-5`, Opus a76152d5c56c29b46): both halves joined. The real models answered 63 asks, 62 right (one slip, right in 4 of 4 repeats).
+  Its one review found 23 defects (scratchpad `reports/pr5-review.md`, 4 high, about hours and closures); all are with the builder. Left: `npm run check`, the ask specs, only the
+  asks whose prompt changed (a full round is dear), the pull request, the port.
+- Next check-ins: 15:58 and 22:15 UTC.
+
 ## Resumed 10:55 UTC, 28 December; state at 11:10 UTC
 
 - **Template #156:** all five round 2 branches are merged into `claude/b13-taps` at a42a6b6 (no conflicts, pushed). One new builder (Opus,
