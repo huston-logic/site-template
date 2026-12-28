@@ -302,8 +302,9 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         });
         sayBox.hidden = false;
         lineBoth();
-        /* With something to build there are two buttons and their lines: the sheet is made tall, so both are on the screen. */
-        if (res.bigBuild && BIGHOOK) { sh.dlg.classList.add("tall"); grabState(); }
+        /* With something to build there are two buttons and their lines, and after a part that landed one more line above them: the sheet
+           is made tall, so all of it is on the screen. */
+        if (landed || (res.bigBuild && BIGHOOK)) { sh.dlg.classList.add("tall"); grabState(); }
         askFocus(head, sayBox);
       };
       ask.answering = false;
