@@ -180,7 +180,7 @@ the question did not appear within 5 s: find out whether a redraw can swallow th
 branches `claude/b13-taps-fx-{a,b,c,d1,d2}`; each builder was told to finish its current item, push, and write "Where I stopped" in its report:
 - A a46076d789082f507: N5 to N8, the rest of F12, a test for F21's wiring, and the Drop failure above
 - B a8eceed63cbb306b4: N1, N2, N3, N17. C abf25a6b3836c34fe: N9 to N12
-- D1 a88dddf61a447d3d4: N13 (first), N14, a page test for F43. D2 af367fdd6765e9ccf: N15, N16, N18 to N21
+- D1 a88dddf61a447d3d4: DONE at 5d8c3ea, pushed (N13, N14, F43's test); `check:fast` not run there, the join's full check covers it. D2 af367fdd6765e9ccf: N15, N16, N18 to N21
 - Integrator a68992c045640ae6d: when all five have pushed, merge a, c, d1, b, d2, `sync:config`, `blocks:catalog`, full check once, the named
   specs, push. Then rewrite the pull request's text (owner words: scratchpad `briefs/tpl-pr-taps-words.md` plus each fix report), queue it.
 
