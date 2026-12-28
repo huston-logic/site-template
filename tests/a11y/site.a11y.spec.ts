@@ -100,7 +100,7 @@ const opens = [...auditRoutes, showcaseRoute];
 // Which pages have something that opens is the owner's to change; the showcase holds one of every section, so there it always has some.
 for (const path of scanned) {
   test(`${path} has no accessibility violations: at the top, at the bottom and with everything open`, async ({ page }, testInfo) => {
-    // Three scans in the time one test had for one, on GitHub's slowest machines too.
+    // Up to three scans in one test, so it gets three tests' time.
     test.setTimeout(90_000);
     const response = await page.goto(path, { waitUntil: "networkidle" });
     expect(response?.status(), `Unexpected HTTP status for ${path}`).toBe(path === NOT_FOUND_PATH ? 404 : 200);
