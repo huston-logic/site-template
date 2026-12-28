@@ -13,7 +13,9 @@ import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { tidyAddress } from "../../../../src/settings/tidy-address.ts";
 import { isObject } from "../../json.ts";
 import type { Owner } from "../../types.ts";
-import type { PlanOps, PlanOutline } from "../drafts.ts";
+import { MAX_OPERATIONS, MAX_PAGES } from "../../operations.ts";
+import { FULL_CHANGES, FULL_PAGES, type PlanOps, type PlanOutline } from "../drafts.ts";
+import { saysTooLittle } from "../own-rules.ts";
 import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftPart } from "./contract.ts";
 import { regularHours, type AskMap, type ButtonRef, type DocRef, type FieldRef, type ListRef, type PhotoRef, type Place, type SectionRef } from "./context.ts";
 import { itemContent, type NewWord, type Resolved, type Take } from "./new-words.ts";
@@ -39,6 +41,7 @@ export type Step =
   | { do: "button-add"; page: string; where: string; section: string; says: string; words: string; goes: Going; look: string }
   | { do: "button"; ref: ButtonRef; words: string; goes: Going | null; look: string }
   | { do: "button-out"; ref: ButtonRef }
+  | { do: "button-move"; ref: ButtonRef; direction: "up" | "down"; other: string | null }
   | { do: "doc-add"; kind: string; name: string; values: Record<string, unknown> }
   | { do: "doc"; doc: DocRef; act: "take_out" | "put_back" }
   | { do: "announce"; text: string | null; lastDay: string | null }
@@ -90,20 +93,30 @@ const failed = <T>(got: Got<T>): got is string => typeof got === "string";
 /** Words for a line: one that takes no formatting gets them plain, never with the marks showing as letters. */
 const fitting = (text: string, marks: readonly string[] | undefined): string => (marks === undefined || marks.length === 0 ? plainText(text, INLINE_MARKS) : text).trim();
 
+/** The line a word is for: by its name, or by the last part of a path written for an item that is there ("items/4/question"). Null when it is no line. */
+function lineFor(name: string, takes: readonly Take[]): { take: Take; name: string } | null {
+  const whole = takes.find((entry) => entry.name === name.replace(/\/[1-9]\d?\//, "/n/"));
+  if (whole) return { take: whole, name };
+  const last = name.slice(name.lastIndexOf("/") + 1);
+  const take = name.includes("/") ? takes.find((entry) => entry.name === last) : undefined;
+  return take ? { take, name: last } : null;
+}
+
 /** The words of a new thing: each a line it takes, each photo one of the owner's files and each button a known place. A string is why not. */
 function wordsFor(given: NewWord[], takes: readonly Take[], map: AskMap): Got<{ words: Resolved[]; spots: { name: string; spot: { page: string; block: number } }[] }> {
   const words: Resolved[] = [];
   const spots: { name: string; spot: { page: string; block: number } }[] = [];
   for (const raw of given) {
-    const take = takes.find((entry) => entry.name === raw.name.replace(/\/[1-9]\d?\//, "/n/"));
-    const word = { ...raw, text: fitting(raw.text, take?.marks) };
-    if (!take) return `it has no line called "${oneLine(word.name, 40)}"`;
+    const line = lineFor(raw.name.trim(), takes);
+    if (!line) return `it has no line called "${oneLine(raw.name, 40)}"`;
+    const { take } = line;
+    const word = { ...raw, name: line.name, text: fitting(raw.text, take.marks) };
     if (word.text.trim() === "" && word.target.trim() === "") continue;
     if (words.some((entry) => entry.name === word.name)) return "the same line was written twice";
     if (take.kind === "photo") {
       const file = map.files.get(word.target.trim());
       if (file?.kind !== "photo") return "it needs a photo from your files";
-      words.push({ ...word, src: `upload:${word.target.trim()}` });
+      words.push({ ...word, src: `upload:${word.target.trim()}`, file: file.name });
     } else if (take.kind === "button") {
       const goes = placeOf(word.target, map);
       if (!goes) return "its button did not say where it goes";
@@ -174,7 +187,6 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       if (s("file") === "") return s("shows") === "same" ? "a photo change that did not say what to change" : [{ do: "photo", ref, file: null, alt: String(ref.now.alt ?? ""), shows: s("shows") }];
       const file = map.files.get(s("file"));
       if (file?.kind !== "photo") return "a photo that is not in your files";
-      if (s("description") === "") return `the photo ${quote(file.name)}, which came with no description of what it shows`;
       return [{ do: "photo", ref, file: { id: s("file"), name: file.name }, alt: s("description"), shows: s("shows") }];
     }
     case "add_section": {
@@ -227,6 +239,12 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       const ref = map.buttons.get(s("button"));
       if (!ref) return "a change to a button I could not find";
       if (input.do === "remove") return [{ do: "button-out", ref }];
+      if (input.do === "move") {
+        const beside = [...map.buttons.values()].filter((entry) => entry.page === ref.page && entry.section === ref.section && entry.row !== undefined && entry.row.list === ref.row?.list);
+        const at = beside.indexOf(ref);
+        const other = beside[at === 0 ? 1 : at - 1];
+        return [{ do: "button-move", ref, direction: at === 0 ? "down" : "up", other: at === -1 || !other ? null : other.words }];
+      }
       return s("words") === "" && goes === null && s("look") === "same" ? "a button change that did not say what to change" : [{ do: "button", ref, words: fitting(s("words"), undefined), goes, look: s("look") }];
     }
     case "add_doc": {
@@ -328,6 +346,8 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     else if ("question" in read) out.question = read.question;
     else out.steps.push(...read);
   }
+  // The owner's own notice is the one that shows: a closure beside it writes no standard line over it.
+  if (out.steps.some((step) => step.do === "announce")) out.steps = out.steps.map((step) => (step.do === "closure" ? { ...step, announce: false, added: false } : step));
   return out;
 }
 
@@ -368,6 +388,7 @@ export function stepLine(step: Step, today: string): string {
     }
     case "button-add": return `A new button under ${quote(step.says)}: ${quote(step.words)}, going to ${step.goes.says}`.replace(/going to (calls|emails) /, (_, verb: string) => `which ${verb} `);
     case "button": return `The button ${quote(step.ref.words)}: ${[step.words === "" ? "" : `says ${quote(step.words)}`, step.goes === null ? "" : /^(calls|emails) /.test(step.goes.says) ? step.goes.says : `goes to ${step.goes.says}`, step.look === "same" ? "" : step.look === "link" ? "shown as a link" : "shown as a filled button"].filter((part) => part !== "").join(", ")}`;
+    case "button-move": return `Move the button ${quote(step.ref.words)}${step.other === null ? "" : ` to ${step.direction === "up" ? "before" : "after"} ${quote(step.other)}`}`;
     case "button-out": return `Take out the button ${quote(step.ref.words)}`;
     case "doc-add": return `A new ${ITEM_WORD[step.kind] ?? "item"}: ${quote(step.name)}${step.kind === "events" ? eventWhen(String(step.values.start), today) : typeof step.values.role === "string" && step.values.role !== "" ? `, ${step.values.role}` : ""}`;
     case "doc": return step.act === "put_back" ? `Put back the ${step.doc.word} ${quote(step.doc.name)}` : step.doc.state === "new page" ? `Drop the new page ${quote(step.doc.name)}` : `Take the ${step.doc.word} ${quote(step.doc.name)} off the site`;
@@ -387,8 +408,37 @@ export function stepLine(step: Step, today: string): string {
   }
 }
 
+// ---- A photo with no words of its own ----
+
+/** Which photo a step still needs words for: the step's place, the line of a new part or item it is on, and the file's name. */
+export interface PhotoGap {
+  step: number;
+  word: number | null;
+  file: string;
+}
+
+/** The first photo whose description the site would refuse, such as only its file's name. */
+export function photoGap(steps: readonly Step[]): PhotoGap | null {
+  for (const [at, step] of steps.entries()) {
+    if (step.do === "photo" && step.file !== null && saysTooLittle(step.alt, step.file.name)) return { step: at, word: null, file: step.file.name };
+    if (step.do !== "section-add" && step.do !== "item-add") continue;
+    const word = step.words.findIndex((entry) => entry.src !== undefined && saysTooLittle(entry.text, entry.file));
+    if (word !== -1) return { step: at, word, file: step.words[word].file ?? "" };
+  }
+  return null;
+}
+
+export const withPhotoWords = (steps: readonly Step[], gap: PhotoGap, said: string): Step[] =>
+  steps.map((step, at) => {
+    if (at !== gap.step) return step;
+    if (step.do === "photo") return { ...step, alt: said };
+    return step.do === "section-add" || step.do === "item-add" ? { ...step, words: step.words.map((word, line) => (line === gap.word ? { ...word, text: said } : word)) } : step;
+  });
+
+export const photoQuestion = (file: string): string => `What does your photo ${quote(file)} show? A few words, for people who can't see it.`;
+
 /** The one time a say-back asks for, with four times made from the day's regular hours. */
-export function blankOf(steps: readonly Step[], map: AskMap, asked: string): AskBlank | null {
+export function blankOf(steps: readonly Step[], map: Pick<AskMap, "site">, asked: string): AskBlank | null {
   const step = steps.find((entry): entry is Extract<Step, { do: "closure" }> => entry.do === "closure" && !entry.closed && (entry.opens === null || entry.closes === null));
   if (!step) return null;
   const closing = step.closes === null;
@@ -417,7 +467,7 @@ export const filled = (steps: readonly Step[], time: string): Step[] =>
 export function pageOfStep(step: Step): string | null {
   if (step.do === "words" || step.do === "photo") return step.ref.target.startsWith("/") ? step.ref.target : null;
   if (step.do === "item-add" || step.do === "item") return step.list.page;
-  if (step.do === "button" || step.do === "button-out") return step.ref.page;
+  if (step.do === "button" || step.do === "button-out" || step.do === "button-move") return step.ref.page;
   if (step.do === "section-add" || step.do === "section" || step.do === "button-add") return step.page === NEW_PAGE ? null : step.page;
   return step.do === "page" ? `${NEW_PAGE}${step.name}` : null;
 }
@@ -442,6 +492,7 @@ function isAboutTap(step: Step, map: AskMap): boolean {
     case "item": return inSection(step.list.page, step.list.section);
     case "button-add": return inSection(step.page, step.section);
     case "button":
+    case "button-move":
     case "button-out": return inSection(step.ref.page, step.ref.section);
     case "doc-add": return step.kind === shown;
     case "doc": return step.doc.kind === shown && (target === null || !target.startsWith("item:") || mine(`item:${step.doc.key}`));
@@ -483,6 +534,9 @@ export interface Run {
 
 type Saved = { isError?: boolean; text: string; data: unknown };
 
+/** The one line for the changes a publish has no room for. The owner's next step is to publish, so it has no other way beside it. */
+export const noRoom = (count: number, why: string): LeftPart[] => (count === 0 ? [] : [{ what: `${count} more ${count === 1 ? "change" : "changes"} did not fit: ${why}. Publish these, then ask again.` }]);
+
 /** Runs checked steps in order through the draft's own methods, over the site as `outline` has it. What the draft refuses is named, and the rest go on. */
 export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[], outline: PlanOutline): Promise<Run> {
   const run: Run = { landed: 0, changed: [], did: [], tour: [], left: [], already: 0, refused: [] };
@@ -501,8 +555,11 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
     const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems : [];
     return oneLine(typeof problems[0] === "string" ? problems[0] : saved.text, 200);
   };
+  /** What a publish has no room for, counted and said once at the end. */
+  const over: Record<string, number> = { [FULL_CHANGES]: 0, [FULL_PAGES]: 0 };
   const refuse = (step: Step, reason: string): void => {
     run.refused.push(steps.indexOf(step));
+    if (reason in over) { over[reason] += 1; return; }
     run.left.push(person(`${stepLine(step, site.today)} (${reason.replace(/[.\s]+$/, "")})`));
   };
   const land = (step: Step, tour?: AskTarget): void => {
@@ -653,6 +710,13 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         land(step, { page: ref.page, pointer: `${ref.pointer}/label`, label });
         break;
       }
+      case "button-move": {
+        const { ref } = step;
+        const saved: Saved | null = ref.row && step.other !== null ? await ops.layoutSave(owner, { page: ref.page, action: "move-item", block: ref.row.block, list: ref.row.list, index: ref.row.ref, direction: step.direction }) : null;
+        if (saved === null || saved.isError) refuse(step, saved === null ? "it has no other button beside it" : why(saved));
+        else land(step, { page: ref.page, section: ref.section, label });
+        break;
+      }
       case "button-out": {
         const { ref } = step;
         const saved = ref.row ? await ops.layoutSave(owner, { page: ref.page, action: "remove-item", block: ref.row.block, list: ref.row.list, index: ref.row.ref }) : ref.optional ? await ops.editSave(owner, { page: ref.page, pointer: ref.pointer, value: null }) : null;
@@ -777,5 +841,6 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
       }
     }
   }
+  run.left.push(...[noRoom(over[FULL_CHANGES], `one publish holds ${MAX_OPERATIONS}`), noRoom(over[FULL_PAGES], `one publish changes at most ${MAX_PAGES} pages`)].flat());
   return run;
 }

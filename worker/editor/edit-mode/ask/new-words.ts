@@ -20,8 +20,8 @@ export interface NewWord {
   target: string;
 }
 
-/** What a target came to: a photo's src or a button's link. */
-export type Resolved = NewWord & { href?: string; src?: string };
+/** What a target came to: a photo's src, with its file's name, or a button's link. */
+export type Resolved = NewWord & { href?: string; src?: string; file?: string };
 
 const RE_LISTED = /^([A-Za-z][A-Za-z0-9_-]*)\/([1-9][0-9]?)\/([A-Za-z][A-Za-z0-9_-]*)$/;
 

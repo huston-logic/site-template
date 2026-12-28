@@ -2,6 +2,7 @@
 // request's own map and runs it through the draft method its tap uses, so an ask has no route to publish and none to anything the map does not
 // name. The Worker, not the AI, decides what lands at once and what is said back first. Credits are taken before the call and checked in code;
 // one ask is one ask however many steps its reply holds, and applying a held one is none.
+import { ALT_MAX } from "../../../../src/edit-mode/fields.ts";
 import type { Mark } from "../../../../src/lib/marks.ts";
 import { changedLine } from "../../../../src/edit-mode/step-words.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
@@ -50,7 +51,7 @@ import { RequestKv } from "./request-kv.ts";
 import { buildContext, offerOf, type AskMap } from "./context.ts";
 import { askMessage, askSystem, planMessage, planSystem, type AskContext } from "./prompt.ts";
 import { callAsk, type ProviderInput } from "./provider.ts";
-import { blankOf, filled, pageOfStep, readCalls, runSteps, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
+import { blankOf, filled, pageOfStep, readCalls, noRoom, photoGap, photoQuestion, runSteps, withPhotoWords, type PhotoGap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
 import { LEAVE_TOOL, QUESTION_TOOL, askTools, fits, schemaOf } from "./tools.ts";
@@ -110,6 +111,7 @@ const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
 const HELD_GONE = "That timed out, so nothing changed. Say the whole thing again.";
 const HELD_MOVED = "Your site changed since you asked, so nothing was done. Say the whole thing again.";
 const NO_TIME = "Pick a time first.";
+const NO_PHOTO_WORDS = "Say what the photo shows first.";
 const ALREADY = "Your site already says that, so nothing changed.";
 const SAY_BACK_GONE = "That timed out, so nothing was spent. Say the whole thing again.";
 const KEPT = "The assistant did answer, so the extra asks are spent.";
@@ -229,7 +231,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const offer = offerOf(outline, catalog !== undefined);
     const { map, parts, tags } = buildContext({ outline, choices: !offered.isError && Array.isArray(offered.data) ? offered.data : [], page: body.page, block, ...(body.tapped !== undefined ? { tapped: body.tapped } : {}), ...(catalog ? { catalog } : {}) });
     const context: AskContext = await editor.aiContext(owner);
-    return { outline, map, catalog, tools: askTools(offer), system: askSystem({ offer, tags, voice: await voiceGuide(), context }), message: (earlier) => askMessage({ ask: body.ask, ...(earlier ? { earlier } : {}), tapped: tappedWords(map), parts, context }) };
+    return { outline, map, catalog, tools: askTools(offer), system: askSystem({ offer, tags, voice: await voiceGuide(), context }), message: (earlier) => askMessage({ ask: body.ask, ...(earlier ? { earlier } : {}), tapped: tappedWords(map), parts, context, room: outline.room }) };
   }
 
   async function ask(owner: Owner, raw: unknown): Promise<{ status: number; body: AskAnswer }> {
@@ -237,6 +239,12 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (typeof body === "string") return refuse(body, false);
     if (body.ask.length < ASK_LIMITS.minAskChars || body.ask.length > ASK_LIMITS.maxAskChars) {
       return refuse(`Type between ${ASK_LIMITS.minAskChars} and ${ASK_LIMITS.maxAskChars} characters about what you want changed.`);
+    }
+
+    // The answer to "what does this photo show?" is the owner's own words: they go in the step that waited, with no AI and no credit.
+    if (body.answering) {
+      const waiting = await heldPhoto(await ownerKey(owner.email), body.page);
+      if (waiting) return describeHeld(owner, waiting, body.ask);
     }
 
     const built = await buildAsk(owner, body);
@@ -509,16 +517,31 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return leftOnly(key, asked, outline, read.left);
     }
     await kv.delete(`askq:${key}`);
-    if (!saidBack(read.steps, map)) return landed(key, asked, outline, read.left, await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, read.steps, outline); return { landed: run.landed, value: run }; }));
+    return decide(owner, key, asked, outline, read.steps, read.left, saidBack(read.steps, map));
+  }
+
+  /** Steps that are ready: a photo with no words of its own is asked about, then they land at once or are said back. */
+  async function decide(owner: Owner, key: string, asked: Asked, outline: PlanOutline, steps: Step[], before: LeftPart[], back: boolean): Promise<{ status: number; body: AskAnswer }> {
+    const photo = photoGap(steps);
+    if (photo) {
+      await kv.put(`askheld:${key}`, JSON.stringify({ ...asked, steps, left: before, blank: null, photo, back, site: fingerprint(outline) }), { expirationTtl: ASK_LIMITS.holdSeconds });
+      await meter.recordEnd("question");
+      return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question: photoQuestion(photo.file), choices: [] });
+    }
+    if (!back) {
+      const applied = await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.landed, value: run }; });
+      await kv.delete(`askheld:${key}`);
+      return landed(key, asked, outline, before, applied);
+    }
 
     // Said back: every step is tried on a copy first, so the lines promise only what will land.
-    const blank = blankOf(read.steps, map, asked.ask);
-    const whole = blank ? filled(read.steps, blank.choices[0] ?? "12:00") : read.steps;
+    const blank = blankOf(steps, outline, asked.ask);
+    const whole = blank ? filled(steps, blank.choices[0] ?? "12:00") : steps;
     const tried = await editor.planTry(owner, (ops) => runSteps(ops, owner, whole, outline));
     if (tried.isError || !tried.data) return reply(502, { ok: false, outcome: "unavailable", message: tried.isError ? tried.text : GITHUB_DOWN });
     const dry = tried.data;
-    const left = [...read.left, ...dry.left];
-    const kept = read.steps.filter((_, at) => !dry.refused.includes(at));
+    const left = [...before, ...dry.left];
+    const kept = steps.filter((_, at) => !dry.refused.includes(at));
     if (dry.landed === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
     const { today } = outline.site;
     const open = blank !== null && kept.some((step) => step.do === "closure") ? blank : null;
@@ -540,7 +563,10 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   async function holdLeft(key: string, asked: Asked, outline: PlanOutline, left: readonly LeftPart[]): Promise<void> {
     const page = outline.pages.find((entry) => entry.path === asked.page);
     const section = asked.block === null ? undefined : page?.layout?.entries.find((entry) => entry.key === String(asked.block))?.title;
-    const needs = left.map((part) => part.what).join(" ").slice(0, ASK_LIMITS.maxNeedsChars);
+    // A part the owner does here themself (a photo's words, publishing first) is nothing to send.
+    const others = left.filter((part) => part.kind !== undefined);
+    if (others.length === 0) return;
+    const needs = others.map((part) => part.what).join(" ").slice(0, ASK_LIMITS.maxNeedsChars);
     await kv.put(`askout:${key}`, JSON.stringify({ page: asked.page, ask: asked.ask, needs, ...(left.some((part) => part.kind === "build") ? { build: true } : {}), where: `${page?.name ?? asked.page} (${asked.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
   }
 
@@ -578,6 +604,28 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     return reply(200, { ok: true, outcome: "partial", message, ...done, left, words: asked.ask, ...(await offerFor(left)) });
   }
 
+  type HeldPhoto = Asked & { steps: Step[]; left: LeftPart[]; photo: PhotoGap; back: boolean; site: string };
+
+  /** The ask that waits for a photo's words on this page, if one does. */
+  async function heldPhoto(key: string, page: string): Promise<HeldPhoto | null> {
+    const held = await kv.get(`askheld:${key}`, "json");
+    return isObject(held) && isObject(held.photo) && held.page === page && Array.isArray(held.steps) && Array.isArray(held.left) ? (held as unknown as HeldPhoto) : null;
+  }
+
+  /** The owner's words for the photo, put in the step that waited; words the site would refuse are asked for again. */
+  async function describeHeld(owner: Owner, held: HeldPhoto, words: string): Promise<{ status: number; body: AskAnswer }> {
+    const key = await ownerKey(owner.email);
+    const said = words.replace(/\s+/g, " ").trim();
+    if (said.length > ALT_MAX) return refuse(`Those words are ${said.length} letters. A photo's description fits ${ALT_MAX}.`);
+    const read = await editor.planOutline(owner);
+    if (read.isError || !read.data) return reply(502, { ok: false, outcome: "unavailable", message: read.isError ? read.text : GITHUB_DOWN });
+    if (held.site !== fingerprint(read.data)) {
+      await kv.delete(`askheld:${key}`);
+      return refuse(HELD_MOVED);
+    }
+    return decide(owner, key, { page: held.page, ask: held.ask, block: held.block }, read.data, withPhotoWords(held.steps, held.photo, said), held.left, held.back);
+  }
+
   /** Do it: the held steps, with the blank filled in. They were checked when they were held, and the draft checks each again now. */
   async function apply(owner: Owner, raw?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {
     const key = await ownerKey(owner.email);
@@ -585,6 +633,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (!isObject(held) || !Array.isArray(held.steps) || !Array.isArray(held.left) || typeof held.page !== "string" || typeof held.ask !== "string") return refuse(HELD_GONE);
     const blank = held.blank as AskBlank | null;
     const answer = raw?.answer;
+    if (isObject(held.photo)) return typeof answer === "string" && answer.trim() !== "" ? describeHeld(owner, held as unknown as HeldPhoto, answer) : refuse(NO_PHOTO_WORDS);
     if (blank !== null && !(typeof answer === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(answer))) return refuse(NO_TIME);
     const read = await editor.planOutline(owner);
     if (read.isError || !read.data) return reply(502, { ok: false, outcome: "unavailable", message: read.isError ? read.text : GITHUB_DOWN });
@@ -601,6 +650,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /** One question back, held so the owner's answer goes with the first ask. */
   async function askBack(key: string, body: Body, earlier: { ask: string } | undefined, question: string, choices: string[]): Promise<{ status: number; body: AskAnswer }> {
+    await kv.delete(`askheld:${key}`);
     await kv.put(`askq:${key}`, JSON.stringify({ page: body.page, ask: earlier?.ask ?? body.ask, question }), { expirationTtl: ASK_LIMITS.holdSeconds });
     await meter.recordEnd("question");
     return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question, choices });
@@ -752,7 +802,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     }
     const offer = offerOf(outline, false);
     const context: AskContext = await editor.aiContext(owner);
-    return { map, images, tools: askTools(offer, true), system: planSystem({ offer, tags, voice: await voiceGuide(), context }), user: planMessage({ ask: input.ask, understood: input.understood, reach: input.reach, parts, context, photoIds: sent }) };
+    return { map, images, tools: askTools(offer, true), system: planSystem({ offer, tags, voice: await voiceGuide(), context }), user: planMessage({ ask: input.ask, understood: input.understood, reach: input.reach, parts, context, photoIds: sent, room: outline.room, pages: pages.length }) };
   }
 
   /** A plan asks nothing, so a time it left open is a part left; and it stays on as many pages as one publish may touch. */
@@ -774,8 +824,15 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       pages.add(page);
       return true;
     });
-    if (over > 0) left.push({ what: `${plural(over, "change", "changes")} on more than ${ASK_LIMITS.maxPlanPages} pages at once.`, kind: "person" });
-    return { steps, left };
+    left.push(...noRoom(over, `one publish changes at most ${ASK_LIMITS.maxPlanPages} pages`));
+    // A photo the plan gave no words of its own is left for the owner to say, one line each; the rest lands.
+    const ready: Step[] = [];
+    for (const step of steps) {
+      const gap = photoGap([step]);
+      if (gap) left.push({ what: photoQuestion(gap.file) });
+      else ready.push(step);
+    }
+    return { steps: ready, left };
   }
 
   async function build(owner: Owner, chosen?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {

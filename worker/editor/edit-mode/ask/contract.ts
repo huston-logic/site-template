@@ -98,10 +98,13 @@ export type AskSize = (typeof SIZES)[number];
 /** The kinds of item an ask may add (never a testimonial: it needs the client's written OK). */
 export const ASK_DOC_KINDS = ["events", "posts", "team", "videos", "episodes"] as const;
 
-/** One part of an ask that no step can do, as one plain sentence: it needs something new built, or a person. */
+/**
+ * One part of an ask that was not done, as one plain sentence. `kind` says who can do it: something new has to be built, or a person. With no
+ * `kind` the owner does it here (a photo's words, or publishing first), so nothing is offered beside it.
+ */
 export interface LeftPart {
   what: string;
-  kind: "build" | "person";
+  kind?: "build" | "person";
 }
 
 /** The one detail a say-back asks for in place of Do it: a time. `choices` are written HH:MM, as the answer is. */

@@ -24,6 +24,11 @@ const wants = (ok: boolean, problem: string): string[] => (ok ? [] : [problem]);
 const atOnce = ({ answer }: Judged): string[] => wants(answer.outcome === "done", `it should land at once; it answered "${answer.outcome}" (${answer.message}${answer.left ? ` ${said(answer.left)}` : ""})`);
 const saidBack = ({ answer }: Judged): string[] => wants(answer.outcome === "say-back" && Array.isArray(answer.lines), `it should be said back first; it answered "${answer.outcome}"`);
 const landed = ({ answer, done }: Judged): string[] => { const last = done ?? answer; return wants(last.outcome === "done", `it should end done; it answered "${last.outcome}" (${last.message}${last.left ? ` ${said(last.left)}` : ""}${last.problems ? ` ${said(last.problems)}` : ""})`); };
+/** Done, or everything one publish holds with one plain line for the rest. */
+const landedOrFull = (judged: Judged): string[] => {
+  const { outcome, left } = judged.done ?? judged.answer;
+  return outcome === "partial" && left?.length === 1 && left[0].kind === undefined && /^\d+ more changes? did not fit: one publish holds 40\. Publish these, then ask again\.$/.test(left[0].what) ? [] : landed(judged);
+};
 const nothing = (judged: Judged): string[] => onlyThat(judged, () => undefined);
 const swap = (was: Files, now: Files, path: string): void => void (was[path] = structuredClone(now[path]));
 
@@ -182,9 +187,10 @@ export const CHECKS: Record<string, Check | undefined> = {
   "48": shorter,
 
   P1: (judged) => {
-    const pages = Object.keys(judged.before).filter((path) => path.startsWith("pages/") && !isDeepStrictEqual(judged.before[path], judged.after[path]));
+    const every = Object.keys(judged.before).filter((path) => path.startsWith("pages/") && judged.before[path].status === "live");
+    const pages = every.filter((path) => !isDeepStrictEqual(judged.before[path], judged.after[path]));
     const shape = (files: Files): unknown => Object.entries(files).filter(([path]) => path.startsWith("pages/")).map(([path, file]) => [path, (file.blocks as Block[]).map((entry) => [entry.type, entry.variant])]);
-    return [...landed(judged), ...wants(pages.length >= 3, `only ${pages.join(", ") || "no page"} changed`), ...wants(isDeepStrictEqual(shape(judged.before), shape(judged.after)), "a section changed, not only words"), ...onlyThat(judged, (was, now) => { for (const path of Object.keys(now)) if (path.startsWith("pages/") || path.startsWith("collections/")) was[path] = now[path]; for (const path of Object.keys(now)) if (path.startsWith("collections/testimonials/")) was[path] = judged.before[path]; })];
+    return [...landedOrFull(judged), ...wants(pages.length === every.length, `only ${pages.join(", ") || "no page"} changed`), ...wants(isDeepStrictEqual(shape(judged.before), shape(judged.after)), "a section changed, not only words"), ...onlyThat(judged, (was, now) => { for (const path of Object.keys(now)) if (path.startsWith("pages/") || path.startsWith("collections/")) was[path] = now[path]; for (const path of Object.keys(now)) if (path.startsWith("collections/testimonials/")) was[path] = judged.before[path]; })];
   },
   P2: (judged) => {
     const made = judged.after["pages/catering.json"];

@@ -27,7 +27,7 @@ export const NEW_PAGE = "@new";
 
 export const SECTION_DOES = ["move", "hide", "show", "remove", "put_back", "design"] as const;
 export const ITEM_DOES = ["move", "hide", "show", "remove", "put_back"] as const;
-export const BUTTON_DOES = ["add", "change", "remove"] as const;
+export const BUTTON_DOES = ["add", "change", "move", "remove"] as const;
 export const DOC_DOES = ["take_out", "put_back"] as const;
 export const MENU_DOES = ["add", "take_out", "rename", "move"] as const;
 export const SIDES = ["before", "after", "none"] as const;
@@ -46,10 +46,19 @@ const object = (properties: Record<string, Schema>): Schema => ({ type: "object"
 const list = (items: Schema, description: string): Schema => ({ type: "array", items, description });
 const tool = (name: string, description: string, properties: Record<string, Schema>): unknown => ({ name, description, strict: true, input_schema: object(properties) });
 
+/** An item's words: the names are the list's own, so a path to an item that is there is never one. */
+const ITEM_WORDS = list(
+  object({
+    name: text("The line's name, exactly as the list's \"takes\" writes it, such as question or price. Never a path or an item's number."),
+    text: text("The words. For a photo, what it shows, saying a little more than the file's name. For a day, YYYY-MM-DD."),
+    target: text("For a photo, the id of a file in <files>. Otherwise \"\"."),
+  }),
+  "The new item's words: every line the list's \"takes\" marks required, and the others only when you have something true to say.",
+);
 const WORDS = list(
   object({
     name: text("The line, by its name in \"takes\". In a list, n is the item's number: items/1/question, items/2/question."),
-    text: text("The words. For a photo, what it shows. For a button, what it says. For a day, YYYY-MM-DD."),
+    text: text("The words. For a photo, what it shows, saying a little more than the file's name. For a button, what it says. For a day, YYYY-MM-DD."),
     target: text("For a photo, the id of a file in <files>. For a button, where it goes, as button's goes_to. Otherwise \"\"."),
   }),
   "The words of the new thing: every line its \"takes\" marks required, and the others only when you have something true to say.",
@@ -68,7 +77,7 @@ export function askTools(offer: Offer, plan = false): unknown[] {
       ? [tool("set_photo", "Put one of the owner's files in a photo that is there, or only choose which part of the photo shows.", {
           photo: text("The photo's id (p1, p2, ...)."),
           file: text("The id of a file in <files>. \"\" keeps the photo that is there."),
-          description: text("What the new photo shows, for people who can't see it, from the file's own name and description. \"\" when file is \"\"."),
+          description: text("What the new photo shows, in a few words, for people who can't see it. Go by the picture or the file's name and description, and say a little more than the name: the name alone is refused. For a file named \"front window\": \"The shop's front window, seen from the street\". \"\" when file is \"\"."),
           shows: one(SHOWS, "Which part of the photo shows when it is cropped; same leaves it."),
         })]
       : [tool("set_photo", "Choose which part of a photo that is there shows.", { photo: text("The photo's id (p1, p2, ...)."), file: text("Always \"\"."), description: text("Always \"\"."), shows: one(SHOWS, "Which part of the photo shows when it is cropped.") })]),
@@ -86,7 +95,7 @@ export function askTools(offer: Offer, plan = false): unknown[] {
       side: one(SIDES, "move: before puts it just above that section, after just below. Otherwise none."),
       design: text("design: the new design, one of the section's \"designs\". Otherwise \"\"."),
     }),
-    tool("add_item", "Add one item to a list in a section: a question, a price, a step, a photo.", { list: text("The list's id (l1, l2, ...)."), words: WORDS }),
+    tool("add_item", "Add one item to a list in a section: a question, a price, a step, a photo. Each line goes by its bare name in the list's \"takes\": a new question has the words named question and answer.", { list: text("The list's id (l1, l2, ...)."), words: ITEM_WORDS }),
     tool("item", "Move, hide, show again, take out or put back one item of a list.", {
       list: text("The list's id (l1, l2, ...)."),
       item: number("The item's number in that list."),
@@ -94,11 +103,11 @@ export function askTools(offer: Offer, plan = false): unknown[] {
       to: number("move: the number of the item it goes next to. Otherwise 0."),
       side: one(SIDES, "move: before puts it just above that item, after just below. Otherwise none."),
     }),
-    tool("button", "Add a button to a section, or change or remove one that is there.", {
-      do: one(BUTTON_DOES, "What to do."),
+    tool("button", "Add a button to a section, or change, move or remove one that is there.", {
+      do: one(BUTTON_DOES, "move swaps the two buttons of a section: name either one."),
       ...page,
       section: number(`add: the number of the section it goes in, under its words${plan ? ", on that page" : ""}. Otherwise 0.`),
-      button: text("change and remove: the button's id (b1, b2, ...). Otherwise \"\"."),
+      button: text("change, move and remove: the button's id (b1, b2, ...). Otherwise \"\"."),
       words: text("What the button says, naming where it goes. \"\" keeps the words it has."),
       goes_to: text(`${GOES} \"\" keeps where it goes.`),
       look: one(BUTTON_LOOKS, "button is filled, link is a line of text; same unless the owner asked."),
@@ -118,19 +127,19 @@ export function askTools(offer: Offer, plan = false): unknown[] {
       doc: text("Its id (d1, d2, ...)."),
       do: one(DOC_DOES, "take_out or put_back."),
     }),
-    tool("set_announcement", "Put up, change or take down the announcement: the line at the top of every page.", {
+    tool("set_announcement", "Put up, change or take down the announcement: the line at the top of every page. This is the one for a notice, a banner or an announcement in the owner's own words, whatever it says.", {
       do: one(["put_up", "take_down"], "What to do."),
       text: text("put_up: the whole line. \"\" keeps the words it has and only changes the last day."),
       last_day: text("put_up: the last day it shows, YYYY-MM-DD, when the owner said when it ends. \"\" for no last day."),
     }),
-    tool("set_closure", "The business is closed, or open at other hours than usual, on certain days. Never for the hours of every week.", {
+    tool("set_closure", "The business is closed, or open at other hours than usual, on certain days. Never for the hours of every week, and never for a notice the owner gave the words of.", {
       do: one(["set", "remove"], "remove takes away days off or different hours that are listed now."),
       from: text("The first day, YYYY-MM-DD."),
       to: text("The last day, YYYY-MM-DD; the same as from for one day."),
       closed: yes("true when closed on those days, false when open at other hours."),
       opens: text(`Open at other hours: when it opens, HH:MM. ${USUAL} when that is not what changes. \"\" when it changes and the owner did not say the time.`),
       closes: text(`Open at other hours: when it closes, HH:MM. ${USUAL} when that is not what changes. \"\" when it changes and the owner did not say the time: closing early with no time is opens ${USUAL}, closes \"\".`),
-      announce: yes("true when the owner asked to tell people at the top of the site."),
+      announce: yes("true when the owner asked to tell people at the top of the site and gave no words for it: a standard line is written."),
     }),
     tool("set_hours", "Change the regular hours of every week.", {
       days: list(one(WEEKDAYS, "A day."), "The days that change."),

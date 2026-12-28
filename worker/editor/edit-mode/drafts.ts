@@ -769,7 +769,13 @@ export interface SamePlace {
 export const SAME_MAX = 40;
 const SAME_WORDS_MAX = 200;
 
+/** The two caps of one publish, as they are said where a change is refused for one. */
+export const FULL_CHANGES = `You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`;
+export const FULL_PAGES = `One publish can change at most ${MAX_PAGES} pages, counting new pages. Publish these first, then change the next page.`;
+
 export interface PlanOutline {
+  /** How many more changes one publish has room for, with what is unpublished counted. */
+  room: number;
   pages: PlanOutlinePage[];
   draftEdits: Edit[];
   /** The owner's files with where each is used; null while uploads are off. */
@@ -2470,10 +2476,10 @@ function build(deps: DraftDeps): Built {
       if ((held.length > MAX_OPERATIONS || pagesOf(held).size > MAX_PAGES) && operations.length < held.length) return null;
     }
     if (operations.length > MAX_OPERATIONS) {
-      return [`You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`];
+      return [FULL_CHANGES];
     }
     if (pagesOf(operations).size > MAX_PAGES) {
-      return [`One publish can change at most ${MAX_PAGES} pages, counting new pages. Publish these first, then change the next page.`];
+      return [FULL_PAGES];
     }
     if (operations.length === 0) return null;
     const files = newFiles(operations, snapshot.items);
@@ -4520,7 +4526,7 @@ function build(deps: DraftDeps): Built {
           ...listPages(snapshot.pages.values()).map((entry) => outlinePage(snapshot, draft, entry.path, entry.name, false)),
           ...Object.entries(draft.pages).map(([path, info]) => outlinePage(snapshot, draft, path, info.name, true)),
         ];
-        return { text: "The site's outline.", data: { pages, draftEdits: draft.edits, uploads: withUsage(uploads, snapshot, draft), docs: outlineDocs(snapshot, draft), site: outlineSite(snapshot, draft) } };
+        return { text: "The site's outline.", data: { room: Math.max(0, MAX_OPERATIONS - operationsFor(draft, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target)).length), pages, draftEdits: draft.edits, uploads: withUsage(uploads, snapshot, draft), docs: outlineDocs(snapshot, draft), site: outlineSite(snapshot, draft) } };
       }, null),
     nudgeSite: (owner) =>
       guarded<NudgeSite | null>(async () => {
