@@ -4,7 +4,7 @@ import { axeClean, CARD_PARTS, HEADLINE, HEADLINE_LABEL, isTouch, openSheet, own
 
 // Edit mode build 10, PR A (T1 to T4, T6): tapping what was meant, "Something else here?", a button's look, and Bold in the typing
 // card, by tapping at 390 wide. Owner and demo run the same checks. Nothing is published; the demo writes nothing anywhere.
-export type Mode = { name: string; url: string; bar: string; ready: string; one: string; setup: (page: Page, context: Parameters<typeof ownerSession>[1], browserName: string) => Promise<void> };
+export type Mode = { name: string; url: string; bar: string; ready: string; one: string; setup: (page: Page, context: Parameters<typeof ownerSession>[1], browserName: string) => Promise<void>; /** What the editor has stored so far, as text. */ saved: (page: Page) => Promise<string> };
 
 const hydrated = (): boolean => {
   const main = document.querySelector("main");
@@ -211,7 +211,11 @@ export function registerCases(mode: Mode): void {
       }
       await expect(bar(page).getByText(mode.one)).toBeVisible();
       await press(bar(page).getByRole("button", { name: mode.one }), touch);
-      await expect(sheet(page, "Your changes").getByRole("listitem").first()).toContainText("Hello **brave** new world");
+      // What is stored has the stars; the list an owner reads has only the words.
+      expect(await mode.saved(page)).toContain("Hello **brave** new world");
+      const row = sheet(page, "Your changes").getByRole("listitem").first();
+      await expect(row).toContainText("Hello brave new world");
+      await expect(row).not.toContainText("**");
     });
 
     test("a button's words have where it goes in place of Bold", async ({ page, context, browserName }, testInfo) => {
