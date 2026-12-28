@@ -15,12 +15,15 @@ const HIDDEN = /[\p{Cf}\p{Co}\p{Cs}\p{Default_Ignorable_Code_Point}\u2028\u2029]
 /** Text as plain data: nothing hidden, no HTML comment, no mention that would notify anyone, no run of backticks or tildes that could close the block. */
 export function asData(text: string): string {
   let out = text.replace(/\r\n?/g, "\n").replace(HIDDEN, "");
-  // Taking one comment out can join the two halves of another, so it is repeated until nothing changes.
+  // A comment ends at --> or at --!>, as browsers read it. Taking a comment or a loose end
+  // mark out can join the two halves of another, so it is repeated until nothing changes.
   for (let before = ""; before !== out; ) {
     before = out;
-    out = out.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+    const kept = out.replace(/<!--[\s\S]*?(?:--!?>|$)/g, "");
+    // Loose end marks only once no comment is left: a comment the first pass uncovered still needs its own.
+    out = kept === out ? out.replace(/--!?>/g, "") : kept;
   }
-  return out.replace(/-->/g, "").replace(/`{3,}/g, "'''").replace(/~{3,}/g, "~~").replace(/@/g, "(at)").slice(0, VALUE_MAX).trim();
+  return out.replace(/`{3,}/g, "'''").replace(/~{3,}/g, "~~").replace(/@/g, "(at)").slice(0, VALUE_MAX).trim();
 }
 
 /** The issue's body: fixed headings, and one block of data that nothing inside it can end. */
