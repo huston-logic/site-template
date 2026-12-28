@@ -184,7 +184,7 @@ export interface AskAnswer {
   /** big: what would need building, as text. */
   needs?: string;
   /** big, only while a build could start (a runner is wired and GitHub's setup is proved): the month's allowance, for the Build it for me offer. */
-  bigBuild?: { perMonth: number; left: number; renews: string };
+  bigBuild?: BigAllowance;
   /** done and partial after a plan: where each change is, in order, for the tour that shows them one by one. */
   tour?: AskTarget[];
   /** done and partial after a plan: what its steps did that is not one field (a section added, moved or removed, a list item, a new page), one plain line each. */
@@ -344,11 +344,21 @@ export const TIDY_TOO_LONG = "That's too long to tidy in one go. Tidy it in two 
 export const BIG_STATES = ["queued", "building", "checks", "ready", "failed"] as const;
 export type BigState = (typeof BIG_STATES)[number];
 
+/** The month's builds: how many there are, how many are left and when they renew. `stopped`: none can start, though builds are left, because too many were started; the line to show. */
+export interface BigAllowance {
+  perMonth: number;
+  left: number;
+  renews: string;
+  stopped?: string;
+}
+
 /** The owner's build in the state answers' `ask.build`: where it was when last looked at. "live" and "accepted": it has ended, and the owner has not read how. */
 export interface BigNow {
   state: BigState | "live" | "accepted";
   message: string;
   previewUrl?: string;
+  /** ready: the commit the preview was made from. */
+  head?: string;
 }
 
 /** The answers of POST /owner/edit/ask/big/start, /accept and /drop and GET /owner/edit/ask/big/status. `message` is always plain words. */
@@ -357,10 +367,11 @@ export interface BigAnswer {
   /** Where the build is. "none" when there is none, or it has ended and nothing is left to read. */
   state?: BigNow["state"] | "none";
   message: string;
-  /** ready: the preview link, always an https address the runner returned. */
+  /** ready: the preview link, always an https address the runner returned, and the commit it was made from, which Accept sends back. */
   previewUrl?: string;
+  head?: string;
   /** start and status: the month's allowance after this answer. */
-  bigBuild?: { perMonth: number; left: number; renews: string };
+  bigBuild?: BigAllowance;
   /** start, refused because the site's GitHub setup is no longer there: the screen takes the offer away. */
   gone?: true;
 }

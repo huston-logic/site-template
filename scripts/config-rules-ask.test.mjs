@@ -127,7 +127,24 @@ describe("Build it for me: its other settings", () => {
     const github = { owner: "example-org", repo: "example-site", appId: "12345", installationId: "67890", botLogin: null };
     assert.deepEqual(configWarnings(site({ enabled: true, ai: on }, { agencyEmail, workersSubdomain: null })), ["site.config.ts  Build it for me stays hidden until editor.workersSubdomain is set"]);
     assert.deepEqual(configWarnings(site({ enabled: true, ai: on }, { agencyEmail, workersSubdomain: null, github })), ["site.config.ts  Build it for me stays hidden until editor.workersSubdomain and editor.github.botLogin are set"]);
-    assert.deepEqual(configWarnings(site({ enabled: true, ai: ai({ bigAsks: { perMonth: 0, selfServe: false } }) }, { agencyEmail, workersSubdomain: null })), []);
+    // Left out, it is on, as in the Worker.
+    assert.match(configWarnings(site({ enabled: true, ai: ai() }, { agencyEmail, workersSubdomain: null }))[0], /stays hidden until editor\.workersSubdomain is set/);
+  });
+  test("the ask box on and perMonth 0 is worth saying, and only then", () => {
+    const agencyEmail = "hello@agency.example";
+    const zero = { bigAsks: { perMonth: 0, selfServe: false } };
+    const said = configWarnings(site({ enabled: true, ai: ai(zero) }, { agencyEmail, workersSubdomain: null }));
+    assert.equal(said.length, 1);
+    assert.match(said[0], /Build it for me is off: editor\.editMode\.ai\.bigAsks\.perMonth is 0/);
+    assert.deepEqual(configWarnings(site({ enabled: true, ai: ai({ ...zero, enabled: false }) }, { agencyEmail })), []);
+    assert.deepEqual(configWarnings(site({ enabled: true, ai: ai() }, { agencyEmail })), []);
+  });
+  test("selfServe without the job big-ask-scope in ci.yml is worth saying", () => {
+    const agencyEmail = "hello@agency.example";
+    const self = site({ enabled: true, ai: ai({ bigAsks: { perMonth: 2, selfServe: true } }) }, { agencyEmail });
+    for (const ciWorkflow of [null, "jobs:\n  check:\n", "# big-ask-scope:\njobs:\n  check:\n"]) assert.match(configWarnings(self, { ciWorkflow })[0], /has no job big-ask-scope/);
+    assert.deepEqual(configWarnings(self, { ciWorkflow: "jobs:\n  check:\n\n  big-ask-scope:\n    runs-on: x\n" }), []);
+    assert.deepEqual(configWarnings(site({ enabled: true, ai: on }, { agencyEmail }), { ciWorkflow: null }), []);
   });
   test("turning it on changes nothing in wrangler.jsonc", () => {
     assert.equal(wranglerText(site({ enabled: true, ai: on })), wranglerText(site({ enabled: true, ai: ai() })));

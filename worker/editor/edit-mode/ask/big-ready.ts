@@ -14,6 +14,10 @@ export const BUILD_WORKFLOW = ".github/workflows/big-ask.yml";
 /** Its check is one of those a build waits for: without the file every build would end at the time limit. */
 export const REVIEW_WORKFLOW = ".github/workflows/design-review.yml";
 export const REVIEW_CHECK = "design-review";
+/** With `selfServe` a build waits for this job too, which a site adds to its own ci.yml (README, step 7). */
+export const SCOPE_WORKFLOW = ".github/workflows/ci.yml";
+export const SCOPE_CHECK = "big-ask-scope";
+const SCOPE_JOB = /^ {2}big-ask-scope:[ \t]*(?:#.*)?\r?$/m;
 /** The login behind GitHub's own workflows: a check another App made proves nothing. */
 const ACTIONS_APP = "github-actions";
 /** An answer is used again for this long. */
@@ -63,7 +67,7 @@ function newest(runs: CheckRun[]): CheckRun | undefined {
   return runs.filter((run) => run.name === READY_CHECK && run.app === ACTIONS_APP).reduce<CheckRun | undefined>((last, run) => (last === undefined || (run.id ?? 0) > (last.id ?? 0) ? run : last), undefined);
 }
 
-export function createBigReady({ github, now, review }: { github: Pick<GitHub, "headOfMain" | "fileAt" | "checkRuns">; now: () => Date; /** Builds wait for the design review's check. */ review: boolean }): BigReady {
+export function createBigReady({ github, now, review, scope = false }: { github: Pick<GitHub, "headOfMain" | "fileAt" | "checkRuns">; now: () => Date; /** Builds wait for the design review's check. */ review: boolean; /** And for the job big-ask-scope. */ scope?: boolean }): BigReady {
   const within = (iso: string, minutes: number): boolean => now().getTime() - Date.parse(iso) < minutes * 60_000;
   const stored = async (kv: Kv): Promise<Stored | null> => readStored(await kv.get(READY_KEY, "json"));
   const store = (kv: Kv, value: Stored): Promise<void> => kv.put(READY_KEY, JSON.stringify(value), { expirationTtl: STORE_TTL });
@@ -80,7 +84,7 @@ export function createBigReady({ github, now, review }: { github: Pick<GitHub, "
         const green = run?.status === "completed" && run.conclusion === "success";
         if (green && run.id !== undefined) next.proof = run.id;
         const proved = run?.status === "completed" ? green && (next.spent === undefined || (run.id ?? 0) > next.spent) : next.before && within(next.seen, CARRY_MINUTES);
-        next.ready = proved && (!review || filledIn(await github.fileAt(commit, REVIEW_WORKFLOW)));
+        next.ready = proved && (!review || filledIn(await github.fileAt(commit, REVIEW_WORKFLOW))) && (!scope || SCOPE_JOB.test((await github.fileAt(commit, SCOPE_WORKFLOW)) ?? ""));
       }
     } catch {
       // Nothing was learned: no offer this time, and the stored answer stays as it was.

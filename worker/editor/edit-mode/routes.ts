@@ -343,7 +343,7 @@ export async function handleEditMode(
     }
     const sent = await readJson(request, ctx.config);
     if (sent instanceof Response) return sent;
-    const done = route === "start" ? await big.start(owner) : route === "accept" ? await big.accept(owner) : await big.drop(owner);
+    const done = route === "start" ? await big.start(owner) : route === "accept" ? await big.accept(owner, sent.head) : await big.drop(owner);
     return jsonResponse(done.status, done.body);
   }
   const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;

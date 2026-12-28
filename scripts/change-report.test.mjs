@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rules } from "./change-scope-rules.mjs";
 import { evaluateChange, formatReport } from "./check-change-scope.mjs";
-import { BROWSER_ARGS, affectedPages, allPages, buildReportMarkdown, catalogOrderFromTexts, collectionBlockTypes, extractOptions, findImporters, formForFile, itemForFile, itemInfoFromTexts, pageInfoFromTexts, routeForPageFile, slugForRoute } from "./change-report.mjs";
+import { BROWSER_ARGS, affectedPages, allPages, buildReportMarkdown, catalogOrderFromTexts, changedPages, collectionBlockTypes, extractOptions, findImporters, formForFile, itemForFile, itemInfoFromTexts, pageInfoFromTexts, routeForPageFile, shotName, slugForRoute, tilesOf, VIEWPORTS } from "./change-report.mjs";
 import { registry } from "../src/blocks/definitions.ts";
 
 const allRoutes = ["/", "/services", "/about", "/contact", "/privacy", "/contact/thanks", "/blocks"];
@@ -206,10 +206,10 @@ test("every page carries its slug and the reason it was picked", () => {
 
 test("extractOptions splits the report's own options from the scope check's", () => {
   assert.deepEqual(extractOptions(["--base", "main", "--base-out", "/tmp/b", "--out", "r", "--head-out", "o", "--ci"]), {
-    options: { baseOut: "/tmp/b", out: "r", headOut: "o", all: false },
+    options: { baseOut: "/tmp/b", out: "r", headOut: "o", all: false, changedPages: false, tiles: false },
     rest: ["--base", "main", "--ci"],
   });
-  assert.deepEqual(extractOptions([]), { options: { baseOut: undefined, out: "change-report", headOut: "out", all: false }, rest: [] });
+  assert.deepEqual(extractOptions([]), { options: { baseOut: undefined, out: "change-report", headOut: "out", all: false, changedPages: false, tiles: false }, rest: [] });
   assert.match(extractOptions(["--out"]).error, /--out/);
 });
 
@@ -220,6 +220,39 @@ test("extractOptions reads --all as a flag with no value", () => {
   assert.equal(combined.options.all, true);
   assert.equal(combined.options.baseOut, "x");
   assert.deepEqual(combined.rest, []);
+});
+
+test("a build's change is every page's by its code, and only its own page's with --changed-pages", () => {
+  const files = [
+    { status: "A", path: "src/site-blocks/price-cards/definition.ts" },
+    { status: "A", path: "src/site-blocks/price-cards/PriceCardsBlock.tsx" },
+    { status: "M", path: "src/site-blocks/definitions.ts" },
+    { status: "M", path: "src/site-blocks/components.tsx" },
+    { status: "M", path: "src/content/pages/services.json" },
+    { status: "A", path: "src/content/pages/prices.json" },
+    { status: "M", path: "docs/BLOCKS.md" },
+  ];
+  const pages = affectedPages({ files, sources, pageRoutes, allRoutes });
+  assert.ok(allRoutes.every((route) => pages.some((page) => page.route === route)));
+  assert.deepEqual(changedPages(pages, files).map((page) => page.route), ["/prices", "/services"]);
+  assert.deepEqual(changedPages(pages, files.slice(0, 4)), []);
+  assert.deepEqual(extractOptions(["--changed-pages", "--tiles", "--ci"]), { options: { baseOut: undefined, out: "change-report", headOut: "out", all: false, changedPages: true, tiles: true }, rest: ["--ci"] });
+  assert.match(extractOptions(["--all", "--changed-pages"]).error, /use one/);
+});
+
+test("--tiles cuts a page into screen-high strips that cover it once, from the top", () => {
+  const [phone] = VIEWPORTS;
+  assert.deepEqual(tilesOf(2000, phone), [
+    { x: 0, y: 0, width: 390, height: 844 },
+    { x: 0, y: 844, width: 390, height: 844 },
+    { x: 0, y: 1688, width: 390, height: 312 },
+  ]);
+  assert.equal(tilesOf(844, phone).length, 1);
+  assert.equal(tilesOf(0, phone).length, 1);
+  assert.equal(shotName("after", "phone"), "after-phone.png");
+  assert.deepEqual([0, 11].map((i) => shotName("after", "phone", i)), ["after-phone-01.png", "after-phone-12.png"]);
+  const markdown = buildReportMarkdown({ scopeText: "ok", base: "main", head: "HEAD", viewports: VIEWPORTS, pages: [{ route: "/a", slug: "a", before: false, after: true, reason: "r", tiles: { "after-phone": 3, "after-desktop": 2 } }] });
+  assert.match(markdown, /3 picture\(s\), a\/after-phone-01\.png on/);
 });
 
 test("BROWSER_ARGS render in software so two shots of one build are identical", () => {

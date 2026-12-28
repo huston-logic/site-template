@@ -1,7 +1,7 @@
 # Build it for me: what you set up
 
 "Build it for me" lets a site's owner ask for a new kind of section and get a preview to accept or drop, about 40 minutes later. The
-site's side is built and on (`editor.editMode.ai.bigAsks.perMonth` is `2`), and it stays hidden until GitHub's side is there: the owner sees no
+site's side is built, and on in every site made from the template now (an older site needs step 0). It stays hidden until GitHub's side is there: the owner sees no
 button and no word about it. The four `.proposed` files beside this one are GitHub's side. They do nothing until you copy them in, because
 Claude may not write in `.github/workflows/`.
 
@@ -24,12 +24,19 @@ key: **Actions**, **big-ask-ready**, **Run workflow**.
 
 ## What it costs
 
-About **$2 to $5 a build**. That is the design's estimate, not a measurement: nobody has run one yet. At 2 a month for one site, about $10
-a month at most. A build that fails can still cost something, because the assistant worked before it failed.
+About **$2 to $5 a build**. That is the design's estimate, not a measurement: nobody has run one yet. At 2 a month for one site that is
+about $10 a month if every build succeeds. A build that fails is not counted against the owner's 2, but it has still cost something, so
+starts have a limit of their own: 2 more than the month's builds, 4 in all here, about $20 a month at the very most by the same estimate. The
+workspace's spend limit in step 1 is the real maximum, and every site that uses that workspace shares it.
 
 The proof's test message costs a small fraction of a cent on each change to `main`.
 
 ## The steps
+
+**0. Is it on in this site? (1 minute.)** Open the site's `site.config.ts` and find `bigAsks`. It must say `perMonth: 2` (1 to 10). A site made before
+27 December 2026 says `perMonth: 0`, which is off for good, and nothing below would make the offer appear. Ask Claude for a pull request that
+sets `bigAsks: { perMonth: 2, selfServe: false }`. `npm run check:config` says so while the ask box is on and this is 0. The site must also have the
+template's code of build 13: `scripts/change-report.mjs` knows `--changed-pages`.
 
 **1. Make a key just for this (Anthropic, 2 minutes, once for all your sites).**
 A key is a password a program uses to call the AI. Its own workspace keeps its bill apart and gives it its own limit.
@@ -64,7 +71,8 @@ node .claude/hooks/selftest.mjs
 ```
 
 The last line must say `All N passed`. Then tell Claude the files are in place; Claude commits them and opens the pull request. It has one new
-check, **design-review**, green within a minute or two: it has nothing to do on an ordinary pull request. A build needs that check to
+check, **design-review**, green within a minute or two: it has nothing to do on an ordinary pull request. On a build it looks at pictures of the pages the build changed, before and
+after. A build needs that check to
 become ready, so without `design-review.yml` the offer stays hidden too.
 
 The tools these files use are named by a commit SHA, the fingerprint of one exact version, so nobody can swap a tool under you. The version
@@ -91,21 +99,19 @@ If GitHub has not started it within about 10 minutes, the editor says "Couldn't 
 check. The offer then stays hidden, even after ten minutes, until **big-ask-ready** has passed again: fix what was wrong, then **Actions**,
 **big-ask-ready**, **Run workflow** (a change to `main` does it too). Any other "Couldn't finish" has its reason in the email too.
 
-**7. Later: the two extra checks.** `big-ask-scope` is a second look, by the repository itself, at what a build changed. Copy it in when you
-like, the same way as step 4 (your terminal, selftest, Claude opens the pull request):
+**7. Later: the two extra checks.** `big-ask-scope` is a second look, by the repository itself, at what a build changed. It is one job inside
+`ci.yml`, and every site's `ci.yml` is its own, so never copy that whole file. On a new branch, open both files in an editor:
 
-```bash
-cp docs/proposals/big-ask-files/ci.yml.proposed .github/workflows/ci.yml
-```
+- in `docs/proposals/big-ask-files/ci.yml.proposed`, copy everything from the comment line that starts `# The fence of a build` to the end of the file;
+- paste it at the very end of the site's `.github/workflows/ci.yml`, after an empty line, with the same spaces in front. Change nothing above it.
 
-If `ci.yml` has changed since 27 December 2026, do not run that command: copy only the job `big-ask-scope` from the end of the proposed file to
-the end of yours. After five clean pull requests, make both checks required. Repository **Settings**, **Rules**, **Rulesets**, **Protect main**,
+Then run `node .claude/hooks/selftest.mjs`, as in step 4, and tell Claude, who opens the pull request. After five clean pull requests, make both checks required. Repository **Settings**, **Rules**, **Rulesets**, **Protect main**,
 **Require status checks to pass**, **Add checks**: `big-ask-scope` and `design-review`. As with every new required check, first open one
 pull request made to fail (CLAUDE.md, "Protect main").
 
 **8. After the first ten builds, across all your sites.** If you would have merged them all as they were, set `selfServe: true` on a site:
-**Accept** then puts the build live by itself. Do step 7 first. With `selfServe` on, the editor will not call a build ready until
-`big-ask-scope` has passed too.
+**Accept** then puts the build live by itself. Do step 7 first: with `selfServe` on, a build also needs `big-ask-scope` to pass, so the offer
+stays hidden on a site whose `ci.yml` does not have that job (`npm run check:config` says so).
 
 **You do not need the Claude GitHub App.** The earlier design did. Now the assistant gets the workflow's own token, which can only read,
 and the site's editor App opens the pull request.
@@ -127,9 +133,10 @@ and the site's editor App opens the pull request.
 | `begin`, `failed` (labels only) | no | no | no |
 | `write` (the assistant: reads and edits files, no commands) | yes | no | no |
 | `generate` (the section list in `docs/`) | no | no | yes |
-| `publish` (the fence, then the branch) | no | yes | no |
+| `publish` (takes three folders out of the build, then the fence, then the branch) | no | yes | no |
 | The pull request's checks | no | no | yes |
-| `design-review` (looks at pictures) | yes | no | no |
+| `design-review pictures` (builds the site and photographs it) | no | no | yes |
+| `design-review` (looks at those pictures, and at nothing else that job left) | yes | no | no |
 
 What a build may change is one list, `BIG_ASK_FENCE` in `worker/editor/edit-mode/ask/big-fence.ts`. It is checked before the branch is
 pushed, by the site's editor before it opens the pull request, by `big-ask-scope`, and by the editor again at the exact commit before it
@@ -156,11 +163,12 @@ Read on 27 December 2026 from `raw.githubusercontent.com`. "Not checked" means i
 | An event made with a workflow's own token starts no workflow, except that a pull request it opens waits for someone to press **Approve workflows to run** | `github/docs`, `data/reusables/actions/actions-do-not-trigger-workflows.md` |
 | An event made with a GitHub App's token does start workflows | `github/docs`, "Triggering a workflow" (`content/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow.md`) |
 | The checks on this repository's pull requests are named `check`, `a11y`, `lighthouse`, `dependency-review` and `CodeQL` | the check runs of its newest closed pull request, read with `gh api` |
-| The two action versions: `claude-code-action` v1.0.298 (12 December 2026) has every input and the output these files use; `download-artifact` v8.0.2 (7 October 2026) has `name` and `path` | each tag's commit, with `git ls-remote`, and its `action.yml` |
+| The two action versions: `claude-code-action` v1.0.298 (12 December 2026) has every input and the output these files use; `download-artifact` v8.0.2 (7 October 2026) has `name`, `artifact-ids` and `path`, and puts a single one asked for by id straight into `path`; `upload-artifact` v7.0.2 has the output `artifact-id` | each tag's commit, with `git ls-remote`, and its `action.yml` |
 | The site editor's App can read files in `.github/workflows/` with the permissions it has | not checked |
 | A check run's `app.slug` is `github-actions` for a workflow's job | the check runs of this repository's `main`, read with `gh api` |
 | Cloudflare builds a preview for a branch pushed with a workflow's own token | not checked |
 | `acceptEdits` keeps file edits inside the checkout | not checked (the docs say it of commands only); only three folders leave the job either way |
 | `Read(//proc/**)` as a deny rule keeps the assistant from its own environment | not checked; the key is also searched for in what it wrote |
 | `gh issue view` and `gh label create` work with the permissions named | not checked |
+| The design review opens every picture within its turns, and can judge a section from them | not checked. `change-report.mjs` with these options was run on the template's own home page: 5 pictures of the page and 5 of the page before |
 | What a build costs and how long it takes | not measured |

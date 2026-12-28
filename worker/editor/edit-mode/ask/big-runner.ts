@@ -15,7 +15,7 @@ import { FAILED } from "../../status.ts";
 import { readEntries, RUNS_KEY, type AcceptResult, type BigBuildRunner, type BigStatus } from "./big-build.ts";
 import { BIG_ASK_FENCE, fenceProblems } from "./big-fence.ts";
 import { ISSUE_TITLE, issueBody, pullText, pullTitle } from "./big-issue.ts";
-import { createBigReady, REVIEW_CHECK } from "./big-ready.ts";
+import { createBigReady, REVIEW_CHECK, SCOPE_CHECK } from "./big-ready.ts";
 
 export const BIG_LABELS = { ask: "big-ask", running: "big-ask-running", built: "big-ask-built", failed: "big-ask-failed", dropped: "big-ask-dropped", accepted: "owner-accepted" } as const;
 export const BUILD_BRANCH = (issue: number | string): string => `build/ask-${issue}`;
@@ -23,7 +23,7 @@ export const BUILD_BRANCH = (issue: number | string): string => `build/ask-${iss
 /** What must be green before a build is ready (`editor.requiredChecks`): the ruleset's own, CodeQL's and the design review. */
 export const DEFAULT_REQUIRED_CHECKS = ["check", "a11y", "lighthouse", "dependency-review", "CodeQL", "design-review"] as const;
 /** With `selfServe` on nobody looks before the merge, so the repository's own copy of the fence must have passed too. */
-export const SELF_SERVE_CHECK = "big-ask-scope";
+export const SELF_SERVE_CHECK = SCOPE_CHECK;
 
 /** No big-ask-running label this long after the start, with nothing in the way: GitHub never started the workflow. */
 export const START_MINUTES = 10;
@@ -88,8 +88,11 @@ export interface BigRunnerDeps {
 export function createBigRunner({ github, config, kv, now, selfServe, fetch: given, notify }: BigRunnerDeps): BigBuildRunner {
   const doFetch = given ?? fetch;
   const required = [...new Set([...(config.requiredChecks ?? DEFAULT_REQUIRED_CHECKS), ...(selfServe ? [SELF_SERVE_CHECK] : [])])];
-  const ignored = (name: string): boolean => config.ignoredChecks.some((entry) => name === entry || name.startsWith(`${entry}:`) || name.startsWith(`${entry} `));
-  const ready = createBigReady({ github, now, review: required.includes(REVIEW_CHECK) });
+  // `ignoredChecks` is for an owner's ordinary change. On a build's branch change-scope reads the code the build wrote (check-change-scope.mjs
+  // --big-ask), so it always counts here.
+  const readsBuilds = (name: string): boolean => name === "change-scope" || name.startsWith("change-scope:") || name.startsWith("change-scope ");
+  const ignored = (name: string): boolean => !readsBuilds(name) && config.ignoredChecks.some((entry) => name === entry || name.startsWith(`${entry}:`) || name.startsWith(`${entry} `));
+  const ready = createBigReady({ github, now, review: required.includes(REVIEW_CHECK), scope: required.includes(SCOPE_CHECK) });
   const minutesSince = (iso: string | undefined): number => (iso === undefined ? 0 : (now().getTime() - Date.parse(iso)) / 60_000);
   const previewOrigin = (id: string): string => `https://build-ask-${id}-${config.workerName}.${config.workersSubdomain}.workers.dev`;
   const previewUrl = (id: string, rec: Rec): string => `${previewOrigin(id)}${rec.path ?? "/"}`;
@@ -141,8 +144,7 @@ export function createBigRunner({ github, config, kv, now, selfServe, fetch: giv
   function told(id: string, rec: Rec): BigStatus {
     const again = waitsForMail(rec) ? { again: true as const } : {};
     if (rec.phase === "building") return { state: rec.running ? "building" : "queued" };
-    if (rec.phase === "ready") return { state: "ready", previewUrl: previewUrl(id, rec), ...again };
-    if (rec.phase === "accepted" || rec.phase === "held") return { state: "ready", previewUrl: previewUrl(id, rec), ...again };
+    if (rec.phase === "ready" || rec.phase === "accepted" || rec.phase === "held") return { state: "ready", previewUrl: previewUrl(id, rec), ...(rec.head ? { head: rec.head } : {}), ...again };
     return { state: rec.phase, ...again };
   }
   async function retried(id: string, rec: Rec): Promise<BigStatus> {
@@ -300,13 +302,14 @@ export function createBigRunner({ github, config, kv, now, selfServe, fetch: giv
       return retried(id, rec);
     },
 
-    async accept(id) {
+    async accept(id, head) {
       const rec = await load(id);
       if (rec.phase === "live") return { state: "merged" };
       if (rec.phase === "held") return { state: "held" };
       const again = rec.phase === "accepted";
       if (again && !selfServe) return { state: "accepted" };
-      if (!again && rec.phase !== "ready") return { state: "moved" };
+      // `head` is the commit whose preview the owner was shown; the timer, which only tries an accepted build again, has none.
+      if (!again && (rec.phase !== "ready" || head === undefined || head !== rec.head)) return { state: "moved" };
       const pull = await github.getPull(rec.pull ?? 0);
       if (pull?.merged) {
         await enter(id, rec, { phase: "live", next: "merged" }, again ? [] : ["accepted"]);

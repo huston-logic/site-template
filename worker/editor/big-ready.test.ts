@@ -23,13 +23,13 @@ function counted(real: FakeGitHub): { github: GitHub; calls: string[] } {
   return { github, calls };
 }
 
-function site(review = true) {
+function site(review = true, scope = false) {
   const real = new FakeGitHub({ "README.md": "x" });
   const { github, calls } = counted(real);
   const kv = new FakeKv();
   kv.strict = true;
   const at = { value: new Date("2026-12-27T12:00:00Z") };
-  const desk = createBigReady({ github, now: () => at.value, review });
+  const desk = createBigReady({ github, now: () => at.value, review, scope });
   const store = kv.asNamespace() as never;
   return {
     real, calls, kv, at,
@@ -67,6 +67,18 @@ test("ready is both workflows on main, filled in, and the newest proof by GitHub
     t.real.commitToMain({ [path]: "uses: example/action@[[SHA]]\n" });
     t.real.proveBuilds();
     assert.equal(await t.fresh(), ready, `${path} ${review}`);
+  }
+});
+
+test("where Accept puts a build live by itself, the job big-ask-scope must be in ci.yml too", async () => {
+  for (const [text, ready] of [["jobs:\n  check:\n    runs-on: x\n", false], ["# big-ask-scope: later\njobs:\n  other:\n    name: big-ask-scope\n", false], ["jobs:\n  big-ask-scope: # the fence\n    runs-on: x\n", true]] as const) {
+    for (const scope of [true, false]) {
+      const s = site(true, scope);
+      s.real.proveBuilds();
+      s.real.commitToMain({ ".github/workflows/ci.yml": text });
+      s.real.proveBuilds();
+      assert.equal(await s.fresh(), ready || !scope, `${text} ${scope}`);
+    }
   }
 });
 
