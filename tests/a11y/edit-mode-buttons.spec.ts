@@ -184,3 +184,23 @@ test("a review taken out before goes back only once the owner ticks that it is r
   await expect(count(page, "1 change")).toBeVisible();
   noAsks(seen);
 });
+
+test("a section that lists people is offered a button too, under the whole list, and gives it up again", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openOwnerDemo(page, browserName, ["team"], {});
+  const seen = watch(page);
+  const more = await openMore(page, block(page, "team").locator('[data-hl-f="/heading"]'), touch);
+  await activate(page, more.getByRole("button", { name: "Add a button", exact: true }), touch);
+  await sheet(page, "New button").getByRole("textbox", { name: "What the button says" }).fill("Meet everyone");
+  await activate(page, sheet(page, "New button").getByRole("button", { name: "Where it goes", exact: true }), touch);
+  await activate(page, sheet(page, "Where it goes").getByRole("group", { name: "One of your pages", exact: true }).getByRole("button").first(), touch);
+  await activate(page, sheet(page, "New button").getByRole("button", { name: "Save", exact: true }), touch);
+  const strip = page.getByRole("button", { name: "New button, not published: Meet everyone" });
+  await expect(strip).toBeVisible();
+  const list = await block(page, "team").locator("[data-hl-doc]").last().boundingBox();
+  expect((await strip.boundingBox())!.y).toBeGreaterThanOrEqual(list!.y + list!.height - 1);
+  await activate(page, strip, touch);
+  await activate(page, sheet(page, "This button").getByRole("button", { name: "Remove this button", exact: true }), touch);
+  await expect(strip).toHaveCount(0);
+  noAsks(seen);
+});
