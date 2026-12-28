@@ -6,7 +6,8 @@ import { siteConfig } from "../site.config.ts";
 import { configProblems, wranglerText } from "./config-rules.mjs";
 
 const config = (over = {}) => ({ ...siteConfig, business: { ...siteConfig.business, timeZone: "America/Chicago" }, ...over });
-const CRON = '"triggers": { "crons": ["*/15 * * * *"] }';
+// On a site with the editor on, its 5-minute timer stands in the same list (config-rules-watch.test.mjs).
+const CRON = '"*/15 * * * *"';
 const count = (text) => text.split(CRON).length - 1;
 const booking = { calendarId: "shop@group.calendar.google.com", busyCalendarIds: [], previewCalendarId: null };
 
