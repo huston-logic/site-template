@@ -139,6 +139,31 @@ test("the business's own number and email are only ever the owner's: asked for w
   }
 });
 
+test("a phone number or an email said aloud is given; another one than was said is asked for", async () => {
+  const PHONE = "What phone number should your site show?";
+  const EMAIL = "What email address should your site show?";
+  const cases: [string, string, string, string | undefined][] = [
+    ["our our new number is um five five five oh one oh oh one nine nine", "303-555-0142", "(555) 010-0199", undefined],
+    ["the number is three oh three triple five, zero one double seven thanks", "303-555-0142", "(303) 555-0177", undefined],
+    ["it's one 303 five five five um 0177 now", "303-555-0142", "303-555-0177", undefined],
+    ["our our new number is um five five five oh one oh oh one nine nine", "303-555-0142", "(555) 010-0198", PHONE],
+    ["our number ends in one nine nine now", "303-555-0142", "(555) 010-0199", PHONE],
+    ["we moved from five five five oh one oh to oh one nine nine", "303-555-0142", "(555) 010-0199", PHONE],
+    ["our email is info at mill bakery dot com now", "hello@example", "info@millbakery.com", undefined],
+    ["use mary dot jones at mill dash bakery dot co dot uk.", "hello@example", "mary.jones@mill-bakery.co.uk", undefined],
+    ["our email is info at mill bakery dot com now", "hello@example", "info@milbakery.com", EMAIL],
+    ["come and see us at the bakery and change our email", "hello@example", "us@thebakery.com", EMAIL],
+  ];
+  for (const [words, now, next, question] of cases) {
+    const r = await rig();
+    r.queue.push((body) => toolsReply([callOf.words([idOf(body, now), next])]));
+    const got = await ask(r, words);
+    assert.equal(got.question, question, `${words}: ${JSON.stringify(got)}`);
+    assert.equal(got.outcome, question === undefined ? "done" : "question", words);
+    assert.equal(draft(r).includes(next), question === undefined, words);
+  }
+});
+
 test("a plan with a new phone number nobody gave asks for the number, in words about the number", async () => {
   const r = await rig();
   r.queue.push(() => toolsReply([callOf.size({ understood: ["You want new contact details."], huston_part: "", pages: ["/"] })]));

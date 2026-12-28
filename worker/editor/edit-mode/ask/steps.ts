@@ -459,7 +459,7 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     else if ("question" in read) out.question = read.question;
     else for (const step of read) {
       const kind = ownNumber(step);
-      if (kind !== null && !givesOne(asked, kind)) { out.own = true; out.question = kind === "phone" ? "What phone number should your site show?" : "What email address should your site show?"; continue; }
+      if (kind !== null && !givesOne(asked, kind) && stray(step)) { out.own = true; out.question = kind === "phone" ? "What phone number should your site show?" : "What email address should your site show?"; continue; }
       // The owner's to give, so it has no other way beside it.
       if (stray(step)) { out.left.push({ what: `${stepLine(step, map.site.today)} (${STRAY_LINK_STEP}).` }); continue; }
       // A photo cannot be asked for in words: what it needs is said, and it is the owner's to add.

@@ -21,6 +21,52 @@ const digits = (number: string): string => {
   return all.length === 11 && all.startsWith("1") ? all.slice(1) : all;
 };
 const NUMBER = /\+?\(?\d[\d ().-]{5,}\d/g;
+const SPOKEN = new Map(["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"].map((word, at) => [word, String(at)]));
+for (const word of ["oh", "o"]) SPOKEN.set(word, "0");
+/** What people say between two digits without meaning anything by it. */
+const FILLER = /^(?:um+|uh+|er+|dash|hyphen)$/;
+/** The numbers said aloud in an ask ("five five five oh one double nine"), as digits; a number with no such word in it is NUMBER's. */
+function spokenNumbers(said: string): string[] {
+  const runs: string[] = [];
+  let run = "";
+  let aloud = false;
+  let times = 1;
+  const end = (): void => {
+    if (aloud && run.length >= 7) runs.push(run);
+    run = "";
+    aloud = false;
+    times = 1;
+  };
+  for (const token of said.toLowerCase().split(/[\s,.;:!?()\u2026-]+/)) {
+    if (token === "" || FILLER.test(token)) continue;
+    const digit = SPOKEN.get(token);
+    if (digit !== undefined) {
+      run += digit.repeat(times);
+      aloud = true;
+      times = 1;
+    } else if (token === "double" || token === "triple") times = token === "double" ? 2 : 3;
+    else if (/^\+?\d+$/.test(token)) {
+      run += token.replace("+", "");
+      times = 1;
+    } else end();
+  }
+  end();
+  return runs;
+}
+/** The email addresses said aloud in an ask ("info at mill bakery dot com"). Where the name before "at" begins is not said, so one, two and three words are each kept. */
+function spokenEmails(said: string): string[] {
+  const found: string[] = [];
+  const words = said.toLowerCase().replace(/[,;:!?\u2026]+/g, " ").replace(/\.(?=\s|$)/g, " ").replace(/ dot /g, ".").replace(/ (?:dash|hyphen) /g, "-").replace(/ underscore /g, "_").split(/\s+/);
+  words.forEach((word, at) => {
+    if (word !== "at") return;
+    // The site's name may be said as several words; its last one holds the dot.
+    const last = words.slice(at + 1, at + 5).findIndex((part) => part.includes("."));
+    if (last === -1) return;
+    const site = words.slice(at + 1, at + 2 + last).join("");
+    for (let from = Math.max(0, at - 3); from < at; from += 1) found.push(`${words.slice(from, at).join("")}@${site}`);
+  });
+  return found.filter(isEmail);
+}
 /** The pieces of a sentence that could be addresses, without the punctuation around them; each word whole too, as an address may hold brackets or a comma. */
 const pieces = (text: string): string[] =>
   [...text.split(/\s+/), ...text.split(/[\s<>"'`\u201c\u201d\u2018\u2019,;()[\]]+/)].map((piece) => piece.replace(/[.,;:!?*\u2026]+$/, "")).filter((piece) => piece !== "");
@@ -28,7 +74,7 @@ const pieces = (text: string): string[] =>
 export interface GivenLinks {
   /** The words the assistant was shown, as they are stored: their links may be kept or moved, and an address written out in them made a link. */
   words: readonly string[];
-  /** What the owner typed: the ask, and the answer to a question. */
+  /** What the owner typed or said: the ask, and the answer to a question. */
   said: string;
   /** The business's own phone number and email, which the owner gave in the business details. */
   facts?: { phone?: unknown; email?: unknown } | null | undefined;
@@ -40,12 +86,12 @@ export function strayAddress(given: GivenLinks): (href: string) => boolean {
   const facts = [given.facts?.phone, given.facts?.email].filter((fact): fact is string => typeof fact === "string");
   // An address or a number written out in the words is there already too: making it a link adds nothing new.
   const typed = [given.said, ...facts, ...given.words.map((words) => plainText(words))].join("\n");
-  const known = new Set([...links, ...pieces(typed)].map(bare));
-  const numbers = new Set([...links.filter((href) => /^tel:/i.test(href)), ...(typed.match(NUMBER) ?? [])].map(digits));
+  const known = new Set([...links, ...pieces(typed), ...spokenEmails(given.said)].map(bare));
+  const numbers = new Set([...links.filter((href) => /^tel:/i.test(href)), ...(typed.match(NUMBER) ?? []), ...spokenNumbers(given.said)].map(digits));
   return (href) => OUTSIDE.test(href) && !(/^tel:/i.test(href) ? numbers.has(digits(href)) : known.has(bare(href)));
 }
 
-/** Whether what the owner typed holds a phone number, or an email address, at all. */
+/** Whether what the owner typed holds a phone number, or an email address, written out: one said aloud may have been misheard, so it is asked for again when it is not the one the step gives. */
 export const givesOne = (said: string, kind: "phone" | "email"): boolean => (kind === "phone" ? (said.match(NUMBER) ?? []).some((number) => digits(number).length >= 7) : pieces(said).some((piece) => isEmail(piece)));
 
 /** The first such address in a text's links, or null. */
