@@ -6,7 +6,7 @@ import { registry } from "../../../src/blocks/definitions";
 import type { Fields } from "../../../src/blocks/schema";
 import { JOBS } from "../../../src/edit-mode/jobs";
 import { OWNER_WORDS } from "../../../src/edit-mode/owner-words";
-import { sheet } from "../edit-sheet-support";
+import { sheet, SITE } from "../edit-sheet-support";
 import { openSample } from "./driver";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -136,11 +136,14 @@ test("every marked thing on the sample page reads in plain words, with no button
 test("a menu link's sheet and its one box read in plain words", async ({ page, browserName }) => {
   await openSample(page, browserName);
   await page.locator("footer nav a").first().tap();
-  await expect(sheet(page, /^Menu link: /)).toBeVisible();
+  // A site whose menu is code (fixedMenu) has no menu boxes: its menu link opens the plain Link sheet.
+  await expect(sheet(page, SITE.fixedMenu ? "Link" : /^Menu link: /)).toBeVisible();
   const found = problems("menu link", await look(page));
-  await sheet(page).getByRole("button", { name: "Change its name in the menu" }).tap();
-  await expect(sheet(page, "Name in the menu")).toBeVisible();
-  found.push(...problems("menu link", await look(page)));
+  if (!SITE.fixedMenu) {
+    await sheet(page).getByRole("button", { name: "Change its name in the menu" }).tap();
+    await expect(sheet(page, "Name in the menu")).toBeVisible();
+    found.push(...problems("menu link", await look(page)));
+  }
   expect(found).toEqual([]);
 });
 
