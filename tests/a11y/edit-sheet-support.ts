@@ -33,7 +33,7 @@ export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 
 // The Worker's fakes are loaded by a variable path, so the site's type check (which leaves worker/ to its own tsconfig) does not read them.
 export interface OwnerRig {
-  t: { now: { value: Date }; github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[] }; assets: { commit: string | null; fetch(request: Request | globalThis.Request): Promise<Response> } };
+  t: { now: { value: Date }; github: { merge(change: number): void; pulls: readonly { mergeCommitSha: string | null }[]; issues: readonly { body: string }[] }; assets: { commit: string | null; fetch(request: Request | globalThis.Request): Promise<Response> } };
   handle(request: Request | globalThis.Request): Promise<Response>;
 }
 export interface RigOptions {

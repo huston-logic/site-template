@@ -212,6 +212,42 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await axeClean(page);
   });
 
+  test("two fixed images of one section: the same words about each are two requests, each saying which one is meant", async ({ page, context, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const rig = await ownerSession(page, context, browserName, undefined, { assets });
+    const places: string[] = [];
+    page.on("request", (request) => { if (request.url().endsWith("/owner/edit/request")) places.push((request.postDataJSON() as { at: string }).at); });
+    await ready(page);
+    await page.evaluate(() => {
+      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]:not([data-hl-gone])")[1]!;
+      for (const id of ["fixed-b", "fixed-a"]) {
+        const img = document.createElement("img");
+        img.id = id;
+        img.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+        img.alt = "";
+        img.width = 240;
+        img.height = 120;
+        img.style.display = "block";
+        wrap.prepend(img);
+      }
+    });
+    for (const id of ["fixed-a", "fixed-b"]) {
+      const img = page.locator(`#${id}`);
+      await img.scrollIntoViewIfNeeded();
+      await press(img, touch);
+      const send = await openScreen(page, sheet(page, "Part of the design"), "Send to a person", touch);
+      await send.getByLabel("What do you need? Say it in your own words.").fill("Please change this picture.");
+      await press(send.getByRole("button", { name: "Send to a person" }), touch);
+      await expect(send.getByRole("status")).toContainText("Sent to Huston Logic");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog.sheet")).toBeHidden();
+    }
+    expect(places).toHaveLength(2);
+    expect(places[0]).not.toBe(places[1]);
+    expect(rig.t.github.issues).toHaveLength(2);
+    places.forEach((at, n) => expect(rig.t.github.issues[n]!.body).toContain(`Place: ${at}`));
+  });
+
   test("New: a section is added from the picker", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
