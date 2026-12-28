@@ -6,12 +6,14 @@ import { cardKey } from "../uploads/store.ts";
 import { scenarios } from "./call-budget-routes.ts";
 import { BUDGET, World } from "./call-budget-support.ts";
 import type { EditStateData, LayoutInput, LayoutSaveData } from "./edit-mode/drafts.ts";
-import { FILES_FULL, FILES_FULL_MANY, NEW_FILES_PER_PUBLISH } from "./edit-mode/files-cap.ts";
+import { ADD_MORE, filesFull, NEW_FILES_PER_PUBLISH } from "./edit-mode/files-cap.ts";
 import { accessToken, makeOwnerRig, RIG_SITE } from "./edit-mode-rig.ts";
 import { seedFiles, seedSite } from "./test-support.ts";
 import { JPEG, makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
+const FILES_FULL = filesFull(new Set());
+const FILES_FULL_MANY = filesFull(new Set(), ADD_MORE);
 const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 const onSite = (n: number) => ({ image: { src: "/images/team.png", alt: `Customers browsing the shelves, view ${n}` } });
 const fresh = (id: string) => ({ image: { src: `upload:${id}`, alt: "The shop front in the morning" } });
@@ -60,6 +62,12 @@ const held = async (t: UploadsEditor, who = owner) => (await state(t, who)).file
 
 test("the refusal names the number", () => {
   assert.equal(FILES_FULL, "One publish can carry 12 new photos and files. Publish what you have, then add this one.");
+  // Why it is full sooner than the photos the owner counts, each reason only where it holds.
+  const phones = "A photo at the top of a page takes two places, because a smaller copy is made for phones.";
+  const catalog = "A catalog photo takes two places, because a smaller copy is made for the catalog.";
+  assert.equal(filesFull(new Set(["aaaaaaaa", "aaaaaaaa-small"])), `One publish can carry 12 new photos and files. ${phones} Publish what you have, then add this one.`);
+  assert.equal(filesFull(new Set(["aaaaaaaa", "aaaaaaaa-card"]), ADD_MORE), `One publish can carry 12 new photos and files. ${catalog} Publish what you have, then add more.`);
+  assert.equal(filesFull(new Set(["aaaaaaaa", "aaaaaaaa-card", "bbbbbbbb-small"])), `One publish can carry 12 new photos and files. ${phones} ${catalog} Publish what you have, then add this one.`);
 });
 
 test("12 new photos go into an empty draft, and a thirteenth is refused with nothing stored", async () => {
@@ -140,7 +148,7 @@ test("a catalog photo counts its card copy too", async () => {
   await t.r2.bucket.put(cardKey(id), Uint8Array.from([0x52, 0x49, 0x46, 0x46, 9]));
   ok(await t.editor.catalogNew(owner, { name: "Emerald pendant", description: "An emerald.", photo: { src: `upload:${id}`, alt: "A pendant with a green stone" }, price: { low: 800, high: 1000 } }));
   const result = await t.editor.editState(owner, "/catalog", []);
-  assert.deepEqual(result.data?.files, { held: 2, max: 12 });
+  assert.deepEqual(result.data?.files, { held: 2, max: 12, why: "A catalog photo takes two places, because a smaller copy is made for the catalog." });
   const review = await t.editor.editReview(owner);
   ok(review);
 });
@@ -219,13 +227,16 @@ test("an accepted add and a refused one each write each KV key at most once", as
 });
 
 test("a publish of a full draft fits the call budget", async () => {
-  const scenario = scenarios.find((entry) => entry.name === "POST /owner/edit/publish (12 new photos, the most a draft holds)");
-  assert.ok(scenario);
-  const w = new World(scenario.world);
-  const prepared = await scenario.prep?.(w);
-  assert.ok(scenario.ok(await scenario.run(w, prepared)));
-  const blobs = w.counter.external.filter((call) => call.op === "POST create blob").length;
-  assert.equal(blobs, 12);
-  const fixed = w.counter.externalTotal - blobs;
-  assert.ok(fixed + NEW_FILES_PER_PUBLISH <= BUDGET, `a publish now makes ${fixed} calls besides its files: lower NEW_FILES_PER_PUBLISH to ${BUDGET - fixed}`);
+  // 12 photos, and 6 that bring a phone copy each: 12 files either way.
+  for (const what of ["12 new photos, the most a draft holds", "6 new photos with a phone copy each, the most a draft holds"]) {
+    const scenario = scenarios.find((entry) => entry.name === `POST /owner/edit/publish (${what})`);
+    assert.ok(scenario);
+    const w = new World(scenario.world);
+    const prepared = await scenario.prep?.(w);
+    assert.ok(scenario.ok(await scenario.run(w, prepared)));
+    const blobs = w.counter.external.filter((call) => call.op === "POST create blob").length;
+    assert.equal(blobs, 12, what);
+    const fixed = w.counter.externalTotal - blobs;
+    assert.ok(fixed + NEW_FILES_PER_PUBLISH <= BUDGET, `a publish now makes ${fixed} calls besides its files: lower NEW_FILES_PER_PUBLISH to ${BUDGET - fixed}`);
+  }
 });

@@ -213,19 +213,26 @@ export const RAW_SCRIPT = String.raw`"use strict";
     clear(slot.node);
     slot.orig.forEach(function (child) { slot.node.appendChild(child.cloneNode(true)); });
   }
+  /* A picture's <source> (a phone copy, say) wins over its img, so none may stay beside an img that shows another photo. */
+  function sourcesOf(img) {
+    return img.parentNode && img.parentNode.tagName === "PICTURE" ? Array.prototype.slice.call(img.parentNode.querySelectorAll("source")) : [];
+  }
+  function dropSources(img) { sourcesOf(img).forEach(function (source) { source.parentNode.removeChild(source); }); }
   function paintImage(slot, value) {
     var img = slot.node.querySelector("img");
     if (!img) return;
-    if (!slot.orig) slot.orig = { src: img.getAttribute("src"), srcset: img.getAttribute("srcset"), sizes: img.getAttribute("sizes"), alt: img.getAttribute("alt"), pos: img.style.objectPosition };
+    if (!slot.orig) slot.orig = { src: img.getAttribute("src"), srcset: img.getAttribute("srcset"), sizes: img.getAttribute("sizes"), alt: img.getAttribute("alt"), pos: img.style.objectPosition, sources: sourcesOf(img) };
     var o = slot.orig;
     if (same(value, slot.field.value)) {
       [["src", o.src], ["srcset", o.srcset], ["sizes", o.sizes], ["alt", o.alt]].forEach(function (pair) {
         if (pair[1] === null) img.removeAttribute(pair[0]);
         else img.setAttribute(pair[0], pair[1]);
       });
+      o.sources.forEach(function (source) { if (!source.parentNode) img.parentNode.insertBefore(source, img); });
       img.style.objectPosition = o.pos;
       return;
     }
+    dropSources(img);
     img.removeAttribute("srcset");
     img.removeAttribute("sizes");
     img.setAttribute("src", previewUrl(value.src));
@@ -7320,6 +7327,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     } else if (field.value && typeof field.value === "object") {
       var img = node.querySelector("img");
       if (!img) return;
+      dropSources(img);
       img.removeAttribute("srcset");
       img.removeAttribute("sizes");
       img.setAttribute("src", previewUrl(field.value.src));

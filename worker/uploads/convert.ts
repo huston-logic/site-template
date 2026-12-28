@@ -9,6 +9,19 @@ export const CARD_WIDTH = 720;
 export const CARD_HEIGHT = 900;
 export const MAX_CARD_BYTES = 150 * 1024;
 const CARD_QUALITIES: readonly number[] = [78, 70, 62];
+/**
+ * The phone copy: the whole photo at most 800 wide, for a section that can open a page on a phone (`phoneCopy` in src/blocks/schema.ts).
+ * It is a help, never a condition: a photo it cannot be made for is saved without one. Width and WebP quality, in the order tried; the
+ * last is smaller, so the most detailed photos end with a copy too.
+ */
+export const SMALL_WIDTH = 800;
+export const MAX_SMALL_BYTES = 150 * 1024;
+const SMALL_LADDER: readonly (readonly [number, number])[] = [
+  [SMALL_WIDTH, 78],
+  [SMALL_WIDTH, 68],
+  [SMALL_WIDTH, 58],
+  [640, 58],
+];
 /** Long side and WebP quality, in the order tried; the first result within MAX_WEB_BYTES wins. */
 const LADDER: readonly (readonly [number, number])[] = [
   [1600, 82],
@@ -18,7 +31,7 @@ const LADDER: readonly (readonly [number, number])[] = [
 ];
 
 export type ConvertResult =
-  | { ok: true; web: Uint8Array; preview: Uint8Array; card: Uint8Array; width: number; height: number }
+  | { ok: true; web: Uint8Array; preview: Uint8Array; card: Uint8Array; small: Uint8Array | null; width: number; height: number }
   | { ok: false; reason: "not_image" | "too_detailed" | "quota" | "damaged" };
 
 /** A one-chunk stream over the same bytes (no copy), for each Images call. */
@@ -40,7 +53,29 @@ async function readAll(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> 
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** Turns a phone photo (JPEG, PNG, WebP, HEIC) into a web-ready WebP of at most 450 KB, a small JPEG preview and a 720 by 900 WebP card of at most 150 KB. */
+/** The phone copy, from the original and never larger than the web file (`width`, `longSide`); null when no try fits, or when the binding refuses or answers with something broken. Never throws. */
+async function phoneCopy(images: ImagesBinding, bytes: Uint8Array, width: number, longSide: number): Promise<Uint8Array | null> {
+  try {
+    for (const [most, quality] of SMALL_LADDER) {
+      // A photo no wider than the last try has had it already.
+      if (most < SMALL_WIDTH && width <= most) break;
+      const result = await images
+        .input(streamOf(bytes))
+        .transform({ width: Math.min(most, width), height: longSide, fit: "scale-down" })
+        .output({ format: "image/webp", quality });
+      const out = await readAll(result.image());
+      if (out.length <= MAX_SMALL_BYTES) return cleanWebp(out);
+    }
+  } catch (error) {
+    log(isQuota(error) ? "uploads_quota" : "uploads_small_failed");
+  }
+  return null;
+}
+
+/**
+ * Turns a phone photo (JPEG, PNG, WebP, HEIC) into a web-ready WebP of at most 450 KB, a small JPEG preview, a 720 by 900 WebP card of
+ * at most 150 KB and, when the web file is wider than 800 or over 150 KB, a phone copy at most 800 wide of at most 150 KB.
+ */
 export async function convertPhoto(images: ImagesBinding, bytes: Uint8Array): Promise<ConvertResult> {
   try {
     const info = await images.info(streamOf(bytes));
@@ -85,7 +120,10 @@ export async function convertPhoto(images: ImagesBinding, bytes: Uint8Array): Pr
     const cleanedCard = cleanWebp(card);
     if (!cleanedCard) return { ok: false, reason: "damaged" };
     const scale = Math.min(1, longSide / info.width, longSide / info.height);
-    return { ok: true, web: cleaned, preview, card: cleanedCard, width: Math.max(1, Math.round(info.width * scale)), height: Math.max(1, Math.round(info.height * scale)) };
+    const width = Math.max(1, Math.round(info.width * scale));
+    const height = Math.max(1, Math.round(info.height * scale));
+    const small = width > SMALL_WIDTH || cleaned.length > MAX_SMALL_BYTES ? await phoneCopy(images, bytes, width, longSide) : null;
+    return { ok: true, web: cleaned, preview, card: cleanedCard, small, width, height };
   } catch (error) {
     if (isQuota(error)) {
       log("uploads_quota");

@@ -80,7 +80,7 @@ export class Player {
     const held: { t?: TestEditor } = {};
     this.store = createUploadStore({
       bucket: createFakeR2().bucket,
-      images: createFakeImages({ info: { format: "image/webp", ...PICTURE }, webpSizes: [600], cardSizes: [400] }).images,
+      images: createFakeImages({ info: { format: "image/webp", ...PICTURE }, webpSizes: [600], cardSizes: [400], smallSizes: [300] }).images,
       kv: new FakeKv().asNamespace(),
       config: { ...DEFAULT_UPLOADS, enabled: true, bucket: "example-site-uploads" },
       now: () => (held.t as TestEditor).now.value,

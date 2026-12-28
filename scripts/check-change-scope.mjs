@@ -25,7 +25,7 @@ import { validateSite as realValidateSite, SETTINGS_NAMES } from "../src/collect
 import { COLLECTION_KINDS, SLUG_RE } from "../src/collections/schema.ts";
 import { registryIds, registrySource } from "../src/forms/registry.ts";
 import { brandFiles } from "./config-rules.mjs";
-import { cardAltCheck, cardSourceUrls, imageAltCheck } from "./image-alt.mjs";
+import { copyAltCheck, copySourceUrls, imageAltCheck } from "./image-alt.mjs";
 import { inspectMetadata } from "./image-metadata.mjs";
 import { pdfProblem } from "./pdf-check.mjs";
 
@@ -132,8 +132,8 @@ export function gatherChange({ base, head, git, rules = defaultRules }) {
         file.hasMarkup = /<script|<svg|<html|<iframe/i.test(bytes.toString("latin1"));
         if (Object.hasOwn(rules.imageTypes, extensionOf(path))) file.metadata = inspectMetadata(bytes, extensionOf(path));
         imageRefs[path] = readReferences(path, head, git, rules.imageReferenceDir);
-        // A catalog card (<name>-card.webp) is used when its photo is: read the files that mention the photo too.
-        for (const source of cardSourceUrls(urlOf(path))) {
+        // A catalog card (<name>-card.webp) or a phone copy (<id>-small.webp) is used when its photo is: read the files that mention the photo too.
+        for (const source of copySourceUrls(urlOf(path))) {
           for (const reference of readReferences(path, head, git, rules.imageReferenceDir, source)) {
             if (!imageRefs[path].some((known) => known.path === reference.path)) imageRefs[path].push(reference);
           }
@@ -376,7 +376,7 @@ export function evaluateChange(
     if (file.path.startsWith(rules.imageDir)) {
       if (file.status !== "D") {
         for (const reason of imageProblems(file, rules)) result.imageProblems.push({ path: safe(file.path), reason: safe(reason) });
-        const altCheck = cardSourceUrls(urlOf(file.path)).length > 0 ? cardAltCheck : imageAltCheck;
+        const altCheck = copySourceUrls(urlOf(file.path)).length > 0 ? copyAltCheck : imageAltCheck;
         const { problems, alts } = altCheck(urlOf(file.path), imageRefs[file.path] ?? [], rules);
         result.images.push({ path: safe(file.path), alts: alts.map(safe) });
         for (const reason of problems) result.altProblems.push({ path: safe(file.path), reason: safe(reason) });

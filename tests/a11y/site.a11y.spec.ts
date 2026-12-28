@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { CONTACT_PATH } from "../../src/blocks/schema";
 import { builtRoutes } from "../../src/lib/built-routes";
-import { auditRoutes, indexableRoutes, noindexRoutes, showcaseItemRoutes, showcaseRoute } from "../../src/lib/routes";
+import { auditRoutes, darkShowcaseRoute, indexableRoutes, noindexRoutes, showcaseItemRoutes, showcaseRoute } from "../../src/lib/routes";
 import { KNOWN_ISSUES } from "./known-issues";
 
 // WCAG 2.0, 2.1 and 2.2 levels A and AA (axe tags are not cumulative), plus axe's best-practice rules
@@ -86,43 +86,36 @@ function describeViolations(violations: Violation[]): string {
 async function expectNoViolations(page: Page, label: string, options?: Parameters<typeof scan>[1]) {
   const { violations, needsReview } = await scan(page, options);
   if (needsReview > 0) console.log(`${label}: ${needsReview} rule(s) need manual review (not failures)`);
-  expect(violations, `Accessibility violations on ${label}:\n\n${describeViolations(violations)}\n`).toEqual([]);
+  // Soft: a page is scanned more than once in one test, and a finding in one scan never hides the next one's.
+  expect.soft(violations, `Accessibility violations on ${label}:\n\n${describeViolations(violations)}\n`).toEqual([]);
 }
 
-// Each page is scanned twice: once at the top (every rule), and once scrolled to the bottom, which is where
-// the sticky header sits over the last section.
-for (const path of pages) {
-  test(`${path} has no accessibility violations (top of page)`, async ({ page }) => {
+// The busy owner's copies (scripts/busy-owner.mjs) leave out the dark showcase: its content and its colors are both fixtures, so nothing
+// an owner changes can reach it, and the normal run scans it.
+const scanned = process.env.A11Y_OWNER_COPY ? pages.filter((path) => path !== darkShowcaseRoute) : pages;
+const opens = [...auditRoutes, showcaseRoute];
+
+// Each page is loaded once and scanned at the top (every rule); then scrolled to the bottom, which is where the sticky header sits over the
+// last section; then with every answer, note or detail a visitor can open, open at once.
+// Which pages have something that opens is the owner's to change; the showcase holds one of every section, so there it always has some.
+for (const path of scanned) {
+  test(`${path} has no accessibility violations: at the top, at the bottom and with everything open`, async ({ page }, testInfo) => {
+    // Up to three scans in one test, so it gets three tests' time.
+    test.setTimeout(90_000);
     const response = await page.goto(path, { waitUntil: "networkidle" });
     expect(response?.status(), `Unexpected HTTP status for ${path}`).toBe(path === NOT_FOUND_PATH ? 404 : 200);
+    const skipTargetSize = skipsTargetSizeWhenScrolled(path, testInfo.project.name);
     await expectNoViolations(page, `${path} (top of page)`);
-  });
+    await expectNoViolations(page, `${path} (scrolled to the bottom)`, { scrolled: true, skipTargetSize });
 
-  test(`${path} has no accessibility violations (scrolled to the bottom)`, async ({ page }, testInfo) => {
-    await page.goto(path, { waitUntil: "networkidle" });
-    await expectNoViolations(page, `${path} (scrolled to the bottom)`, {
-      scrolled: true,
-      skipTargetSize: skipsTargetSizeWhenScrolled(path, testInfo.project.name),
-    });
-  });
-}
-
-// Every answer, note or detail a visitor can open, open at once, on each page that has any. Which pages do is the owner's to change; the
-// showcase holds one of every section, so there it always has some.
-for (const path of [...auditRoutes, showcaseRoute]) {
-  test(`${path} has no violations with everything on it that opens open`, async ({ page }, testInfo) => {
-    await page.goto(path, { waitUntil: "networkidle" });
+    if (!opens.includes(path)) return;
     const summaries = page.locator("main details > summary");
     const count = await summaries.count();
     if (path === showcaseRoute) expect(count, "Expected the showcase's FAQ to have <details>").toBeGreaterThan(0);
-    test.skip(count === 0, "Nothing on this page opens.");
+    if (count === 0) return;
     for (let i = 0; i < count; i++) await summaries.nth(i).click();
     await expect(page.locator("main details[open]")).toHaveCount(count);
-    // Clicking scrolled the page, so this is a scrolled pass: same single exception as above.
-    await expectNoViolations(page, `${path} (everything open)`, {
-      scrolled: true,
-      skipTargetSize: skipsTargetSizeWhenScrolled(path, testInfo.project.name),
-    });
+    await expectNoViolations(page, `${path} (everything open)`, { scrolled: true, skipTargetSize });
   });
 }
 

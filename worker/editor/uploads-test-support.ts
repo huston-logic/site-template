@@ -1,3 +1,4 @@
+import { defineBlock, type AnyBlockDefinition } from "../../src/blocks/schema.ts";
 import { DEFAULT_UPLOADS, type EditorConfig } from "../config.ts";
 import { createFakeImages, type FakeImagesOptions } from "../uploads/fake-images.ts";
 import { createFakeR2, type FakeR2 } from "../uploads/fake-r2.ts";
@@ -5,7 +6,40 @@ import { createUploadStore, type UploadStore } from "../uploads/store.ts";
 import type { UploadsConfig } from "../uploads/types.ts";
 import type { FakeGitHub } from "./fake-github.ts";
 import { handleMcp } from "./mcp.ts";
-import { FakeKv, makeTestEditor, type TestEditor } from "./test-support.ts";
+import { FakeKv, makeTestEditor, registry, type TestEditor } from "./test-support.ts";
+
+/**
+ * Two sections as a site might define them: an opening photo that asks for a phone copy beside one that does not, and a slideshow
+ * whose photos ask for one. No section of the template asks, so tests add these to the registry.
+ */
+export const phoneSections: AnyBlockDefinition[] = [
+  defineBlock({
+    type: "test-opening",
+    title: "Opening photo",
+    description: "A photo behind the headline, and a small one beside it.",
+    source: "site",
+    fields: {
+      title: { kind: "text", label: "Headline", max: 80 },
+      photo: { kind: "image", label: "Opening photo", shape: "16:9", phoneCopy: true },
+      inset: { kind: "image", label: "Small photo", shape: "1:1", required: false },
+    },
+    variants: [{ name: "plain", description: "The only design." }],
+    placement: { position: "any", maxPerPage: 3, rhythm: "section" },
+    motion: { entrance: "default" },
+    example: { title: "Hello", photo: { src: "/images/team.png", alt: "The whole team outside the shop" } },
+  }),
+  defineBlock({
+    type: "test-slides",
+    title: "Slideshow",
+    description: "Photos that follow each other.",
+    source: "site",
+    fields: { slides: { kind: "list", label: "Slides", min: 1, max: 14, of: { kind: "object", label: "Slide", fields: { image: { kind: "image", label: "Photo", shape: "16:9", phoneCopy: true } } } } },
+    variants: [{ name: "plain", description: "The only design." }],
+    placement: { position: "any", maxPerPage: 1, rhythm: "section" },
+    motion: { entrance: "default" },
+    example: { slides: [{ image: { src: "/images/team.png", alt: "The whole team outside the shop" } }] },
+  }),
+];
 
 /** An editor on the seeded site with a real upload store on fake R2 and fake Images, for the uploads tests. */
 
@@ -18,7 +52,7 @@ export interface UploadsEditor extends TestEditor {
   r2: FakeR2;
 }
 
-export function makeUploadsEditor(options: { github?: FakeGitHub; images?: FakeImagesOptions; uploads?: Partial<UploadsConfig>; config?: Partial<EditorConfig>; timedAuto?: boolean } = {}): UploadsEditor {
+export function makeUploadsEditor(options: { github?: FakeGitHub; images?: FakeImagesOptions; uploads?: Partial<UploadsConfig>; config?: Partial<EditorConfig>; timedAuto?: boolean; /** Sections added to the real registry. */ sections?: AnyBlockDefinition[] } = {}): UploadsEditor {
   const r2 = createFakeR2();
   const images = createFakeImages({ webpSizes: [100 * 1024], ...options.images });
   let counter = 0;
@@ -31,7 +65,7 @@ export function makeUploadsEditor(options: { github?: FakeGitHub; images?: FakeI
     now: () => (held.test as TestEditor).now.value,
     randomId: () => `up${String(++counter).padStart(6, "0")}`,
   });
-  const test = (held.test = makeTestEditor({ ...(options.github ? { github: options.github } : {}), ...(options.config ? { config: options.config } : {}), deps: { ...(options.timedAuto ? { timedAuto: true } : {}), uploads: store, cardReader: (id: string) => store.card(id) } }));
+  const test = (held.test = makeTestEditor({ ...(options.github ? { github: options.github } : {}), ...(options.config ? { config: options.config } : {}), deps: { ...(options.sections ? { registry: [...registry, ...options.sections] } : {}), ...(options.timedAuto ? { timedAuto: true } : {}), uploads: store, cardReader: (id: string) => store.card(id) } }));
   return { ...test, store, r2 };
 }
 

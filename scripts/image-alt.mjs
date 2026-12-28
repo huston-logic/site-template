@@ -133,20 +133,29 @@ export function imageAltCheck(url, sources, rules = defaultRules) {
 const CARD_SUFFIX = /-card\.webp$/;
 const SOURCE_EXTENSIONS = [".webp", ".jpg", ".jpeg", ".png"];
 
-/** The addresses a card file's photo may have: "/images/a/b-card.webp" is the card of "/images/a/b.webp", ".jpg", ".jpeg" or ".png". Empty when it is not a card name. */
-export function cardSourceUrls(url) {
+/** An uploaded photo's phone copy, as the editor names it (<id>-small.webp). Any other name that ends this way is an ordinary image. */
+const PHONE_COPY = /^(\/images\/uploads\/[a-z0-9]{8})-small\.webp$/;
+
+/**
+ * The addresses of the photo a copy may belong to: "/images/a/b-card.webp" is the card of "/images/a/b.webp", ".jpg", ".jpeg" or ".png",
+ * and "/images/uploads/<id>-small.webp" the phone copy of "/images/uploads/<id>.webp". Empty when it is the name of no copy.
+ */
+export function copySourceUrls(url) {
+  const phone = PHONE_COPY.exec(url);
+  if (phone) return [`${phone[1]}.webp`];
   return CARD_SUFFIX.test(url) ? SOURCE_EXTENSIONS.map((extension) => url.replace(CARD_SUFFIX, extension)) : [];
 }
 
 /**
- * The alt check for a catalog card file (a 720 by 900 thumbnail beside a photo). A card is shown with its photo's alt text and is
- * never written into a page file itself, so it counts as used when its photo (or, for an ordinary image that happens to end in
- * -card.webp, the card itself) is used with real alt text. Same return shape as imageAltCheck.
+ * The alt check for a copy of a photo: a catalog card (a 720 by 900 thumbnail) or an upload's phone copy (800 wide). A copy is shown with
+ * its photo's alt text and is never written into a page file itself, so it counts as used when its photo (or, for an ordinary image that
+ * happens to have such a name, the file itself) is used with real alt text. Same return shape as imageAltCheck.
  */
-export function cardAltCheck(url, sources, rules = defaultRules) {
-  const results = [url, ...cardSourceUrls(url)].map((candidate) => imageAltCheck(candidate, sources, rules)).filter((result) => result.uses > 0);
+export function copyAltCheck(url, sources, rules = defaultRules) {
+  const results = [url, ...copySourceUrls(url)].map((candidate) => imageAltCheck(candidate, sources, rules)).filter((result) => result.uses > 0);
   if (results.length === 0) {
-    return { problems: [`${url} is not used by any page or content file, and neither is the photo it is the card of (${cardSourceUrls(url).join(", ")}). Use the photo with alt text, or leave the card out`], alts: [], uses: 0 };
+    const what = CARD_SUFFIX.test(url) ? "card" : "phone copy";
+    return { problems: [`${url} is not used by any page or content file, and neither is the photo it is the ${what} of (${copySourceUrls(url).join(", ")}). Use the photo with alt text, or leave the ${what} out`], alts: [], uses: 0 };
   }
   return { problems: results.flatMap((result) => result.problems), alts: results.flatMap((result) => result.alts), uses: results.reduce((sum, result) => sum + result.uses, 0) };
 }

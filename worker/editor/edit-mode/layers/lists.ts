@@ -387,6 +387,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   function drawTop(c, image) {
     var img = c.querySelector("img");
     var bare = c.querySelector("[data-hl-bare]");
+    if (img) dropSources(img);
     if (image && img) {
       ["srcset", "sizes", "loading"].forEach(function (a) { img.removeAttribute(a); });
       img.setAttribute("src", previewUrl(image.src));
@@ -1137,7 +1138,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       var f = wanted[(m[3] || "").slice(1)];
       if (!f) { n.remove(); return; }
       pend.nodes[f.name] = n;
-      if (f.kind === "image") Array.prototype.forEach.call(n.querySelectorAll("img"), function (i) { i.removeAttribute("srcset"); i.removeAttribute("sizes"); i.style.visibility = "hidden"; });
+      if (f.kind === "image") Array.prototype.forEach.call(n.querySelectorAll("img"), function (i) { dropSources(i); i.removeAttribute("srcset"); i.removeAttribute("sizes"); i.style.visibility = "hidden"; });
       else bare.push(n);
     });
     last.parentNode.insertBefore(node, last.nextSibling);
