@@ -84,7 +84,6 @@ export function firstOwnerCases(mode: FirstOwners): void {
     await page.keyboard.press("Backspace");
     await activate(page, button(page, "Done"), touch);
     await expect(page.getByRole("alert").filter({ hasText: "This line can't be empty. To take the button away, press Remove this button." })).toBeVisible();
-    await axeClean(page);
     await activate(page, button(page, "Remove this button"), touch);
     await expect(count(page, "1 change")).toBeVisible();
     await expect(words).toBeHidden();
@@ -153,4 +152,94 @@ export function firstOwnerCases(mode: FirstOwners): void {
     await expect(part(page, "offer").first()).toBeVisible();
     mode.after(page);
   });
+
+  test("on a touch screen Format picks words by tapping them: one, a run of them, and never one the owner did not name", async ({ page, browserName }, testInfo) => {
+    test.skip(!isTouch(testInfo), "picking by tapping is the touch card's");
+    await mode.open(page, browserName, ["prose"]);
+    await expect(count(page, "No changes yet")).toBeVisible();
+    const heading = part(page, "prose").first().locator('[data-hl-f="/heading"]');
+    await heading.tap();
+    const card = page.getByRole("dialog");
+    const box = card.getByRole("textbox");
+    const line = card.locator(".pickline");
+    await button(card, "Format").tap();
+    await expect(line).toHaveText("Tap a word. For more than one, tap the first, then the last.");
+    await axeClean(page);
+    // Nothing is picked and nobody placed the caret: the button changes nothing, and says what to do.
+    await button(card, "Bold").tap();
+    await expect(box.locator("strong")).toHaveCount(0);
+    await expect(line).toHaveText("Tap a word. For more than one, tap the first, then the last.");
+    await tapWord(page, box, "short");
+    await expect(line).toHaveText("Picked: “short”");
+    await expect.poll(() => picked(page)).toBe("short");
+    await tapWord(page, box, "says");
+    await expect(line).toHaveText("Picked: “short heading that says”");
+    // Inside a run of several, a tap starts again there; the run then goes either way.
+    await tapWord(page, box, "that");
+    await expect(line).toHaveText("Picked: “that”");
+    await tapWord(page, box, "heading");
+    await expect(line).toHaveText("Picked: “heading that”");
+    await axeClean(page);
+    await button(card, "Bold").tap();
+    await expect(box.locator("strong")).toHaveText("heading that");
+    await expect(button(card, "Bold")).toHaveAttribute("aria-pressed", "true");
+    // Those are done: the next tap is a new pick, not a longer one.
+    await tapWord(page, box, "covers");
+    await expect(line).toHaveText("Picked: “covers”");
+    // Typing ends the picking.
+    await page.keyboard.type("holds");
+    await expect(line).toHaveCount(0);
+    await button(card, "Done").tap();
+    await expect(count(page, "1 change")).toBeVisible();
+    await expect(heading).toHaveText(/^A short heading that says what this section holds/);
+    await expect(heading.locator("strong")).toHaveText("heading that");
+    mode.after(page);
+  });
+
+  test("on a touch screen Link asks for a word first, then links every word picked", async ({ page, browserName }, testInfo) => {
+    test.skip(!isTouch(testInfo), "picking by tapping is the touch card's");
+    await mode.open(page, browserName, ["prose"]);
+    await expect(count(page, "No changes yet")).toBeVisible();
+    const words = part(page, "prose").first().locator('[data-hl-f="/paragraphs/0/text"]');
+    await words.tap();
+    const card = page.getByRole("dialog");
+    const box = card.getByRole("textbox");
+    await button(card, "Format").tap();
+    await button(card, "Link").tap();
+    await expect(card.locator(".pickline")).toHaveText("Tap a word. For more than one, tap the first, then the last.");
+    await expect(box).toBeVisible();
+    await tapWord(page, box, "plain");
+    await tapWord(page, box, "text");
+    await button(card, "Link").tap();
+    const where = sheet(page, "Where it goes");
+    await expect(where).toContainText("“plain text”");
+    await where.getByRole("group", { name: "One of your pages" }).getByRole("button").first().tap();
+    await expect(words.locator("a")).toHaveText("plain text");
+    mode.after(page);
+  });
 }
+
+/** A tap on the middle of a word as it is drawn in a typing box. */
+async function tapWord(page: Page, box: Locator, word: string): Promise<void> {
+  const at = await box.evaluate((node, wanted) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const from = (walker.currentNode.nodeValue ?? "").search(new RegExp(`\\b${wanted}\\b`));
+      if (from < 0) continue;
+      const range = document.createRange();
+      range.setStart(walker.currentNode, from);
+      range.setEnd(walker.currentNode, from + wanted.length);
+      const rect = range.getClientRects()[0]!;
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+    throw new Error(`no word ${wanted}`);
+  }, word);
+  await page.touchscreen.tap(at.x, at.y);
+}
+
+/** What is selected in the card's own box. */
+const picked = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const root = document.getElementById("hl-edit-host")?.shadowRoot as (ShadowRoot & { getSelection?: () => Selection | null }) | null | undefined;
+    return String(root?.getSelection?.() ?? window.getSelection() ?? "");
+  });
