@@ -37,7 +37,25 @@ export interface CheckRun {
   /** When it finished, and its page on GitHub; absent or null when GitHub does not say. */
   completedAt?: string;
   url?: string;
+  /** A later check has a higher id. */
+  id?: number;
+  /** The short name of the GitHub App that made it: "github-actions" for a workflow's job. */
+  app?: string;
 }
+
+export interface Issue {
+  number: number;
+  state: "open" | "closed";
+  labels: string[];
+}
+/** One file of a comparison. `previous` is where a renamed file was. */
+export interface ChangedFile {
+  path: string;
+  status: string;
+  previous?: string;
+}
+/** GitHub lists at most this many files of a comparison, on its first page. */
+export const COMPARE_FILES_MAX = 300;
 
 /** A file in a commit: text, or raw bytes (sent as a base64 blob first). */
 export type CommitFile = { path: string; content: string } | { path: string; bytes: Uint8Array };
@@ -70,6 +88,22 @@ export interface GitHub {
   compare(base: string, head: string): Promise<"identical" | "ahead" | "behind" | "diverged">;
   commitParent(sha: string): Promise<string>;
   openIssue(input: { title: string; body: string; labels: string[] }): Promise<{ number: number; url: string }>;
+  /** An issue's state and labels, or null when there is none. */
+  getIssue(number: number): Promise<Issue | null>;
+  /** Adds labels to an issue or a pull request (GitHub numbers them together). A label already there stays as it is. */
+  addLabels(number: number, labels: string[]): Promise<void>;
+  /** Closes an issue as not planned; closing a closed one changes nothing. */
+  closeIssue(number: number): Promise<void>;
+  /**
+   * What a commit changes since it left the main branch. `complete` is false when GitHub's list may have been cut (it names at
+   * most 300 files): a caller that judges the paths must then refuse.
+   */
+  changedFiles(sha: string): Promise<{ files: ChangedFile[]; complete: boolean }>;
+  /**
+   * Squash-merges a pull request only if its head is still `sha`. The repository's rules decide: "not_yet" while they do not allow
+   * it, "moved" when the head is another commit.
+   */
+  mergePull(number: number, sha: string): Promise<"merged" | "not_yet" | "moved">;
 }
 
 export class GitHubError extends Error {
@@ -496,6 +530,8 @@ export function createGitHub(opts: GitHubOptions): GitHub {
           conclusion: strOrNull(run.conclusion),
           ...(typeof run.completed_at === "string" ? { completedAt: run.completed_at } : {}),
           ...(typeof run.html_url === "string" ? { url: run.html_url } : {}),
+          ...(typeof run.id === "number" ? { id: run.id } : {}),
+          ...(typeof asJson(run.app).slug === "string" ? { app: str(asJson(run.app).slug) } : {}),
         };
       });
     },
@@ -515,6 +551,38 @@ export function createGitHub(opts: GitHubOptions): GitHub {
     async openIssue({ title, body, labels }) {
       const issue = asJson((await call("open issue", "POST", `${repoPath}/issues`, { title, body, labels })).data);
       return { number: typeof issue.number === "number" ? issue.number : 0, url: str(issue.html_url) };
+    },
+
+    async getIssue(number) {
+      const { status, data } = await call("read issue", "GET", `${repoPath}/issues/${number}`, undefined, [404, 410]);
+      if (status !== 200) return null;
+      const issue = asJson(data);
+      const labels = Array.isArray(issue.labels) ? issue.labels.map((label) => (typeof label === "string" ? label : str(asJson(label).name))) : [];
+      return { number, state: issue.state === "open" ? "open" : "closed", labels };
+    },
+
+    async addLabels(number, labels) {
+      await call("add labels", "POST", `${repoPath}/issues/${number}/labels`, { labels });
+    },
+
+    async closeIssue(number) {
+      await call("close issue", "PATCH", `${repoPath}/issues/${number}`, { state: "closed", state_reason: "not_planned" });
+    },
+
+    async changedFiles(sha) {
+      const data = await get("compare commits", `/compare/${encodeURIComponent(main)}...${encodeURIComponent(sha)}`);
+      const listed = Array.isArray(data.files) ? data.files : null;
+      const files = (listed ?? []).map((item): ChangedFile => {
+        const file = asJson(item);
+        const previous = str(file.previous_filename);
+        return { path: str(file.filename), status: str(file.status), ...(previous === "" ? {} : { previous }) };
+      });
+      return { files, complete: listed !== null && listed.length < COMPARE_FILES_MAX };
+    },
+
+    async mergePull(number, sha) {
+      const { status } = await call("merge pull request", "PUT", `${repoPath}/pulls/${number}/merge`, { sha, merge_method: "squash" }, [405, 409]);
+      return status === 405 ? "not_yet" : status === 409 ? "moved" : "merged";
     },
   };
 }

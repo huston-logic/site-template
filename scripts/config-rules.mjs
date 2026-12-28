@@ -157,7 +157,7 @@ function askProblems(c, mode) {
   return problems;
 }
 
-/** `editor.editMode.ai.bigAsks`: { perMonth: 0 to 10, selfServe }. Above 0 the ask box must be on. */
+/** `editor.editMode.ai.bigAsks`: { perMonth: 0 to 10, selfServe }. Above 0 is never a problem by itself: what it needs may come later. */
 function bigAsksProblems(ai, ask) {
   const big = ai.bigAsks;
   if (big === undefined) return [];
@@ -168,7 +168,6 @@ function bigAsksProblems(ai, ask) {
     if (!BIG_KEYS.includes(key)) problems.push(`${where}.${key} is not a big builds setting. The settings are: ${BIG_KEYS.join(", ")}`);
   }
   if (!Number.isInteger(big.perMonth) || big.perMonth < 0 || big.perMonth > 10) problems.push(`${where}.perMonth must be a whole number from 0 to 10, not ${JSON.stringify(big.perMonth)}`);
-  else if (big.perMonth > 0 && ai.enabled !== true) problems.push(`${where}.perMonth is ${big.perMonth}, but the ask box (editor.editMode.ai.enabled) is off. Big builds start from a big ask, so turn the ask box on first`);
   if (typeof big.selfServe !== "boolean") problems.push(`${where}.selfServe must be true or false`);
   return problems;
 }
@@ -611,22 +610,52 @@ function contactPathProblems(c) {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** `editor.agencyEmail`: null, or where "a change was stopped" is emailed (worker/editor/stopped-email.ts). */
+/** `editor.agencyEmail`: null, or where Huston Logic is emailed about a stopped change or a request (worker/editor/stopped-email.ts, request-email.ts). */
 function agencyEmailProblems(c) {
   const email = c.editor?.agencyEmail;
   if (email === undefined || email === null || (typeof email === "string" && EMAIL_RE.test(email.trim()))) return [];
   return [`site.config.ts  editor.agencyEmail must be null or an email address, not ${JSON.stringify(email)}`];
 }
 
+/** `editor.requiredChecks` (optional): the checks a build needs green before it is ready (worker/editor/edit-mode/ask/big-runner.ts). */
+function requiredChecksProblems(c) {
+  const checks = c.editor?.requiredChecks;
+  if (checks === undefined || (Array.isArray(checks) && checks.length > 0 && checks.every((name) => typeof name === "string" && name.trim() !== "" && name === name.trim()))) return [];
+  return ["site.config.ts  editor.requiredChecks must be a list of check names, such as [\"check\", \"a11y\"], or left out for the usual ones"];
+}
+
+/**
+ * Build it for me does not show, or could not finish, though the ask box is on: it is turned off here (a site made before it was on by default
+ * keeps its 0), a setting is missing, or `selfServe` waits for a job ci.yml does not have. One line. `ciWorkflow` is the text of
+ * .github/workflows/ci.yml, null when there is none; left out, that part is not judged.
+ */
+function bigBuildWarnings(c, { ciWorkflow } = {}) {
+  const { editor } = c;
+  const ai = editor?.editMode?.ai;
+  if (editor?.enabled !== true || ai?.enabled !== true) return [];
+  // Left out, the Worker's own default is on.
+  if ((ai.bigAsks?.perMonth ?? 2) === 0) return ["site.config.ts  Build it for me is off: editor.editMode.ai.bigAsks.perMonth is 0. The usual is 2 (docs/proposals/big-ask-files/README.md, step 0). Leave it at 0 only if this site should not have it"];
+  const missing = [...(editor.workersSubdomain ? [] : ["editor.workersSubdomain"]), ...(editor.github?.botLogin ? [] : ["editor.github.botLogin"])];
+  if (missing.length > 0) return [`site.config.ts  Build it for me stays hidden until ${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} set`];
+  if (ai.bigAsks?.selfServe === true && ciWorkflow !== undefined && !/^ {2}big-ask-scope:[ \t]*(?:#.*)?\r?$/m.test(ciWorkflow ?? "")) {
+    return ["site.config.ts  Build it for me stays hidden: editor.editMode.ai.bigAsks.selfServe is true, and .github/workflows/ci.yml has no job big-ask-scope (docs/proposals/big-ask-files/README.md, step 7)"];
+  }
+  return [];
+}
+
 /** Worth saying, and no failure. */
-export function configWarnings(c) {
+export function configWarnings(c, repo) {
+  return [...agencyEmailWarnings(c), ...bigBuildWarnings(c, repo)];
+}
+
+function agencyEmailWarnings(c) {
   if (c.editor?.enabled !== true || c.editor.agencyEmail) return [];
-  return ["site.config.ts  editor.agencyEmail is null, so when a published change is stopped the email goes to the site's own address (contact.siteEmail). Set it to Huston Logic's address"];
+  return ["site.config.ts  editor.agencyEmail is null, so the emails about a stopped change and about a request go to the site's own address (contact.siteEmail). Set it to Huston Logic's address"];
 }
 
 /** One plain line per problem; an empty array means the config passes. */
 export function configProblems(c) {
-  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...timedProblems(c), ...agencyEmailProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...motionProblems(c.motion), ...tryItProblems(c), ...trackingProblems(c.tracking), ...reportsProblems(c.reports)];
+  return [...siteProblems(c), ...contactPathProblems(c), ...paymentsProblems(c), ...bookingProblems(c), ...redemptionProblems(c), ...timedProblems(c), ...agencyEmailProblems(c), ...requiredChecksProblems(c), ...fixedBrandProblems(c), ...fixedMenuProblems(c), ...motionProblems(c.motion), ...tryItProblems(c), ...trackingProblems(c.tracking), ...reportsProblems(c.reports)];
 }
 
 function siteProblems(c) {

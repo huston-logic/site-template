@@ -2,11 +2,15 @@
 // check's verdict, written to change-report/report.md. Run with `npm run report:changes` after `npm run build`.
 //
 //   node scripts/change-report.mjs [--base origin/main] [--head HEAD] [--ci]
-//                                  [--base-out <dir>] [--head-out out] [--out change-report] [--all]
+//                                  [--base-out <dir>] [--head-out out] [--out change-report] [--all | --changed-pages] [--tiles]
 //
 // --all photographs every page instead of only the ones the change touches: the pixel-identical gate for a template change
 // (build the base once, copy it to --base-out, then compare with `npm run compare:screens`). Shots are rendered in software
 // so two shots of one build are identical.
+//
+// --changed-pages photographs only the pages whose own page file the change adds or edits, not every page its code could reach.
+// --tiles cuts each page into pictures one screen high, numbered from the top (after-phone-01.png, ...), so each can be read at its own
+// size; the ones that show a section the change adds end in -new (after-phone-02-new.png). Both are for the design review of a build (docs/proposals/big-ask-files/design-review.yml.proposed).
 //
 // "After" is the site in --head-out (your build of this branch). "Before" is --base-out if you have one; otherwise the
 // script builds the base commit in a temporary git worktree (npm ci + npm run build, a minute or two) and removes it.
@@ -112,6 +116,8 @@ function reachablePages(path, sources, pageRoutes) {
 const NO_VISUAL_EFFECT = /^(?:docs|scripts|tests|\.github|\.claude|worker)\/|\.md$|\.test\.(?:ts|mjs)$|^src\/lib\/routes\.ts$|^src\/forms\/registry\.generated\.ts$/;
 const BLOCK_CODE = /^src\/(?:blocks|site-blocks)\//;
 export const SHOWCASE_ROUTE = "/blocks";
+/** The showcase's page of button rows and marks in words, photographed with it when the build has it. */
+export const ROWS_ROUTE = "/blocks/rows";
 export const BLOG_ROUTE = "/blog";
 /** Files that restyle or relabel every page: the settings files and the files generated from brand.json. */
 const WHOLE_SITE_FILES = [...rules.settingsFiles, ...rules.generatedFiles];
@@ -210,6 +216,7 @@ export function affectedPages({ files, sources, pageRoutes = {}, allRoutes, page
       for (const route of new Set([...uses(pagesHead), ...uses(pagesBase)])) mark(route, `${path} changed (this page uses the "${type}" block)`);
     }
     mark(SHOWCASE_ROUTE, `${path} changed (the block showcase shows every block)`);
+    if (allRoutes.includes(ROWS_ROUTE)) mark(ROWS_ROUTE, `${path} changed (the block showcase draws every button row)`);
   };
   // The catalog page: every page, now or before, that holds a catalog block. Its pieces are pages at <catalog page>/<slug>.
   const holders = (pages) => Object.keys(pages).filter((route) => pages[route].types.includes(CATALOG_BLOCK));
@@ -298,21 +305,47 @@ export function allPages(routes) {
   return [...routes].sort().map((route) => ({ route, slug: slugForRoute(route), before: true, after: true, reason: "every page (--all)" }));
 }
 
+/** For `--changed-pages`: of `pages` (affectedPages), only those whose own page file is one of `files`. */
+export function changedPages(pages, files) {
+  const own = new Set(files.map((file) => routeForPageFile(file.path)).filter((route) => route !== null));
+  return pages.filter((page) => own.has(page.route));
+}
+
+/** For `--tiles`: a page `height` pixels high as strips one screen high, from the top; the last is what is left. */
+export function tilesOf(height, viewport) {
+  const count = Math.max(1, Math.ceil(height / viewport.height));
+  return Array.from({ length: count }, (_, i) => ({ x: 0, y: i * viewport.height, width: viewport.width, height: Math.max(1, Math.min(viewport.height, height - i * viewport.height)) }));
+}
+
+/** The file name of a shot, or of its tile number `tile` (from 0), which may show a section the change adds. */
+export const shotName = (side, viewport, tile, isNew = false) => `${side}-${viewport}${tile === undefined ? "" : `-${String(tile + 1).padStart(2, "0")}`}${isNew ? "-new" : ""}.png`;
+
+/** The sections a change adds: the folders whose definition.ts is a new file. */
+export function newSections(files) {
+  return files.flatMap(({ status, path }) => (status === "A" && path.endsWith("/definition.ts") ? (BLOCK_FOLDER.exec(path)?.[1] ?? []) : []));
+}
+
+/** Whether a tile shows any of `places` ({ top, bottom }, in pixels from the top of the page). */
+export const showsAny = (tile, places) => places.some(({ top, bottom }) => bottom > top && top < tile.y + tile.height && bottom > tile.y);
+
 // ---- options and markdown (pure) --------------------------------------------------------------------------------
 
 /** Splits this script's own options from the ones check-change-scope's parseArgs understands. */
 export function extractOptions(argv) {
-  const options = { baseOut: undefined, out: "change-report", headOut: "out", all: false };
+  const options = { baseOut: undefined, out: "change-report", headOut: "out", all: false, changedPages: false, tiles: false };
   const keys = { "--base-out": "baseOut", "--out": "out", "--head-out": "headOut" };
   const rest = [];
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--all") options.all = true;
+    else if (argv[i] === "--changed-pages") options.changedPages = true;
+    else if (argv[i] === "--tiles") options.tiles = true;
     else if (Object.hasOwn(keys, argv[i])) {
       if (argv[i + 1] === undefined || argv[i + 1].startsWith("--")) return { error: `${argv[i]} needs a value` };
       options[keys[argv[i]]] = argv[i + 1];
       i += 1;
     } else rest.push(argv[i]);
   }
+  if (options.all && options.changedPages) return { error: "--all and --changed-pages ask for different pages: use one" };
   return { options, rest };
 }
 
@@ -325,7 +358,8 @@ export function buildReportMarkdown({ scopeText, base, head, pages, viewports })
     lines.push(`### ${page.route}`, "", `Why: ${page.reason}.`, "");
     lines.push("| | Before | After |", "| --- | --- | --- |");
     for (const v of viewports) {
-      const cell = (side, present, missing) => (present ? `![${side}, ${v.name}](${page.slug}/${side}-${v.name}.png)` : missing);
+      const tiles = (side) => page.tiles?.[`${side}-${v.name}`];
+      const cell = (side, present, missing) => (present && tiles(side) ? `${tiles(side)} picture(s), ${page.slug}/${side}-${v.name}-01 on` : present ? `![${side}, ${v.name}](${page.slug}/${side}-${v.name}.png)` : missing);
       lines.push(`| ${v.name} (${v.width} × ${v.height}) | ${cell("before", page.before, "page not live before (new or restored), no before")} | ${cell("after", page.after, "page not live after (archived or deleted), no after")} |`);
     }
     lines.push("");
@@ -418,7 +452,7 @@ async function openBrowser() {
 }
 
 /** Screenshots every page on both sides at both widths. Sets a page's before/after to false when the page is not there. */
-async function takeScreenshots({ beforeDir, afterDir, pages, outDir, log }) {
+async function takeScreenshots({ beforeDir, afterDir, pages, outDir, log, tiles, added = [] }) {
   const servers = {};
   let browser;
   try {
@@ -446,7 +480,18 @@ async function takeScreenshots({ beforeDir, afterDir, pages, outDir, log }) {
               );
             });
             mkdirSync(join(outDir, page.slug), { recursive: true });
-            await tab.screenshot({ path: join(outDir, page.slug, `${side}-${viewport.name}.png`), fullPage: true });
+            if (tiles) {
+              const strips = tilesOf(await tab.evaluate(() => document.documentElement.scrollHeight), viewport);
+              // By its contents, not its own box: a section's wrapper may have none.
+              const places = await tab.evaluate((types) => [...document.querySelectorAll("[data-block]")].filter((node) => types.includes(node.dataset.block)).map((node) => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                const { top, bottom } = range.getBoundingClientRect();
+                return { top: top + window.scrollY, bottom: bottom + window.scrollY };
+              }), side === "after" ? added : []);
+              for (const [i, clip] of strips.entries()) await tab.screenshot({ path: join(outDir, page.slug, shotName(side, viewport.name, i, showsAny(clip, places))), fullPage: true, clip });
+              (page.tiles ??= {})[`${side}-${viewport.name}`] = strips.length;
+            } else await tab.screenshot({ path: join(outDir, page.slug, shotName(side, viewport.name)), fullPage: true });
             log(`  ${side} ${viewport.name}: ${page.route}`);
           }
           await tab.close();
@@ -511,9 +556,10 @@ export async function main({ argv, env = process.env, log = console.log }) {
   }
   const { registry } = await import(pathToFileURL(join(root, "src/blocks/definitions.ts")).href);
   const allRoutes = await readRoutes();
-  const pages = options.all
+  const reached = options.all
     ? allPages(allRoutes)
     : affectedPages({ files: change.files, sources, allRoutes, pagesHead, pagesBase, itemsHead, itemsBase, collectionTypes: collectionBlockTypes(registry), catalogOrderHead, catalogOrderBase });
+  const pages = options.changedPages ? changedPages(reached, change.files) : reached;
   log(scopeText, "");
   log(`${pages.length} page(s) to photograph: ${pages.map((p) => p.route).join(", ") || "none"}`);
 
@@ -522,7 +568,7 @@ export async function main({ argv, env = process.env, log = console.log }) {
   try {
     if (pages.length > 0) {
       base = options.baseOut ? { outDir: resolve(options.baseOut), cleanup() {} } : buildBaseSite(args.base, args.head, log);
-      await takeScreenshots({ beforeDir: base.outDir, afterDir: headDir, pages, outDir, log });
+      await takeScreenshots({ beforeDir: base.outDir, afterDir: headDir, pages, outDir, log, tiles: options.tiles, added: newSections(change.files) });
     }
   } catch (error) {
     log(`Change report could not finish: ${error.message}`);

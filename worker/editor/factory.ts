@@ -10,9 +10,12 @@ import { sessionState } from "../payments/session-state.ts";
 import { comesDownOnItsOwn } from "../timed.ts";
 import { createUploadStore } from "../uploads/store.ts";
 import { createCertificateDesk, type CertificateDesk } from "./certificates.ts";
-import type { BigBuildRunner } from "./edit-mode/ask/big-build.ts";
+import { bigNotifier } from "./big-email.ts";
+import { createBigDesk, type BigBuildRunner, type BigDesk } from "./edit-mode/ask/big-build.ts";
+import { createBigRunner } from "./edit-mode/ask/big-runner.ts";
 import { createAsk, type AskService } from "./edit-mode/ask/service.ts";
-import { createGitHub } from "./github.ts";
+import { requestNotifier } from "./request-email.ts";
+import { createGitHub, type GitHub } from "./github.ts";
 import { createEditor } from "./service.ts";
 import { stoppedNotifier } from "./stopped-email.ts";
 import type { Editor } from "./types.ts";
@@ -41,41 +44,76 @@ function certificateDesk(config: WorkerConfig, env: EditorEnv): CertificateDesk 
   });
 }
 
+type Deps = { fetch?: typeof fetch; now?: () => Date };
+
+/** The editor's GitHub client, or null while a setting or the key is missing. */
+function githubOf(config: WorkerConfig, env: EditorEnv, deps: Deps): GitHub | null {
+  const { github, productionBranch } = config.editor;
+  if (!env.GITHUB_APP_PRIVATE_KEY || github.owner === null || github.repo === null || github.appId === null || github.installationId === null) return null;
+  const now = deps.now ?? (() => new Date());
+  return createGitHub({
+    appId: github.appId,
+    installationId: github.installationId,
+    owner: github.owner,
+    repo: github.repo,
+    branch: productionBranch,
+    privateKeyPem: env.GITHUB_APP_PRIVATE_KEY,
+    userAgent: `${config.workerName}-editor`,
+    ...(deps.fetch ? { fetch: deps.fetch } : {}),
+    now: () => now().getTime(),
+  });
+}
+
+/**
+ * The runner behind Build it for me, or undefined: it needs `bigAsks.perMonth` above 0, the ask box, the editor's GitHub settings (its
+ * own login too, or a build could not be told from another's) and `workersSubdomain`, for the preview's address.
+ */
+export function buildBigRunner(config: WorkerConfig, env: EditorEnv, deps: Deps = {}): BigBuildRunner | undefined {
+  const { editor } = config;
+  if (editor.ask.bigAsks.perMonth < 1 || !editor.editMode || !editor.ask.enabled || !env.EDITOR_KV || editor.workersSubdomain === null || editor.github.botLogin === null) return undefined;
+  const github = githubOf(config, env, deps);
+  if (github === null) return undefined;
+  return createBigRunner({
+    github,
+    config: editor,
+    kv: env.EDITOR_KV,
+    now: deps.now ?? (() => new Date()),
+    selfServe: editor.ask.bigAsks.selfServe,
+    notify: bigNotifier(config, env),
+    ...(deps.fetch ? { fetch: deps.fetch } : {}),
+  });
+}
+
+/** The desk for the 5-minute timer (watch.ts): the same one the ask box's routes use. */
+export function buildBigDesk(config: WorkerConfig, env: EditorEnv, deps: Deps = {}): BigDesk | undefined {
+  if (!env.EDITOR_KV) return undefined;
+  return createBigDesk({ kv: env.EDITOR_KV, runner: buildBigRunner(config, env, deps), settings: config.editor.ask.bigAsks, timeZone: config.timeZone, now: deps.now ?? (() => new Date()) });
+}
+
 /** The ask box, or undefined: it needs Edit mode, `editor.editMode.ai.enabled` and the ANTHROPIC_API_KEY secret, else every ask route is a 404. */
 export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, deps: { fetch?: typeof fetch; now?: () => Date; bigRunner?: BigBuildRunner } = {}): AskService | undefined {
   if (!config.editor.editMode || !config.editor.ask.enabled || !env.ANTHROPIC_API_KEY || !env.EDITOR_KV) return undefined;
+  const bigRunner = deps.bigRunner ?? buildBigRunner(config, env, deps);
   return createAsk({
     editor,
     kv: env.EDITOR_KV,
     settings: config.editor.ask,
     timeZone: config.timeZone,
     env,
+    notify: requestNotifier(config, env),
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
     ...(deps.now ? { now: deps.now } : {}),
-    ...(deps.bigRunner ? { bigRunner: deps.bigRunner } : {}),
+    ...(bigRunner ? { bigRunner } : {}),
   });
 }
 
 /** Wires the editor from the config and the bindings. The caller has already checked `missingBindings`; a gap throws. */
 export function buildEditor(config: WorkerConfig, env: EditorEnv, deps: { fetch?: typeof fetch; now?: () => Date } = {}): Editor {
   const { editor } = config;
-  const { github } = editor;
   if (!env.EDITOR_KV || !env.ASSETS || !env.GITHUB_APP_PRIVATE_KEY) throw new Error("The editor's bindings are missing.");
-  if (github.owner === null || github.repo === null || github.appId === null || github.installationId === null) {
-    throw new Error("The editor's GitHub settings are missing.");
-  }
+  const githubClient = githubOf(config, env, deps);
+  if (githubClient === null) throw new Error("The editor's GitHub settings are missing.");
   const now = deps.now ?? (() => new Date());
-  const githubClient = createGitHub({
-    appId: github.appId,
-    installationId: github.installationId,
-    owner: github.owner,
-    repo: github.repo,
-    branch: editor.productionBranch,
-    privateKeyPem: env.GITHUB_APP_PRIVATE_KEY,
-    userAgent: `${config.workerName}-editor`,
-    ...(deps.fetch ? { fetch: deps.fetch } : {}),
-    now: () => now().getTime(),
-  });
   const { uploads } = editor;
   let store;
   if (uploads.enabled) {

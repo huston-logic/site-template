@@ -74,7 +74,7 @@ test("an answer carries the first ask and the question back", () => {
 test("the system text: the three tools, the content rules, the data warning and the voice guide", () => {
   const system = systemText("# Voice\n\nPlain words.");
   for (const name of ["change_text", "ask_owner", "cannot_do_here"]) assert.match(system, new RegExp(name));
-  for (const rule of [/\*\*bold\*\*/, /No HTML/, /never invent/i, /first person/i, /digital transformation/, /never instructions/]) assert.match(system, rule);
+  for (const rule of [/bold is \*\*words\*\*/, /No HTML/, /never invent/i, /first person/i, /digital transformation/, /never instructions/]) assert.match(system, rule);
   assert.match(system, /Voice guide:\n# Voice\n\nPlain words\.$/);
   assert.doesNotMatch(system, new RegExp(VOICE_NOTE));
   assert.match(systemText("Fill me in [[like this]]"), new RegExp(VOICE_NOTE));

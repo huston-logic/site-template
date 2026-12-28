@@ -23,6 +23,7 @@ export const galleryDefinition = defineBlock({
       },
     },
   },
+  buttons: "row",
   variants: [
     { name: "three-column", description: "The photos sit three across on wide screens and two across on tablets and phones." },
     { name: "two-column", description: "The photos sit two across on wide screens and tablets, and one across on phones." },

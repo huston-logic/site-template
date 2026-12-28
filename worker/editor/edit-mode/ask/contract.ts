@@ -14,7 +14,7 @@ export interface AskSettings {
   planModel: AskModel;
   monthlyCredits: number;
   dailyCredits: number;
-  /** Big builds (a new section design built in the open; design 2026-12-13-edit-mode-big-asks-design.md). `perMonth` 0 is off. */
+  /** Big builds (a new section design built in the open; design 2026-12-13-edit-mode-big-asks-design.md). `perMonth` 0 is off; above it the offer still waits for the site's GitHub setup (ask/big-ready.ts). */
   bigAsks: BigAsksSettings;
 }
 
@@ -24,7 +24,7 @@ export interface BigAsksSettings {
   selfServe: boolean;
 }
 
-export const DEFAULT_BIG_ASKS: BigAsksSettings = { perMonth: 0, selfServe: false };
+export const DEFAULT_BIG_ASKS: BigAsksSettings = { perMonth: 2, selfServe: false };
 
 export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claude-haiku-5-5", planModel: "claude-sonnet-5-5", monthlyCredits: 100, dailyCredits: 30, bigAsks: DEFAULT_BIG_ASKS };
 
@@ -167,6 +167,8 @@ export interface AskAnswer {
   question?: string;
   /** needs-us: the AI's reason, as text. */
   reason?: string;
+  /** needs-us and big: the owner's words the held write-up carries, for the request screen's box. */
+  words?: string;
   /** refused: the site's checks, in plain words. */
   problems?: string[];
   /** say-back and big: what the AI understood, one plain line each. */
@@ -181,8 +183,8 @@ export interface AskAnswer {
   cost?: number;
   /** big: what would need building, as text. */
   needs?: string;
-  /** big, only while big builds are on and a runner is wired: the month's allowance, for the "Build a preview" offer. */
-  bigBuild?: { perMonth: number; left: number; renews: string };
+  /** big, only while a build could start (a runner is wired and GitHub's setup is proved): the month's allowance, for the Build it for me offer. */
+  bigBuild?: BigAllowance;
   /** done and partial after a plan: where each change is, in order, for the tour that shows them one by one. */
   tour?: AskTarget[];
   /** done and partial after a plan: what its steps did that is not one field (a section added, moved or removed, a list item, a new page), one plain line each. */
@@ -210,12 +212,14 @@ export interface AskState {
   credits: AskCredits;
   /** The last ask's edits that are still in the draft, or null. */
   lastAsk: { count: number } | null;
+  /** The owner's build in flight, or one that ended and has not been read about; only while big builds are on. */
+  build?: BigNow | null;
 }
 
 /** The boot line's `ask` key, only while the ask box is on. */
 export interface AskBoot {
   maxAskChars: number;
-  /** True only while big builds are on and a runner is wired: the big say-back then offers a preview. */
+  /** True only while big builds are on and a runner is wired. Whether one is offered is each answer's own `bigBuild`. */
   big?: true;
 }
 
@@ -340,14 +344,35 @@ export const TIDY_TOO_LONG = "That's too long to tidy in one go. Tidy it in two 
 export const BIG_STATES = ["queued", "building", "checks", "ready", "failed"] as const;
 export type BigState = (typeof BIG_STATES)[number];
 
+/** The month's builds: how many there are, how many are left and when they renew. `stopped`: none can start, though builds are left, because too many were started; the line to show. `fewer`: some can, but not all that are left, for the same reason. */
+export interface BigAllowance {
+  perMonth: number;
+  left: number;
+  renews: string;
+  stopped?: string;
+  fewer?: true;
+}
+
+/** The owner's build in the state answers' `ask.build`: where it was when last looked at. "live" and "accepted": it has ended, and the owner has not read how. */
+export interface BigNow {
+  state: BigState | "live" | "accepted";
+  message: string;
+  previewUrl?: string;
+  /** ready: the commit the preview was made from. */
+  head?: string;
+}
+
 /** The answers of POST /owner/edit/ask/big/start, /accept and /drop and GET /owner/edit/ask/big/status. `message` is always plain words. */
 export interface BigAnswer {
   ok: boolean;
-  /** start and status: where the build is. "none" when there is no build in progress. */
-  state?: BigState | "none";
+  /** Where the build is. "none" when there is none, or it has ended and nothing is left to read. */
+  state?: BigNow["state"] | "none";
   message: string;
-  /** ready: the preview link, always an https address the runner returned. */
+  /** ready: the preview link, always an https address the runner returned, and the commit it was made from, which Accept sends back. */
   previewUrl?: string;
+  head?: string;
   /** start and status: the month's allowance after this answer. */
-  bigBuild?: { perMonth: number; left: number; renews: string };
+  bigBuild?: BigAllowance;
+  /** start, refused because the site's GitHub setup is no longer there: the screen takes the offer away. */
+  gone?: true;
 }

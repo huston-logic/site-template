@@ -140,6 +140,19 @@ test("where a button goes is said as its owner would say it", () => {
   assert.equal(said("/gone"), "/gone");
 });
 
+test("the booking link, a file, the demo and a spot on a page are said too", () => {
+  const pages = [{ path: "/", name: "Home" }, { path: "/about", name: "About" }];
+  const more = { upload: (src: string) => (src === "upload:abcd1234" ? "Menu.pdf" : undefined), spot: (path: string, anchor: string) => (path === "/about" && anchor === "our-story" ? "Our story" : undefined) };
+  const said = (href: string) => placeName(href, pages, more);
+  assert.equal(said("@booking"), "Your booking link");
+  assert.equal(said("/files/price-list.pdf"), "The file price-list.pdf");
+  assert.equal(said("upload:abcd1234"), "The file Menu.pdf");
+  assert.equal(said("/?try-it"), "The demo of Home");
+  assert.equal(said("/about?try-it=style"), "The demo of About");
+  assert.equal(said("/about#our-story"), "About, at \u201cOur story\u201d");
+  assert.equal(said("/about#gone"), "About");
+});
+
 test("no two fields of one thing share a change name, over every section, collection and settings document", () => {
   const names = (what: string, fields: EditableDocField[]) => {
     const all = fields.map(changeName);

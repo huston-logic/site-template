@@ -1,4 +1,5 @@
 import { ActionLink } from "@/components/hl/ActionLink";
+import { buttonsBeside } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
@@ -20,7 +21,7 @@ export function ClosingCtaBlock({ content, anchor, headingId, labelId }: BlockPr
           </p>
         ) : null}
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <ActionLink action={content.action} fallback="button" mark={field("/action/label")} />
+          {buttonsBeside(<ActionLink action={content.action} fallback="button" mark={field("/action/label")} />, content.buttons)}
         </div>
         {content.note ? (
           <p className="mt-6 text-label text-ink-2" {...field("/note")}>

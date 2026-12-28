@@ -17,13 +17,14 @@ export const hiringDefinition = defineBlock({
         kind: "object",
         label: "Job",
         fields: {
-          title: { kind: "text", label: "Name", max: 80 },
+          title: { kind: "text", label: "Name", max: 80, format: "none" },
           detail: { kind: "text", label: "Line under the name", max: 200, required: false },
         },
       },
     },
     action: { kind: "action", label: "Button", labelMax: 32, required: false },
   },
+  buttons: "row",
   variants: [
     { name: "list", description: "One row per job, divided by soft lines. On wide screens the headline and the button sit beside the rows; on phones the button is under them." },
     { name: "cards", description: "The jobs are cards, two across on wide screens and tablets and one across on phones, with the button under them." },

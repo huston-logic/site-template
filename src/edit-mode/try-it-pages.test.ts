@@ -77,11 +77,14 @@ describe("tryItPage lists (build 6)", () => {
     const file = { path: "/x", status: "live", blocks: [{ type: "hero", content: hero.example }, { type: "faq", content: faq.example }] };
     const page = tryItPage(file, registry);
     assert.ok(page?.lists);
-    const list = page.lists[0];
+    // The rows of buttons are lists too: a section with none yet has an empty one.
+    const content = page.lists.filter((entry) => !entry.row);
+    assert.deepEqual(page.lists.filter((entry) => entry.row).map((entry) => [entry.block, entry.pointer, entry.live]), [[0, "/buttons", 0], [1, "/buttons", 0]]);
+    const list = content[0];
     assert.ok(list);
     const spec = faq.fields["items"];
     assert.ok(spec && spec.kind === "list");
-    assert.deepEqual(page.lists.map((entry) => entry.block), [1]);
+    assert.deepEqual(content.map((entry) => entry.block), [1]);
     assert.deepEqual([list.pointer, list.min, list.max, list.live], ["/items", spec.min, spec.max, (faq.example as { items: unknown[] }).items.length]);
     assert.equal(list.needsPhoto, false);
     assert.deepEqual(list.fields.map((field) => [field.name, field.word, field.kind, field.max, field.required]), [
@@ -90,8 +93,8 @@ describe("tryItPage lists (build 6)", () => {
     ]);
     const image = { src: "/images/a.jpg", alt: "A table by a window" };
     const ideas = tryItPage({ path: "/z", status: "live", blocks: [{ type: "highlights", content: { heading: "Services", items: [{ title: "A", body: "B", image }, { title: "C", body: "D", image }] } }] }, registry);
-    assert.equal(ideas?.lists?.[0]?.needsPhoto, true);
-    assert.equal(tryItPage({ path: "/y", status: "live", blocks: [{ type: "hero", content: hero.example }] }, registry)?.lists, undefined);
+    assert.equal(ideas?.lists?.find((entry) => !entry.row)?.needsPhoto, true);
+    assert.equal(tryItPage({ path: "/y", status: "live", blocks: [{ type: "contact-form", content: registry.find((entry) => entry.type === "contact-form")!.example }] }, registry)?.lists, undefined);
   });
 });
 

@@ -7,7 +7,7 @@ import { AGENCY_NAME } from "./words.ts";
 /** Where an editor change stands: checking, stuck, going live, live or stopped. Never says live without proof. */
 
 export const BRANCH_PREFIX = "change/owner-";
-const FAILED = ["failure", "timed_out", "cancelled", "action_required"];
+export const FAILED = ["failure", "timed_out", "cancelled", "action_required"];
 const SLOW_MINUTES = 30;
 /** A live time is only a measurement when the first look came this soon after the merge. */
 const MEASURED_MINUTES = 60;
@@ -29,12 +29,29 @@ export const isEditorPull = (pull: Pull, config: EditorConfig): boolean => {
   return pull.headRef.startsWith(BRANCH_PREFIX) && bot !== null && pull.author.toLowerCase() === bot.toLowerCase();
 };
 
+/** The branch of a build ("Build it for me", ask/big-runner.ts), which the editor's App opens a pull request from. */
+export const BUILD_PREFIX = "build/ask-";
+/**
+ * A build that has been merged: from then on it is a change like any other, to be shown and undone. Until then it is not one: it is
+ * never the change in flight and never keeps an owner from publishing.
+ */
+export const isMergedBuild = (pull: Pull, config: EditorConfig): boolean => {
+  const bot = config.github.botLogin;
+  return pull.merged && pull.headRef.startsWith(BUILD_PREFIX) && bot !== null && pull.author.toLowerCase() === bot.toLowerCase();
+};
+/** The editor's changes and the builds that were merged, newest first: one still being checked, then by when each landed. One list call. */
+export async function changePulls(github: GitHub, config: EditorConfig): Promise<Pull[]> {
+  const landed = (pull: Pull): number => (pull.state === "open" ? Infinity : Date.parse(pull.mergedAt ?? pull.createdAt));
+  const pulls = (await github.listPulls("all")).filter((pull) => isEditorPull(pull, config) || isMergedBuild(pull, config)).sort((a, b) => b.number - a.number);
+  return pulls.some((pull) => isMergedBuild(pull, config)) ? pulls.sort((a, b) => landed(b) - landed(a) || b.number - a.number) : pulls;
+}
+
 /** The editor's own pull requests, newest first: every open one, or the newest 100 of any state. */
 export async function editorPulls(github: GitHub, config: EditorConfig, state: "open" | "all"): Promise<Pull[]> {
   return (await github.listPulls(state)).filter((pull) => isEditorPull(pull, config)).sort((a, b) => b.number - a.number);
 }
 
-export const changeTitle = (pull: Pull): string => pull.title.replace(/^change: /, "");
+export const changeTitle = (pull: Pull): string => pull.title.replace(/^(?:change|build): /, "");
 
 /** The deployed site's commit, read once per call through the ASSETS binding; null when it cannot be read or is not named. */
 export function deployedReader(assets: AssetsLike, siteUrl: string): () => Promise<string | null> {

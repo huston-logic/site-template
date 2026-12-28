@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { HAS_SECOND_VOICE } from "../../src/brand/second-voice";
 import { axeClean, CARD_PARTS, HEADLINE, HEADLINE_LABEL, isTouch, openSheet, ownerSession, press, sheet, startWords, tile, typingBox } from "./edit-sheet-support";
 
 // Edit mode build 10, PR A (T1 to T4, T6): tapping what was meant, "Something else here?", a button's look, and Bold in the typing
 // card, by tapping at 390 wide. Owner and demo run the same checks. Nothing is published; the demo writes nothing anywhere.
-export type Mode = { name: string; url: string; bar: string; ready: string; one: string; setup: (page: Page, context: Parameters<typeof ownerSession>[1], browserName: string) => Promise<void> };
+export type Mode = { name: string; url: string; bar: string; ready: string; one: string; setup: (page: Page, context: Parameters<typeof ownerSession>[1], browserName: string) => Promise<void>; /** What the editor has stored so far, as text. */ saved: (page: Page) => Promise<string> };
 
 const hydrated = (): boolean => {
   const main = document.querySelector("main");
@@ -161,19 +162,20 @@ export function registerCases(mode: Mode): void {
       await expect(sheet(page, "Your changes").getByRole("listitem").first()).toContainText("look");
     });
 
-    test("Bold is one button; the card shows bold as bold and never the stars; saving stores the stars", async ({ page, context, browserName }, testInfo) => {
+    test("Bold is under Format; the card shows bold as bold and never the stars; saving stores the stars", async ({ page, context, browserName }, testInfo) => {
       if (!(await start(page, context, browserName, false, testInfo))) return;
       const touch = isTouch(testInfo);
       const editor = await startWords(page, hero(page, "/title"), touch);
       if (touch) {
         const card = page.getByRole("dialog", { name: HEADLINE_LABEL });
         await expect(editor).toBeFocused();
-        await expect(card.getByRole("button")).toHaveText(["Done", "Bold", "Cancel", "Ask", "More"]);
+        await expect(card.getByRole("button")).toHaveText(["Done", HAS_SECOND_VOICE ? "Format" : "Bold", "Cancel", "Ask", "More"]);
         await editor.fill("Hello brave new world");
         // Select "brave" by keyboard, then Bold.
         await page.keyboard.press("Control+Home"); // the field's start, not the line's: the words may wrap
         for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
         for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowRight");
+        if (HAS_SECOND_VOICE) await press(card.getByRole("button", { name: "Format" }), touch);
         await axeClean(page);
         await press(card.getByRole("button", { name: "Bold" }), touch);
         await expect(editor.locator("strong")).toHaveText("brave");
@@ -199,6 +201,7 @@ export function registerCases(mode: Mode): void {
         for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
         for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowRight");
         const toolbar = page.getByRole("region", { name: "Edit text" });
+        if (HAS_SECOND_VOICE) await toolbar.getByRole("button", { name: "Format" }).click();
         await expect(toolbar.getByRole("button", { name: "Bold" })).toBeVisible();
         await toolbar.getByRole("button", { name: "Bold" }).click();
         await expect(editor.locator("strong")).toHaveText("brave");
@@ -208,7 +211,11 @@ export function registerCases(mode: Mode): void {
       }
       await expect(bar(page).getByText(mode.one)).toBeVisible();
       await press(bar(page).getByRole("button", { name: mode.one }), touch);
-      await expect(sheet(page, "Your changes").getByRole("listitem").first()).toContainText("Hello **brave** new world");
+      // What is stored has the stars; the list an owner reads has only the words.
+      expect(await mode.saved(page)).toContain("Hello **brave** new world");
+      const row = sheet(page, "Your changes").getByRole("listitem").first();
+      await expect(row).toContainText("Hello brave new world");
+      await expect(row).not.toContainText("**");
     });
 
     test("a button's words have where it goes in place of Bold", async ({ page, context, browserName }, testInfo) => {

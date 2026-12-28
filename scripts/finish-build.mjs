@@ -70,6 +70,14 @@ export function copyEditFonts(outDir, sourceDir = EDIT_FONTS_DIR) {
   return names.length;
 }
 
+/** The collections with a live item: a list section of any other is left out of the page. */
+function kindsWithItems(contentDir) {
+  const dir = join(contentDir, "collections");
+  const kinds = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name) : [];
+  const isLive = (kind, name) => name.endsWith(".json") && JSON.parse(readFileSync(join(dir, kind, name), "utf8")).status === "live";
+  return new Set(kinds.filter((kind) => readdirSync(join(dir, kind)).some((name) => isLive(kind, name))));
+}
+
 /**
  * Try-it mode's static files (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T4): <outDir>/_try-it/editor.js and
  * <outDir>/_try-it/pages/<page file name>.json for every live page file, and <outDir>/_try-it/docs.json (the editable fields of the
@@ -84,7 +92,7 @@ export function writeTryItFiles(outDir, siteConfig, production, pagesDir = PAGES
   const files = readdirSync(pagesDir).filter((entry) => entry.endsWith(".json")).map((name) => [name, JSON.parse(readFileSync(join(pagesDir, name), "utf8"))]);
   // The page that holds the catalog block is the one that must keep it (src/edit-mode/sections.ts, mustKeep).
   const catalog = files.find(([, file]) => file?.status === "live" && Array.isArray(file.blocks) && file.blocks.some((block) => block?.type === "catalog"));
-  const context = { contactPath: siteConfig.contact?.pagePath ?? "/contact", catalogPath: catalog ? catalog[1].path : null };
+  const context = { contactPath: siteConfig.contact?.pagePath ?? "/contact", catalogPath: catalog ? catalog[1].path : null, shows: { today: todayIn(siteConfig.business?.timeZone ?? "UTC", new Date()), kinds: kindsWithItems(contentDir) } };
   const blockTypes = new Set();
   for (const [name, file] of files) {
     if (file?.status === "live" && Array.isArray(file.blocks)) for (const block of file.blocks) if (typeof block?.type === "string") blockTypes.add(block.type);

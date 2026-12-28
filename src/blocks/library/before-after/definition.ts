@@ -26,6 +26,7 @@ export const beforeAfterDefinition = defineBlock({
       },
     },
   },
+  buttons: "row",
   variants: [
     { name: "side-by-side", description: "The two photos of a pair sit beside each other on every screen." },
     { name: "stacked", description: "The two photos of a pair sit beside each other on wide screens and tablets, and one above the other on phones, where each is larger." },
@@ -49,5 +50,6 @@ export const beforeAfterDefinition = defineBlock({
         caption: "A short line that says what changed in the second pair.",
       },
     ],
+    buttons: [{ action: { label: "Book a time to talk it over", href: "@booking" } }],
   },
 });

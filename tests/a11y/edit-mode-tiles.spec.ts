@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, fillNewItem, fromChanges, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openMore, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, startWords, tile, webkitHeaders, changeFooterPhone, openThing } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, demoHeadline, drawPhotoPage, fillNewItem, fromChanges, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openMore, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, startWords, tile, webkitHeaders, changeFooterPhone, openThing } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
-// the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send this to Huston Logic. Every
+// the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send to a person. Every
 // /owner/** request is answered by the real Worker route code over the editor's fakes.
 const EVERY = "This shows on every page. A change here changes them all.";
 
@@ -184,7 +184,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(bar.getByText("Going live. About five minutes. You can close this.")).toBeVisible();
   });
 
-  test("a fixed image offers Send this to Huston Logic, and the answer shows", async ({ page }, testInfo) => {
+  test("a fixed image offers Send to a person, and the answer shows", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await ready(page);
     await page.evaluate(() => {
@@ -203,14 +203,49 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await (touch ? img.tap() : img.click());
     const dlg = sheet(page, "Part of the design");
     await expect(tile(dlg, "Choose a photo")).toHaveCount(0);
-    const send = await openScreen(page, dlg, "Send this to Huston Logic", touch);
-    await expect(send.getByText("Huston Logic reads it and replies. Nothing on your site changes.")).toBeVisible();
+    const send = await openScreen(page, dlg, "Send to a person", touch);
+    await expect(send.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.").filter({ visible: true })).toBeVisible();
     await axeClean(page);
-    await send.getByLabel("What would you like Huston Logic to do?").fill("Please change this picture to our shop front.");
-    await send.getByRole("button", { name: "Send this to Huston Logic" }).click();
-    await send.getByRole("button", { name: "Skip", exact: true }).click();
+    await send.getByLabel("What do you need? Say it in your own words.").fill("Please change this picture to our shop front.");
+    await send.getByRole("button", { name: "Send to a person" }).click();
     await expect(send.getByRole("status")).not.toBeEmpty();
     await axeClean(page);
+  });
+
+  test("two fixed images of one section: the same words about each are two requests, each saying which one is meant", async ({ page, context, browserName }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const rig = await ownerSession(page, context, browserName, undefined, { assets });
+    const places: string[] = [];
+    page.on("request", (request) => { if (request.url().endsWith("/owner/edit/request")) places.push((request.postDataJSON() as { at: string }).at); });
+    await ready(page);
+    await page.evaluate(() => {
+      const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]:not([data-hl-gone])")[1]!;
+      for (const id of ["fixed-b", "fixed-a"]) {
+        const img = document.createElement("img");
+        img.id = id;
+        img.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+        img.alt = "";
+        img.width = 240;
+        img.height = 120;
+        img.style.display = "block";
+        wrap.prepend(img);
+      }
+    });
+    for (const id of ["fixed-a", "fixed-b"]) {
+      const img = page.locator(`#${id}`);
+      await img.scrollIntoViewIfNeeded();
+      await press(img, touch);
+      const send = await openScreen(page, sheet(page, "Part of the design"), "Send to a person", touch);
+      await send.getByLabel("What do you need? Say it in your own words.").fill("Please change this picture.");
+      await press(send.getByRole("button", { name: "Send to a person" }), touch);
+      await expect(send.getByRole("status")).toContainText("Sent to Huston Logic");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog.sheet")).toBeHidden();
+    }
+    expect(places).toHaveLength(2);
+    expect(places[0]).not.toBe(places[1]);
+    expect(rig.t.github.issues).toHaveLength(2);
+    places.forEach((at, n) => expect(rig.t.github.issues[n]!.body).toContain(`Place: ${at}`));
   });
 
   test("New: a section is added from the picker", async ({ page }, testInfo) => {
@@ -241,7 +276,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
 
-    const dlg = await openSheet(page, headline(page), touch);
+    const dlg = await openSheet(page, demoHeadline(page), touch);
     const files = await openScreen(page, dlg, "Files", touch);
     await expect(files.getByText("Nothing here yet.")).toBeVisible();
     await axeClean(page);
@@ -288,7 +323,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await expect(img).toHaveAttribute("alt", alt!);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     // The Files screen now says where the photo is used, and the description written beside it.
-    const used = await openSheet(page, headline(page), touch);
+    const used = await openSheet(page, demoHeadline(page), touch);
     const again = await openScreen(page, used, "Files", touch);
     const photoRow = again.getByRole("listitem").filter({ hasText: "team" }).first();
     await expect(photoRow.getByText(/^Used on .+/)).toBeVisible();
@@ -383,7 +418,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     // The site never takes a [[placeholder]].
     await page.keyboard.type("[[Ask Sam]]");
     await press(card.getByRole("button", { name: "Done", exact: true }), touch);
-    await expect(card.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send this to Huston Logic.");
+    await expect(card.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send to a person.");
     await press(card.getByRole("button", { name: "Cancel", exact: true }), touch);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(0);
   });

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { activate, axeClean, comesBack, isTouch, openMore, openOwnerDemo, ownerSession, pageFiles, press, sheet, tile, typingBox } from "./edit-sheet-support";
+import { activate, ADD_JOB, axeClean, comesBack, HAS_PHOTOS, headline, isTouch, openMore, OTHER_PAGE, otherPageUrl, SECOND_TEXT, openOwnerDemo, ownerSession, pageFiles, press, sheet, SITE, tile, typingBox } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3: Quick changes, for the signed-in owner over the rig, on the site's own built pages. The demo's twin is
 // try-it-quick.spec.ts.
@@ -44,8 +44,9 @@ test("the bar's Quick changes: the ask line and at most eight jobs", async ({ pa
   if (touch) await expect(box).not.toBeFocused();
   else await expect(box).toBeFocused();
   await expect(dlg.locator('[data-act^="job-"]')).toHaveCount(8);
-  // Only what this site can do: the template has no gallery, no photo and no booking.
-  for (const id of ["gallery-photos", "swap-photo", "add-review", "booking-days"]) await expect(job(page, id)).toHaveCount(0);
+  // Only what this site can do: no gallery, no review and no booking; "Change a photo" only where a page has one (the template has none).
+  for (const id of ["gallery-photos", "add-review", "booking-days"]) await expect(job(page, id)).toHaveCount(0);
+  await expect(job(page, "swap-photo")).toHaveCount(HAS_PHOTOS ? 1 : 0);
   await expect(dlg.getByRole("button", { name: "Back" })).toBeHidden();
   await axeClean(page);
 });
@@ -63,7 +64,7 @@ test("more jobs, then today's tiles on the same screen", async ({ page, context,
   // Today's tiles are on the same screen, one tap from the bar's button, and Back from one returns to it.
   const rest = dlg.getByRole("group", { name: "Everything else" });
   for (const name of ["Switch page", "New", "Style", "Business"]) await expect(tile(rest, name)).toBeVisible();
-  await expect(rest.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();
+  await expect(rest.getByRole("button", { name: "Send to a person" })).toBeVisible();
   await activate(page, tile(rest, "Style"), touch);
   await activate(page, sheet(page, "Style").getByRole("button", { name: "Back", exact: true }), touch);
   await expect(tile(list(page).getByRole("group", { name: "Everything else" }), "Style")).toBeFocused();
@@ -110,13 +111,20 @@ test("a job with a screen opens it at its field, and Back returns to the list", 
   }
 });
 
-for (const [id, title] of [["logo-colors", "Style"], ["search-text", "This page"], ["new-page", "New page"], ["menu-links", "Switch page"]] as const) {
+for (const [id, title] of [["logo-colors", "Style"], ["search-text", "This page"], ["new-page", "New page"], ["menu-links", "Your menu"]] as const) {
   test(`a job that opens a whole screen, and Back returns to the list: ${id}`, async ({ page, context, browserName }, testInfo) => {
     test.slow();
     const touch = isTouch(testInfo);
     await ownerSession(page, context, browserName);
     await open(page, "/");
     await openList(page, touch);
+    // A site whose menu is code or whose brand is fixed is never offered the job that would change it.
+    if ((id === "menu-links" && SITE.fixedMenu) || (id === "logo-colors" && SITE.fixedBrand)) {
+      await activate(page, list(page).getByRole("button", { name: "More things you can do" }), touch);
+      await expect(job(page, "search-text")).toBeVisible();
+      await expect(job(page, id)).toHaveCount(0);
+      return;
+    }
     await choose(page, id, touch);
     const dlg = sheet(page, title);
     await expect(dlg).toBeVisible();
@@ -147,7 +155,7 @@ test("an add with nothing to add to says so, with Back to the list and a way to 
   await choose(page, "add-video", touch);
   const dlg = sheet(page, "This part of the page");
   await expect(dlg.getByText("That can't be added here.")).toBeVisible();
-  await expect(dlg.getByRole("button", { name: "Send this to Huston Logic" })).toBeVisible();
+  await expect(dlg.getByRole("button", { name: "Send to a person" })).toBeVisible();
   await axeClean(page);
   await activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
   await expect(job(page, "add-video")).toBeFocused();
@@ -167,13 +175,13 @@ test("a job about one kind of part rings only that part", async ({ page, browser
 test("a job about one kind of part goes to the page that has it, though this page has words of its own", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const files = pageFiles();
-  const services = JSON.parse(files["src/content/pages/services.json"]!) as { blocks: unknown[] };
-  services.blocks.splice(1, 0, { type: "offer", content: registry.find((def) => def.type === "offer")!.example });
-  await ownerSession(page, context, browserName, { ...files, "src/content/pages/services.json": JSON.stringify(services) });
+  const other = JSON.parse(files[OTHER_PAGE.file]!) as { blocks: unknown[] };
+  other.blocks.splice(1, 0, { type: "offer", content: registry.find((def) => def.type === "offer")!.example });
+  await ownerSession(page, context, browserName, { ...files, [OTHER_PAGE.file]: JSON.stringify(other) });
   await open(page, "/");
   await openList(page, touch);
   await choose(page, "special-offer", touch);
-  await expect(page).toHaveURL(/\/services\/?$/);
+  await expect(page).toHaveURL(otherPageUrl());
   await expect(page.getByText("Tap the words you want to change.")).toBeVisible();
 });
 
@@ -189,7 +197,7 @@ test("the pointing line never hides what the keyboard scrolls to", async ({ page
   const clear = (): Promise<number> => page.evaluate(() => parseFloat(document.documentElement.style.scrollPaddingBottom));
   const top = (await line.boundingBox())!.y;
   expect(await clear()).toBeGreaterThanOrEqual(640 - top);
-  await page.locator('[data-block="hero"] [data-hl-f="/title"]').first().tap();
+  await headline(page).tap();
   await typingBox(page, true);
   await page.keyboard.press("Escape");
   await expect.poll(clear).toBeLessThan(640 - top);
@@ -200,12 +208,14 @@ test("an add on another page goes there, opens the list's Add once, and is never
   await ownerSession(page, context, browserName);
   await open(page, "/");
   await openList(page, touch);
-  await choose(page, "question-answer", touch);
-  await expect(page).toHaveURL(/\/services\/?$/);
-  // The new question is walked line by line, as the list's own Add does it.
+  await choose(page, ADD_JOB.id, touch);
+  await expect(page).toHaveURL(ADD_JOB.page);
+  // The new item is walked line by line, as the list's own Add does it.
   const card = page.locator("dialog.card[open]");
   await expect(card.locator(":focus")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: /^Add a question/ })).toBeInViewport();
+  // The new item is drawn in its place, in sight (the list's Add follows it, past the fold where the items are tall).
+  await expect(page.locator('[data-hl-item="new"]')).toBeInViewport();
+  await expect(page.getByRole("button", { name: ADD_JOB.button })).toHaveCount(1);
   await axeClean(page);
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
@@ -225,9 +235,10 @@ test("a pointing job closes the screen, rings the things and says what to tap, u
   await expect(line).toBeVisible();
   const ringed = page.locator("[data-hl-point]");
   expect(await ringed.count()).toBeGreaterThan(3);
-  if (!touch) await expect(page.locator("[data-hl-point]:focus")).toHaveCount(1);
+  // Words inside a link (the business name beside a logo) are reached through that link.
+  if (!touch) await expect(page.locator("[data-hl-point]:focus, a:focus:has([data-hl-point])")).toHaveCount(1);
   await axeClean(page);
-  const heading = page.locator('[data-block="hero"] [data-hl-f="/title"]').first();
+  const heading = headline(page);
   await activate(page, heading, touch);
   await typingBox(page, touch);
   await expect(line).toBeHidden();
@@ -242,9 +253,9 @@ test("while a part of the page is asked for, a tap on its words picks the part",
   await choose(page, "hide-and-show", touch);
   const line = page.getByText("Tap the part of the page you want to hide.");
   await expect(line).toBeVisible();
-  await expect(page.locator('[data-block="highlights"][data-hl-point]')).toHaveCount(1);
+  await expect(page.locator(`[data-block="${SECOND_TEXT.block}"]`).first()).toHaveAttribute("data-hl-point", "");
   // By keyboard the part is reached through its own quiet mark.
-  if (touch) await page.locator('[data-block="highlights"] [data-hl-f="/heading"]').tap();
+  if (touch) await page.locator(SECOND_TEXT.selector).first().tap();
   else await page.keyboard.press("Enter");
   const dlg = sheet(page, "This part of the page");
   await expect(tile(dlg, "Hide")).toBeVisible();
@@ -256,7 +267,7 @@ test("More, from a thing, starts with Quick changes, and Back returns to More", 
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
   await open(page, "/");
-  const more = await openMore(page, page.locator('[data-block="highlights"] [data-hl-f="/heading"]'), touch);
+  const more = await openMore(page, page.locator(SECOND_TEXT.selector).first(), touch);
   await expect(more.locator(".sbody > div > *").first()).toHaveText("Quick changes");
   await activate(page, tile(more, "Quick changes"), touch);
   await expect(list(page)).toBeVisible();
@@ -279,7 +290,7 @@ test("a closure in the address opens its screen with the day filled in, and leav
 
 test("the list and the changes in the address open, and leave the address", async ({ page, context, browserName }) => {
   await ownerSession(page, context, browserName);
-  await page.goto("/about#hl-job=list");
+  await page.goto(`${OTHER_PAGE.path}#hl-job=list`);
   await expect(list(page)).toBeVisible();
   await fragmentGone(page);
   await page.goto("/#hl-job=changes");
@@ -289,8 +300,8 @@ test("the list and the changes in the address open, and leave the address", asyn
 
 test("a job in the address goes to its own page, or points at what to tap", async ({ page, context, browserName }) => {
   await ownerSession(page, context, browserName);
-  await page.goto("/about#hl-job=question-answer");
-  await expect(page).toHaveURL(/\/services\/?$/);
+  await page.goto(`${ADD_JOB.from}#hl-job=${ADD_JOB.id}`);
+  await expect(page).toHaveURL(ADD_JOB.page);
   await expect(page.locator("dialog.card[open]")).toBeVisible();
   await page.goto("/#hl-job=fix-words");
   await expect(page.getByText("Tap the words you want to change.")).toBeVisible();
@@ -314,7 +325,7 @@ for (const [name, fragment, title] of [["list", "#hl-job=list", TITLE], ["change
     await ownerSession(page, context, browserName);
     await comesBack(page, `/${fragment}`, title);
     // A new link to the same job, in the same tab, is a new ask: it opens.
-    await page.goto(`/about${fragment}`);
+    await page.goto(`${OTHER_PAGE.path}${fragment}`);
     await expect(sheet(page, title)).toBeVisible();
   });
 }
@@ -323,7 +334,7 @@ test("Publish stays last and the one filled button, with Quick changes first", a
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
   await open(page, "/");
-  const heading = page.locator('[data-block="highlights"] [data-hl-f="/heading"]');
+  const heading = page.locator(SECOND_TEXT.selector).first();
   await activate(page, heading, touch);
   const box = await typingBox(page, touch);
   if (touch) await box.fill("What we bake");
@@ -339,13 +350,13 @@ test("Publish stays last and the one filled button, with Quick changes first", a
 test("a price list job points only inside the price list, on the page that has it", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const files = pageFiles();
-  const services = JSON.parse(files["src/content/pages/services.json"]!) as { blocks: unknown[] };
-  services.blocks.splice(1, 0, { type: "price-list", content: registry.find((def) => def.type === "price-list")!.example });
-  await ownerSession(page, context, browserName, { ...files, "src/content/pages/services.json": JSON.stringify(services) });
+  const other = JSON.parse(files[OTHER_PAGE.file]!) as { blocks: unknown[] };
+  other.blocks.splice(1, 0, { type: "price-list", content: registry.find((def) => def.type === "price-list")!.example });
+  await ownerSession(page, context, browserName, { ...files, [OTHER_PAGE.file]: JSON.stringify(other) });
   await open(page, "/");
   await openList(page, touch);
   await choose(page, "price-list-item", touch);
-  await expect(page).toHaveURL(/\/services\/?$/);
+  await expect(page).toHaveURL(otherPageUrl());
   await expect(page.getByText("Tap the price you want to change.")).toBeVisible();
 });
 

@@ -12,9 +12,12 @@ import { aThing, changeName } from "../../../../src/edit-mode/owner-words.ts";
 import { ITEM_ADD } from "../../../../src/edit-mode/item-forms.ts";
 import { ASK_LIMITS, PLAN_DOC_KINDS, type AskTarget, PLAN_STEPS, PLAN_TOOL, type PlanStepName } from "./contract.ts";
 import { AGENCY_NAME } from "../../words.ts";
-import { CONTEXT_RULE, contextParts, safe, voiceBlock, type AskContext } from "./prompt.ts";
+import { STRAY_LINK_STEP, strayLinks, type GivenLinks } from "./given-links.ts";
+import { CONTEXT_RULE, MARKS_RULE, contextParts, safe, voiceBlock, type AskContext } from "./prompt.ts";
 
 export interface PlanField {
+  /** The formatting its words may hold (src/lib/marks.ts). */
+  marks?: readonly string[];
   id: string;
   page: string;
   /** The full pointer on the page file: /blocks/<n>/content<field>. */
@@ -98,7 +101,7 @@ export function buildPlanContext(outline: PlanOutline, choices: SectionChoice[],
       block,
       fields: block.fields.filter(isAskable).map((field) => {
         const image = field.kind === "image";
-        const item: PlanField = { id: `f${fields.size + 1}`, page: page.path, pointer: `/blocks/${block.index}/content${field.pointer}`, kind: field.kind, label: field.label, name: changeName(field), max: image ? field.altMax : field.max, current: currentOf(page, outline.draftEdits, block.index, field) };
+        const item: PlanField = { id: `f${fields.size + 1}`, page: page.path, pointer: `/blocks/${block.index}/content${field.pointer}`, kind: field.kind, label: field.label, name: changeName(field), max: image ? field.altMax : field.max, current: currentOf(page, outline.draftEdits, block.index, field), ...(field.kind === "text" && field.format !== undefined ? { marks: field.format } : {}) };
         fields.set(item.id, item);
         mine.push(item);
         return item;
@@ -119,7 +122,7 @@ export function buildPlanContext(outline: PlanOutline, choices: SectionChoice[],
     const design = (key: string): string | undefined => page.layout?.entries.find((entry) => entry.key === key)?.variant;
     const hiddenSection = (key: string): boolean => page.layout?.entries.find((entry) => entry.key === key)?.hidden === true;
     const sectionsOut = (cut: number, keep: number) =>
-      blocks.slice(0, keep).map(({ block, fields: list }) => ({ section: numberOf(block.index), type: block.type, design: design(String(block.index)), ...(hiddenSection(String(block.index)) ? { hidden: true } : {}), fields: list.map((f) => ({ id: f.id, label: f.label, kind: f.kind === "image" ? "photo description" : "text", max: f.max, words: words(f).slice(0, cut) })) }));
+      blocks.slice(0, keep).map(({ block, fields: list }) => ({ section: numberOf(block.index), type: block.type, design: design(String(block.index)), ...(hiddenSection(String(block.index)) ? { hidden: true } : {}), fields: list.map((f) => ({ id: f.id, label: f.label, kind: f.kind === "image" ? "photo description" : "text", max: f.max, ...(f.marks ? { marks: f.marks } : {}), words: words(f).slice(0, cut) })) }));
     const shownLists = (keep: number) => listItems.filter((l) => blocks.slice(0, keep).some(({ block }) => String(block.index) === String(l.block)));
     perPage.push({
       path: page.path,
@@ -264,7 +267,7 @@ const int = (value: unknown): number | null => (typeof value === "number" && Num
 const oneLine = (text: string, max: number): string => text.replace(/\s+/g, " ").trim().slice(0, max);
 
 /** Reads make_plan's input; null when it is not the tool's shape or has more steps than the cap. A step that cannot be read is left out and named. */
-export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
+export function readPlan(input: unknown, ctx: PlanContext, given: Omit<GivenLinks, "words"> = { said: "" }): ReadPlan | null {
   if (!isObject(input) || Object.keys(input).sort().join(",") !== "left_out,steps" || !Array.isArray(input.steps) || !Array.isArray(input.left_out)) return null;
   if (input.steps.length > ASK_LIMITS.maxPlanSteps) return null;
   const notDone = input.left_out.filter((item): item is string => typeof item === "string").map((item) => oneLine(item, 200)).filter((item) => item !== "").slice(0, 8);
@@ -272,6 +275,7 @@ export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
   const pages = new Set<string>();
   let newPages = 0;
   let tooMany = 0;
+  const stray = strayLinks({ ...given, words: [...ctx.fields.values()].flatMap((field) => (typeof field.current === "string" ? [field.current] : [])) });
   for (const raw of input.steps) {
     if (!isObject(raw) || Object.keys(raw).some((key) => !KEYS.has(key)) || typeof raw.action !== "string" || !(PLAN_STEPS as readonly string[]).includes(raw.action)) {
       notDone.push("a step I did not understand");
@@ -298,6 +302,7 @@ export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
       case "change_text": {
         const text = typeof raw.text === "string" ? raw.text.trim() : null;
         if (!field || field.page !== page || text === null) notDone.push(`a change to words on ${where} that I could not find`);
+        else if (field.kind === "text" && stray(text) !== null) notDone.push(`${field.name} on ${where} (${STRAY_LINK_STEP})`);
         else steps.push({ action, page: field.page, field, text });
         break;
       }
@@ -520,7 +525,7 @@ A section marked hidden, or an item listed in hidden_items, is kept but is not o
 At most ${ASK_LIMITS.maxPlanSteps} steps, on at most ${ASK_LIMITS.maxPlanPages} pages. Put anything these steps cannot do in left_out, one short plain sentence each. Never invent a step.
 
 Rules for the words you write:
-- Plain text only. The only formatting allowed is **bold** with two asterisks. No HTML, no markdown links, no line breaks, no [[double brackets]].
+- ${MARKS_RULE}
 - Never invent facts, prices, dollar amounts, statistics, credentials, client names or quotes. If the plan needs a fact you do not have, leave that part in left_out.
 - Keep each field within its max length. Write as one person in the first person ("I"). Never "we", "our team" or "hundreds of clients". Avoid "digital transformation", "unlock", "leverage", "synergy" and "AI-powered".`;
 

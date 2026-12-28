@@ -12,7 +12,7 @@ import { livePages, pathForFile, readPageFiles } from "../src/lib/page-files.ts"
 import { rules } from "./change-scope-rules.mjs";
 
 const motion = { entrance: "default" };
-const base = { source: "library", motion, variants: [{ name: "plain", description: "The only look." }, { name: "wide", description: "Wider." }] };
+const base = { source: "library", motion, buttons: { none: "A test block: it takes no row." }, variants: [{ name: "plain", description: "The only look." }, { name: "wide", description: "Wider." }] };
 
 const hero = defineBlock({
   ...base,
@@ -182,8 +182,8 @@ test("nested fields are named by entry", () => {
   ]);
 });
 
-test("HTML or markdown link in text", () => {
-  for (const [text, word] of [["Hello <b>there</b>", "HTML tag"], ["a <!-- x -->", "HTML tag"], ["Fish &amp; chips", "HTML entity"], ["Tom &#38; Jerry", "HTML entity"], ["See [this](https://x.com)", "markdown link"], ["Two\nlines", "control character"]]) {
+test("HTML, a link or a new line where the field takes none", () => {
+  for (const [text, word] of [["Hello <b>there</b>", "HTML tag"], ["a <!-- x -->", "HTML tag"], ["Fish &amp; chips", "HTML entity"], ["Tom &#38; Jerry", "HTML entity"], ["See [this](https://x.com)", "can't hold a link"], ["Two\nlines", "can't hold a new line"]]) {
     const problems = checkHome([block("hero", { title: text })]);
     assert.equal(problems.length, 1, text);
     assert.ok(problems[0].includes(word), `${text}: ${problems[0]}`);

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { registry } from "../blocks/definitions.ts";
 import { CONTACT_PATH } from "../blocks/schema.ts";
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
-import { moveLimits, mustKeep, pathFromName, pickable } from "./sections.ts";
+import { addLimit, moveLimits, mustKeep, pathFromName, pickable } from "./sections.ts";
 
 const def = (type: string): AnyBlockDefinition => {
   const found = registry.find((d) => d.type === type);
@@ -52,11 +52,22 @@ test("moveLimits: top fixed, nothing above it, closing section stays last", () =
   assert.equal(limits[1]?.down, null);
   assert.equal(limits[2]?.up, null);
   assert.ok(limits[2]?.down, "cannot pass the closing section");
-  assert.equal(limits[3]?.up, null);
-  assert.ok(limits[3]?.down);
+  assert.deepEqual(limits[3], { up: "This section closes the page, so it stays last.", down: "This section closes the page, so it stays last." });
   const two = moveLimits(["hero", "prose", "faq"], registry);
   assert.ok(two[2]?.down);
   assert.equal(two[2]?.up, null);
+});
+
+test("addLimit: a section goes in only where the page's own check takes it", () => {
+  const types = ["hero", "prose", "closing-cta"];
+  assert.equal(addLimit(types, 1, "faq", registry), null);
+  assert.equal(addLimit(types, 2, "faq", registry), null);
+  assert.equal(addLimit(types, 3, "faq", registry), "This section closes the page, so nothing can go after it.");
+  assert.equal(addLimit(types, 0, "faq", registry), "Nothing can go above the top section.");
+  assert.equal(addLimit(["hero", "prose"], 1, "closing-cta", registry), "This section closes the page, so it can only go at the end.");
+  assert.equal(addLimit(["hero", "prose"], 2, "closing-cta", registry), null);
+  assert.equal(addLimit(types, 2, "closing-cta", registry), "This page already has the most of that section it can hold.");
+  assert.equal(addLimit([], 0, "faq", registry), null);
 });
 
 test("pathFromName", () => {

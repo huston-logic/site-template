@@ -1,6 +1,8 @@
 import { ActionLink } from "@/components/hl/ActionLink";
+import { buttonsBeside } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
+import { RichText } from "@/components/ui/RichText";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
 import type { BlockProps } from "@/blocks/types";
@@ -27,15 +29,13 @@ export function PhotoTextBlock({ content, variant, anchor, headingId, labelId }:
             </h2>
             <div className="mt-6 space-y-5 text-body">
               {content.paragraphs.map((paragraph, index) => (
-                <p key={index} {...field(`/paragraphs/${index}/text`)}>
-                  <Text>{paragraph.text}</Text>
-                </p>
+                <RichText key={index} as="p" mark={field(`/paragraphs/${index}/text`)}>
+              {paragraph.text}
+            </RichText>
               ))}
             </div>
-            {content.action ? (
-              <div className="mt-8">
-                <ActionLink action={content.action} fallback="button" mark={field("/action/label")} />
-              </div>
+            {content.action || content.buttons?.length ? (
+              <div className="mt-8">{buttonsBeside(content.action ? <ActionLink action={content.action} fallback="button" mark={field("/action/label")} /> : null, content.buttons)}</div>
             ) : null}
           </div>
         </div>

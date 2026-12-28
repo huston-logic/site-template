@@ -1,23 +1,24 @@
 // The words sweep (Edit mode build 12, sections 4.2 and 5.3): every marked thing and every section of the sample page is tapped in the
 // demo, on a phone, and so are the screens behind them. Every title and every button an owner reads is a word of the short list
 // (OWNER_WORDS) or one of the editor's own, below; a block's title or a field's label from a definition never shows; no button wraps.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { siteConfig } from "../../../site.config";
 import { registry } from "../../../src/blocks/definitions";
 import type { Fields } from "../../../src/blocks/schema";
 import { JOBS } from "../../../src/edit-mode/jobs";
 import { OWNER_WORDS } from "../../../src/edit-mode/owner-words";
-import { sheet } from "../edit-sheet-support";
-import { openSample } from "./driver";
+import { headline, openAsk, ownerSession, pageFiles, sheet, SITE, webkitHeaders } from "../edit-sheet-support";
+import { demoReady, openSample } from "./driver";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 /** The editor's own words: its screens and its buttons. A new one is added here, where a review sees it. */
 const EDITOR_WORDS = new Set([
-  "Done", "Bold", "Cancel", "Ask", "More", "Back", "Close", "Quick changes", "Shorten it for me",
+  "Done", "Bold", "Cancel", "Format", "Italic", "Link", "Accent", "List", "New line", "Take the link off", "Ask", "Ask AI", "More", "Back", "Close", "Quick changes", "What do you want to do?", "Change this page", "Speak your ask", "Ask about the whole page instead", "Shorten it for me",
   "More things you can do", "Everything else",
   "Choose a photo", "Add photos", "Choose what shows", "Describe it", "Pick from your files",
   "Move up", "Move down", "Hide", "Remove", "Give it a last day", "Change the last day", "Next", "Save", "Take back", "Put them back in order", "How this part looks", "Change the address",
-  "Section", "Catalog", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send this to Huston Logic", "Item in this list", "Phone, email and address", "Social media links", "Towns and areas you serve", "How your site sounds", "Make the page", "Logo",
+  "Section", "Catalog", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send to a person", "Item in this list", "Phone, email and address", "Social media links", "Towns and areas you serve", "How your site sounds", "Make the page", "Logo",
   "Change its name in the menu", "Name in the menu", "Add a part to this page",
   "A day off or different hours", "Same as the day above", "Closed", "Open different hours", "Closed or different hours", "Save", "Change", "Take it down", "Show until",
 ]);
@@ -84,12 +85,22 @@ async function look(page: Page): Promise<Surface | null> {
   return wide && { ...wide, wrapped: [...wide.wrapped, ...(narrow?.wrapped ?? []).map((name) => `${name} (at 320)`)] };
 }
 
+const PEOPLE = "Send to a person";
+/** The line under each of the two, on a screen that has both (the demo says its own of the second). */
+const BOTH = [/^The AI changes your draft\. Nothing is live until you publish\.$/, /^(?:Goes to Grant at Huston Logic\.|On your own site, this sends your request)/];
+
 /** What is wrong with one screen, in words that say where it is. */
 function problems(where: string, s: Surface | null): string[] {
   if (!s) return [`${where}: nothing opened`];
   const out: string[] = [];
   if (!known(s.title)) out.push(`${where}: the title "${s.title}" is on neither list`);
   if (s.title !== "Switch page" && s.title !== "Files" && s.title !== DESIGNS) for (const b of s.buttons) if (!known(b)) out.push(`${where}, ${s.title}: the button "${b}" is on neither list`);
+  // One way to a person on a screen; beside the ask's own button, each has its line.
+  const people = s.buttons.filter((b) => b === "Send to a person").length;
+  if (people > 1) out.push(`${where}, ${s.title}: ${people} buttons that send to a person`);
+  if (people > 0 && s.buttons.includes("Ask AI")) for (const said of BOTH) if (!s.texts.some((text) => said.test(text))) out.push(`${where}, ${s.title}: Ask AI and Send to a person with no line ${String(said)}`);
+  const saidWho = s.texts.filter((text) => BOTH[1]!.test(text)).length;
+  if (saidWho > 1 || (saidWho === 0 && s.title === PEOPLE)) out.push(`${where}, ${s.title}: where a request to a person goes is said ${saidWho} times`);
   for (const b of s.wrapped) out.push(`${where}, ${s.title}: the button "${b}" takes two lines`);
   // A title of ours is found alone, or after "in", "after" or a colon: inside a sentence its words are plain English.
   for (const text of s.texts) for (const name of OURS) if (text === name || new RegExp(`(?:: |, in |^in |after |^About )${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.?$`, "i").test(text)) out.push(`${where}, ${s.title}: "${text}" shows our own name "${name}"`);
@@ -129,11 +140,14 @@ test("every marked thing on the sample page reads in plain words, with no button
 test("a menu link's sheet and its one box read in plain words", async ({ page, browserName }) => {
   await openSample(page, browserName);
   await page.locator("footer nav a").first().tap();
-  await expect(sheet(page, /^Menu link: /)).toBeVisible();
+  // A site whose menu is code (fixedMenu) has no menu boxes: its menu link opens the plain Link sheet.
+  await expect(sheet(page, SITE.fixedMenu ? "Link" : /^Menu link: /)).toBeVisible();
   const found = problems("menu link", await look(page));
-  await sheet(page).getByRole("button", { name: "Change its name in the menu" }).tap();
-  await expect(sheet(page, "Name in the menu")).toBeVisible();
-  found.push(...problems("menu link", await look(page)));
+  if (!SITE.fixedMenu) {
+    await sheet(page).getByRole("button", { name: "Change its name in the menu" }).tap();
+    await expect(sheet(page, "Name in the menu")).toBeVisible();
+    found.push(...problems("menu link", await look(page)));
+  }
   expect(found).toEqual([]);
 });
 
@@ -195,16 +209,118 @@ test("a section that is moved, hidden and removed keeps its own words in the row
   }
 });
 
-test("Quick changes reads in the jobs' words and the editor's own", async ({ page, browserName }) => {
-  await openSample(page, browserName);
-  await page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: "Quick changes", exact: true }).tap();
-  await expect(sheet(page, "What do you want to do?")).toBeVisible();
-  await sheet(page, "What do you want to do?").getByRole("button", { name: "More things you can do" }).tap();
-  const seen = (await look(page))!;
-  const jobWords = new Set(JOBS.map((job) => job.words));
-  // A job is said in full, so a long one takes two lines; nothing else does. The ask line's buttons are its own.
-  expect(seen.wrapped.map((name) => name.replace(/ \(at 320\)$/, "")).filter((name) => !jobWords.has(name))).toEqual([]);
-  expect(seen.buttons.filter((name) => !jobWords.has(name) && !known(name) && name !== "Speak your ask" && name !== "Send")).toEqual([]);
+const QUICK = "What do you want to do?";
+const jobWords = new Set(JOBS.map((job) => job.words));
+/** Quick changes, by the rules of every other screen. A job is said in full, so a long one may take two lines; nothing else may. */
+const quickProblems = (where: string, s: Surface | null): string[] =>
+  problems(where, s && { ...s, buttons: s.buttons.filter((name) => !jobWords.has(name)), wrapped: s.wrapped.filter((name) => !jobWords.has(name.replace(/ \(at 320\)$/, ""))) });
+
+/** Opens Quick changes from the bar, all of it. */
+async function openQuick(page: Page): Promise<void> {
+  await page.getByRole("region", { name: /^Edit mode/ }).getByRole("button", { name: "Quick changes", exact: true }).tap();
+  await expect(sheet(page, QUICK)).toBeVisible();
+  const more = sheet(page, QUICK).getByRole("button", { name: "More things you can do" });
+  if (await more.count()) await more.tap();
+}
+/** Types into the ask line of the open sheet and presses Ask AI. */
+async function say(page: Page, words: string): Promise<void> {
+  await page.locator("dialog[open] #hl-line-box").fill(words);
+  await page.locator("dialog[open]").getByRole("button", { name: "Ask AI", exact: true }).tap();
+}
+
+// Loaded by a variable path, so the site's type check does not read the Worker's file (as in try-it.spec.ts).
+const EDITOR_JS_PATH = "../../../worker/editor/edit-mode/try-it/editor-js";
+/** The demo with its own ask box on: the site's build has it off, so its script is made here and the AI's answers are given. */
+async function openLiveDemo(page: Page, browserName: string, answer: Record<string, unknown>): Promise<void> {
+  const { tryItEditorJs } = (await import(EDITOR_JS_PATH)) as { tryItEditorJs(opts: { colors: Record<string, string>; photoBytes: number; ai: boolean; turnstileSiteKey: string | null }): string };
+  const script = tryItEditorJs({ colors: siteConfig.editor.pageColors, photoBytes: 20_000_000, ai: true, turnstileSiteKey: "1x00000000000000000000AA" });
+  await page.route("**/_try-it/editor.js", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body: script }));
+  await page.route("https://challenges.cloudflare.com/**", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: `(() => { let o = null; window.turnstile = { render(el, given) { o = given; setTimeout(() => o.callback("test-token"), 0); return "w1"; }, reset() { setTimeout(() => o.callback("test-token"), 0); }, remove() {} }; })();` }));
+  const status = { visitorLeft: 3, siteLeft: true };
+  await page.route("**/api/try-it/ask", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(route.request().method() === "POST" ? { ok: true, status, ...answer } : { ok: true, ...status, visitorAsks: 5, maxAskChars: 500 }) }));
+  await webkitHeaders(page, browserName);
+  const heard = page.waitForResponse("**/api/try-it/ask");
+  await page.goto("/?try-it");
+  await demoReady(page);
+  await heard;
+}
+
+/** Every door into Quick changes: the owner's editor and the demo, each with the ask box off and on. */
+const DOORS: readonly { name: string; asks: boolean; open: (page: Page, context: BrowserContext, browserName: string) => Promise<void> }[] = [
+  { name: "the demo, ask box off", asks: false, open: (page, _context, browserName) => openSample(page, browserName) },
+  { name: "the demo, ask box on", asks: true, open: (page, _context, browserName) => openLiveDemo(page, browserName, { outcome: "cannot", reason: "That needs a new kind of section." }) },
+  { name: "the owner's editor, ask box off", asks: false, open: (page, context, browserName) => openOwner(page, context, browserName, {}) },
+  { name: "the owner's editor, ask box on", asks: true, open: (page, context, browserName) => openOwner(page, context, browserName, { ai: {} }) },
+];
+async function openOwner(page: Page, context: BrowserContext, browserName: string, options: { ai?: Record<string, never> }): Promise<void> {
+  await ownerSession(page, context, browserName, pageFiles(), options);
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
+}
+
+for (const door of DOORS) {
+  test(`Quick changes: plain words, one way to a person, and a line under it and under Ask AI, before and after asking: ${door.name}`, async ({ page, context, browserName }) => {
+    test.slow();
+    await door.open(page, context, browserName);
+    await openQuick(page);
+    const found = quickProblems("Quick changes", await look(page));
+    const opened = (await read(page))!;
+    expect(opened.buttons).toContain("Ask AI");
+    expect(opened.buttons).toContain(PEOPLE);
+    // Nothing typed, then something a tap cannot do: whatever the line says, the rules hold.
+    await say(page, "");
+    found.push(...quickProblems("Quick changes, nothing typed", await look(page)));
+    await say(page, "add a section about our team");
+    if (door.asks) {
+      const person = page.locator("dialog[open]").getByRole("button", { name: PEOPLE, exact: true });
+      await expect(person).toHaveCount(1);
+      found.push(...problems("the answer", await look(page)));
+      // The line speaks again, with the way to a person still there.
+      await say(page, "");
+      found.push(...problems("the answer, nothing typed", await look(page)));
+      await person.tap();
+      await expect(sheet(page, PEOPLE)).toBeVisible();
+      found.push(...problems("the request", await look(page)));
+    } else {
+      await expect(page.locator("dialog[open] #hl-line-status")).not.toBeEmpty();
+      const now = (await look(page))!;
+      found.push(...quickProblems("Quick changes, asked", now));
+      expect(now.buttons).toContain(PEOPLE);
+      // The one that is there takes along what was typed.
+      await page.locator("dialog[open]").getByRole("button", { name: PEOPLE, exact: true }).tap();
+      await expect(sheet(page, PEOPLE).getByLabel("What do you need? Say it in your own words.")).toHaveValue("add a section about our team");
+      found.push(...problems("the request", await look(page)));
+      await sheet(page, PEOPLE).getByRole("button", { name: "Back", exact: true }).tap();
+      await expect(sheet(page, QUICK)).toBeVisible();
+      found.push(...quickProblems("Quick changes, back again", await look(page)));
+    }
+    expect(found).toEqual([]);
+  });
+}
+
+test("the Ask screen, before and after asking, has at most one way to a person, with both lines", async ({ page, context, browserName }) => {
+  test.slow();
+  await openOwner(page, context, browserName, {});
+  await openAsk(page, headline(page), true);
+  const see = async (where: string): Promise<string[]> => problems(where, await look(page));
+  const found = await see("Ask");
+  await say(page, "add a section about our team");
+  await expect(page.locator("dialog[open]").getByRole("button", { name: PEOPLE, exact: true })).toHaveCount(1);
+  found.push(...(await see("Ask, asked")));
+  await say(page, "");
+  found.push(...(await see("Ask, nothing typed")));
+  expect(found).toEqual([]);
+});
+
+test("a \"can't\" in the demo never says a request goes to Grant or that he replies", async ({ page, browserName }) => {
+  await openLiveDemo(page, browserName, { outcome: "cannot", reason: "That needs a new kind of section." });
+  await openQuick(page);
+  expect((await read(page))!.texts.join("\n")).not.toMatch(/Grant|replies/);
+  await say(page, "add a pricing calculator");
+  await expect(page.locator("dialog[open]").getByText("That needs a new kind of section.")).toBeVisible();
+  const { texts } = (await read(page))!;
+  expect(texts).toContain("On your own site, this sends your request to Huston Logic.");
+  expect(texts.join("\n")).not.toMatch(/Grant|replies/);
 });
 
 test("the sweep sees what it is for: a design's name, a field's label, an unknown button and a wrapped one", () => {
@@ -214,5 +330,11 @@ test("the sweep sees what it is for: a design's name, a field's label, an unknow
   expect(problems("x", screen({ title: "Hero" }))).toHaveLength(1);
   expect(problems("x", screen({ buttons: ["Do a thing"] }))).toHaveLength(1);
   expect(problems("x", screen({ wrapped: ["Choose what shows"] }))).toHaveLength(1);
+  expect(problems("x", screen({ buttons: ["Send to a person", "Send to a person"] }))).toHaveLength(1);
+  expect(problems("x", screen({ buttons: ["Ask AI", "Send to a person"] }))).toHaveLength(2);
+  expect(problems("x", screen({ buttons: ["Ask AI", "Send to a person"], texts: ["The AI changes your draft. Nothing is live until you publish.", "Goes to Grant at Huston Logic. He replies by email within two business days."] }))).toEqual([]);
+  expect(problems("x", screen({ title: PEOPLE, buttons: [PEOPLE], texts: ["On your own site, this sends your request to Huston Logic."] }))).toEqual([]);
+  expect(problems("x", screen({ title: PEOPLE, buttons: [PEOPLE] }))).toHaveLength(1);
+  expect(problems("x", screen({ title: PEOPLE, buttons: [PEOPLE], texts: ["On your own site, this sends your request to Huston Logic.", "On your own site, this sends your request to Huston Logic."] }))).toHaveLength(1);
   for (const text of ["Hero", "Headline, in Hero", "Removed: Highlights", "After: Questions and answers", labelsOf(registry.find((def) => def.type === "photo-text")!.fields).find((label) => OURS.includes(label))!]) expect(problems("x", screen({ texts: [text] })), text).not.toEqual([]);
 });

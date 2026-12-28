@@ -4,6 +4,7 @@ import { BOOKING_BLOCK } from "../booking/schema.ts";
 import { bookingWords } from "../content/booking.ts";
 import { giftCardWords } from "../content/gift-cards.ts";
 import { GIFT_CARD_BLOCK } from "../gift-cards/schema.ts";
+import { plainText } from "../lib/marks.ts";
 import type { AnyBlockDefinition, BlockInstance } from "./schema.ts";
 
 /** What this build knows of the sections that can show something else. Left out means the section draws nothing. */
@@ -12,7 +13,7 @@ export type RegionViews = { bookingOpen?: boolean; giftCardsOpen?: boolean; form
 /** A heading's words alone, whatever their case, as a screen reader compares them. A heading in two parts is one. "" for none. */
 function headingWords(content: Record<string, unknown>): string {
   const words = [content.heading, content.title, content.headline].map((value) => (typeof value === "string" ? value : typeof value === "object" && value !== null ? Object.values(value).filter((part) => typeof part === "string").join(" ") : ""));
-  return (words.find((text) => text.trim() !== "") ?? "").replace(/\*\*|\[\[|\]\]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  return plainText(words.find((text) => text.trim() !== "") ?? "").replace(/\[\[|\]\]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 export function regionHeading(block: BlockInstance, def: AnyBlockDefinition | undefined, views: RegionViews): string {

@@ -289,6 +289,15 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
 
   /* ---------- what is worth a line ---------- */
 
+  /* Where the links written in a text go: an owner's link in words is checked as a button's is. */
+  function lgWordLinks(tokens) {
+    var found = [];
+    tokens.forEach(function (t) {
+      if (t.kind === "link") found.push(t.href);
+      else if (t.kind === "list") t.items.forEach(function (item) { found = found.concat(lgWordLinks(item)); });
+    });
+    return found;
+  }
   /* The outside addresses among the changes. */
   function lgLinks() {
     var list = [];
@@ -301,6 +310,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     lgEdits().forEach(function (e) {
       if (e.pointer === "/body") { post(e.page, e.value); return; }
       if (typeof e.value === "string" && /\/(href|url)$/.test(String(e.pointer))) list.push({ page: e.page, pointer: e.pointer, href: e.value, label: e.label });
+      else if (typeof e.value === "string") lgWordLinks(HLMarks.tokenize(e.value, ["bold", "italic", "link", "list", "newline"])).forEach(function (href) { list.push({ page: e.page, pointer: e.pointer, href: href, label: "Link" }); });
       else if (e.pointer === "/social" && Array.isArray(e.value)) e.value.forEach(function (s) { if (s && typeof s.url === "string") list.push({ page: e.page, pointer: e.pointer, href: s.url, label: "Link" }); });
     });
     return list;
@@ -596,8 +606,8 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     err.textContent = "";
     btn.setAttribute("aria-disabled", "true");
     clear(host);
-    host.appendChild(el("p", "help", "Working on it"));
-    announce("Working on it");
+    host.appendChild(el("p", "help", "Asking the AI\u2026"));
+    announce("Asking the AI\u2026");
     if (!LG.shorten) EXTRA.nodes().forEach(function (n) { host.appendChild(n); });
     var over = function () { return run !== LG.run || !host.isConnected; };
     (LG.shorten ? LG.shorten(slot, now) : ASKHOOK.suggest(slot, "shorter", now)).then(function (res) {
@@ -607,12 +617,12 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
       var fits = [];
       (res && res.outcome === "options" && Array.isArray(res.options) ? res.options : []).forEach(function (o) {
         var one = typeof o === "string" ? stripArrow(slot, o) : "";
-        if (one !== "" && one.length < now.length && one.length <= room(slot) && fits.indexOf(one) < 0 && fits.length < 3) fits.push(one);
+        if (one !== "" && HLMarks.visibleLength(one, marksOf(slot.field)) < HLMarks.visibleLength(now, marksOf(slot.field)) && HLMarks.visibleLength(one, marksOf(slot.field)) <= room(slot) && fits.indexOf(one) < 0 && fits.length < 3) fits.push(one);
       });
       if (fits.length === 0) { err.textContent = res && res.outcome !== "options" && res.message ? res.message : "No shorter version fit. Shorten it yourself, or try again."; return; }
       if (LG.shorten) host.appendChild(el("p", "help", SAMPLE_ANSWER));
       fits.forEach(function (one) {
-        var b = button(one.replace(/\*\*/g, ""), "opt2", function () { if (!lgOff(b)) lgFixed(w, i, postedFor(slot, one), host, err); });
+        var b = button(HLMarks.plainText(one), "opt2", function () { if (!lgOff(b)) lgFixed(w, i, postedFor(slot, one), host, err); });
         b.setAttribute("data-act", "shorter");
         host.appendChild(b);
       });
@@ -673,17 +683,20 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     var kept = {};
     lgEdits().forEach(function (e) { kept["e:" + e.page + "|" + e.pointer] = e; });
     var dl = el("dl", "");
-    var add = function (name, text) {
+    /* The words a visitor reads, then where each link in them goes: two sides that read the same can still go to two places. */
+    var add = function (name, text, raw) {
       dl.appendChild(el("dt", "", name));
       dl.appendChild(el("dd", "", text));
+      if (typeof raw !== "string") return;
+      HLMarks.linksInWords(raw).forEach(function (href) { dl.appendChild(el("dd", "", "Link: " + (/^https:/i.test(href) ? href : placeOf(href)))); });
     };
     rows.forEach(function (row) {
       if (typeof row.was !== "string" || row.was === "") return;
       var e = kept[row.id];
       var now = !e ? "" : typeof e.value === "string" ? e.value : e.value && typeof e.value.alt === "string" ? e.value.alt : "";
       var name = e ? e.label : row.text.split(": ")[0];
-      add(name + ", old", row.was.replace(/\*\*/g, ""));
-      add(name + ", new", now.trim() === "" ? (e ? "Removed" : row.text) : now.replace(/\*\*/g, ""));
+      add(name + ", old", HLMarks.plainText(row.was), e && e.before);
+      add(name + ", new", now.trim() === "" ? (e ? "Removed" : row.text) : HLMarks.plainText(now), now);
     });
     if (!dl.firstChild) return null;
     var fold = el("details", "lfold");

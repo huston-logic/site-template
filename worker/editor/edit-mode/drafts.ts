@@ -2,8 +2,9 @@
 // list of edits, never a proposal: each save runs the editor's own build (the same operations, validator and change list as
 // the chat tools) and stores nothing but the draft. Review stores an ordinary proposal; publishing goes through the editor.
 import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition, type BodyPart, fileForPath } from "../../../src/blocks/schema.ts";
+import { askStepLabel, stepSentence } from "../../../src/edit-mode/step-words.ts";
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
-import { MENU_LABEL_MAX, validateFields } from "../../../src/blocks/validate.ts";
+import { MENU_LABEL_MAX, vagueLinkProblem, validateFields } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
 import { blocksShowHours, businessState, drawsHours, googleProfile, type BusinessState } from "../../../src/edit-mode/business-state.ts";
 import { quickJobs, quickOrder, siteViewOf, type QuickJob } from "../../../src/edit-mode/capabilities.ts";
@@ -18,6 +19,7 @@ import { SERVICE_AREA_MAX, checkAddress, checkHours, checkSocial } from "../../.
 import { tidyAddress, tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
+import { ALL_MARKS, markProblems, plainText, tokenize, visibleLength } from "../../../src/lib/marks.ts";
 import { byItsWords, AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
@@ -35,6 +37,9 @@ import { MAX_ITEM_OPTIONS, type CatalogSettings, type PricingTable } from "../..
 import { DEFAULT_PHOTO_BYTES, FONT_VARS, approvedSwatches, fontOptions, judgeSwatch, listPages, logoRulesState, otherSwatches, withColor, type FontOptions, type LogoRulesState, type PageEntry, type Swatch } from "../../../src/edit-mode/site-view.ts";
 import { LOGO_ALT_MAX, LOGO_WORDS, logoProblem } from "../../../src/edit-mode/logo-rules.ts";
 import { BRAND_FIXED_MESSAGE } from "../../../src/settings/brand-fixed.ts";
+import { sectionIsOut } from "../../../src/blocks/sequence.ts";
+import { MENU, MENU_LABEL, MENU_ORDER, MENU_WORDS, headerIsOver, isMenuPointer, isSpotEdit, menuInOrder, menuOf, moveOrder, newMenuEntry, type MenuEntry } from "./places.ts";
+import { anchorsOn, newAnchor, spotsOf, withSpot, type PageLike, type Spot } from "../../../src/edit-mode/spots.ts";
 import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
 import { exampleWarnings, nameOnlyWarning, type AddedLine } from "../../../src/pristine/example.ts";
 import { tidyWords, wordsWarnings, type WordsWarning } from "../../../src/pristine/words.ts";
@@ -45,8 +50,8 @@ import { log } from "../../env.ts";
 import { GitHubError } from "../github.ts";
 import { LOOK_AGAIN, STOPPED_TOLD, STOPPED_UNTOLD, TAKEN_BACK, TAKEN_BACK_NEUTRAL, TAKEN_BACK_OWN, WAITING_LINE } from "../words.ts";
 import { isObject } from "../json.ts";
-import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual } from "../operations.ts";
-import { ruleRefusal, type RuleSite } from "./own-rules.ts";
+import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES, deepEqual, itemsNamed } from "../operations.ts";
+import { RULE_WORDS, linkRefusal, ruleRefusal, type RuleSite } from "./own-rules.ts";
 import type { SeoEntry } from "../../../src/blocks/validate.ts";
 import { EVERY_PAGE_NOTE, shownAt, showsWhere, type ShownAt, type ShowsWhere } from "../../../src/edit-mode/shows-where.ts";
 import { mustKeep } from "../../../src/edit-mode/sections.ts";
@@ -110,12 +115,19 @@ import {
   type ListSpec,
   type ListView,
   type Lists,
+  BUTTON_LIST,
+  isButtonRow,
+  liveListOf,
 } from "./lists.ts";
 
 const DRAFT_TTL = 2_592_000;
 const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
 const PUBLISHING = "Wait until your last publish is live, then change the sections.";
+/** The made-up example a kind ships with (src/content/collections/<kind>/example.json): never something the owner took out. */
+const isShippedExample = (key: string): boolean => key.endsWith("/example");
+const NEW_BUTTON_LINK_RE = /^\/blocks\/\d+\/content\/buttons\/@[1-9][0-9]*\/action\/href$/;
+const SPOT_ON_ITS_WAY = "Wait until your last publish is live, then send the link to that spot.";
 /** Why adding, moving and removing wait: a change is going live, or it was stopped before it got there. */
 const publishingWhy = (draft: Draft): string => (draft.published?.stuck === true ? WAITING_LINE : PUBLISHING);
 const UPLOAD_SRC_RE = /^upload:[a-z0-9]{8}$/;
@@ -193,7 +205,7 @@ export type DraftWord = { page: string; pointer: string; word: string; text: str
 type Worded = { page: string; pointer: string; word: string; text: string; fixable: boolean };
 
 /** Pointers whose text is an address or a choice, never words to read. */
-const NOT_WORDS_RE = /\/(href|style|variant|url|serviceArea)$/;
+const NOT_WORDS_RE = /\/(href|style|variant|url|serviceArea|anchor|menu)$|^\/menu\/order$/;
 
 /** Every piece of text the draft would put on the site: the words changed, and what new sections and items hold. */
 function draftWords(registry: readonly AnyBlockDefinition[], draft: Draft): Worded[] {
@@ -315,6 +327,8 @@ export interface CollectionView {
   out: string[];
   /** The short form (empty when nothing can be added). */
   fields: AddField[];
+  /** Items taken out in an earlier publish, which can be put back. */
+  takenOut: { key: string; name: string }[];
 }
 
 /** An item the owner added in this draft and has not published, with the answers that fill its form again. */
@@ -359,7 +373,30 @@ export interface BrandState {
   look: { id: string; name: string } | null;
 }
 
+/** What a button can go to besides a page (build 13). */
+export interface LinkTargets {
+  spots: Spot[];
+  files: { href: string; name: string }[];
+  booking: boolean;
+  /** The demo's address where try-it mode is on. */
+  demo: string | false;
+}
+
+/** A page on the Menu screen: whether it is in the menu, and whether it can move earlier or later there. */
+export interface MenuPage {
+  path: string;
+  name: string;
+  inMenu: boolean;
+  earlier: boolean;
+  later: boolean;
+}
+
 export interface EditStateData {
+  linkTo?: LinkTargets;
+  /** The sections of this page that take no buttons of their own, each with why. */
+  noButtons?: { block: number; reason: string }[];
+  /** Null where the menu is fixed. */
+  menuPages?: MenuPage[] | null;
   /** The page's editable fields; null when there is no live page file there; absent from a status answer, which never reads the site. A new block's index is "@<id>". For a draft new page, the page's own new blocks. */
   page?: { path: string; blocks: { index: number | string; type: string; fields: EditorField[] }[] } | null;
   /** The page's sections in draft order; null when it has no live page file and is not a draft new page. Absent from a status answer. */
@@ -472,6 +509,8 @@ export interface HistoryData {
 
 export interface EditSaveData {
   count: number;
+  /** The words as they were kept, where the save changed them: a link in them now holds the address of the section it goes to. */
+  value?: string;
 }
 
 /** One closure or day with different hours (build 12, 6.3). `entry` is a SpecialHours, still unchecked. */
@@ -697,6 +736,8 @@ export interface EditApplyData {
   count: number;
   /** The fields the ask actually changed. */
   changed: { pointer: string; label: string }[];
+  /** The page they are on, by the name the owner knows it by; absent when nothing changed. */
+  where?: string;
 }
 
 export interface EditReviewData {
@@ -726,6 +767,9 @@ export interface DraftDeps {
   fixedBrand: boolean;
   /** The site's menu is code (`fixedMenu`): a page's menu name and a new page's menu entry are refused, and the sheet offers neither. */
   fixedMenu: boolean;
+  /** The site has a booking link, and try-it mode is on for its live pages (build 13): two places a button can go. */
+  bookingLink?: boolean;
+  tryIt?: boolean;
   readSite: () => Promise<Snapshot>;
   /** Only the pages and settings (a partial snapshot): enough to say which jobs Quick changes offers. Defaults to `readSite`. */
   readPagesAndSettings?: () => Promise<Snapshot>;
@@ -770,12 +814,12 @@ export interface DraftMethods {
    * `end` goes with an event's `/start`: the day and time it ends, or null for no end. `endsOn` goes with the announcement's words, its
    * last day. Either is saved in the same step. `consent` is the owner's tick for a review's words or name.
    */
-  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown; end?: unknown; endsOn?: unknown; consent?: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
+  editSave(owner: Owner, input: { page: unknown; pointer: unknown; value: unknown; end?: unknown; endsOn?: unknown; consent?: unknown; spot?: unknown; /** Beside the link of a button not published yet: its words, saved with the link as one change. */ label?: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] } | null>>;
   editRevert(owner: Owner, input: { page: unknown; pointer: unknown }): Promise<ToolResult<EditSaveData | null>>;
   /** The ask box's edits: every item is checked and built together, and all are saved or none; `lastAsk` remembers what they replaced. */
-  editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[], options?: { label?: string }): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
+  editApplyAsk(owner: Owner, page: unknown, items: { pointer: string; value: unknown }[]): Promise<ToolResult<EditApplyData | { problems: string[] } | null>>;
   /** A day off or different hours, and the announcement when asked or when no page shows the hours: one step of history (build 12, 6.3). `fromAsk` makes it the last ask, so it can be dropped. */
-  saveClosure(owner: Owner, input: ClosureInput, options?: { fromAsk?: boolean; label?: string }): Promise<ToolResult<ClosureSaveData | { problems: string[] } | null>>;
+  saveClosure(owner: Owner, input: ClosureInput, options?: { fromAsk?: boolean }): Promise<ToolResult<ClosureSaveData | { problems: string[] } | null>>;
   /** What Undo and Redo would do now, in plain words: one read of the draft, no site read (build 9, F1). */
   historyLabels(owner: Owner): Promise<HistoryLabels>;
   /** Undo or Redo the newest step of the draft's history (build 9, F1). `expect` is the stamp (`undoAt` or `redoAt`) of the step the owner saw; another step on top is refused. */
@@ -787,7 +831,7 @@ export interface DraftMethods {
   /** Puts back what the last ask replaced (no build needed: it only restores earlier draft edits). */
   editDropAsk(owner: Owner): Promise<ToolResult<EditSaveData | null>>;
   /** Adds, moves, removes or takes back a section (design S8). `fromAsk` makes it the last ask, so it can be dropped. Nothing is stored unless the whole draft builds. */
-  layoutSave(owner: Owner, input: LayoutInput, options?: { fromAsk?: boolean; label?: string }): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>>;
+  layoutSave(owner: Owner, input: LayoutInput, options?: { fromAsk?: boolean }): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>>;
   /** Starts a new page with a hero whose headline is its name. */
   pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string; first: string } | { problems: string[] } | null>>;
   /** Adds a collection item (`add-doc`: `kind` and `values` from the kind's short form), gives one added in this draft new answers (`change-doc`: `key` and `values`), takes a live one out (`remove-doc`) or takes it back (`restore-doc`): `item` is "<kind>/<slug>". */
@@ -814,7 +858,7 @@ export interface DraftMethods {
    * Runs a plan's steps through `ops` (the same methods a tap uses, over one read of the site) and makes them one step of history and one
    * "last ask". `run` says how many steps landed; with none, the draft and its history are left as they were.
    */
-  planApply<V>(owner: Owner, label: string, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number } | null>>;
+  planApply<V>(owner: Owner, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>): Promise<ToolResult<{ value: V; count: number } | null>>;
   /**
    * Where else on the site the words `value` stand exactly (after trimming): the live pages' text fields as the draft has them, and the
    * business details. `page` and `pointer` name the place being changed, which is left out (build 10, E1). At most SAME_MAX places are
@@ -858,7 +902,7 @@ function deadLinks(problems: readonly string[], pages: ReadonlyMap<string, strin
   if (holders.length === 0 || holders.includes(undefined)) return null;
   const names = [...new Set(holders.map((file) => pages.get(file ?? "")))];
   const many = holders.length > 1;
-  if (names.includes(undefined)) return `This would leave ${many ? "links" : "a link"} on your site leading nowhere. Send this to Huston Logic.`;
+  if (names.includes(undefined)) return `This would leave ${many ? "links" : "a link"} on your site leading nowhere. Send to a person.`;
   const said = names.map((name) => `\u201c${name}\u201d`);
   const where = said.length === 1 ? `the page ${said[0]}` : `the pages ${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}`;
   return `This would leave ${many ? "links" : "a link"} on ${where} leading nowhere. Change ${many ? "those links" : "that link"} first.`;
@@ -972,6 +1016,7 @@ export const META_FIELDS: readonly EditableText[] = [
   { pointer: "/menu/label", kind: "text", label: "Name in the menu", max: MENU_LABEL_MAX, min: 1, required: true },
 ];
 const HREF_MAX = 300;
+const DEMO_HREF = "/?try-it";
 const BUTTON_TEXT = ": button text";
 
 /** A live page's own search text and menu name; the menu name only when the page has a menu entry. */
@@ -1104,7 +1149,7 @@ function normalizeImage(value: Record<string, unknown>, current: unknown): Recor
 }
 
 /** Words are tidied before they are judged and stored; words left exactly as they were stay as they were, however untidy. */
-const tidied = (value: string, current: unknown): string => (value === current ? value : tidyWords(value));
+const tidied = (value: string, current: unknown, lines = false): string => (value === current ? value : tidyWords(value, lines));
 
 /** A day, or a day and a time where the field takes one; null takes an optional one out. */
 function checkDate(field: EditableDate, value: unknown): { ok: true; value: unknown } | { ok: false; problem: string } {
@@ -1114,12 +1159,27 @@ function checkDate(field: EditableDate, value: unknown): { ok: true; value: unkn
   return field.kind === "datetime" && isDayAndTime(value) ? { ok: true, value } : { ok: false, problem: PICK_DAY };
 }
 
-function checkShape(field: EditableField, value: unknown, current: unknown): { ok: true; value: unknown } | { ok: false; problem: string } {
+/** A link written in words whose words say nothing about where it goes, as the content check judges it. */
+const vagueLinks = (text: string): string[] =>
+  tokenize(text, ALL_MARKS).flatMap(function links(token): string[] {
+    if (token.kind === "list") return token.items.flatMap((item) => item.flatMap(links));
+    if (token.kind !== "link") return [];
+    const problem = vagueLinkProblem(token.children.map((child) => ("value" in child ? child.value : "")).join(""), "The link");
+    return problem === null ? [] : [problem];
+  });
+
+/** `judge` is true where the content check holds the field to its marks (a page's section, or a document field that offers a row). */
+function checkShape(field: EditableField, value: unknown, current: unknown, judge = false): { ok: true; value: unknown } | { ok: false; problem: string } {
   if (field.kind === "date" || field.kind === "datetime") return checkDate(field, value);
   const thing = thisThing(field.word ?? field.label);
   if (field.kind === "text") {
     if (typeof value !== "string") return { ok: false, problem: `${thing} only take${thing.startsWith("These") ? "" : "s"} words.` };
-    const words = field.pointer.endsWith("/href") ? value : tidied(value, current);
+    // A long text keeps its new lines and lists; every other line is one line.
+    const words = field.pointer.endsWith("/href") ? value : tidied(value, current, field.format?.includes("newline") === true);
+    if (judge && words !== current) {
+      const problems = [...markProblems(words, field.format ?? [], () => null), ...vagueLinks(words)];
+      if (problems.length > 0) return { ok: false, problem: problems.join(" ") };
+    }
     // An optional line may be emptied (the editor then removes it); a required one keeps some text.
     if (field.required && words.trim() === "") return { ok: false, problem: EMPTY_LINE };
     return { ok: true, value: words.trim() === "" ? "" : words };
@@ -1157,8 +1217,8 @@ function addedItemField(
   if (!draft || at === -1 || !isObject(block) || !isObject(block.content) || !fieldItem || fieldItem.added !== item.added) return null;
   const definition = registry.find((entry) => entry.type === block.type);
   const spec = definition ? listSpecs(definition).find((entry) => entry.pointer === item.list) : undefined;
-  const liveList = spec ? block.content[spec.name] : undefined;
-  if (!spec || !Array.isArray(liveList)) return null;
+  const liveList = spec && definition ? liveListOf(definition, spec, block.content) : undefined;
+  if (!spec || !liveList) return null;
   const added = draft.added[at];
   const place = liveList.length - draft.removed.length + at + 1;
   const field = addedFields(spec, added.id, place, added.content).find((entry) => entry.pointer === `${item.list}/@${added.id}${fieldItem.rest}`);
@@ -1201,11 +1261,12 @@ function checkedText(field: EditableText, value: unknown, current: unknown): Loc
 }
 
 /** A block's or a document's own field: its shape, and for words their length, in the owner's words, before the build runs. The words are kept as typed. */
-function checkedField(field: EditableField, value: unknown, current: unknown): Located {
-  const shaped = checkShape(field, value, current);
+function checkedField(field: EditableField, value: unknown, current: unknown, judge = false): Located {
+  const shaped = checkShape(field, value, current, judge);
   if (!shaped.ok) return { ok: false, problem: shaped.problem };
   if (field.kind === "text" && typeof shaped.value === "string") {
-    const long = tooLong(field.word ?? field.label, shaped.value.length, field.max);
+    // The limit counts the words a visitor reads, as the content check does.
+    const long = tooLong(field.word ?? field.label, visibleLength(shaped.value, field.format ?? []), field.max);
     if (long !== null) return { ok: false, problem: long };
   }
   // An optional day that is not there yet has no value to go back to; null is what a stored draft can hold.
@@ -1599,7 +1660,7 @@ function locateDocField({ snapshot, page, pointer, value, edits }: Asked): Locat
   if (found.kind === "body") return locateBody(found, value, current);
   // A piece's name and description are judged against their limits here, in the owner's words, and kept without the spaces around them.
   if (isPieceTarget(page) && found.kind === "text") return checkedText(found, value, current);
-  const checked = checkedField(found, value, current);
+  const checked = checkedField(found, value, current, found.kind === "text" && found.format !== undefined);
   return checked.ok && endsTooSoon(page, pointer, checked.value, doc, edits) ? { ok: false, problem: END_TOO_SOON } : checked;
 }
 
@@ -1626,7 +1687,7 @@ export const POINTER_FAMILIES = {
     takes: () => true,
     find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => {
       const where = pageField(registry, snapshot, page, pointer, layouts, lists);
-      return where && checkedField(where.field, value, where.current);
+      return where && checkedField(where.field, value, where.current, true);
     },
   },
 } satisfies Record<string, PointerFamily>;
@@ -1716,10 +1777,13 @@ const isLive = (edit: Edit, content: Content): boolean => editIsLive(edit, conte
 /** The owner's count: live edits, sections, pages, and each item added or taken out of a list. */
 const changesIn = (content: Content): number => {
   const covered = coveredBy(content.look, content.edits).length;
+  // A section's new address is part of the link that goes to it, and the menu's new order is one change however many pages it moves.
+  const counted = content.edits.filter((edit) => !isSpotEdit(edit) && edit.pointer !== MENU_ORDER);
+  const reordered = content.edits.some((edit) => edit.pointer === MENU_ORDER) ? 1 : 0;
   // The edits a look covers count as one change.
   // What was saved together in one step is one change.
   const parts = partsOf(content.edits);
-  return countChanges(content.edits.filter((edit) => listEditIsLive(edit, listsOf(content)) && !parts.has(edit)), content.layouts, content.pages) + countListChanges(listsOf(content), content.layouts, (page) => has(content.pages, page)) + countItemChanges(content.items ?? {}) - Math.max(0, covered - 1);
+  return reordered + countChanges(counted.filter((edit) => listEditIsLive(edit, listsOf(content)) && !parts.has(edit)), content.layouts, content.pages) + countListChanges(listsOf(content), content.layouts, (page) => has(content.pages, page)) + countItemChanges(content.items ?? {}) - Math.max(0, covered - 1);
 };
 
 const summaryFor = (content: Content): string => {
@@ -1945,6 +2009,7 @@ function editText(kept: Edit, today: string, item = ""): string {
   const edit = { ...kept, label: byItsWords(kept.label, item) };
   const value = edit.value;
   if (isPageTarget(edit.page) && HIDDEN_RE.test(edit.pointer)) return value === true ? `Hid ${edit.label}` : `Showed again ${edit.label}`;
+  if (edit.pointer === MENU) return isObject(value) ? `Put in the menu: ${quote(String(value.label))}` : "Taken out of the menu";
   if (edit.page === NOTICE_KEY) {
     if (edit.pointer === "/endsOn") return typeof value === "string" ? `Announcement: shows until ${shortDate(value, today)}` : "Announcement: no last day";
     return value === "" ? "Announcement taken down" : `Announcement: ${quote(value)}`;
@@ -2171,7 +2236,15 @@ function build(deps: DraftDeps): Built {
     return parseDraft(await kv.get(await keyFor(owner), "json"));
   }
 
+  /** A section's new address goes once no link in the draft goes there any more. */
+  function dropUnusedSpots(draft: Draft): void {
+    if (!draft.edits.some(isSpotEdit)) return;
+    const rest = JSON.stringify([draft.edits.filter((edit) => !isSpotEdit(edit)), draft.lists, draft.layouts, draft.pages, draft.items]);
+    draft.edits = draft.edits.filter((edit) => !isSpotEdit(edit) || [JSON.stringify(`${edit.page}#${String(edit.value)}`), `](${edit.page}#${String(edit.value)})`].some((link) => rest.includes(link)));
+  }
+
   async function write(owner: Owner, draft: Draft): Promise<void> {
+    dropUnusedSpots(draft);
     const key = await keyFor(owner);
     const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0 && Object.keys(draft.lists).length === 0 && Object.keys(draft.items).length === 0 && draft.look === undefined;
     if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined && draft.top === undefined) await kv.delete(key);
@@ -2196,7 +2269,9 @@ function build(deps: DraftDeps): Built {
     if (open && (held.state === "unknown" || (seen.published.stuck === true) === stuck)) return { draft: seen, done: null };
     const closed = held?.state === "stopped";
     const stored = closed ? await kv.get(await pendingKeyFor(owner), "json") : null;
-    const pending = isObject(stored) && stored.change === change ? stored : null;
+    // A change published before `editpending` was written has only the edits the draft holds: they come back like any others.
+    const heldEdits = seen.published.edits;
+    const pending = isObject(stored) && stored.change === change ? stored : closed && heldEdits.length > 0 ? { change, draft: { edits: heldEdits } } : null;
     const kept = pending ? parseDraft(pending.draft) : null;
 
     let draft = await load(owner);
@@ -2213,7 +2288,8 @@ function build(deps: DraftDeps): Built {
       return { draft, done: null };
     }
     const now = (deps.now?.() ?? new Date()).getTime();
-    if (typeof pending?.restored === "string" && now - Date.parse(pending.restored) < RESTORE_SETTLES_MS) return { draft, done: null, waits: true };
+    const restoredAt: unknown = pending !== null && "restored" in pending ? pending.restored : undefined;
+    if (typeof restoredAt === "string" && now - Date.parse(restoredAt) < RESTORE_SETTLES_MS) return { draft, done: null, waits: true };
     delete draft.published;
     if (!closed) {
       await write(owner, draft);
@@ -2279,7 +2355,8 @@ function build(deps: DraftDeps): Built {
         const named = parseListKey(key);
         const block = named ? livePage(snapshot, page)?.blocks[named.block] : undefined;
         const now = named && isObject(block) && isObject(block.content) ? block.content[named.pointer.slice(1)] : undefined;
-        if (!Array.isArray(now) || !deepEqual(now, list.base)) problems.push(`A list on ${page} has changed since you started changing it. Open Your changes, tap Discard all changes, and start again.`);
+        const same = now === undefined && list.base.length === 0 && named?.pointer === `/${BUTTON_LIST}`;
+        if (!same && (!Array.isArray(now) || !deepEqual(now, list.base))) problems.push(`A list on ${page} has changed since you started changing it. Open Your changes, tap Discard all changes, and start again.`);
       }
     }
     for (const page of Object.keys(draft.layouts)) {
@@ -2312,17 +2389,21 @@ function build(deps: DraftDeps): Built {
    */
   async function problemsWith(owner: Owner, snapshot: Snapshot, content: Content, detail = false): Promise<string[] | null> {
     const operations = operationsFor(content, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
-    if (operations.length > MAX_OPERATIONS || pagesOf(operations).size > MAX_PAGES) {
+    const past = (ops: readonly unknown[]): boolean => ops.length > MAX_OPERATIONS || pagesOf(ops).size > MAX_PAGES || itemsNamed(ops).size > MAX_ITEMS;
+    if (past(operations)) {
       // A draft already past a cap (changes put back on newer ones) must be able to shrink: taking back is never refused for it.
       // Review checks what is left.
       const held = operationsFor(await load(owner), firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
-      if ((held.length > MAX_OPERATIONS || pagesOf(held).size > MAX_PAGES) && operations.length < held.length) return null;
+      if (past(held) && operations.length < held.length) return null;
     }
     if (operations.length > MAX_OPERATIONS) {
       return [`You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`];
     }
     if (pagesOf(operations).size > MAX_PAGES) {
       return [`One publish can change at most ${MAX_PAGES} pages, counting new pages. Publish these first, then change the next page.`];
+    }
+    if (itemsNamed(operations).size > MAX_ITEMS) {
+      return [`One publish can change at most ${MAX_ITEMS} items, such as posts, events and people. Publish these first, then make this change.`];
     }
     if (operations.length === 0) return null;
     const files = newFiles(operations, snapshot.items);
@@ -2334,7 +2415,8 @@ function build(deps: DraftDeps): Built {
 
   /** What the owner-worded rules read: the site with the draft on it. The upload inbox is read only for a photo that comes from it. */
   async function ruleSite(snapshot: Snapshot, draft: Draft, target: string, value: unknown): Promise<RuleSite> {
-    const uploads = isObject(value) && typeof value.src === "string" && UPLOAD_SRC_RE.test(value.src) ? await deps.uploadList() : null;
+    const ref = typeof value === "string" ? value : isObject(value) && typeof value.src === "string" ? value.src : "";
+    const uploads = UPLOAD_SRC_RE.test(ref) || ref.includes("](upload:") ? await deps.uploadList() : null;
     const edits = heldAndDraft(draft);
     const wordsOf = (key: string, json: unknown): SeoEntry => {
       const now = withDraftEdits({ title: valueAt(json, "/title"), description: valueAt(json, "/description") }, key, edits.filter((edit) => edit.pointer === "/title" || edit.pointer === "/description"));
@@ -2349,6 +2431,19 @@ function build(deps: DraftDeps): Built {
         ...[...snapshot.items].filter(([key, json]) => key.startsWith("posts/") && `item:${key}` !== target && isObject(json) && json.status === "live").map(([key, json]) => wordsOf(`item:${key}`, json)),
       ],
       uploadName: (src) => uploads?.find((upload) => `upload:${upload.id}` === src)?.name,
+      links: {
+        hasFile: (href) => snapshot.files.has(href),
+        uploadKind: (href) => {
+          const found = uploads?.find((upload) => `upload:${upload.id}` === href);
+          return found ? (found.kind === "pdf" ? "pdf" : "photo") : undefined;
+        },
+        hasSpot: (path, anchor) => {
+          const page = pageLike(snapshot, draft, path);
+          return page !== null && anchorsOn(page, registry, edits).has(anchor);
+        },
+        booking: deps.bookingLink !== false,
+        demo: deps.tryIt === true,
+      },
     };
   }
 
@@ -2389,16 +2484,18 @@ function build(deps: DraftDeps): Built {
   const catalogPathOf = catalogPathIn;
 
   /** The sections of a live page that show a collection, and what the owner may add in each. */
-  function collectionViews(blocks: unknown[], draft: Draft, path: string): CollectionView[] {
+  function collectionViews(blocks: unknown[], draft: Draft, path: string, items: Snapshot["items"]): CollectionView[] {
     const out: CollectionView[] = [];
-    const takenOut = (kind: string): string[] => Object.entries(draft.items).filter(([key, entry]) => key.startsWith(`${kind}/`) && !isAdded(entry)).map(([key]) => key);
+    const takenOut = (kind: string): string[] => Object.entries(draft.items).filter(([key, entry]) => key.startsWith(`${kind}/`) && !isAdded(entry) && !(isStatusChange(entry) && entry.status === "live")).map(([key]) => key);
     const push = (block: number | string, kind: string | undefined): void => {
       if (kind === undefined) return;
       const word = ITEM_WORD[kind];
       if (word === undefined) return;
       const form = addFormFor(kind, deps);
       const why = draft.published ? publishingWhy(draft) : kind === "testimonials" && !form ? TESTIMONIAL_WHY : undefined;
-      out.push({ block, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), fields: form && why === undefined ? form.fields : [] });
+      // Taken out in an earlier publish, each by its name (never a review's words).
+      const taken = [...items].flatMap(([key, json]) => (key.startsWith(`${kind}/`) && !isShippedExample(key) && isObject(json) && json.status === "archived" && draft.items[key] === undefined ? [{ key, name: nameOfItem(json) ?? key.slice(kind.length + 1) }] : [])).sort((a, b) => a.name.localeCompare(b.name));
+      out.push({ block, kind, word, canAdd: form !== undefined && why === undefined, ...(why ? { why } : {}), out: takenOut(kind), takenOut: taken, fields: form && why === undefined ? form.fields : [] });
     };
     blocks.forEach((block, index) => push(index, isObject(block) ? registry.find((entry) => entry.type === block.type)?.collection : undefined));
     // A section the owner added (on a live page or a new one) that lists a collection takes new items too.
@@ -2546,6 +2643,37 @@ function build(deps: DraftDeps): Built {
   }
 
   /** Whether a live page shows the opening hours once the draft is live: the site has hours, and a section that draws them is on a page (kept, added or shown again) and not hidden. */
+  /** What **Where it goes** can offer besides the pages: the sections of each, the site's PDFs, the booking link and the demo. */
+  function linkTargets(snapshot: Snapshot, draft: Draft): LinkTargets {
+    const edits = heldAndDraft(draft);
+    return {
+      spots: listPages(snapshot.pages.values()).flatMap((entry) => {
+        const page = pageLike(snapshot, draft, entry.path);
+        return page ? spotsOf(page, registry, edits) : [];
+      }),
+      files: [...snapshot.files].sort().map((href) => ({ href, name: href.slice("/files/".length) })),
+      booking: deps.bookingLink !== false,
+      demo: deps.tryIt === true ? DEMO_HREF : false,
+    };
+  }
+
+  /** Every live page for the Menu screen: those in the menu in their order, then the rest by name. */
+  function menuPages(snapshot: Snapshot, draft: Draft): MenuPage[] {
+    const listed = listPages(snapshot.pages.values());
+    const edits = heldAndDraft(draft);
+    const inOrder = menuInOrder(listed.map((entry) => [entry.path, snapshot.pages.get(entry.path)] as const), edits);
+    const names = new Map(listed.map((entry) => [entry.path, entry.name]));
+    const rest = listed.filter((entry) => !inOrder.some((item) => item.path === entry.path)).sort((a, b) => a.name.localeCompare(b.name));
+    const shares = (from: number, step: number): boolean => {
+      for (let at = from + step; at >= 0 && at < inOrder.length; at += step) if (inOrder[at].places.some((place) => inOrder[from].places.includes(place))) return true;
+      return false;
+    };
+    return [
+      ...inOrder.map((entry, at) => ({ path: entry.path, name: entry.label, inMenu: true, earlier: shares(at, -1), later: shares(at, 1) })),
+      ...rest.map((entry) => ({ path: entry.path, name: names.get(entry.path) ?? entry.path, inMenu: false, earlier: false, later: false })),
+    ];
+  }
+
   function showsHours(snapshot: Snapshot, draft: Draft): boolean {
     const edits = heldAndDraft(draft);
     if (!isObject(valueAt(withDraftEdits(rootOf(snapshot, BUSINESS_KEY), BUSINESS_KEY, edits), "/hours"))) return false;
@@ -2584,15 +2712,32 @@ function build(deps: DraftDeps): Built {
       const block = livePage(snapshot, page)?.blocks[action.block];
       const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
       const spec: ListSpec | undefined = definition ? listSpecs(definition).find((entry) => entry.pointer === action.list) : undefined;
-      const liveList = isObject(block) && isObject(block.content) && spec ? block.content[spec.name] : undefined;
-      if (!definition || !spec || !Array.isArray(liveList)) return problemsOf(["That list can't be changed here."]);
+      const liveList = isObject(block) && definition && spec ? liveListOf(definition, spec, block.content) : undefined;
+      if (!definition || !spec || !liveList) return problemsOf(["That list can't be changed here."]);
       if ((own(draft.layouts, page) ?? []).some((entry) => !isNewEntry(entry) && entry.from === action.block && entry.removed === true)) return problemsOf(["Take that section back first."]);
 
       const current = listDraftFor(draft.lists, page, action.block, action.list);
       const shown = shownItems(liveList, current, page, action.block, action.list, draft.edits);
       const example = isObject(definition.example) ? definition.example[spec.name] : undefined;
-      let result = applyListAction(current, action, spec, liveList, shown, example);
+      // A new button's place: a spot on a page gives that section an address, in the same step.
+      let asked: ListAction = action;
+      if (action.action === "add-item" && isButtonRow(spec) && isObject(action.content) && isObject(action.content.action) && "spot" in action.content.action) {
+        const { spot, ...rest } = action.content.action;
+        const made = spotHref(snapshot, draft, spot);
+        if (!made.ok) return problemsOf([made.problem]);
+        draft.edits = made.edits;
+        asked = { ...action, content: { action: { ...rest, href: made.href } } };
+      }
+      let result = applyListAction(current, asked, spec, liveList, shown, example);
       if (!result.ok) return problemsOf([result.problem]);
+      if (asked.action === "add-item" && isButtonRow(spec)) {
+        const made = result.draft?.added[result.draft.added.length - 1]?.content;
+        const href = valueAt(made, "/action/href");
+        if (typeof href === "string") {
+          const no = linkRefusal(href, await ruleSite(snapshot, draft, page, href));
+          if (no !== null) return problemsOf([no]);
+        }
+      }
 
       // A batch is cut to what one publish can carry: the first that fit go in, as with the list's own room.
       let why: "list" | "files" | undefined;
@@ -2633,6 +2778,116 @@ function build(deps: DraftDeps): Built {
       };
       return { text: countText(draft), data: { count: countOf(draft), layout, list, ...(result.id === undefined ? {} : { id: result.id }), ...counts } };
     }, { problems: [GITHUB_DOWN] });
+  }
+
+  /** The collections that have something to show once the draft is live. */
+  function kindsShown(snapshot: Snapshot, draft: Draft): Set<string> {
+    const kinds = new Set([...snapshot.items].flatMap(([key, item]) => (isObject(item) && item.status === "live" && draft.items[key] === undefined ? [key.split("/")[0]] : [])));
+    for (const [key, entry] of Object.entries(draft.items)) if (isAdded(entry) ? entry.status !== "draft" : isStatusChange(entry) && entry.status === "live") kinds.add(key.split("/")[0]);
+    return kinds;
+  }
+
+  /** A page as the spots read it: its sections, without those the draft takes out or hides and those a page built today leaves out. */
+  function pageLike(snapshot: Snapshot, draft: Draft, path: string): PageLike | null {
+    const live = livePage(snapshot, path);
+    if (!live) return null;
+    const edits = heldAndDraft(draft);
+    const gone = new Set<number>((own(draft.layouts, path) ?? []).flatMap((entry) => (!isNewEntry(entry) && entry.removed === true ? [entry.from] : [])));
+    const kinds = kindsShown(snapshot, draft);
+    live.blocks.forEach((block, index) => {
+      if (!isObject(block) || typeof block.type !== "string") return;
+      const definition = registry.find((entry) => entry.type === block.type);
+      const typed = (pointer: string, was: unknown): unknown => {
+        const edit = edits.filter((entry) => entry.page === path && entry.pointer === pointer).pop();
+        return edit ? edit.value : was;
+      };
+      const ends = definition?.endsOn;
+      const content = ends !== undefined && isObject(block.content) ? { ...block.content, [ends]: typed(`/blocks/${index}/content/${ends}`, block.content[ends]) } : block.content;
+      if (sectionIsOut({ type: block.type, hidden: typed(`/blocks/${index}/hidden`, block.hidden), content }, definition, todayNow(), (kind) => kinds.has(kind))) gone.add(index);
+    });
+    return { path, blocks: live.blocks, gone };
+  }
+
+  const spotIn = (spot: unknown): { page: string; block: number } | null => (isObject(spot) && typeof spot.page === "string" && PAGE_PATH_RE.test(spot.page) && typeof spot.block === "number" ? { page: spot.page, block: spot.block } : null);
+
+  /** The link to a section of a page, and the draft's edits with that section's new address when it had none. An address is never renamed. */
+  function spotHref(snapshot: Snapshot, draft: Draft, spot: unknown): { ok: true; href: string; edits: Edit[] } | { ok: false; problem: string } {
+    const named = spotIn(spot);
+    const page = named ? pageLike(snapshot, draft, named.page) : null;
+    const edits = heldAndDraft(draft);
+    const found = page && named ? spotsOf(page, registry, edits).find((entry) => entry.block === named.block) : undefined;
+    if (!page || !found) return { ok: false, problem: RULE_WORDS.noSpot };
+    // An address that is still on its way to the site, in a change being published: a link to it has to wait for it.
+    const block = page.blocks[found.block];
+    const settled = (isObject(block) && (typeof block.anchor === "string" || registry.find((entry) => entry.type === block.type)?.fixedAnchor !== undefined)) || draft.edits.some((edit) => edit.page === found.page && edit.pointer === `/blocks/${found.block}/anchor`);
+    if (found.anchor !== null && !settled) return { ok: false, problem: draft.published?.stuck === true ? WAITING_LINE : SPOT_ON_ITS_WAY };
+    if (found.anchor !== null) return { ok: true, href: `${found.page}#${found.anchor}`, edits: draft.edits };
+    const anchor = newAnchor(found.heading, anchorsOn(page, registry, edits));
+    return { ok: true, href: `${found.page}#${anchor}`, edits: [...draft.edits, { page: found.page, pointer: `/blocks/${found.block}/anchor`, value: anchor, before: null, label: "Spot" }] };
+  }
+
+  /** How many of the draft's new pages go in the menu: each shows at the top of the site too. */
+  const newInMenu = (draft: Draft): number => Object.values(draft.pages).filter((entry) => entry.menu).length;
+
+  /** The menu's own changes (build 13): a page in or out, one place earlier or later, and the name of a page only this draft put in. Null when the plain edit path takes it. */
+  async function menuSave(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown): Promise<ToolResult<EditSaveData | { problems: string[] }> | null> {
+    const pending = draft.edits.find((edit) => edit.page === page && edit.pointer === MENU);
+    if (pointer === MENU_LABEL && !(pending && isObject(pending.value))) return null;
+    if (pointer === MENU && value !== null && !(isObject(value) && typeof value.label === "string")) return problemsOf([CANNOT]);
+    if (deps.fixedMenu) return problemsOf([MENU_FIXED_MESSAGE]);
+    if (draft.published) return problemsOf([publishingWhy(draft)]);
+    const stale = staleProblems(snapshot, draft);
+    if (stale.length > 0) return problemsOf(stale);
+    if (!livePage(snapshot, page)) return problemsOf(["That page can't be changed here."]);
+    const file = snapshot.pages.get(page);
+    const all = listPages(snapshot.pages.values()).map((entry) => [entry.path, snapshot.pages.get(entry.path)] as const);
+    const now = menuInOrder(all, draft.edits);
+    const live = (path: string): MenuEntry | null => menuOf(path, snapshot.pages.get(path), []);
+    let edits = draft.edits.slice();
+    const put = (path: string, at: string, next: unknown, before: unknown): void => {
+      const old = edits.findIndex((edit) => edit.page === path && edit.pointer === at);
+      const edit: Edit = { page: path, pointer: at, value: next, before: old === -1 ? before : edits[old].before, label: at === MENU_ORDER ? "Menu order" : "Menu" };
+      if (deepEqual(edit.value, edit.before)) { if (old !== -1) edits.splice(old, 1); }
+      else if (old === -1) edits.push(edit);
+      else edits.splice(old, 1, edit);
+    };
+    const change = (path: string, fields: Partial<MenuEntry>): void => {
+      const added = edits.find((edit) => edit.page === path && edit.pointer === MENU);
+      if (added && isObject(added.value)) put(path, MENU, { ...added.value, ...fields }, live(path));
+      else if (fields.order !== undefined) put(path, MENU_ORDER, fields.order, live(path)?.order);
+    };
+    if (pointer === MENU && value === null) {
+      edits = edits.filter((edit) => !(edit.page === page && isMenuPointer(edit.pointer)));
+      if (live(page) !== null) edits.push({ page, pointer: MENU, value: null, before: isObject(file) ? file.menu : null, label: "Menu" });
+    } else if (pointer === MENU) {
+      if (menuOf(page, file, draft.edits) !== null) return { text: countText(draft), data: { count: countOf(draft) } };
+      // A page's own entry comes back as it was: one that shows only in the footer takes no room at the top.
+      const own = live(page);
+      const made = newMenuEntry(isObject(value) ? value.label : undefined, own !== null && !own.places.includes("header") ? [] : now, own !== null && !own.places.includes("header") ? 0 : newInMenu(draft));
+      if (!made.ok) return problemsOf([made.problem]);
+      edits = edits.filter((edit) => !(edit.page === page && isMenuPointer(edit.pointer)));
+      // Taken out in this draft and put back: the page's own entry returns.
+      if (live(page) === null) edits.push({ page, pointer: MENU, value: made.entry, before: null, label: "Menu" });
+      else if (live(page)?.label !== made.entry.label) edits.push({ page, pointer: MENU_LABEL, value: made.entry.label, before: live(page)?.label, label: "Name in the menu" });
+    } else if (pointer === MENU_ORDER) {
+      if (value !== "earlier" && value !== "later") return problemsOf([CANNOT]);
+      const others = pagesOf(operationsFor({ edits: draft.edits.filter((edit) => edit.pointer !== MENU_ORDER), layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items: draft.items }));
+      const made = moveOrder(now, page, value, { live: (path) => live(path)?.order ?? null, touched: others, room: MAX_PAGES - others.size });
+      if (!made.ok) return problemsOf([made.problem]);
+      for (const [path, order] of made.orders) change(path, { order });
+    } else {
+      const label = typeof value === "string" ? value.trim() : "";
+      const made = newMenuEntry(label, []);
+      if (!made.ok) return problemsOf([made.problem]);
+      change(page, { label });
+    }
+    const problems = await problemsWith(owner, snapshot, { edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items: draft.items, look: draft.look });
+    if (problems) return problemsOf(problems);
+    await dropReview(draft);
+    forgetAsk(draft, page, pointer);
+    draft.edits = edits;
+    await write(owner, draft);
+    return { text: countText(draft), data: { count: countOf(draft) } };
   }
 
   /** Tries a look (build 8, L3): its five brand edits go through `locate`, `withEdit` and the whole-draft build like any other edit. */
@@ -2740,7 +2995,7 @@ function build(deps: DraftDeps): Built {
       if (refused) return fail(refused.problems.join("\n"), { problems: refused.problems, ...(refused.nearest !== undefined ? { nearest: refused.nearest } : {}) });
     }
 
-    const rule = ruleRefusal({ target: page, pointer, field: located.field, value: located.value }, await ruleSite(snapshot, draft, page, located.value));
+    const rule = ruleRefusal({ target: page, pointer, field: located.field, value: located.value, current: located.current }, await ruleSite(snapshot, draft, page, located.value));
     if (rule !== null) return problemsOf([rule]);
     const stale = staleProblems(snapshot, draft);
     if (stale.length > 0) return problemsOf(stale);
@@ -2826,7 +3081,7 @@ function build(deps: DraftDeps): Built {
       return spec && isObject(block) ? firstWords(spec, valueAt(block.content, `${list}/${index}`)) : "";
     };
     for (const edit of draft.edits) {
-      if (!isLive(edit, draft) || covered.includes(edit) || partOf.has(edit)) continue;
+      if (!isLive(edit, draft) || covered.includes(edit) || partOf.has(edit) || isSpotEdit(edit) || edit.pointer === MENU_ORDER) continue;
       const parts = edit.pointer === "/body" && !isPageTarget(edit.page) ? ownerBodyChanges(edit.before, edit.value, makeCtx()) : draft.edits.filter((part) => partOf.get(part) === edit).map((part) => partLine(part, todayNow()));
       const onPage = isPageTarget(edit.page);
       const target = onPage ? edit.pointer : `${edit.page}${edit.pointer}`;
@@ -2838,6 +3093,8 @@ function build(deps: DraftDeps): Built {
       const was = wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, todayNow()) : edit.before, edit.value);
       add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
+    const reordered = draft.edits.find((edit) => edit.pointer === MENU_ORDER);
+    if (reordered) add({ id: "menu-order", text: "The order of your menu", where: "Menu", href: reordered.page, target: null, near: "menu", back: { route: "revert", body: { page: reordered.page, pointer: MENU_ORDER } } });
     if (draft.look && covered.length > 0) add({ id: "look", text: `Look: ${draft.look.name}`, where: where(BRAND_TARGET), href: null, target: null, note: EVERY_PAGE_NOTE, back: { route: "revert", body: { page: BRAND_TARGET, pointer: "/look" } } });
     for (const [path, info] of Object.entries(draft.pages)) add({ id: `p:${path}`, text: `New page: ${info.name}`, where: info.name, href: path, target: null, near: "page", back: { route: "page/drop", body: { path } } });
     for (const [page, entries] of Object.entries(draft.layouts)) {
@@ -2884,7 +3141,7 @@ function build(deps: DraftDeps): Built {
       const base = { id: `i:${key}`, where: upperFirst(named.kind), ...place(`item:${key}`, ""), target: `item:${key}` };
       const links = isAdded(entry) && named.kind === "posts" ? newPostLinks(entry.added.body) : [];
       if (isAdded(entry)) add({ ...base, ...(links.length === 0 ? {} : { parts: links }), text: `${named.kind === "posts" ? "New post" : `Added ${word}`}: ${name ?? named.slug}${entry.status === "draft" ? " (not shown yet)" : ""}`, back: { route: "layout", body: { page: "/", action: "remove-doc", item: key } } });
-      else if (isStatusChange(entry)) add({ ...base, text: entry.status === "live" ? `Showed ${word} again: ${name ?? named.slug}` : `Hid ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "restore-doc", item: key } } });
+      else if (isStatusChange(entry)) add({ ...base, text: entry.status === "live" ? `${named.kind === "catalog" ? `Showed ${word} again` : `Put back ${word}`}: ${name ?? named.slug}` : `Hid ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "restore-doc", item: key } } });
       else add({ ...base, text: `Took out ${word}: ${name ?? named.slug}`, back: { route: "layout", body: { page: "/", action: "restore-doc", item: key } } });
     }
     return rows.reverse().sort((a, b) => b.at - a.at);
@@ -2958,6 +3215,28 @@ function build(deps: DraftDeps): Built {
     return result;
   }
 
+  /** The words and the place of a button that is not published yet, from its one screen: both land as one step, or neither does. */
+  async function saveNewButton(owner: Owner, { label, ...link }: Parameters<DraftMethods["editSave"]>[1]): ReturnType<DraftMethods["editSave"]> {
+    const pointer = typeof link.pointer === "string" ? link.pointer : "";
+    if (!NEW_BUTTON_LINK_RE.test(pointer)) return problemsOf(["Say which button to change."]);
+    return guarded<EditSaveData | { problems: string[] }>(async () => {
+      const names = namesFor(await deps.readSite(), await load(owner));
+      let problems: string[] = [];
+      const done = await applyAsOne(owner, `button on ${whereWords(pageOf(link.page), names)}`, async (ops) => {
+        for (const step of [{ page: link.page, pointer: pointer.replace(/href$/, "label"), value: label }, link]) {
+          const saved = await ops.editSave(owner, step);
+          if (!saved.isError) continue;
+          problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
+          return { landed: 0, value: null };
+        }
+        return { landed: 1, value: null };
+      }, false);
+      if (done.isError) return problemsOf([done.text]);
+      if (problems.length > 0) return problemsOf(problems);
+      return { text: done.text, data: { count: done.data?.count ?? 0 } };
+    }, { problems: [GITHUB_DOWN] });
+  }
+
   const pageOf = (value: unknown): string => (typeof value === "string" ? value : "/");
   const edited = (draft: Draft, page: string, pointer: string): Edit | undefined => draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
 
@@ -2967,6 +3246,8 @@ function build(deps: DraftDeps): Built {
       const label = (edited(after, page, pointer) ?? edited(before, page, pointer))?.label ?? "section";
       return value === true ? `hid ${label} on ${whereWords(page, names)}` : `showed ${label} again on ${whereWords(page, names)}`;
     }
+    if (isPageTarget(page) && pointer === MENU) return isObject(value) ? `put ${whereWords(page, names)} in the menu` : `took ${whereWords(page, names)} out of the menu`;
+    if (isPageTarget(page) && pointer === MENU_ORDER) return "the order of your menu";
     if (page === BRAND_TARGET && pointer === "/look") return after.look ? `look ${after.look.name}` : "your look";
     const addedPiece = isCatalogKey(page) ? after.items[page.slice("item:".length)] : undefined;
     if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? pointer.slice(1)} of ${String(addedPiece.added.name ?? "the new piece")}`;
@@ -2978,6 +3259,16 @@ function build(deps: DraftDeps): Built {
     if (page === VOICE_KEY) return "your voice";
     if (page === BRAND_TARGET) return `your ${label}`;
     return `${label} on ${whereWords(page, names)}`;
+  }
+
+  /** What a plan's one step of history is called: its one change by name where it was a text or photo, else how many landed. */
+  function planLabel(before: Draft, after: Draft, landed: number, snapshot: Snapshot): string {
+    const was = rowSigs(before);
+    const now = rowSigs(after);
+    const changed = [...new Set([...was.keys(), ...now.keys()])].filter((id) => was.get(id) !== now.get(id));
+    const only = changed.length === 1 ? /^e:([^|]*)\|(.*)$/.exec(changed[0] ?? "") : null;
+    const value = only ? edited(after, only[1] ?? "", only[2] ?? "")?.value : undefined;
+    return askStepLabel(landed, only ? editLabel(before, after, only[1] ?? "", only[2] ?? "", namesFor(snapshot, after), value) : "");
   }
 
   function layoutLabel(input: LayoutInput, data: unknown, names: ReadonlyMap<string, string>): string {
@@ -3045,7 +3336,7 @@ function build(deps: DraftDeps): Built {
       else delete draft.top;
       await write(owner, draft);
       await saveHistory(owner, kept);
-      return { text: `${action === "undo" ? "Undid" : "Redid"}: ${step.label}.`, data: { count: countOf(draft), label: step.label, history: nextLabels(draft.top) } };
+      return { text: stepSentence(action === "undo" ? "Undid" : "Redid", step.label), data: { count: countOf(draft), label: step.label, history: nextLabels(draft.top) } };
     }, { problems: [GITHUB_DOWN] });
   }
 
@@ -3270,7 +3561,13 @@ function build(deps: DraftDeps): Built {
                 showsHours: showsHours(snapshot, draft),
                 google: googleProfile(businessNow),
                 jobs: jobsOf(snapshot).list,
-                collections: collectionViews(found?.blocks ?? [], draft, path ?? ""),
+                collections: collectionViews(found?.blocks ?? [], draft, path ?? "", snapshot.items),
+                linkTo: linkTargets(snapshot, draft),
+                noButtons: (found?.blocks ?? []).flatMap((block, index) => {
+                  const rule = isObject(block) ? registry.find((entry) => entry.type === block.type)?.buttons : undefined;
+                  return typeof rule === "object" ? [{ block: index, reason: rule.none }] : [];
+                }),
+                menuPages: deps.fixedMenu ? null : menuPages(snapshot, draft),
                 items: addedItems(draft),
                 lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads: withUsage(uploads, snapshot, draft),
@@ -3307,6 +3604,21 @@ function build(deps: DraftDeps): Built {
         const draft = await load(owner);
         if (page === BRAND_TARGET && deps.fixedBrand) return problemsOf([BRAND_FIXED_MESSAGE]);
         if (page === BRAND_TARGET && pointer === "/look") return lookSave(owner, snapshot, draft, value);
+        if (isPageTarget(page) && isMenuPointer(pointer)) {
+          const menu = await menuSave(owner, snapshot, draft, page, pointer, value);
+          if (menu !== null) return menu;
+        }
+        // A spot on a page, for a button or for a link inside words: the link and, when the section has none, its new address, as one step.
+        const found = spotIn(input.spot);
+        if (input.spot !== undefined && isPageTarget(page) && (pointer.endsWith("/href") || (found !== null && typeof value === "string"))) {
+          const made = spotHref(snapshot, draft, input.spot);
+          if (!made.ok) return problemsOf([made.problem]);
+          draft.edits = made.edits;
+          if (pointer.endsWith("/href")) return saveAs(owner, snapshot, draft, page, pointer, made.href, more);
+          const words = withSpot(String(value), found?.page ?? "", made.href);
+          const saved = await saveAs(owner, snapshot, draft, page, pointer, words, more);
+          return saved.isError || saved.data === null || "problems" in saved.data ? saved : { ...saved, data: { ...saved.data, value: words } };
+        }
         // A line tapped while the whole address is being changed updates that change, so the two never disagree.
         const wholeAddress = page === BUSINESS_KEY ? draft.edits.find((edit) => edit.page === page && edit.pointer === "/address") : undefined;
         const line = ADDRESS_LINE_RE.exec(pointer);
@@ -3411,8 +3723,18 @@ function build(deps: DraftDeps): Built {
       if (input.page === BRAND_TARGET && typeof input.pointer === "string" && isLookPointer(input.pointer)) delete draft.look;
       // What was saved with it in one step goes with it (src/edit-mode/day-off.ts); so does an event's end, which may be before its old day.
       const both = input.pointer === "/start" && typeof input.page === "string" && input.page.startsWith("item:events/");
-      const left = typeof input.page === "string" && typeof input.pointer === "string" ? takenBack(draft.edits, input.page, input.pointer) : draft.edits;
+      const left = input.pointer === MENU_ORDER ? draft.edits.filter((edit) => edit.pointer !== MENU_ORDER) : typeof input.page === "string" && typeof input.pointer === "string" ? takenBack(draft.edits, input.page, input.pointer) : draft.edits;
       const edits = both ? left.filter((edit) => !(edit.page === input.page && edit.pointer === "/end")) : left;
+      // A page that goes back in the menu needs room there: a draft with too many at the top could save nothing more.
+      if (input.pointer === MENU) {
+        const full = await guarded<null>(async () => {
+          const snapshot = await deps.readSite();
+          const all = listPages(snapshot.pages.values()).map((entry) => [entry.path, snapshot.pages.get(entry.path)] as const);
+          const over = (list: readonly Edit[]): boolean => headerIsOver(menuInOrder(all, list), newInMenu(draft));
+          return over(edits) && !over(draft.edits) ? fail(MENU_WORDS.full, null) : { text: "", data: null };
+        }, null);
+        if (full.isError) return full;
+      }
       const hadAsk = draft.lastAsk !== undefined;
       forgetAsk(draft, input.page, input.pointer);
       for (const gone of draft.edits) if (!edits.some((edit) => edit.page === gone.page && edit.pointer === gone.pointer)) forgetAsk(draft, gone.page, gone.pointer);
@@ -3438,7 +3760,7 @@ function build(deps: DraftDeps): Built {
           if (deps.fixedMenu && item.pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
           const located = locate(registry, snapshot, page, item.pointer, item.value, draft.layouts, draft.lists, draft.edits);
           if (!located.ok) return problemsOf([located.problem]);
-          const rule = ruleRefusal({ target: page, pointer: item.pointer, field: located.field, value: located.value }, await ruleSite(snapshot, draft, page, located.value));
+          const rule = ruleRefusal({ target: page, pointer: item.pointer, field: located.field, value: located.value, current: located.current }, await ruleSite(snapshot, draft, page, located.value));
           if (rule !== null) return problemsOf([rule]);
           if (!touched.has(item.pointer)) touched.set(item.pointer, { prior: edits.find((edit) => edit.page === page && edit.pointer === item.pointer) ?? null, label: changeName(located.field) });
           edits = withEdit(edits, held, page, item.pointer, located);
@@ -3458,7 +3780,7 @@ function build(deps: DraftDeps): Built {
         draft.edits = edits;
         draft.lastAsk = { items: changed };
         await write(owner, draft);
-        return { text: countText(draft), data: { count: countOf(draft), changed: labels } };
+        return { text: countText(draft), data: { count: countOf(draft), changed: labels, where: whereWords(page, namesFor(snapshot, draft)) } };
       }, { problems: [GITHUB_DOWN] });
     },
 
@@ -3635,13 +3957,19 @@ function build(deps: DraftDeps): Built {
           key = `${named.kind}/${named.slug}`;
           word = itemWordFor(named.kind, snapshot);
           const here = items[key];
+          const live = snapshot.items.get(key);
           if (action === "remove-doc") {
-            const live = snapshot.items.get(key);
-            if (here && isAdded(here)) delete items[key];
+            // Taking out what was only just put back cancels the putting back.
+            if (here && (isAdded(here) || (isStatusChange(here) && here.status === "live" && named.kind !== "catalog"))) delete items[key];
             else if (here) return problemsOf([`That ${word} is already taken out.`]);
             else if (!isObject(live) || live.status !== "live") return problemsOf([`That ${word} isn't on the site.`]);
             else if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, `take out`));
             else items[key] = hides ? { status: "archived" } : { out: true };
+          } else if (!here && named.kind !== "catalog" && isObject(live) && live.status === "archived" && !isShippedExample(key)) {
+            // Taken out in an earlier publish: it goes back on the site. A review needs the owner's tick, as every save of one does.
+            if (named.kind === "testimonials" && input.consent !== true) return problemsOf([CONSENT_WHY]);
+            if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, `put back`));
+            items[key] = { status: "live" };
           } else {
             if (!here || isAdded(here)) return problemsOf([`That ${word} isn't taken out.`]);
             delete items[key];
@@ -3873,6 +4201,7 @@ function build(deps: DraftDeps): Built {
         // the way out: each row of Your changes has Take back.
         if (operations.length > MAX_OPERATIONS) return problemsOf([`One publish holds at most ${MAX_OPERATIONS} changes. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         if (pagesOf(operations).size > MAX_PAGES) return problemsOf([`One publish can change at most ${MAX_PAGES} pages. Open Your changes, tap Take back on the changes for one page, tap Publish, then make those again.`]);
+        if (itemsNamed(operations).size > MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items, such as posts, events and people. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         if (draftFiles(snapshot, draft).size > NEW_FILES_PER_PUBLISH) return problemsOf([`One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         await dropReview(draft);
         const summary = summaryFor(draft);
@@ -3946,11 +4275,12 @@ function build(deps: DraftDeps): Built {
       blocks.push({ index, type: fields.type, fields: fields.fields.map((field) => ({ ...field, value: valueAt(content, field.pointer) })) });
     });
     blocks.push(...newBlocksOf(draft, path));
-    return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [] };
+    // The AI's own steps for buttons come later (build 13, pull request 5): a row of them is not a list it may add to.
+    return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined).filter((list) => !list.row) : [] };
   }
 
-  /** Runs `run` over one read of the site and makes what it landed one step of history. With `asAsk` it is also the "last ask". */
-  async function applyAsOne<V>(owner: Owner, label: string, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean): Promise<ToolResult<{ value: V; count: number } | null>> {
+  /** Runs `run` over one read of the site and makes what it landed one step of history. With `asAsk` it is also the "last ask". A null `label` is an ask's: the step is named for what it changed. */
+  async function applyAsOne<V>(owner: Owner, label: string | null, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean): Promise<ToolResult<{ value: V; count: number } | null>> {
     let snapshot: Snapshot;
     try {
       snapshot = await deps.readSite();
@@ -3972,7 +4302,8 @@ function build(deps: DraftDeps): Built {
       return { text: "Nothing changed.", data: { value: done.value, count: countOf(after) } };
     }
     const at = new Date().toISOString();
-    const kept = trimmedHistory({ undo: pushed(history.undo, { label: label.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
+    const named = label ?? planLabel(start, after, done.landed, snapshot);
+    const kept = trimmedHistory({ undo: pushed(history.undo, { label: named.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
     after.top = topOf(kept);
     if (asAsk) after.lastAsk = { items: [], plan: { step: at, count: done.landed } };
     const flat = new BufferedKv(kv);
@@ -4074,7 +4405,7 @@ function build(deps: DraftDeps): Built {
 
   const sameWords = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" && value.trim().length <= SAME_WORDS_MAX ? value.trim() : null);
   const cutWords = (text: string): string => {
-    const one = text.replace(/\s+/g, " ").trim();
+    const one = plainText(text).replace(/\s+/g, " ").trim();
     return one.length > 24 ? `${one.slice(0, 23).trimEnd()}\u2026` : one;
   };
 
@@ -4131,7 +4462,7 @@ function build(deps: DraftDeps): Built {
         };
         return { text: "What the site's questions look at.", data: site };
       }, null),
-    planApply: (owner, label, run) => applyAsOne(owner, label, run, true),
+    planApply: (owner, run) => applyAsOne(owner, null, run, true),
     async editWords(owner) {
       const draft = await load(owner);
       const worded = draftWords(registry, draft);
@@ -4227,7 +4558,7 @@ function build(deps: DraftDeps): Built {
     },
     editHistory: stepHistory,
     historyLabels: async (owner) => nextLabels((await load(owner)).top),
-    editSave: (owner, input) => tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after, _result, names) => editLabel(before, after, pageOf(input.page), String(input.pointer), names, input.value)),
+    editSave: (owner, input) => input.label !== undefined ? saveNewButton(owner, input) : tracked(owner, pageOf(input.page), (m) => m.editSave(owner, input), (before, after, _result, names) => editLabel(before, after, pageOf(input.page), String(input.pointer), names, input.value)),
     editRevert: (owner, input) =>
       tracked(
         owner,
@@ -4239,10 +4570,15 @@ function build(deps: DraftDeps): Built {
           return `took back ${lowerFirst(edit?.label ?? "a change")}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), names)}` : ""}`;
         },
       ),
-    editApplyAsk: (owner, page, items, options = {}) => tracked(owner, pageOf(page), (m) => m.editApplyAsk(owner, page, items, options), () => options.label ?? "your ask"),
+    editApplyAsk: (owner, page, items) =>
+      tracked(owner, pageOf(page), (m) => m.editApplyAsk(owner, page, items), (before, after, result, names) => {
+        const changed = result.data !== null && "changed" in result.data ? (result.data as unknown as EditApplyData).changed : [];
+        const first = changed[0]?.pointer ?? "";
+        return askStepLabel(changed.length, changed.length === 1 ? editLabel(before, after, pageOf(page), first, names, edited(after, pageOf(page), first)?.value) : "");
+      }),
     editDropAsk: (owner) => tracked(owner, "/", (m) => m.editDropAsk(owner), () => "dropped your last ask"),
-    saveClosure: (owner, input, options = {}) => tracked(owner, "/", (m) => m.saveClosure(owner, input, options), (_before, _after, result) => options.label ?? (isObject(result.data) && "closure" in result.data ? String(result.data.closure) : "different hours")),
-    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result, names) => options.label ?? layoutLabel(input, result.data, names)),
+    saveClosure: (owner, input, options = {}) => tracked(owner, "/", (m) => m.saveClosure(owner, input, options), (_before, _after, result) => (isObject(result.data) && "closure" in result.data ? String(result.data.closure) : "different hours")),
+    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result, names) => layoutLabel(input, result.data, names)),
     pageSave: (owner, input) => tracked(owner, "/", (m) => m.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
     itemSave: (owner, input) =>
       tracked(owner, "/", (m) => m.itemSave(owner, input), (_before, after, result) => {

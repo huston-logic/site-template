@@ -19,7 +19,7 @@ test("notes become a sample post and go back; a post with a list is kept across 
   await openSample(page, browserName);
   await activate(page, page.locator('[data-block="latest-posts"]').getByRole("button", { name: /^Add a post to / }), touch);
   const view = sheet(page, "Write a post");
-  await expect(view.getByText("Turns your notes into a post in your site's voice. Sample. On your own site this uses 2 of your monthly AI asks.")).toBeVisible();
+  await expect(view.getByText("Turns your notes into a post in your site's voice. Sample. On your own site this uses 2 of your monthly asks.")).toBeVisible();
   await page.keyboard.type("Warm rolls on Sundays");
   await body(page).click();
   await page.keyboard.type("Rolls every Sunday");

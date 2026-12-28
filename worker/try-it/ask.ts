@@ -25,6 +25,8 @@ import {
   type TryItOutcome,
   type TryItPage,
 } from "../editor/edit-mode/try-it/contract.ts";
+import { STRAY_LINK, strayLinks } from "../editor/edit-mode/ask/given-links.ts";
+import { markProblems, visibleLength } from "../../src/lib/marks.ts";
 import { jsonResponse } from "../http.ts";
 import { readBody } from "../read-body.ts";
 import { verifyTurnstile as realVerifyTurnstile } from "../turnstile.ts";
@@ -154,9 +156,12 @@ const fullPointer = (block: number, field: TryItField): string => `/blocks/${blo
 
 const LINE_BREAK = /[\r\n\u2028\u2029]/;
 
+/** A line break where the field takes none: a long text keeps its new lines. */
+const breaks = (field: TryItField, text: string): boolean => LINE_BREAK.test(field.kind === "text" && field.format?.includes("newline") ? text.replace(/\n/g, " ") : text);
+
 /** A visitor's current words must fit their field; the image's picture is never read from the visitor. */
 function editFits(field: TryItField, value: unknown): boolean {
-  if (field.kind === "text") return typeof value === "string" && !LINE_BREAK.test(value) && value.length <= field.max;
+  if (field.kind === "text") return typeof value === "string" && !breaks(field, value) && visibleLength(value, field.format ?? []) <= field.max;
   if (field.kind !== "image") return false;
   return isObject(value) && typeof value.alt === "string" && !LINE_BREAK.test(value.alt) && value.alt.length <= field.altMax;
 }
@@ -326,11 +331,14 @@ function problemsOf(changes: { field: AskField; text: string }[], pageFields: Ma
     const page = pageFields.get(field.pointer);
     const label = page === undefined ? "That" : changeName(page);
     const image = field.kind === "image";
-    const long = image && text.length > field.max ? `This photo's description is ${text.length} letters. It fits ${field.max}.` : tooLong(page?.word ?? "Words", text.length, field.max);
+    const marks = page?.kind === "text" ? (page.format ?? []) : [];
+    const read = image ? text.length : visibleLength(text, marks);
+    const long = image && read > field.max ? `This photo's description is ${read} letters. It fits ${field.max}.` : tooLong(page?.word ?? "Words", read, field.max);
     if (text === "" && (image || field.required)) problems.push(image ? "This photo needs a description." : EMPTY_LINE);
-    else if (text !== "" && page?.kind === "text" && text.length < page.min) problems.push(`${label} needs at least ${page.min} letters.`);
+    else if (text !== "" && page?.kind === "text" && read < page.min) problems.push(`${label} needs at least ${page.min} letters.`);
     if (long !== null) problems.push(long);
-    if (LINE_BREAK.test(text)) problems.push(`${label} can't have line breaks.`);
+    if (page === undefined ? LINE_BREAK.test(text) : breaks(page, text)) problems.push(`${label} can't have line breaks.`);
+    else if (!image) problems.push(...markProblems(text, marks, () => null));
     if (text.includes("[[") || text.includes("]]")) problems.push(`${label} can't have double brackets.`);
     if (text.includes("<")) problems.push(`${label} can't have the < sign.`);
   }
@@ -380,9 +388,9 @@ async function suggestion(raw: Record<string, unknown>, env: ContactEnv, url: UR
   if (found.kind !== "text") return reply(400, "bad", WORDS.suggestNotText);
   const edited = draftEdits.find((edit) => edit.pointer === body.pointer);
   const value = edited ? edited.value : found.value;
-  const current = typedWords(body.typed, found.max) ?? (typeof value === "string" ? value : "");
+  const current = typedWords(body.typed, found.max, found.format) ?? (typeof value === "string" ? value : "");
   if (current.trim() === "") return reply(400, "bad", WORDS.suggestEmpty);
-  const field: SuggestField = { label: found.label, max: found.max, min: found.min, current };
+  const field: SuggestField = { label: found.label, max: found.max, min: found.min, current, marks: found.format };
   const prompt = buildSuggestPrompt({ style: body.style, field, voice: null, context: body.context });
 
   const admitted = await admit(env, url, body.token, ip, visitor, limits, meter, options.verifyTurnstile);
@@ -525,7 +533,9 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
     const { changes } = parsed;
     const pageFields = new Map<string, TryItField>();
     for (const block of page.blocks) for (const field of block.fields) pageFields.set(fullPointer(block.index, field), field);
-    const problems = [...parsed.problems, ...problemsOf(changes, pageFields)];
+    const stray = strayLinks({ words: prompt.fields.flatMap((field) => (typeof field.current === "string" ? [field.current] : [])), said: `${body.earlier?.ask ?? ""}\n${body.ask}`, facts: body.context.facts });
+    const linked = changes.some(({ field, text: words }) => field.kind === "text" && stray(words) !== null) ? [STRAY_LINK] : [];
+    const problems = [...parsed.problems, ...problemsOf(changes, pageFields), ...linked];
     if (problems.length > 0) return reply(200, "refused", WORDS.refused, { status, problems });
     return reply(200, "done", WORDS.done, { status, changes: changes.map(({ field, text: words }) => ({ pointer: field.pointer, text: words })) });
   } catch {

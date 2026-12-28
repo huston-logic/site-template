@@ -92,7 +92,7 @@ export const addFormFor = (kind: string, options: AddOptions = {}): { singular: 
 /** The singular word of every kind the owner may take an item out of. */
 export const ITEM_WORD: Record<string, string | undefined> = { posts: "post", team: "team member", videos: "video", episodes: "episode", testimonials: "review", events: "event" };
 
-export const TESTIMONIAL_WHY = "New reviews need the client's written OK first. Send this to Huston Logic.";
+export const TESTIMONIAL_WHY = "New reviews need the client's written OK first. Send to a person.";
 
 /** With the reviews switch on, a new review still needs the owner's own tick. */
 export const CONSENT_WHY = "Tick the box to say these are a real customer's words.";

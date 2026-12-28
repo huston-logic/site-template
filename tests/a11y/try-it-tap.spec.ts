@@ -60,7 +60,7 @@ test("a section shows Move, Hide and Remove, and More the tiles", async ({ page,
   const at = { position: { x: 4, y: 4 } };
   await (touch ? wrap.tap(at) : wrap.click(at));
   const dlg = sheet(page, "This part of the page");
-  await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
+  await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Add a button", "Ask", "More"]);
   await axeClean(page);
   await press(tile(dlg, "More"), touch);
   for (const name of ["Switch page", "New", "Files", "Style", "Business"]) await expect(tile(sheet(page, "More"), name)).toBeVisible();
@@ -99,7 +99,7 @@ test("words that are too long: one prepared shorter version, marked as a sample 
   await box.press("Control+A");
   await page.keyboard.insertText("Fresh bread baked every morning ".repeat(8));
   await expect(page.getByText(/^\d+ letters too many$/)).toBeVisible();
-  await expect(page.getByText("Sample. On your own site this uses 1 of your monthly AI asks.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sample. On your own site this uses 1 of your monthly asks.", { exact: true })).toBeVisible();
   await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
   await expect(page.getByRole("group", { name: "Shorter versions" }).getByText("Sample answer", { exact: true })).toBeVisible();
   const shorter = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");

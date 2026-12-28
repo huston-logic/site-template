@@ -86,7 +86,7 @@ export async function demoFiles(page: Page): Promise<void> {
     file.layout.splice(FIRST, 0, ...KINDS.map((k) => ({ index: k.block, type: k.type, variant: "default", title: k.heading, position: "any", keep: null })));
     file.collections = [
       { block: FIRST, kind: "team", word: "team member", canAdd: true, fields: [{ name: "name", label: "Name", kind: "text", max: 80 }, { name: "role", label: "Role", kind: "text", max: 60 }] },
-      { block: FIRST + 1, kind: "testimonials", word: "review", canAdd: false, why: "New reviews need the client's written OK first. Send this to Huston Logic.", fields: [] },
+      { block: FIRST + 1, kind: "testimonials", word: "review", canAdd: false, why: "New reviews need the client's written OK first. Send to a person.", fields: [] },
       { block: FIRST + 2, kind: "videos", word: "video", canAdd: true, fields: [{ name: "title", label: "Title", kind: "text", max: 90 }, { name: "url", label: "Video address", kind: "video", max: 300, help: "A YouTube or Vimeo address." }] },
     ];
     await route.fulfill({ response, body: JSON.stringify(file) });

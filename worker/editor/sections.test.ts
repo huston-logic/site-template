@@ -146,7 +146,9 @@ const ctx = (liveTypes: string[], extra: Partial<LayoutContext> = {}): LayoutCon
 test("actions: add, move, remove and take back, with the keep and move reasons in plain words", () => {
   const c = ctx(["hero", "prose", "faq", "closing-cta"]);
   const natural = live(4);
-  const added = applyLayoutAction(natural, { action: "add", after: "1", type: "faq" }, c);
+  // The page has its one FAQ already, and the page's own check takes no second.
+  assert.equal(applyLayoutAction(natural, { action: "add", after: "1", type: "faq" }, c).ok, false);
+  const added = applyLayoutAction(natural, { action: "add", after: "1", type: "steps" }, c);
   assert.ok(added.ok);
   if (!added.ok) return;
   assert.equal(added.entries.length, 5);
@@ -159,7 +161,7 @@ test("actions: add, move, remove and take back, with the keep and move reasons i
   const up = applyLayoutAction(natural, { action: "move", block: "1", direction: "up" }, c);
   assert.equal(up.ok, false);
   const closing = applyLayoutAction(natural, { action: "move", block: "3", direction: "up" }, c);
-  assert.equal(closing.ok, true, "the last block is the closing call to action only while it is placed last; moving it up is the build's call");
+  assert.deepEqual(closing, { ok: false, problem: "This section closes the page, so it stays last." });
   const down = applyLayoutAction(natural, { action: "move", block: "2", direction: "down" }, c);
   assert.equal(down.ok, false);
   const swap = applyLayoutAction(natural, { action: "move", block: "1", direction: "down" }, c);

@@ -1,4 +1,5 @@
 import { arrive } from "@/motion/attrs";
+import { RichText } from "@/components/ui/RichText";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
 import { FadingDivider } from "./FadingDivider";
@@ -29,9 +30,9 @@ export function Faq({ items, pointer }: FaqProps) {
                 <circle cx="10" cy="10" r="4" fill="var(--hl-rust)" className="opacity-0 group-open:opacity-100" />
               </svg>
             </summary>
-            <p className="max-w-answer pb-6 text-list" {...(pointer === undefined ? {} : field(`${pointer}/${index}/answer`))}>
-              <Text>{item.answer}</Text>
-            </p>
+            <RichText as="p" className="max-w-answer pb-6 text-list" mark={pointer === undefined ? {} : field(`${pointer}/${index}/answer`)}>
+              {item.answer}
+            </RichText>
           </details>
         </div>
       ))}

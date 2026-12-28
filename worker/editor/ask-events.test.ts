@@ -58,7 +58,7 @@ test("a medium ask with a Huston Logic part is said back with the part, and Buil
 
   const state = (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2Fevents`, { headers: await headers() }))).json()) as { draft: { count: number }; history: { undo: string | null } };
   assert.equal(state.draft.count, 4, "the new page and three events");
-  assert.match(state.history.undo ?? "", /events page/);
+  assert.equal(state.history.undo, "5 changes you asked for");
   const undo = await post<{ ok: boolean }>(r, "/owner/edit/history", { action: "undo" });
   assert.equal(undo.status, 200);
   const after = (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2F`, { headers: await headers() }))).json()) as { draft: { count: number } };

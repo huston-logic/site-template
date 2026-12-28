@@ -56,7 +56,7 @@ test("the state answer names each section that shows a collection and what the N
   assert.deepEqual(byKind.team.fields.map((f) => f.name), ["name", "role"]);
   assert.deepEqual(byKind.videos.fields.map((f) => f.kind), ["text", "video"]);
   assert.equal(byKind.testimonials.canAdd, false);
-  assert.match(byKind.testimonials.why ?? "", /written OK first\. Send this to Huston Logic\./);
+  assert.match(byKind.testimonials.why ?? "", /written OK first\. Send to a person\./);
   assert.deepEqual(byKind.testimonials.fields, []);
 });
 

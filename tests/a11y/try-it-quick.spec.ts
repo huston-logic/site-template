@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, comesBack, expectNoWrites, isTouch, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, ADD_JOB, axeClean, comesBack, expectNoWrites, isTouch, sheet, SITE, watch, webkitHeaders } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3, in try-it mode: Quick changes on the sample business page. Nothing is sent, and no job is a dead end.
 const TITLE = "What do you want to do?";
@@ -132,10 +132,10 @@ test("each kind of job lands on its thing", async ({ page }, testInfo) => {
 test("on the site's own pages a job goes to the page that has its thing", async ({ page }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);
-  await open(page, "/?try-it");
+  await open(page, `${ADD_JOB.from}?try-it`);
   await openList(page, touch);
-  await choose(page, "question-answer", touch);
-  await expect(page).toHaveURL(/\/services\/?(\?|$)/);
+  await choose(page, ADD_JOB.id, touch);
+  await expect(page).toHaveURL(ADD_JOB.page);
   await expect(page.locator("dialog.card[open]")).toBeVisible();
   expectNoWrites(seen);
 });
@@ -146,7 +146,7 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   await open(page, "/blocks/sample?try-it");
   await openList(page, touch);
   const box = list(page).getByRole("textbox", { name: "Say it in a sentence", exact: true });
-  const send = list(page).getByRole("button", { name: "Send", exact: true });
+  const send = list(page).getByRole("button", { name: "Ask AI", exact: true });
   // Nothing matches: no samples are on this screen, so none are promised.
   await box.fill("make everything feel like spring");
   await activate(page, send, touch);
@@ -156,10 +156,12 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   await box.fill("make the whole page friendlier");
   await activate(page, send, touch);
   await expect(list(page).locator('[data-act="own-job"]')).toHaveCount(0);
-  for (const [said, words] of [["I want a new page about catering", "Make a new page"], ["can you add a page", "Make a new page"], ["we need another page", "Make a new page"], ["We have a new class coming up", "Add an event"], ["The menu still says Home", "Rename, add or reorder a menu link"], ["add the soup to our menu", "Change something on our menu or price list"], ["We now offer delivery to Springfield", "Change the towns or areas we serve"], ["People keep asking if we make gluten-free bread. Add that question to the website, with the answer: Yes, every Saturday.", "Add a question and answer"], ["The two-for-one rye loaf offer should stop this Sunday, December 27. Make it go away after that.", "Run a special offer with a last day"]] as const) {
+  for (const [said, words] of [["I want a new page about catering", "Make a new page"], ["can you add a page", "Make a new page"], ["we need another page", "Make a new page"], ["We have a new class coming up", "Add an event"], ["The menu still says Home", SITE.fixedMenu ? null : "Rename, add or reorder a menu link"], ["add the soup to our menu", "Change something on our menu or price list"], ["We now offer delivery to Springfield", "Change the towns or areas we serve"], ["People keep asking if we make gluten-free bread. Add that question to the website, with the answer: Yes, every Saturday.", "Add a question and answer"], ["The two-for-one rye loaf offer should stop this Sunday, December 27. Make it go away after that.", "Run a special offer with a last day"]] as const) {
     await box.fill(said);
     await activate(page, send, touch);
-    await expect(list(page).locator('[data-act="own-job"]'), said).toHaveText(words);
+    // A site whose menu is code has no menu job to offer.
+    if (words === null) await expect(list(page).locator('[data-act="own-job"]'), said).toHaveCount(0);
+    else await expect(list(page).locator('[data-act="own-job"]'), said).toHaveText(words);
   }
   await box.fill("We have a new Instagram page");
   await activate(page, send, touch);

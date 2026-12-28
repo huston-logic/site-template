@@ -359,7 +359,7 @@ test("a bulk price ask is said back with the Worker's lines and a warning, and B
   const dlg = sheet(page, "Ask");
   await activate(page, tile(await openAt(page, card(page, FIRST.slug), touch), "Ask"), touch);
   await dlg.getByRole("textbox", { name: "Ask for a change" }).fill("raise every small size price by 5%");
-  await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);
+  await activate(page, dlg.getByRole("button", { name: "Ask AI", exact: true }), touch);
   const say = sheet(page);
   await expect(say.getByText("Here is what I think you want:")).toBeVisible();
   // Only the Worker's lines: what changes, how many prices, and a warning from ten on (the AI's own line is not shown).
@@ -367,7 +367,7 @@ test("a bulk price ask is said back with the Worker's lines and a warning, and B
   await expect(say.getByRole("listitem").filter({ hasText: "Small: up 5%, on its multiplier, added amounts and exact prices" })).toBeVisible();
   await expect(say.getByRole("listitem").filter({ hasText: /^This changes the price of \d+ pieces\.$/ })).toBeVisible();
   await expect(say.locator(".warnbox").getByText("That's a lot of prices. Look at the preview before you publish.")).toBeVisible();
-  await expect(say.getByText("This uses 5 of your credits. Build it?")).toBeVisible();
+  await expect(say.getByText("This uses 5 of your asks. Build it?")).toBeVisible();
   await expect(bar.getByText("No changes yet")).toBeVisible();
   await axeClean(page);
   await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);

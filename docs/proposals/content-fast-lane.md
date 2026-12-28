@@ -36,7 +36,7 @@ Lighthouse on one page instead of six, with three runs each, would take about 1.
 
 The three files are in this repo, in `docs/proposals/content-fast-lane-files/`. Each one is the new version of the file it is named after, without the `.proposed` ending.
 
-- `ci.yml.proposed` becomes `.github/workflows/ci.yml`. This is an owner-only path, so it is copied by hand. It already contains the content and design check steps from the last run's proposal.
+- `ci.yml.proposed` becomes `.github/workflows/ci.yml`. This is an owner-only path, so it is copied by hand: never the whole file over a site's own, which has its own shards and jobs, only the changed parts. It already contains the content and design check steps from the last run's proposal.
 - `lighthouserc.cjs.proposed` becomes `lighthouserc.cjs`. The thresholds are unchanged.
 - `site.a11y.spec.ts.proposed` becomes `tests/a11y/site.a11y.spec.ts`.
 

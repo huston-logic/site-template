@@ -165,7 +165,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(count).toBeVisible();
     expect(Number(/\d+/.exec((await count.textContent()) ?? "")![0])).toBeGreaterThanOrEqual(moved.length);
     await expect(say.locator(".warnbox").getByText("That's a lot of prices. Look at the preview before you publish.")).toBeVisible();
-    await expect(say.getByText("This uses 5 of your credits. Build it?")).toBeVisible();
+    await expect(say.getByText("This uses 5 of your asks. Build it?")).toBeVisible();
     await axeClean(page);
     await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
@@ -182,7 +182,7 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(changed.getByText(`Visitors see: ${after}`).first()).toBeVisible();
     await axeClean(page);
     await page.keyboard.press("Escape");
-    await activate(page, bar.getByRole("button", { name: /^Undo: your ask: Raise every small size price/ }), touch);
+    await activate(page, bar.getByRole("button", { name: /^Undo: prices$/ }), touch);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const back = await open();
     await expect(back.getByText(`Visitors see: ${before}`).first()).toBeVisible();

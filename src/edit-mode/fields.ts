@@ -1,11 +1,12 @@
 // What Edit mode may change in one block (design E4): every text field, every button's label, every image and every day, inside
 // objects and lists, where the content holds a value (a section's own optional day also where it holds none). Import-free apart from the block schema's types and the owner words, so the Worker,
 // the content check and tests share it. Pointers are RFC 6901, relative to the block's `content`.
-import type { Field, Fields, ImageShape } from "../blocks/schema.ts";
+import { presetMarks, textPreset, type Field, type Fields, type ImageShape } from "../blocks/schema.ts";
+import type { Mark } from "../lib/marks.ts";
 import { distinctNames, ownerNames, type OwnerNames } from "./owner-words.ts";
 
-/** The formats the typing card may offer for a text (build 10, T6). The content check allows only **bold** in block text. */
-export type Format = "bold";
+/** A format the typing card may offer for a text (build 13): one of the marks (src/lib/marks.ts). */
+export type Format = Mark;
 export type EditableText = {
   pointer: string;
   kind: "text";
@@ -33,19 +34,18 @@ export const isAskable = <F extends EditableField>(field: F): field is F & (Edit
 /** The longest image description a page takes (validate.ts IMAGE_FIELDS). */
 export const ALT_MAX = 200;
 
-/** Block text goes through `Text`, which draws **bold**. A text drawn without it (a button's words) takes no format; the other editable texts (the page's search words, the menu name, the business details) never list one. */
-export const FORMAT_ALLOWED: readonly Format[] = ["bold"];
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const escape = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
 
-function walk(field: Field, value: unknown, pointer: string, label: string, out: EditableField[]): void {
+function walk(field: Field, value: unknown, pointer: string, name: string, label: string, out: EditableField[]): void {
   const required = field.required !== false;
   switch (field.kind) {
-    case "text":
-      if (field.editInPlace === false) return;
-      if (typeof value === "string") out.push({ pointer, kind: "text", label, max: field.max, min: field.min ?? 1, required, ...(/\/buttonLabel$/.test(pointer) ? {} : { format: FORMAT_ALLOWED }) });
+    case "text": {
+      if (field.editInPlace === false || typeof value !== "string") return;
+      const format = presetMarks(textPreset(name, field));
+      out.push({ pointer, kind: "text", label, max: field.max, min: field.min ?? 1, required, ...(format.length > 0 ? { format } : {}) });
       return;
+    }
     case "action":
       if (isRecord(value) && typeof value.label === "string") {
         out.push({ pointer: `${pointer}/label`, kind: "text", label: `${label}: button text`, max: field.labelMax, min: 1, required: true });
@@ -65,7 +65,7 @@ function walk(field: Field, value: unknown, pointer: string, label: string, out:
       return;
     case "list":
       if (Array.isArray(value)) {
-        value.forEach((entry, index) => walk(field.of, entry, `${pointer}/${index}`, `${label} ${index + 1}`, out));
+        value.forEach((entry, index) => walk(field.of, entry, `${pointer}/${index}`, name, `${label} ${index + 1}`, out));
       }
       return;
     default:
@@ -77,7 +77,7 @@ function walkFields(fields: Fields, content: Record<string, unknown>, base: stri
   for (const [name, field] of Object.entries(fields)) {
     // A section with no last day yet can be given one: its day is offered with no value.
     if (content[name] === undefined && !(base === "" && (field.kind === "date" || field.kind === "datetime") && field.required === false)) continue;
-    walk(field, content[name], `${base}/${escape(name)}`, `${prefix}${field.label}`, out);
+    walk(field, content[name], `${base}/${escape(name)}`, name, `${prefix}${field.label}`, out);
   }
 }
 

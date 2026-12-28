@@ -6,7 +6,7 @@ import { SITE, makeTestEditor, registry, seedSite } from "./test-support.ts";
 import { makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
-const UNFIT = "Something in this change doesn't fit. Send this to Huston Logic.";
+const UNFIT = "Something in this change doesn't fit. Send to a person.";
 const page = {
   path: "/help",
   title: "Help",
@@ -232,5 +232,5 @@ test("a part whose address is its section's own is named too, and a link only Hu
   const out = (t: UploadsEditor) => t.editor.layoutSave(owner, { page: "/help", action: "remove", block: "1" });
   assert.equal((await out(makeUploadsEditor({ github: seedSite(files) }))).text, "This would leave a link on the page \u201cHours\u201d leading nowhere. Change that link first.");
   const thanks = makeTestEditor({ github: seedSite(files), deps: { thanksLinks: [{ where: 'contact.ts, thanks page "after" link', href: `/help#${fixed.fixedAnchor}` }] } });
-  assert.equal((await thanks.editor.layoutSave(owner, { page: "/help", action: "remove", block: "1" })).text, "This would leave links on your site leading nowhere. Send this to Huston Logic.");
+  assert.equal((await thanks.editor.layoutSave(owner, { page: "/help", action: "remove", block: "1" })).text, "This would leave links on your site leading nowhere. Send to a person.");
 });

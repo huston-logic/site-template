@@ -87,8 +87,8 @@ test("a refused item stores nothing and says what is wrong in the owner's words"
   const t = make();
   assert.deepEqual(problems(await addItem(t, 1, { question: "x".repeat(150), answer: "Yes." })), ["This question is 150 letters. It fits 140."]);
   assert.deepEqual(problems(await addItem(t, 1, { question: "Do you deliver?" })), ["This line can't be empty."]);
-  assert.deepEqual(problems(await addItem(t, 1, { question: "A?", answer: "B.", extra: "x" })), ["Something in this change doesn't fit. Send this to Huston Logic."]);
-  assert.deepEqual(problems(await addItem(t, 1, null)), ["Something in this change doesn't fit. Send this to Huston Logic."]);
+  assert.deepEqual(problems(await addItem(t, 1, { question: "A?", answer: "B.", extra: "x" })), ["Something in this change doesn't fit. Send to a person."]);
+  assert.deepEqual(problems(await addItem(t, 1, null)), ["Something in this change doesn't fit. Send to a person."]);
   assert.deepEqual(problems(await addItem(t, 2, { title: "Cakes", body: "Made to order." })), ["Every item here has a photo. Choose one for this item."]);
   assert.deepEqual(problems(await addItem(t, 2, { title: "Cakes", body: "Made to order.", image: { src: "upload:abcd1234", alt: "photo" } })), ["Say what the photo shows in a few words, like 'A baker shaping loaves'."]);
   const s = await state(t);
@@ -119,11 +119,11 @@ test("without content an added item is still a copy of the last one, and a full 
 
 test("each list says what a new item holds and whether it needs a photo", async () => {
   const s = await state(make());
-  const [faq, services] = s.lists ?? [];
+  const [faq, services] = (s.lists ?? []).filter((list) => !list.row);
   assert.equal(faq.needsPhoto, false);
   assert.deepEqual(faq.fields, [
-    { name: "question", word: "Question", kind: "text", max: 140, required: true },
-    { name: "answer", word: "Answer", kind: "text", max: 900, required: true },
+    { name: "question", word: "Question", kind: "text", max: 140, format: ["bold", "italic"], required: true },
+    { name: "answer", word: "Answer", kind: "text", max: 900, format: ["bold", "italic", "link", "list", "newline"], required: true },
   ]);
   assert.equal(services.needsPhoto, true);
   assert.deepEqual(services.fields.map((field) => [field.name, field.kind]), [["title", "text"], ["body", "text"], ["image", "image"]]);
@@ -323,7 +323,7 @@ test("the AI is never offered a day", async () => {
 
 // ---- Reviews, behind their switch ----
 
-const OFF = "New reviews need the client's written OK first. Send this to Huston Logic.";
+const OFF = "New reviews need the client's written OK first. Send to a person.";
 const review = { quote: "The best rye in town.", name: "Jo Park", role: "Regular since 2019" };
 
 test("with the reviews switch off a review is refused as before, ticked or not", async () => {

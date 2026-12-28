@@ -1,6 +1,7 @@
 import { Container } from "@/components/hl/Container";
 import { PostCard } from "@/components/hl/PostCard";
 import { ActionLink } from "@/components/hl/ActionLink";
+import { buttonsBeside } from "@/components/hl/ButtonRow";
 import { Text } from "@/components/ui/Text";
 import { itemKey } from "@/edit-mode/doc-keys";
 import { docMark, field } from "@/edit-mode/markers";
@@ -32,10 +33,8 @@ export function LatestPostsBlock({ content, variant, anchor, headingId, labelId,
             </li>
           ))}
         </ul>
-        {content.action ? (
-          <div className="mt-10">
-            <ActionLink action={content.action} fallback="link" mark={field("/action/label")} />
-          </div>
+        {content.action || content.buttons?.length ? (
+          <div className="mt-10">{buttonsBeside(content.action ? <ActionLink action={content.action} fallback="link" mark={field("/action/label")} /> : null, content.buttons)}</div>
         ) : null}
       </Container>
     </section>

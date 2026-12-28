@@ -5,6 +5,7 @@ import { CatalogItemView } from "@/components/hl/CatalogItemView";
 import { itemView } from "@/components/hl/catalog-data";
 import { getShowcaseCatalog, SHOWCASE_CATALOG_PATH } from "@/lib/catalog";
 import { pageMetadata } from "@/lib/metadata";
+import { searchWords } from "@/lib/search-words";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const item = exampleCatalog.items.find((candidate) => candidate.slug === slug);
   if (!item) return {};
   const view = itemView(item);
-  return pageMetadata({ title: view.name, description: view.description.slice(0, 170), path: `${SHOWCASE_CATALOG_PATH}/${slug}`, noindex: true });
+  return pageMetadata({ title: view.name, description: searchWords(view.description, 170), path: `${SHOWCASE_CATALOG_PATH}/${slug}`, noindex: true });
 }
 
 export default async function ShowcaseItemPage({ params }: Props) {

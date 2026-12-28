@@ -17,14 +17,15 @@ export const priceListDefinition = defineBlock({
         kind: "object",
         label: "Item",
         fields: {
-          name: { kind: "text", label: "Name", max: 60 },
+          name: { kind: "text", label: "Name", max: 60, format: "none" },
           detail: { kind: "text", label: "Line under the name", max: 140, required: false },
-          price: { kind: "text", label: "Price", max: 24 },
+          price: { kind: "text", label: "Price", max: 24, format: "none" },
         },
       },
     },
     note: { kind: "text", label: "Line at the end", max: 160, required: false },
   },
+  buttons: "row",
   variants: [
     { name: "list", description: "One column of rows: the name and its line on the left, the price on the right, with soft dividers. On wide screens the headline sits beside the rows." },
     { name: "two-column", description: "The rows sit in two columns on wide screens and tablets, read down one and then the other, and in one column on phones." },

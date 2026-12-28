@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Photo } from "@/components/hl/Photo";
 import { Text } from "@/components/ui/Text";
@@ -44,38 +45,41 @@ export function TeamBlock({ content, variant, anchor, headingId, labelId, items 
             <Text>{content.intro}</Text>
           </p>
         ) : null}
-        {list ? (
-          <ul role="list" className="mt-10 grid gap-x-12 md:grid-cols-2">
-            {members.map((member) => (
-              <li key={member.slug} className="border-t border-hairline py-5" {...docMark(itemKey("team", member.slug))}>
-                <p className="font-ui text-item font-semibold" {...field("/name")}>
-                  <Text>{member.name}</Text>
-                </p>
-                <p className="mt-1 text-list text-ink-2" {...field("/role")}>
-                  <Text>{member.role}</Text>
-                </p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <ul role="list" className="mt-12 grid grid-cols-2 gap-x-6 gap-y-10 md:gap-x-8 md:gap-y-12 lg:grid-cols-3">
-            {members.map((member) => (
-              <li key={member.slug} {...docMark(itemKey("team", member.slug))}>
-                <Portrait member={member} />
-                <p className="mt-5 font-ui text-item font-semibold" {...field("/name")}>
-                  <Text>{member.name}</Text>
-                </p>
-                <p className="mt-1 text-list text-ink-2" {...field("/role")}>
-                  <Text>{member.role}</Text>
-                </p>
-                {member.bio ? (
-                  <p className="mt-3 text-label" {...field("/bio")}>
-                    <Text>{member.bio}</Text>
+        {buttonsUnder(
+          list ? (
+            <ul role="list" className="mt-10 grid gap-x-12 md:grid-cols-2">
+              {members.map((member) => (
+                <li key={member.slug} className="border-t border-hairline py-5" {...docMark(itemKey("team", member.slug))}>
+                  <p className="font-ui text-item font-semibold" {...field("/name")}>
+                    <Text>{member.name}</Text>
                   </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+                  <p className="mt-1 text-list text-ink-2" {...field("/role")}>
+                    <Text>{member.role}</Text>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul role="list" className="mt-12 grid grid-cols-2 gap-x-6 gap-y-10 md:gap-x-8 md:gap-y-12 lg:grid-cols-3">
+              {members.map((member) => (
+                <li key={member.slug} {...docMark(itemKey("team", member.slug))}>
+                  <Portrait member={member} />
+                  <p className="mt-5 font-ui text-item font-semibold" {...field("/name")}>
+                    <Text>{member.name}</Text>
+                  </p>
+                  <p className="mt-1 text-list text-ink-2" {...field("/role")}>
+                    <Text>{member.role}</Text>
+                  </p>
+                  {member.bio ? (
+                    <p className="mt-3 text-label" {...field("/bio")}>
+                      <Text>{member.bio}</Text>
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ),
+          content.buttons,
         )}
       </Container>
     </section>

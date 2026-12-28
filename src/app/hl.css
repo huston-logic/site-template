@@ -532,3 +532,20 @@
     transform: none;
   }
 }
+
+/* Marks in an owner's words (build 13, Format): a long text's paragraphs and lists, and the accent words in the second voice. */
+.hl-rich > * + * {
+  margin-top: 0.75em;
+}
+.hl-list {
+  list-style: disc;
+  padding-left: 1.25em;
+}
+.hl-list > li + li {
+  margin-top: 0.25em;
+}
+.hl-accent {
+  font-family: var(--font-voice);
+  font-style: italic;
+  font-weight: 400;
+}

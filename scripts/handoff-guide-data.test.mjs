@@ -47,6 +47,7 @@ test("the three asks are written from the site", () => {
   assert.deepEqual(data.asks.more, []);
   assert.equal(data.speaker, "neutral");
   assert.equal(homeHeadline({ blocks: [] }), "");
+  assert.equal(homeHeadline({ blocks: [{ content: { title: "Fresh ==bread== **daily**" } }] }), "Fresh bread daily");
 });
 
 test("the logo is a site path in the site copy and a data address in the portable copy", () => {

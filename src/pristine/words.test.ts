@@ -102,6 +102,11 @@ test("quiet words warn of nothing", () => {
 
 const fixOf = (text: string, keep: string[] = []): string | undefined => wordsWarnings(text, "Headline", keep).find((warning) => warning.id === "caps")?.fix?.value;
 
+test("each line of a long text, a list's too, starts with a capital", () => {
+  assert.equal(fixOf("- FREE QUOTES\n- FAST WORK\n\nCALL TODAY"), "- Free quotes\n- Fast work\n\nCall today");
+  assert.equal(fixOf("OPEN DAILY.\n**COME IN** TODAY"), "Open daily.\n**Come in** today");
+});
+
 test("the fix keeps I as I, and leaves i.e. alone", () => {
   const table: [string, string][] = [
     ["WHAT I DO AND HOW I HELP", "What I do and how I help"],
@@ -140,4 +145,9 @@ test("the capitals fix leaves a number's own letters alone: no capital straight 
   for (const [typed, fixed] of [["1ST CHOICE PLUMBING", "1st choice plumbing"], ["24 HOUR EMERGENCY SERVICE", "24 hour emergency service"], ["OPEN LATE. 7 DAYS A WEEK", "Open late. 7 days a week"], ["(2ND FLOOR) RING THE BELL", "(2nd floor) ring the bell"]]) {
     assert.equal(wordsWarnings(typed, "Headline")[0]?.fix?.value, fixed);
   }
+});
+
+test("a long text keeps its new lines and list, each line tidied, with no more than one empty line", () => {
+  assert.equal(tidyWords("\n  One  two \r\n- a  b\n\n\n\nThree\t\n", true), "One two\n- a b\n\nThree");
+  assert.equal(tidyWords("One\nTwo"), "One Two");
 });

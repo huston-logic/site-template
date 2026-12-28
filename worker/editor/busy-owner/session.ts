@@ -89,6 +89,8 @@ export function allowed(): PlayerOptions["allow"] {
     reviews: IS_TEMPLATE || editMode.reviews,
     fixedBrand: siteConfig.fixedBrand === true,
     fixedMenu: siteConfig.fixedMenu === true,
+    bookingLink: IS_TEMPLATE || (Boolean(siteConfig.contact.schedulerUrl) && String(siteConfig.contact.schedulerUrl) !== "none"),
+    tryIt: IS_TEMPLATE || editMode.tryIt.enabled,
   };
 }
 

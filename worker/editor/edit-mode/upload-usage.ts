@@ -2,6 +2,8 @@
 // matched on the upload's served path (a photo's `/images/uploads/<id>.webp`, a PDF's `/files/<name>-<id>.pdf`) or its draft
 // value `upload:<id>`. Pure: the caller hands over the parsed pages and the draft's edits.
 
+import { linksInWords } from "../../../src/lib/marks.ts";
+
 export interface UsageUpload {
   id: string;
   kind: "photo" | "pdf";
@@ -34,6 +36,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 function matches(upload: UsageUpload, text: string): boolean {
   if (text === `upload:${upload.id}`) return true;
+  // A PDF that a link inside words goes to.
+  if (upload.kind === "pdf" && text.includes("](")) return linksInWords(text).some((href) => !href.includes("](") && matches(upload, href));
   return upload.kind === "photo" ? text === `/images/uploads/${upload.id}.webp` : text.startsWith("/files/") && text.endsWith(`-${upload.id}.pdf`);
 }
 

@@ -5,9 +5,11 @@ import { PIECE_WHOLE_FIELDS, PRICING_POINTERS, docEditableFields } from "../../.
 import { BUSINESS_KEY, NOTICE_KEY, PRICING_KEY, VOICE_KEY } from "../../../src/edit-mode/doc-keys.ts";
 import type { EditableField } from "../../../src/edit-mode/fields.ts";
 import { ITEM_LINK } from "../../../src/edit-mode/item-forms.ts";
+import { ALL_MARKS, linksInWords, tokenize, type Token } from "../../../src/lib/marks.ts";
 import { VOICE_KEYS } from "../../../src/settings/voice.ts";
 import { collections } from "../../../src/collections/definitions.ts";
 import { BRAND_FIELDS, BRAND_TARGET, FACT_FIELDS, ITEM_ACTIONS, LIST_ACTIONS, META_FIELDS, SECTION_ACTIONS, type POINTER_FAMILIES } from "./drafts.ts";
+import { PLACE_KINDS, placeKindOf } from "./own-rules.ts";
 
 /** The routes that change the draft and are taps of their own. `draft` and `layout` are named by what they carry (`set ...` and `layout ...`). */
 const ROUTES = ["page", "page/drop", "closure", "revert", "history", "discard", "nudge", "catalog/new", "catalog/status", "catalog/save"] as const;
@@ -20,6 +22,8 @@ export const DRAFT_BODY: Readonly<Record<string, string | null>> = {
   end: null,
   endsOn: null,
   consent: null,
+  spot: null,
+  label: null,
   post: "draft post",
   targets: "draft everywhere",
 };
@@ -68,6 +72,27 @@ export const FAMILY_TAPS: Readonly<Record<keyof typeof POINTER_FAMILIES, readonl
   sectionField: Object.values(SECTION_KINDS).map((kind) => `set section ${kind}`),
 };
 
+/**
+ * Taps told apart by what they carry (build 13): a row of buttons goes through the list actions, a place through a button's link, a mark
+ * through the words (a link once for each kind of place, as a button), the menu through a page's own fields, and what was taken out in an earlier publish through the item actions.
+ */
+export const CARRIED_TAPS = {
+  button: ["button add", "button move", "button remove"],
+  place: PLACE_KINDS.map((kind) => `goes to ${kind}`),
+  menu: ["menu in", "menu out", "menu move"],
+  item: ["item put back"],
+  mark: ALL_MARKS.flatMap((mark) => (mark === "link" ? PLACE_KINDS.map((kind) => `mark link to ${kind}`) : [`mark ${mark}`])),
+} as const;
+
+/** The taps a saved value carries besides the field it is in: where a button goes, and the marks and links in words. */
+export function carriedBy(pointer: string, value: unknown, spot = false): string[] {
+  if (pointer.endsWith("/href")) return spot ? ["goes to spot"] : typeof value === "string" ? [`goes to ${placeKindOf(value)}`] : [];
+  if (typeof value !== "string") return [];
+  const kinds = (tokens: readonly Token[]): string[] => tokens.flatMap((token) => (token.kind === "list" ? ["list", ...token.items.flatMap(kinds)] : token.kind === "link" ? kinds(token.children) : [token.kind === "break" ? "newline" : token.kind]));
+  const marks = kinds(tokenize(value, ALL_MARKS)).filter((kind) => kind !== "text" && kind !== "placeholder");
+  return [...new Set([...marks.map((mark) => `mark ${mark}`), ...linksInWords(value).map((href) => `mark link to ${placeKindOf(href)}`)])];
+}
+
 /** Every tap the draft code takes. */
 export const TAP_KEYS: readonly string[] = [
   ...new Set([
@@ -77,6 +102,7 @@ export const TAP_KEYS: readonly string[] = [
     ...[...SECTION_ACTIONS, ...LIST_ACTIONS, ...ITEM_ACTIONS].map((action) => `layout ${action}`),
     ...Object.values(DRAFT_BODY).filter((tap) => tap !== null),
     ...ROUTES,
+    ...Object.values(CARRIED_TAPS).flat(),
   ]),
 ];
 

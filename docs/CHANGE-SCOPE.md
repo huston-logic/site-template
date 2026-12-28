@@ -36,6 +36,12 @@ type-only imports, type declarations, and `const` values built from literals, ar
 `fetch`, `require`, `.constructor`, computed or `dangerouslySetInnerHTML`/`__proto__` keys, `using` declarations, syntax errors and any
 other statement make it tier 3. A NUL byte does too.
 
+**A build has its own fence.** A branch named `build/...` is a section built for an owner ("Build it for me", docs/EDITING.md). The tiers do not judge it: `npm run check:scope -- --big-ask` does (and `--ci` by itself on such a branch). It passes only one new folder
+under `src/site-blocks/`, its lines in the two lists there, page files, new pictures and the generated docs, all plain files, with nothing
+removed or moved; it also reads what the section's files import and use, checks that the generated docs are what the registry makes, and runs
+the content and image checks. The list is `BIG_ASK_FENCE` in `worker/editor/edit-mode/ask/big-fence.ts`, which the site's editor checks as
+well; the code is `scripts/big-ask-scope.mjs`. The job `big-ask-scope` is only a proposal (`docs/proposals/big-ask-files/`).
+
 A new page is a new JSON file, so there is no page code to judge. The plain-data parser still checks the `.ts` content modules.
 
 A page file (`src/content/pages/<name>.json`, or `<a>--<b>.json` for a page at `/<a>/<b>`; `services--a--b.json` is not a page file) is tier 1 when it passes the content check at the head commit, whether it is new or edited. Deleting or renaming a page file is tier 3: pages are archived, not deleted (set `"status": "archived"`).

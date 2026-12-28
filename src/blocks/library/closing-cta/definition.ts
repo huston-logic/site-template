@@ -11,6 +11,7 @@ export const closingCtaDefinition = defineBlock({
     action: { kind: "action", label: "Button", labelMax: 40 },
     note: { kind: "text", label: "Small note under the button", max: 160, required: false },
   },
+  buttons: "row",
   variants: [{ name: "default", description: "Left-aligned, with a soft glow that blends it into the page." }],
   placement: { position: "last", maxPerPage: 1, rhythm: "section" },
   motion: { entrance: "default" },

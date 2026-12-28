@@ -178,7 +178,7 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
     await openAsk(page, headline(page), touch, HEADLINE_LABEL);
     const view = sheet(page);
     await view.getByLabel("Ask for a change").fill(words);
-    await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
+    await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
     await expect(view.getByText("Here is what I think you want:")).toBeVisible();
     return view;
   }
@@ -215,7 +215,7 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
   });
 });
 
-test.describe("the note before a request goes, signed in, at 390 wide", () => {
+test.describe("an ask that goes to a person, signed in, at 390 wide", () => {
   test.beforeEach(async ({ page, context, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await ownerSession(page, context, browserName, undefined, { ai: {}, assets });
@@ -227,43 +227,38 @@ test.describe("the note before a request goes, signed in, at 390 wide", () => {
     await openAsk(page, headline(page), touch, HEADLINE_LABEL);
     const view = sheet(page);
     await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
-    await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
+    await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
     await expect(view.getByText("This needs Huston Logic to build.")).toBeVisible();
     return view;
   }
 
-  test("Send opens one more step with an optional box, Send and Skip; the note goes with the write-up", async ({ page }, testInfo) => {
+  test("Send to a person opens one screen with the words; sending gives way to the sent line, and it takes the keyboard", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
-    const view = await bigAsk(page, touch);
-    await activate(page, view.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);
-    const note = view.getByLabel("Anything else you want Grant to know? (optional)");
-    await expect(note).toBeVisible();
-    await expect(note).toBeFocused();
-    await expect(note).toHaveAttribute("maxlength", "500");
-    for (const name of ["Send", "Skip"]) expect((await view.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const say = await bigAsk(page, touch);
+    // Both ways are on this screen, so each has its line, and only one button reaches a person.
+    await expect(say.getByText("The AI changes your draft. Nothing is live until you publish.")).toBeVisible();
+    await expect(say.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
+    await activate(page, say.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    const view = sheet(page, "Send to a person");
+    const box = view.getByLabel("What do you need? Say it in your own words.");
+    await expect(box).toHaveValue("add a calculator that works out my prices");
+    await expect(view.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.").filter({ visible: true })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
+    expect((await view.getByRole("button", { name: "Send to a person", exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await view.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);
     await axeClean(page);
-    await note.fill("It is for my spring sale.");
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/send");
-    await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
-    expect((await sent).postDataJSON()).toEqual({ note: "It is for my spring sale." });
-    await expect(view.getByText(/Recorded for Huston Logic as request 1/)).toBeVisible();
-    await expect(note).toBeHidden();
-  });
-
-  test("Skip sends without a note", async ({ page }, testInfo) => {
-    const touch = isTouch(testInfo);
-    const view = await bigAsk(page, touch);
-    await activate(page, view.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);
-    await view.getByLabel("Anything else you want Grant to know? (optional)").fill("This is not sent.");
-    const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/send");
-    await activate(page, view.getByRole("button", { name: "Skip", exact: true }), touch);
-    expect((await sent).postDataJSON()).toEqual({});
-    await expect(view.getByText(/Recorded for Huston Logic as request 1/)).toBeVisible();
+    await activate(page, view.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    expect((await sent).postDataJSON()).toMatchObject({ words: "add a calculator that works out my prices", page: "/" });
+    const line = view.getByRole("status");
+    await expect(line).toContainText("Sent to Huston Logic. Grant replies within two business days.");
+    await expect(line).toBeFocused();
+    await expect(box).toBeHidden();
+    await expect(view.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(0);
   });
 });
 
-test.describe("the note on the sheet's own Send screen, signed in, at 390 wide", () => {
+test.describe("the request screen from the ask line, with the ask box off, signed in, at 390 wide", () => {
   test.beforeEach(async ({ page, context, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await ownerSession(page, context, browserName, undefined, { assets });
@@ -273,43 +268,32 @@ test.describe("the note on the sheet's own Send screen, signed in, at 390 wide",
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-    // The ask box is off: the words typed in the line are offered to Huston Logic, with the words filled in.
+    // The ask box is off: the words typed in the line are offered to a person, with the words filled in.
     await dlg.getByLabel("Ask for a change").fill("Please add a gallery.");
-    await activate(page, dlg.getByRole("button", { name: "Send", exact: true }), touch);
+    await activate(page, dlg.getByRole("button", { name: "Ask AI", exact: true }), touch);
     await expect(dlg.getByText("That needs the ask box, which isn't on for this site.")).toBeVisible();
-    await activate(page, dlg.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);
-    const view = sheet(page, "Send this to Huston Logic");
+    await expect(dlg.getByText("The AI changes your draft. Nothing is live until you publish.")).toBeVisible();
+    await expect(dlg.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
+    await activate(page, dlg.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    const view = sheet(page, "Send to a person");
     await expect(view).toBeVisible();
-    await expect(view.getByLabel("What would you like Huston Logic to do?")).toHaveValue("Please add a gallery.");
-    await view.getByLabel("What would you like Huston Logic to do?").fill("Please add a gallery.");
-    await activate(page, view.getByRole("button", { name: "Send this to Huston Logic", exact: true }), touch);
+    await expect(view.getByLabel("What do you need? Say it in your own words.")).toHaveValue("Please add a gallery.");
     return view;
   }
 
-  test("the words step aside for the note; Send carries it and a failed or sent request puts the screen back", async ({ page }, testInfo) => {
+  test("one press sends the words, the box and button give way to the sent line, and a failed send keeps them", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const view = await sendScreen(page, touch);
-    const note = view.getByLabel("Anything else you want Grant to know? (optional)");
-    await expect(note).toBeFocused();
-    await expect(view.getByLabel("What would you like Huston Logic to do?")).toBeHidden();
-    await note.fill("No rush.");
+    const box = view.getByLabel("What do you need? Say it in your own words.");
+    await page.route("**/owner/edit/request", (route) => route.fulfill({ status: 502, json: { ok: false, message: "GitHub could not be reached right now." } }), { times: 1 });
+    await activate(page, view.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    await expect(view.getByRole("alert")).toHaveText("GitHub could not be reached right now.");
+    await expect(box).toHaveValue("Please add a gallery.");
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/request");
-    await activate(page, view.getByRole("button", { name: "Send", exact: true }), touch);
-    expect((await sent).postDataJSON()).toEqual({ words: "Please add a gallery.", page: "/", what: expect.any(String), note: "No rush." });
-    await expect(view.getByRole("status")).toContainText("Recorded for Huston Logic as request 1");
-    await expect(view.getByLabel("What would you like Huston Logic to do?")).toBeVisible();
-    await expect(view.getByLabel("What would you like Huston Logic to do?")).toHaveValue("");
-  });
-
-  test("Skip sends the request without a note", async ({ page }, testInfo) => {
-    const touch = isTouch(testInfo);
-    const view = await sendScreen(page, touch);
-    const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/request");
-    await activate(page, view.getByRole("button", { name: "Skip", exact: true }), touch);
-    const body = (await sent).postDataJSON() as Record<string, unknown>;
-    expect(body.note).toBeUndefined();
-    expect(body.words).toBe("Please add a gallery.");
-    await expect(view.getByRole("status")).toContainText("Recorded for Huston Logic as request 1");
+    await activate(page, view.getByRole("button", { name: "Send to a person", exact: true }), touch);
+    expect((await sent).postDataJSON()).toEqual({ words: "Please add a gallery.", page: "/", what: expect.any(String), at: expect.stringMatching(/^\/blocks\//) });
+    await expect(view.getByRole("status")).toContainText("Sent to Huston Logic. Grant replies within two business days.");
+    await expect(box).toBeHidden();
+    await expect(view.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(0);
   });
 });
-

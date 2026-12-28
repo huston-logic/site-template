@@ -1,6 +1,7 @@
 // The plain words the editor uses for the things on a page (Edit mode build 12, section 5.3): one short list, and the rule that picks
 // one for a field or a list. A definition's own `label` is for the AI and the docs; an owner reads only these words. Import-free apart
 // from the block schema's types and the price rules, so the Worker, the demo's build and the content check share it.
+import { plainText } from "../lib/marks.ts";
 import { dayWords } from "../blocks/ends.ts";
 import type { Field, Fields } from "../blocks/schema.ts";
 import { parsePrice } from "../pristine/price.ts";
@@ -196,19 +197,30 @@ export function partHeading(content: unknown): string {
   if (typeof content !== "object" || content === null) return "";
   const { title, heading } = content as Record<string, unknown>;
   const words = [heading, title].find((value): value is string => typeof value === "string" && value.trim() !== "");
-  const line = (words ?? "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  const line = plainText(words ?? "").replace(/\s+/g, " ").trim();
   return line.length > PART_LETTERS ? `${line.slice(0, PART_LETTERS).trimEnd()}\u2026` : line;
 }
 
 /** A section in the middle of a sentence: 'this part of the page: \u201cWhat the bakery makes\u201d'. */
 export const partOfPage = (heading: string): string => (heading === "" ? PART.charAt(0).toLowerCase() + PART.slice(1) : `${PART.charAt(0).toLowerCase()}${PART.slice(1)}: \u201c${heading}\u201d`);
 
-/** Where a button goes, as its owner would say it: a page by its name, "Calls 555 0142", "Emails hello@example.com", another site without its https://; the bare address only when no page has it. */
-export function placeName(href: string, pages: readonly { path: string; name: string }[]): string {
+/** What names a place that is not in the page list: an upload's name, and the words at the top of a page's section. */
+export type PlaceMore = { upload?: (src: string) => string | undefined; spot?: (path: string, anchor: string) => string | undefined };
+
+/** Where a button goes, as its owner would say it: a page by its name (and the section of it), "Calls 555 0142", "Emails hello@example.com", the booking link, a file, the demo, another site without its https://; the bare address only when no page has it. */
+export function placeName(href: string, pages: readonly { path: string; name: string }[], more: PlaceMore = {}): string {
   const [, scheme = "", rest = ""] = /^(tel|mailto):([^?]*)/i.exec(href) ?? [];
   if (scheme !== "") return `${scheme.toLowerCase() === "tel" ? "Calls" : "Emails"} ${rest.replace(/%20/g, " ")}`;
+  if (href === "@booking") return "Your booking link";
+  if (href.startsWith("/files/")) return `The file ${href.slice("/files/".length)}`;
+  if (href.startsWith("upload:")) return `The file ${more.upload?.(href) ?? "you added"}`;
   const path = href.replace(/[?#].*$/, "").replace(/(.)\/$/, "$1");
-  return pages.find((page) => page.path === path)?.name ?? (href.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/(.)\/$/, "$1") || href);
+  const page = pages.find((entry) => entry.path === path);
+  if (!page) return href.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/(.)\/$/, "$1") || href;
+  if (/\?try[-]it(=|$)/.test(href)) return `The demo of ${page.name}`;
+  const hash = href.indexOf("#");
+  const heading = hash === -1 ? undefined : more.spot?.(path, href.slice(hash + 1));
+  return heading === undefined ? page.name : `${page.name}, at \u201c${heading}\u201d`;
 }
 
 /** Why a spot is short, in one line. */
@@ -239,7 +251,7 @@ export const endsNote = (day: string, today: string, timed: boolean): string => 
 
 export const EMPTY_LINE = "This line can't be empty.";
 /** What the owner reads when a check refuses a change in words meant for the people who build the site. */
-export const UNFIT = "Something in this change doesn't fit. Send this to Huston Logic.";
+export const UNFIT = "Something in this change doesn't fit. Send to a person.";
 
 /** The field a pointer names in a definition: through objects, the items of lists, and an action's own parts. */
 function fieldAt(fields: Fields, pointer: string): Field | undefined {
@@ -302,7 +314,7 @@ export function distinctNames<T extends { label: string } & OwnerNames>(fields: 
 
 /** Words cut back to a whole word, with one ellipsis and no stray stop before it. */
 function cutAtWord(text: string, letters: number): string {
-  const line = text.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  const line = plainText(text).replace(/\s+/g, " ").trim();
   if (line.length <= letters) return line;
   const head = line.slice(0, letters - 1);
   const at = head.lastIndexOf(" ");

@@ -207,9 +207,9 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
     return target === NOTICE ? "The top of every page" : hrTryWhere(target);
   };
   var hrTryLabel = tryLabelFor;
-  tryLabelFor = function (name, body, res, before) {
+  tryLabelFor = function (name, body, res, before, changes) {
     if (name === "closure") return res.closure;
     if (name === "draft" && body && body.page === BUSINESS_PAGE && body.pointer === "/specialHours") return "your days off and different hours";
     if (name === "draft" && body && body.page === NOTICE) return body.pointer === "/endsOn" ? "the announcement's last day" : body.value ? "the announcement" : "took the announcement down";
-    return hrTryLabel(name, body, res, before);
+    return hrTryLabel(name, body, res, before, changes);
   };`;

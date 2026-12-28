@@ -12,6 +12,7 @@ export const videoDefinition = defineBlock({
     caption: { kind: "text", label: "Caption", max: 200, required: false },
     poster: { kind: "image", shape: "16:9", label: "Cover picture", required: false, help: "Shown before play. Without one the video shows a plain dark panel." },
   },
+  buttons: "row",
   variants: [
     { name: "wide", description: "As wide as the page column." },
     { name: "inset", description: "Narrower and centered, the width of a reading column." },

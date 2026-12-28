@@ -1,5 +1,6 @@
 // The RSS feed text for /blog/feed.xml (RSS 2.0, summaries only). Pure and import-free apart from types. Live posts only,
 // in any build: a draft never reaches a feed.
+import { plainText } from "./marks.ts";
 import type { LoadedItem } from "../collections/schema.ts";
 import { BLOG_PATH, postPath } from "./blog.ts";
 
@@ -8,7 +9,7 @@ export function xmlEscape(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
-const plain = (text: unknown): string => (typeof text === "string" ? text.replace(/\*\*/g, "") : "");
+const plain = (text: unknown): string => (typeof text === "string" ? plainText(text) : "");
 const rfc822 = (date: string): string => new Date(`${date}T00:00:00Z`).toUTCString();
 
 export type FeedSite = { name: string; description: string; url: string };

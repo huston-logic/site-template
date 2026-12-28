@@ -51,15 +51,18 @@ async function publish(t: UploadsEditor): Promise<{ blocks: { type: string; cont
 
 test("the state answer lists each list of objects in the live page's sections, with its limits", async () => {
   const s = await state(make());
+  const line = ["bold", "italic"] as const;
+  const long = ["bold", "italic", "link", "list", "newline"] as const;
   const question = [
-    { name: "question", word: "Question", kind: "text" as const, max: 140, required: true },
-    { name: "answer", word: "Answer", kind: "text" as const, max: 900, required: true },
+    { name: "question", word: "Question", kind: "text" as const, max: 140, format: line, required: true },
+    { name: "answer", word: "Answer", kind: "text" as const, max: 900, format: long, required: true },
   ];
   const oneStep = [
-    { name: "lead", word: "Name", kind: "text" as const, max: 80, required: true },
-    { name: "body", word: "Description", kind: "text" as const, max: 400, required: true },
+    { name: "lead", word: "Name", kind: "text" as const, max: 80, format: line, required: true },
+    { name: "body", word: "Description", kind: "text" as const, max: 400, format: long, required: true },
   ];
-  assert.deepEqual(s.lists, [
+  // The rows of buttons are lists too (edit-mode-buttons.test.ts).
+  assert.deepEqual(s.lists?.filter((entry) => !entry.row), [
     { block: 1, pointer: "/items", label: "Questions", itemLabel: "Question", itemWord: "Question", min: 1, max: 12, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true, needsPhoto: false, fields: question },
     { block: 2, pointer: "/steps", label: "Steps", itemLabel: "Step", itemWord: "Step", min: 2, max: 6, live: 3, removed: [], refs: [0, 1, 2], moved: false, hidden: [], fileHidden: [], added: [], canAdd: true, canRemove: true, needsPhoto: false, fields: oneStep },
   ]);
@@ -84,8 +87,8 @@ test("add an item, edit its words, review and publish: insert_item with the fold
     {
       id: 1,
       fields: [
-        { pointer: "/blocks/1/content/items/@1/question", kind: "text", label: "Questions 4: Question", word: "Question", row: "Question 4", max: 140, min: 1, required: true, format: ["bold"], value: "Question 3?" },
-        { pointer: "/blocks/1/content/items/@1/answer", kind: "text", label: "Questions 4: Answer", word: "Answer", row: "Question 4, answer", max: 900, min: 1, required: true, format: ["bold"], value: "Answer 3." },
+        { pointer: "/blocks/1/content/items/@1/question", kind: "text", label: "Questions 4: Question", word: "Question", row: "Question 4", max: 140, min: 1, required: true, format: ["bold", "italic"], value: "Question 3?" },
+        { pointer: "/blocks/1/content/items/@1/answer", kind: "text", label: "Questions 4: Answer", word: "Answer", row: "Question 4, answer", max: 900, min: 1, required: true, format: ["bold", "italic", "link", "list", "newline"], value: "Answer 3." },
       ],
     },
   ]);
@@ -388,7 +391,7 @@ test("POST /owner/edit/layout takes the item actions and the state route answers
   assert.equal(refused.body.message, "That item isn't on this page any more. Reload the page and try again.");
   const read = await call("/owner/edit/state?path=%2Fhelp");
   assert.equal(read.status, 200);
-  assert.equal((read.body.lists as { added: unknown[] }[])[0].added.length, 1);
+  assert.equal((read.body.lists as { pointer: string; added: unknown[] }[]).find((entry) => entry.pointer === "/items")?.added.length, 1);
   assert.deepEqual(read.body.uploads, []);
   const status = await call("/owner/edit/status");
   assert.equal("lists" in status.body, false);

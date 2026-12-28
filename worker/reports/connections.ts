@@ -24,7 +24,7 @@ export function reportsConnections(reports: ReportsSettings, presentSecrets: Ite
     return {
       name,
       connected: false,
-      line: id !== null && id !== "" ? `${what} Waiting for Huston Logic to finish the Google sign-in.` : `${what} Ask Huston Logic to connect it.`,
+      line: id !== null && id !== "" ? `${what} Waiting for Huston Logic to finish the Google sign-in.` : `${what} Huston Logic can connect it for you.`,
     };
   };
   return [

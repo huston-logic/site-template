@@ -1,4 +1,5 @@
 import { ActionLink } from "@/components/hl/ActionLink";
+import { buttonsBeside } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Text } from "@/components/ui/Text";
 import { field } from "@/edit-mode/markers";
@@ -38,9 +39,9 @@ export function HiringBlock({ content, variant, anchor, headingId, labelId }: Bl
             </li>
           ))}
         </ul>
-        {content.action ? (
+        {content.action || content.buttons?.length ? (
           <div className={cards ? "mt-10" : "mt-8 split:col-start-1 split:row-start-2"}>
-            <ActionLink action={content.action} fallback="button" mark={field("/action/label")} />
+            {buttonsBeside(content.action ? <ActionLink action={content.action} fallback="button" mark={field("/action/label")} /> : null, content.buttons)}
           </div>
         ) : null}
       </Container>

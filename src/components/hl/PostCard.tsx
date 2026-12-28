@@ -1,6 +1,6 @@
 import type { LoadedItem } from "@/collections/schema";
 import { blog } from "@/content/blog";
-import { bareMark } from "@/edit-mode/markers";
+import { bareMark, field } from "@/edit-mode/markers";
 import { formatDate, postData, postPath } from "@/lib/blog";
 import { Text } from "@/components/ui/Text";
 import { Eyebrow } from "./Eyebrow";
@@ -31,7 +31,7 @@ export function PostCard({ post, layout }: { post: LoadedItem; layout: "card" | 
   const draft = post.status === "draft";
   const title = (
     <HlLink href={postPath(post.slug)} className="after:absolute after:inset-0">
-      <span className="hl-u">
+      <span className="hl-u" {...field("/title")}>
         <Text>{data.title}</Text>
       </span>
     </HlLink>

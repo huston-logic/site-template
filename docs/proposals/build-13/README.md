@@ -26,10 +26,15 @@ For `ci.yml`, first add the variable: on GitHub, Settings, Secrets and variables
 
 ```bash
 cp docs/proposals/build-13/busy-owner.yml.proposed .github/workflows/busy-owner.yml
-cp docs/proposals/build-13/ci.yml.proposed .github/workflows/ci.yml
 ```
 
-`ci.yml.proposed` was made from the template's `ci.yml` of 27 December 2026. A client site with its own number of shards takes only the
-two changed steps ("Content only" and "Accessibility scan") and the checkout's `fetch-depth: 0`. The older proposal
+Never copy the whole `ci.yml.proposed`: every site's `ci.yml` is its own (its number of `a11y` shards, a job added since), and its checks are
+required. Open both files in an editor and change only the `a11y` job of the site's `.github/workflows/ci.yml`, in three places:
+
+1. in its checkout step, under `with:`, add the line `fetch-depth: 0` and the comment above it;
+2. copy the whole step "Content only (an owner's publish)", with its comment, to the same place: just before the step "Accessibility scan";
+3. in the step "Accessibility scan", add the two lines `env:` and `A11Y_GROUP: ...`.
+
+`ci.yml.proposed` was made from the template's `ci.yml` of 27 December 2026. The older proposal
 `docs/proposals/content-fast-lane.md` (scan only the pages a change touches) still stands beside this one, but its copy of
 `site.a11y.spec.ts` is from before the change that made that spec ask nothing of a particular page: take the idea, not the file.

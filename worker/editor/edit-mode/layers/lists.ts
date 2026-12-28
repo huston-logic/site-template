@@ -1167,7 +1167,9 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   function pendSlot(f) {
     var node = pend.nodes[f.name];
     var full = "/blocks/" + pend.list.block + "/content" + pend.list.pointer + "/@0/" + f.name;
-    return { node: node || pend.el, nowhere: !node, field: { pointer: full, kind: "text", word: f.word, label: f.word, max: f.max || 200, min: 1, required: f.required, value: pend.values[f.name] || "" }, full: full, target: pagePath, ptr: full, orig: null, painted: false, arrow: "", hrefOrig: null, lookOrig: null, pending: f };
+    /* A long text is drawn with its new lines and lists as it is typed, as it will be on the page. */
+    if (node) formatBox(node, f);
+    return { node: node || pend.el, nowhere: !node, field: { format: f.format, pointer: full, kind: "text", word: f.word, label: f.word, max: f.max || 200, min: 1, required: f.required, value: pend.values[f.name] || "" }, full: full, target: pagePath, ptr: full, orig: null, painted: false, arrow: "", hrefOrig: null, lookOrig: null, pending: f };
   }
   /* What a card of a new item is part of, read before its own name: "New question, step 1 of 2:". */
   function stepLead() {
@@ -1190,15 +1192,17 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       openCard(slot);
       session.card.querySelector("#hl-card-label").textContent = boxLabel(step.line);
       session.done.textContent = word;
-      if (back) session.done.parentNode.insertBefore(backButton(function () { back(function () { pend.values[step.line.name] = readRaw(session.ta).trim(); }); }), session.done.nextSibling);
+      if (back) session.done.parentNode.insertBefore(backButton(function () { back(function () { pend.values[step.line.name] = fmClean(readRaw(session.ta)).trim(); }); }), session.done.nextSibling);
       session.card.querySelector(".quietrow").remove();
-      session.ta.setAttribute("enterkeyhint", word === "Next" ? "next" : "done");
+      session.ta.setAttribute("enterkeyhint", allows(slot, "newline") ? "enter" : word === "Next" ? "next" : "done");
       session.cancel = dropPend;
       session.finish = function (next, outside) {
-        var raw = readRaw(session.ta).trim();
+        var raw = fmClean(readRaw(session.ta)).trim();
         /* A number alone is written the way the list writes its other prices. */
         if (step.line.word === "Price") raw = HLPrice.newPrice(raw, neighborSign() || { before: "", after: "" }, neighborCents());
-        if (raw.length > room(slot)) { cardWrong(TOO_LONG, session.ta); return; }
+        if (HLMarks.visibleLength(raw, marksOf(slot.field)) > room(slot)) { cardWrong(TOO_LONG, session.ta); return; }
+        var leak = fmLeak(session.ta);
+        if (leak) { cardWrong(leak, session.ta); return; }
         if (step.line.word === "Price" && raw !== "" && !slot.nowhere) { typedIn(slot.node); renderText(slot.node, raw); }
         keepLine(step.line, raw, outside, next);
       };

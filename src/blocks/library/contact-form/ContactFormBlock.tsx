@@ -1,6 +1,7 @@
 import { Button } from "@/components/hl/Button";
 import { Container } from "@/components/hl/Container";
 import { ContactForm } from "@/components/hl/on-demand";
+import { RichText } from "@/components/ui/RichText";
 import { Text } from "@/components/ui/Text";
 import { siteConfig } from "@/content/site";
 import { field } from "@/edit-mode/markers";
@@ -17,9 +18,9 @@ export function ContactFormBlock({ content, anchor, headingId, labelId }: BlockP
           <h2 id={headingId} className="font-ui text-card-title font-bold" {...field("/heading")}>
             <Text>{content.heading}</Text>
           </h2>
-          <p className="mt-4 max-w-narrow text-body" {...field("/body")}>
-            <Text>{content.body}</Text>
-          </p>
+          <RichText as="p" className="mt-4 max-w-narrow text-body" mark={field("/body")}>
+            {content.body}
+          </RichText>
           <div className="mt-6">
             {siteConfig.schedulerUrl ? (
               <Button href={siteConfig.schedulerUrl} fullWidthOnMobile mark={field("/buttonLabel")}>

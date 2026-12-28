@@ -4,6 +4,7 @@
 import type { EditableField } from "../../../src/edit-mode/fields.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { altProblem, duplicateSeoProblems, linkProblem, vagueLinkProblem, type SeoEntry } from "../../../src/blocks/validate.ts";
+import { linksInWords } from "../../../src/lib/marks.ts";
 import { isEmail, isPhone } from "../../../src/settings/business.ts";
 import { isObject } from "../json.ts";
 
@@ -15,6 +16,12 @@ export const RULE_WORDS = {
   noPage: "That page isn't on your site. Pick one of your pages.",
   menuName: (name: string) => `A menu name like \u201c${name}\u201d doesn't say where it goes. Use the page's own name.`,
   sameSearch: "Another page already uses this. Give this page its own.",
+  noBooking: "Your site has no booking link yet.",
+  noDemo: "The demo isn't turned on for this site.",
+  noSpot: "That spot isn't on that page any more.",
+  noFile: "That file isn't on your site.",
+  noUpload: "That file isn't in your files any more.",
+  photoNotFile: "That's a photo. A button can open a PDF.",
   notHttps: "Type a web address that starts with https://",
 } as const;
 
@@ -26,22 +33,59 @@ export interface RuleSite {
   seo: () => readonly SeoEntry[];
   /** The name the owner gave an upload, by its `upload:<id>` src. */
   uploadName: (src: string) => string | undefined;
+  /** What a link may go to besides pages (build 13): left out, nothing but pages and addresses is judged. */
+  links?: LinkSite;
+}
+
+export interface LinkSite {
+  /** A PDF the site serves, by its address (`/files/x.pdf`). */
+  hasFile: (href: string) => boolean;
+  /** What an `upload:<id>` is, undefined when the owner's files have no such one. */
+  uploadKind: (href: string) => "pdf" | "photo" | undefined;
+  /** Whether a page, with the draft, has a section at that address. */
+  hasSpot: (path: string, anchor: string) => boolean;
+  booking: boolean;
+  demo: boolean;
+}
+
+/** Every kind of place a button or a link in words can go: a row each on the Where it goes screen (layers/buttons.ts, whereView). */
+export const PLACE_KINDS = ["page", "spot", "demo", "phone", "email", "file", "website", "booking"] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+export function placeKindOf(href: string): PlaceKind {
+  if (href === "@booking") return "booking";
+  if (/^tel:/i.test(href)) return "phone";
+  if (/^mailto:/i.test(href)) return "email";
+  if (/^(?:upload:|\/files\/)/.test(href)) return "file";
+  if (!href.startsWith("/")) return "website";
+  return href.includes("?try-it") ? "demo" : href.includes("#") ? "spot" : "page";
 }
 
 const HAS_PLACEHOLDER = /\[\[[^\]]+\]\]/;
 
-/** A button's link: one of the site's pages, or a web address. A mailto:, tel: or file link with a mistake in it is left to the build. */
-function linkRefusal(href: string, site: RuleSite): string | null {
-  const shape = linkProblem(href, { repo: { imageExists: () => true, fileExists: () => true }, pages: null });
-  if (href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/files/")) {
-    const path = /^[^?#]*/.exec(href)?.[0] ?? href;
-    return shape !== null || !site.hasPage(path) ? RULE_WORDS.noPage : null;
+/** Where a button or a link may go: one of the site's pages or a spot on one, the demo, a number, an address, a file, another website or the booking link. */
+export function linkRefusal(href: string, site: RuleSite): string | null {
+  const links = site.links;
+  if (href === "@booking") return links && !links.booking ? RULE_WORDS.noBooking : null;
+  if (/^upload:[a-z0-9]{8}$/.test(href)) {
+    const kind = links?.uploadKind(href);
+    return links === undefined || kind === "pdf" ? null : kind === "photo" ? RULE_WORDS.photoNotFile : RULE_WORDS.noUpload;
   }
-  return shape === null || /^(?:mailto:|tel:|\/files\/)/i.test(href) ? null : RULE_WORDS.notHttps;
+  const shape = linkProblem(href, { repo: { imageExists: () => true, fileExists: () => true }, pages: null });
+  if (/^tel:/i.test(href)) return shape === null && href.replace(/[^0-9]/g, "").length >= 7 ? null : RULE_WORDS.phone;
+  if (/^mailto:/i.test(href)) return shape === null && isEmail(href.slice("mailto:".length)) ? null : RULE_WORDS.email;
+  if (href.startsWith("/files/")) return shape === null && (links?.hasFile(href) ?? true) ? null : RULE_WORDS.noFile;
+  if (href.startsWith("/") && !href.startsWith("//")) {
+    const path = /^[^?#]*/.exec(href)?.[0] ?? href;
+    if (shape !== null || !site.hasPage(path)) return RULE_WORDS.noPage;
+    if (href.includes("?try-it") && links && !links.demo) return RULE_WORDS.noDemo;
+    const hash = href.indexOf("#");
+    return hash !== -1 && links && !links.hasSpot(path, href.slice(hash + 1)) ? RULE_WORDS.noSpot : null;
+  }
+  return shape === null ? null : RULE_WORDS.notHttps;
 }
 
-/** Why the owner's value cannot be kept, or null. `target` is the page or document, `pointer` the edit's own. */
-export function ruleRefusal(edit: { target: string; pointer: string; field: EditableField; value: unknown }, site: RuleSite): string | null {
+/** Why the owner's value cannot be kept, or null. `target` is the page or document, `pointer` the edit's own, `current` the value there now. */
+export function ruleRefusal(edit: { target: string; pointer: string; field: EditableField; value: unknown; current?: unknown }, site: RuleSite): string | null {
   const { target, pointer, field, value } = edit;
   if (field.kind === "image") {
     if (!isObject(value) || typeof value.alt !== "string") return null;
@@ -63,6 +107,15 @@ export function ruleRefusal(edit: { target: string; pointer: string; field: Edit
   }
   if (page && pointer === "/menu/label") return vagueLinkProblem(value, "") === null ? null : RULE_WORDS.menuName(value.trim());
   if (page && pointer.endsWith("/href")) return linkRefusal(value, site);
+  // A link in the words is judged as a button's place is. One that was there already is left to the content check.
+  if (page && field.kind === "text" && field.format?.includes("link")) {
+    const before = typeof edit.current === "string" ? linksInWords(edit.current) : [];
+    for (const href of linksInWords(value)) {
+      const no = before.includes(href) ? null : linkRefusal(href, site);
+      if (no !== null) return no;
+    }
+    return null;
+  }
   // Only a button's own label is judged by the validator; a booking button's words are a plain text field there.
   if (page && pointer.endsWith("/label") && field.word === "Button") return vagueLinkProblem(value, "") === null ? null : RULE_WORDS.button;
   return null;

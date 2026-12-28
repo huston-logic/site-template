@@ -5,17 +5,21 @@
 //   node scripts/check-change-scope.mjs [--base origin/main] [--head HEAD] [--strict | --report-only] [--ci]
 //
 // --strict (the default) exits 1 on a tier 3 file, a bad image, a content problem in a page file or a new [[placeholder]]. --report-only prints the same
-// report and always exits 0. --ci reads GitHub's own variables: the base comes from GITHUB_BASE_REF, and it is strict
+// report and always exits 0. --big-ask judges a build ("Build it for me", branch build/...) by its own fence instead (scripts/big-ask-scope.mjs). --ci reads GitHub's own variables: the base comes from GITHUB_BASE_REF, and it is strict
 // only when the pull request's branch (GITHUB_HEAD_REF) starts with "change/" (any capitalisation) or its author
 // (pull_request.user.login in the file at GITHUB_EVENT_PATH) is the site editor's GitHub App (editor.github.botLogin). Exit codes: 0 pass,
 // 1 fail, 2 could not run.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import ts from "typescript";
 import { siteConfig } from "../site.config.ts";
+import { BUILD_BRANCH_RE, buildProblems, codeProblem, registrationProblem, sectionFolders } from "./big-ask-scope.mjs";
+import { catalogProblem } from "./blocks-catalog.mjs";
 import { rulesFor } from "./change-scope-rules.mjs";
 import { contentModuleProblem } from "./change-scope-code.mjs";
 import { registry } from "../src/blocks/definitions.ts";
+import { BIG_ASK_FENCE } from "../worker/editor/edit-mode/ask/big-fence.ts";
 import { validatePages as realValidatePages } from "../src/blocks/validate.ts";
 import { validateSite as realValidateSite, SETTINGS_NAMES } from "../src/collections/site-validate.ts";
 import { COLLECTION_KINDS, SLUG_RE } from "../src/collections/schema.ts";
@@ -423,6 +427,39 @@ export function decide(result, mode) {
   return { ok: mode !== "strict" || reasons.length === 0, reasons };
 }
 
+// ---- a build ("Build it for me") -------------------------------------------------------------------------------
+
+/**
+ * Why a build may not merge, one line each: a path or a file mode outside the fence, code a section may not hold, a list it changed in
+ * another way than by adding itself, a generated file that is not what the registry makes, and what is wrong with its pages and pictures
+ * (the content check, as for a client's change). `catalog` is the generated files' own check, on the files on disk.
+ */
+export function bigAskProblems({ base, head, git, rules = defaultRules, catalog = () => catalogProblem(registry, process.cwd()) }) {
+  const range = `${base}...${head}`;
+  const entries = parseRawDiff(git(["diff", "--raw", "-z", "--no-renames", range]));
+  const outside = buildProblems(entries);
+  // What is outside is not opened: nothing more is said about such a build.
+  if (outside.length > 0) return outside;
+  const paths = entries.map((entry) => entry.path);
+  const folders = sectionFolders(paths);
+  const problems = [];
+  for (const path of paths) {
+    const reason = BIG_ASK_FENCE.section.test(path)
+      ? codeProblem(path, String(git(["show", `${head}:${path}`])), ts)
+      : BIG_ASK_FENCE.registration.includes(path)
+        ? registrationProblem(path, parseHunkLines(git(["diff", "-U0", "--no-renames", "--text", range, "--", path])), folders)
+        : null;
+    if (reason) problems.push({ path, reason: safe(reason) });
+  }
+  const stale = catalog();
+  if (stale) problems.push({ path: "docs/", reason: safe(stale) });
+  const result = evaluateChange(gatherChange({ base, head, git, rules }), rules);
+  for (const { path, reason } of [...result.imageProblems, ...result.altProblems]) problems.push({ path, reason });
+  for (const reason of result.contentProblems) problems.push({ path: rules.pagesDir, reason });
+  for (const { path, text } of result.placeholders) problems.push({ path, reason: `leftover ${text}` });
+  return problems;
+}
+
 // ---- the plain-English report ---------------------------------------------------------------------------------
 
 const MAX_LISTED = 20;
@@ -490,6 +527,7 @@ export function parseArgs(argv, env, botLogin = siteConfig.editor.github.botLogi
   let head;
   let mode;
   let ci = false;
+  let bigAsk = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--base" || arg === "--head") {
@@ -501,15 +539,19 @@ export function parseArgs(argv, env, botLogin = siteConfig.editor.github.botLogi
     } else if (arg === "--strict") mode = "strict";
     else if (arg === "--report-only") mode = "report-only";
     else if (arg === "--ci") ci = true;
-    else return { error: `Unknown option ${arg}. Options: --base <ref>, --head <ref>, --strict, --report-only, --ci` };
+    else if (arg === "--big-ask") bigAsk = true;
+    else return { error: `Unknown option ${arg}. Options: --base <ref>, --head <ref>, --strict, --report-only, --ci, --big-ask` };
   }
   if (ci) {
     if (!env.GITHUB_BASE_REF && base === undefined) return { skip: "Change scope check skipped: this is not a pull request, so there is nothing to compare." };
     base ??= `origin/${env.GITHUB_BASE_REF}`;
+    // A build is judged by its own fence, in this check and in big-ask-scope; every other branch has nothing for big-ask-scope to judge.
+    if (BUILD_BRANCH_RE.test(env.GITHUB_HEAD_REF ?? "")) bigAsk = true;
+    else if (bigAsk) return { skip: "Build fence: this is not a build's branch, so there is nothing to check." };
     const byBot = typeof botLogin === "string" && botLogin !== "" && authorLogin(env).toLowerCase() === botLogin.toLowerCase();
     mode ??= /^change\//i.test(env.GITHUB_HEAD_REF ?? "") || byBot ? "strict" : "report-only";
   }
-  return { base: base ?? "origin/main", head: head ?? "HEAD", mode: mode ?? "strict" };
+  return { base: base ?? "origin/main", head: head ?? "HEAD", mode: mode ?? "strict", ...(bigAsk ? { bigAsk: true } : {}) };
 }
 
 /** A git runner for a folder (default: the current one). Takes an argument array and returns a Buffer. */
@@ -517,6 +559,20 @@ export function gitIn(cwd) {
   return (args) => execFileSync("git", ["--literal-pathspecs", ...args], { cwd, maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 }
 export const realGit = gitIn(undefined);
+
+function bigAskMain({ args, env, git, out }) {
+  let problems;
+  try {
+    problems = bigAskProblems({ base: args.base, head: args.head, git });
+  } catch (error) {
+    out(`Build fence could not run: ${safe(error.stderr?.toString().trim() || error.message)}`);
+    return 2;
+  }
+  const text = [`Build fence (${safe(args.base)}...${safe(args.head)})`, "", ...list(problems.map((p) => `  - ${p.path}: ${p.reason}`)), problems.length === 0 ? "Result: PASS." : `Result: FAIL (${problems.length}).`].join("\n");
+  out(text);
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${fence(text)}\n`);
+  return problems.length === 0 ? 0 : 1;
+}
 
 /** Returns the exit code: 0 pass, 1 fail, 2 could not run. */
 export function main({ argv, env = process.env, git = realGit, out = console.log }) {
@@ -529,6 +585,7 @@ export function main({ argv, env = process.env, git = realGit, out = console.log
     out(args.skip);
     return 0;
   }
+  if (args.bigAsk) return bigAskMain({ args, env, git, out });
   let change;
   try {
     change = gatherChange({ base: args.base, head: args.head, git });

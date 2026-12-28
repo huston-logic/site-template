@@ -1,8 +1,11 @@
 // The menu layer of the owner's editor (the last round of build 12), put in at /*HL_QUICK*/ after quick.ts: a tap or Enter on a link of the site's
 // menu, in the header or the footer, opens a small sheet for that link, and a new name shows in the menu at once.
 // A site whose menu is code (fixedMenu) sends no `menu` in the state answer, so nothing here applies there.
+// Build 13, pull request 2: **Your menu**, one screen with every page: In the menu, Move earlier, Move later and its name.
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace, nodes only through createElement and textContent.
-export const MENU_SCRIPT = String.raw`  /* ---------- the site's menu links (build 12) ---------- */
+import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
+
+export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSAGE)};\n` + String.raw`  /* ---------- the site's menu links (build 12) ---------- */
 
   /* Each link with the text the build gave it: { a, text, words }. */
   var menuKept = [];
@@ -85,4 +88,88 @@ export const MENU_SCRIPT = String.raw`  /* ---------- the site's menu links (bui
     var opens = folded && folded.id ? document.querySelector('[aria-controls="' + folded.id + '"]') : null;
     if (opens) opens.focus({ preventScroll: true });
     else menuBaseBack();
-  };`;
+  };
+  /* ---------- Your menu: every page, in or out and in what order (build 13) ---------- */
+
+  function menuSaveChange(path, pointer, value, said, tell, after) {
+    api("POST", "/owner/edit/draft", { page: path, pointer: pointer, value: value }).then(function (res) {
+      if (!res.ok) { tell(words(res.problems, res.message || "That could not be saved.")); return; }
+      return kept(res, function () { announce(said); after(); });
+    }).catch(function (e) { if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(NETWORK); });
+  }
+  function menuScreen(focusKey) {
+    var host = el("div", "");
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var pages = st && st.menuPages;
+    var focus = null;
+    if (!pages) host.appendChild(el("p", "snote", MENU_FIXED));
+    else {
+      host.appendChild(el("p", "help", "These changes show on every page once you publish."));
+      pages.forEach(function (p, at) {
+        var group = el("div", "grp");
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-labelledby", "hl-menu-" + at);
+        var name = el("h3", "part", p.name);
+        name.id = "hl-menu-" + at;
+        group.appendChild(name);
+        /* What stops a tap is said under the page it was about, where the owner is looking. */
+        var tell = function (text) { group.appendChild(err); err.textContent = text; showNear(err); };
+        var act = function (label, key, run, why) {
+          var b = addAct(group, label, run, why || "", key + p.path);
+          b.setAttribute("aria-label", label + ": " + p.name);
+          if (focusKey === key + p.path) focus = b;
+          return b;
+        };
+        var again = function (key) { return function () { if (sh.open) menuScreen(key + p.path); }; };
+        var on = button("In the menu: " + (p.inMenu ? "Yes" : "No"), "act", function () {
+          if (p.inMenu) menuSaveChange(p.path, "/menu", null, p.name + " is out of the menu, not published.", tell, again("in"));
+          else if (p.name.length > 24) menuNameNew(p);
+          else menuSaveChange(p.path, "/menu", { label: p.name }, p.name + " is in the menu, not published.", tell, again("in"));
+        });
+        on.setAttribute("role", "switch");
+        on.setAttribute("data-act", "in" + p.path);
+        on.setAttribute("aria-checked", String(p.inMenu));
+        on.setAttribute("aria-label", "In the menu: " + p.name);
+        group.appendChild(on);
+        if (focusKey === "in" + p.path) focus = on;
+        if (p.inMenu) {
+          act("Move earlier", "earlier", function () { menuSaveChange(p.path, "/menu/order", "earlier", "Moved " + p.name + " earlier, not published.", tell, again("earlier")); }, p.earlier ? "" : "It is already first.");
+          act("Move later", "later", function () { menuSaveChange(p.path, "/menu/order", "later", "Moved " + p.name + " later, not published.", tell, again("later")); }, p.later ? "" : "It is already last.");
+          act("Change its name", "name", function () {
+            var field = { pointer: "/menu/label", label: "Name in the menu", value: p.name };
+            var back = function () { if (sh.open) menuScreen("name" + p.path); };
+            metaView(sh.ctx, field.pointer, { page: p.path, field: field, title: "Name in the menu", stay: true, done: back });
+            sh.backTo = back;
+            sh.back.hidden = false;
+          });
+        }
+        host.appendChild(group);
+      });
+    }
+    /* The list stays where the owner left it, with the control they pressed still under their finger. */
+    var pressed = sh.view === "menu" ? Array.prototype.filter.call(sh.body.querySelectorAll("[data-act]"), function (n) { return n.getAttribute("data-act") === focusKey; })[0] : null;
+    var was = pressed ? pressed.getBoundingClientRect().top : null;
+    showView({ id: "menu", title: "Your menu", nodes: [host, err], focus: focus, form: true });
+    if (focus && was !== null) sh.body.scrollTop += focus.getBoundingClientRect().top - was;
+    else if (focus) focus.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }
+  /* A name too long for the menu is shortened first. */
+  function menuNameNew(p) {
+    var input = el("input", "");
+    input.id = "hl-menu-new";
+    input.setAttribute("type", "text");
+    input.setAttribute("maxlength", "24");
+    var lab = el("label", "fld", "Name in the menu");
+    lab.setAttribute("for", input.id);
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    var save = button("Save", "primary", function () {
+      var value = input.value.trim();
+      if (value === "") { err.textContent = "Type a short name for the menu."; return; }
+      menuSaveChange(p.path, "/menu", { label: value }, value + " is in the menu, not published.", function (t) { err.textContent = t; }, function () { if (sh.open) menuScreen("in" + p.path); });
+    });
+    var acts = el("div", "acts");
+    acts.appendChild(save);
+    showView({ id: "menu-new", title: "Name in the menu", sub: p.name, nodes: [lab, input, acts, err], focus: input, form: true, backTo: function () { menuScreen("in" + p.path); } });
+  }`;

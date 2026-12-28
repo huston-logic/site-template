@@ -170,20 +170,29 @@ function checkAt(at: unknown, max: number, what: string): number {
 /** The document key of an item: "<collection>/<slug>". */
 const itemKey = (kind: string, slug: string): string => `${kind}/${slug}`;
 
+/** The items and forms the operations name, each once: what MAX_ITEMS counts. */
+export function itemsNamed(ops: readonly unknown[]): Set<string> {
+  const found = new Set<string>();
+  for (const raw of ops) {
+    if (!isObject(raw)) continue;
+    if (typeof raw.item === "string") found.add(raw.item);
+    if (typeof raw.form === "string") found.add(`form:${raw.form}`);
+    if (raw.op === "add_item" && typeof raw.collection === "string" && typeof raw.slug === "string") found.add(itemKey(raw.collection, raw.slug));
+  }
+  return found;
+}
+
 export function applyOperations(pages: ReadonlyMap<string, unknown>, ops: unknown, docs: Documents = { items: new Map(), settings: new Map() }, fixedBrand = false, fixedMenu = false): ApplyResult {
   if (!Array.isArray(ops)) return { ok: false, problems: ["The operations must be a list."] };
   if (ops.length > MAX_OPERATIONS) {
     return { ok: false, problems: [`Too many operations: ${ops.length}. One proposal may hold at most ${MAX_OPERATIONS}.`] };
   }
   const named = new Set<string>();
-  const namedItems = new Set<string>();
+  const namedItems = itemsNamed(ops);
   for (const raw of ops) {
     if (!isObject(raw)) continue;
     const page = raw.op === "add_page" && isObject(raw.page) ? raw.page.path : raw.page;
     if (typeof page === "string") named.add(page);
-    if (typeof raw.item === "string") namedItems.add(raw.item);
-    if (typeof raw.form === "string") namedItems.add(`form:${raw.form}`);
-    if (raw.op === "add_item" && typeof raw.collection === "string" && typeof raw.slug === "string") namedItems.add(itemKey(raw.collection, raw.slug));
   }
   if (named.size > MAX_PAGES) {
     return { ok: false, problems: [`Too many pages: ${named.size}. One proposal may touch at most ${MAX_PAGES}.`] };

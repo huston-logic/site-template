@@ -9,6 +9,8 @@
 export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
 
   var ASK = BOOT.ask || null;
+  /* Draws the offer to build something new; set by the layer big-build.ts, which is served only while such builds are on. */
+  var BIGHOOK = null;
   var ask = { credits: null, last: null, answering: false, spent: false, cur: null, dropping: false, go: null };
   var askBaseBuildUi = buildUi;
   buildUi = function () {
@@ -88,24 +90,23 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     status.setAttribute("role", "status");
     var busy = false;
     var reqNow = null;
-    /* Also here (build 6, D5): the typed words can go to Huston Logic instead, through the sheet's own request route. */
-    var sendReq = button("Send this to Huston Logic", "", function () { sendToUs(); });
-    var acts = el("div", "acts");
-    acts.appendChild(sendReq);
+    /* The one way to a person, shown only after a "can't" (build 13), with its line. */
+    var askedWords = "";
+    var personBtn = personButton("primary", function () { openPerson(askedWords); });
+    personBtn.setAttribute("aria-describedby", "hl-ask-status");
+    var personBox = el("div", "personbox");
+    personBox.appendChild(personBtn);
+    personBox.appendChild(el("p", "help", PERSON_LINE));
+    personBox.hidden = true;
     /* The say-back, the big view and the partial message (build 9): one block under the status line, in place of the acts. */
     var sayBox = el("div", "sayback");
     sayBox.hidden = true;
-    /* The note step (build 10, B1) takes the sheet's place while a request is about to go; whoever opened it supplies noteGo. */
-    var noteGo = null;
-    var sendUs = null;
-    var noteStepUi = noteStep(function (note) { return noteGo(note); }, function () {
-      [acts, sayBox, sendUs].forEach(function (n) { if (n) n.hidden = true; });
-    });
-    function noteBack() {
-      acts.hidden = false;
-      sayBox.hidden = true;
-      sayUp = false;
-      lock(false);
+    /* The request screen for this ask: what is held with it (what the AI said was missing) goes along. */
+    function openPerson(words) {
+      sendView(sh.ctx || lineCtx(), "", words, sendAsked);
+    }
+    function sendAsked(words) {
+      return api("POST", "/owner/edit/ask/send", { words: words, page: pagePath, what: sh.ctx ? whatOf(sh.ctx) : "", at: sh.ctx ? atOf(sh.ctx) : "" });
     }
     var sayUp = false;
     var buildShort = false;
@@ -160,7 +161,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       lock(false);
       sayUp = false;
       sayBox.hidden = true;
-      acts.hidden = false;
+      lineBoth();
       box.focus({ preventScroll: true });
     }
     /* A medium ask: said back with its price; nothing more is spent until Build. */
@@ -188,7 +189,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       paintReach();
       sayBox.appendChild(reachLine);
       sayBox.appendChild(reachSwitch);
-      sayBox.appendChild(el("p", "", "This uses " + cost + " of your credits. Build it?"));
+      sayBox.appendChild(el("p", "", "This uses " + cost + " of your asks. Build it?"));
       var buildBtn = button("Build", "primary", function () { doBuild(buildBtn); });
       var row = el("div", "acts");
       row.appendChild(buildBtn);
@@ -203,7 +204,6 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       }
       sayBox.appendChild(row);
       sayBox.hidden = false;
-      acts.hidden = true;
       sayUp = true;
       lock(true);
       head.focus();
@@ -241,8 +241,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         sayUp = false;
         askRefresh(function () {
           if (!alive()) return;
-          show(["Done: " + plural(landed, "change") + ", not yet published.", res.message], res.notDone);
-          acts.hidden = true;
+          show(["Changed: " + plural(landed, "thing") + ", not yet published.", res.message], res.notDone);
           var fin = button("Done", "primary", function () {
             closeSheet({});
             var targets = askTargets(res);
@@ -271,142 +270,25 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       var head = sayLines("Here is what I think you want:", res.understood);
       if (res.needs) sayBox.appendChild(el("p", "", res.needs));
       sayBox.appendChild(el("p", "", res.message || "This needs Huston Logic to build."));
-      var sendBig = button("Send this to Huston Logic", "primary", function () {
-        noteGo = function (note) {
-          return api("POST", "/owner/edit/ask/send", note ? { note: note } : {}).then(function (r) {
-            if (r.ok) { noteBack(); lineClear(); box.focus({ preventScroll: true }); }
-            show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
-            return !!r.ok;
-          }).catch(function (err) {
-            if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else show([NETWORK]);
-            return false;
-          });
-        };
-        noteStepUi.open();
-      });
+      var sendBig = personButton("primary", function () { openPerson(res.words || box.value.trim()); });
       var row = el("div", "acts");
-      /* Big builds (B9): only when the answer carries the month's allowance, so with it off nothing here changes. */
-      var bb = res.bigBuild;
-      if (bb && ASK && ASK.big) {
-        var left = bb.left;
-        var uses = el("p", "", left < 1
-          ? "You have used all " + bb.perMonth + " big builds this month." + (bb.renews ? " They renew on " + bb.renews + "." : " They renew next month.")
-          : "This uses 1 of your " + bb.perMonth + " big builds this month. You have " + left + " left.");
-        uses.id = "hl-big-uses";
-        sayBox.appendChild(uses);
-        var previewBtn = button("Build a preview", "primary", function () { startBig(previewBtn); });
-        if (left < 1) { previewBtn.setAttribute("aria-disabled", "true"); previewBtn.setAttribute("aria-describedby", "hl-big-uses"); }
-        row.appendChild(previewBtn);
+      /* Something new can be built (layers/big-build.ts): only when the answer carries the month's allowance, so with it off nothing here changes. */
+      if (res.bigBuild && BIGHOOK) {
         sendBig.className = "";
-      }
-      row.appendChild(sendBig);
+        sayBox.appendChild(BIGHOOK(res.bigBuild, sendBig, function () { sayUp = false; lineClear(); }));
+      } else row.appendChild(sendBig);
       row.appendChild(button("Change my ask", "", function () { forget(); showActs(); }));
       sayBox.appendChild(row);
+      /* The offer draws this line under the button itself. */
+      if (!res.bigBuild || !BIGHOOK) sayBox.appendChild(el("p", "help", PERSON_LINE));
       sayBox.hidden = false;
-      acts.hidden = true;
       sayUp = true;
       lock(true);
       head.focus();
     }
-    /* A big build: queued, building, checks running, then a preview to open, accept or drop. Polled while the sheet is open. */
-    var bigTimer = 0;
-    var bigLast = "";
-    /* The status line is the one live region for a big build, and it speaks only when its words change. */
-    function bigSay(line) { if (line !== bigLast) { bigLast = line; show([line]); } }
-    function bigStop() { if (bigTimer) { clearTimeout(bigTimer); bigTimer = 0; } }
-    function startBig(btn) {
-      if (busy || btn.getAttribute("aria-disabled") === "true") return;
-      busy = true;
-      btn.setAttribute("aria-disabled", "true");
-      bigLast = "";
-      bigSay("Queued");
-      api("POST", "/owner/edit/ask/big/start", {}).then(function (r) {
-        busy = false;
-        if (!r.ok) { btn.removeAttribute("aria-disabled"); bigSay(r.message || "That could not be started. Try again."); return; }
-        sayUp = false;
-        bigProgress(r);
-      }).catch(function (err) {
-        busy = false;
-        btn.removeAttribute("aria-disabled");
-        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) bigSay(NETWORK);
-      });
-    }
-    function bigNext() {
-      bigStop();
-      bigTimer = setTimeout(function () {
-        bigTimer = 0;
-        if (!alive()) return;
-        fetch("/owner/edit/ask/big/status", { method: "GET", credentials: "same-origin", headers: { accept: "application/json" } }).then(function (response) {
-          if (response.status === 404) { bigDone(["Big builds are switched off, so there is nothing to check on."]); return null; }
-          if ((response.headers.get("content-type") || "").indexOf("application/json") < 0) throw new Error("signin");
-          return response.json();
-        }).then(function (r) {
-          if (!r || !alive()) return;
-          if (r.ok) bigProgress(r); else { bigSay(r.message || NETWORK); bigNext(); }
-        }).catch(function (err) {
-          if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { bigSay(NETWORK); bigNext(); }
-        });
-      }, 1500);
-    }
-    function bigDone(lines, first) {
-      clear(sayBox);
-      var fin = button("Done", "primary", function () { bigStop(); showActs(); lineClear(); });
-      sayBox.appendChild(fin);
-      sayBox.hidden = false;
-      acts.hidden = true;
-      bigLast = "";
-      bigSay(lines[0]);
-      (first || fin).focus();
-    }
-    function bigProgress(r) {
-      if (r.state === "ready" && r.previewUrl && /^https:\/\//.test(r.previewUrl)) { bigReady(r); return; }
-      if (r.state === "failed" || r.state === "none") { bigDone([r.message || "Couldn't finish: nothing was changed"]); return; }
-      bigSay(r.message || "Building");
-      bigNext();
-    }
-    function bigReady(r) {
-      bigStop();
-      clear(sayBox);
-      var head = el("p", "sayhead", r.message || "Ready: open the preview");
-      head.setAttribute("tabindex", "-1");
-      sayBox.appendChild(head);
-      var link = el("a", "", "Open the preview (opens in a new tab)");
-      link.href = r.previewUrl;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      var p = el("p", "");
-      p.appendChild(link);
-      sayBox.appendChild(p);
-      var acting = false;
-      function act(which, btn) {
-        if (acting) return;
-        acting = true;
-        btn.setAttribute("aria-disabled", "true");
-        api("POST", "/owner/edit/ask/big/" + which, {}).then(function (res) {
-          acting = false;
-          if (!res.ok) { btn.removeAttribute("aria-disabled"); bigLast = ""; bigSay(res.message || "That did not work. Try again."); btn.focus(); return; }
-          bigDone([res.message]);
-        }).catch(function (err) {
-          acting = false;
-          btn.removeAttribute("aria-disabled");
-          if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { bigLast = ""; bigSay(NETWORK); btn.focus(); }
-        });
-      }
-      var accept = button("Accept", "primary", function () { act("accept", accept); });
-      var dropIt = button("Drop", "", function () { act("drop", dropIt); });
-      var row = el("div", "acts");
-      row.appendChild(accept);
-      row.appendChild(dropIt);
-      sayBox.appendChild(row);
-      sayBox.hidden = false;
-      acts.hidden = true;
-      bigLast = "";
-      show([]);
-      head.focus();
-    }
-    function removeSendUs() {
-      if (sendUs) sendUs.remove();
-      sendUs = null;
+    function removePerson() {
+      personBox.hidden = true;
+      lineBoth();
     }
     /* current: this answer is for the newest request of this screen. An older one still lands a change that was made (the draft has it), but never touches the screen or the question back of a newer ask. */
     function onAnswer(res, current) {
@@ -418,7 +300,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         if (n > 0 || res.layout) ask.last = { count: n > 0 ? n : 1 };
         askRender();
         if (open) closeSheet({});
-        askTour(res, function () { announce(n > 0 ? "Done: " + plural(n, "change") + ", not yet published." : res.message); });
+        askTour(res, function () { announce(res.message); });
         return;
       }
       /* The question back has run out (it is kept 15 minutes): the next Send starts a new ask. */
@@ -443,50 +325,16 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         show([res.question || res.message]);
       } else if (res.outcome === "needs-us") {
         show(["That needs something Edit mode can't do yet.", res.reason || res.message]);
-        sendUs = button("Send to Huston Logic", "sendus", function () {
-          noteGo = function (note) {
-            return api("POST", "/owner/edit/ask/send", note ? { note: note } : {}).then(function (r) {
-              if (r.ok) { removeSendUs(); noteBack(); box.focus({ preventScroll: true }); }
-              show([r.message || (r.ok ? "Sent." : "That could not be sent. Try again.")]);
-              return !!r.ok;
-            }).catch(function (err) {
-              if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else show([NETWORK]);
-              return false;
-            });
-          };
-          noteStepUi.open();
-        });
-        sendUs.setAttribute("aria-describedby", "hl-ask-status");
-        /* Right under the reason it acts on, before Send. */
-        status.parentNode.insertBefore(sendUs, status.nextSibling);
-        focusOn = sendUs;
+        askedWords = res.words || box.value.trim();
+        personBox.hidden = false;
+        lineBoth();
+        focusOn = personBtn;
       } else if (res.outcome === "refused") {
         show([res.message], res.problems);
       } else {
         show([res.message || "That did not work. Try again."]);
       }
       focusOn.focus({ preventScroll: true });
-    }
-    function sendToUs() {
-      var text = box.value.trim();
-      if (busy) return;
-      if (text.length < 1) { show(["Type what you need first."]); box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
-      noteGo = function (note) {
-        busy = true;
-        show(["Sending"]);
-        return sendRequest(text.slice(0, 1000), sh.ctx ? whatOf(sh.ctx) : "", note).then(function (res) {
-          busy = false;
-          var ok = !!(res && res.ok);
-          if (ok) { noteBack(); lineClear(); box.focus({ preventScroll: true }); }
-          show([(res && (res.message || words(res.problems))) || "That could not be sent. Try again."]);
-          return ok;
-        }).catch(function (err) {
-          busy = false;
-          if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) show([NETWORK]);
-          return false;
-        });
-      };
-      noteStepUi.open();
     }
     /* The words are the line's. The chip says which section they are about (null once cleared) and which field was tapped. */
     function send() {
@@ -498,12 +346,12 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         return;
       }
       if (text.length < 2) { show(["Type what you would like to change first."]); box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
-      removeSendUs();
+      removePerson();
       busy = true;
       var req = {};
       reqNow = req;
       sendOff(true);
-      show(["Working on it"]);
+      show(["Asking the AI…"]);
       var chip = lineChipNow();
       var body = { page: pagePath, block: chip.block, ask: text, answering: ask.answering };
       if (chip.tapped) body.tapped = chip.tapped;
@@ -523,11 +371,10 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       id: "ask",
       title: title,
       sub: aim.text,
-      nodes: [status, sayBox, noteStepUi.node, acts].concat(EXTRA.nodes()),
+      nodes: [status, personBox, sayBox].concat(EXTRA.nodes()),
       focus: box,
       go: send,
       onLeave: function () {
-        bigStop();
         if (sayUp) forget();
         reqNow = null;
         if (ask.cur === token) { ask.cur = null; ask.go = null; }
@@ -554,16 +401,16 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
     /* A new page and its first section are one stop. */
     return out.filter(function (t, i) { return !(!t.pointer && !t.section && out[i + 1] && out[i + 1].page === t.page && out[i + 1].section); });
   }
-  /* What an ask brought besides its changes: the part for Huston Logic, kept with the tour as data. */
+  /* What an ask brought besides its changes: the part left for a person, kept with the tour as data. */
   function askExtra(res) {
-    return res.hustonPart ? { choices: "huston", events: !!res.addedEvents } : null;
+    return res.hustonPart ? { choices: "huston", events: !!res.addedEvents, part: res.hustonPart } : null;
   }
   tourChoicesFor = function (extra) {
     if (!extra || extra.choices !== "huston") return [];
     var list = [];
     if (extra.events) list.push({ label: "Add my events myself", run: function () { tourAddEvents(); } });
-    list.push({ label: extra.events ? "Ask Huston Logic to connect my calendar" : "Ask Huston Logic to do the rest", run: function (tell) {
-      tourSend(function (note) { return api("POST", "/owner/edit/ask/send", note ? { note: note } : {}); }, tell);
+    list.push({ label: PERSON, run: function () {
+      tourSend(extra.part || "", function (words) { return api("POST", "/owner/edit/ask/send", { words: words, page: pagePath }); });
     } });
     list.push({ label: "Drop it", run: function () { tourUndo(); } });
     return list;

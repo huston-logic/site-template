@@ -12,4 +12,5 @@ registerCases({
   setup: async (page: Page, _context, browserName) => {
     await webkitHeaders(page, browserName);
   },
+  saved: (page) => page.evaluate(() => sessionStorage.getItem("hl-try-draft") ?? ""),
 });

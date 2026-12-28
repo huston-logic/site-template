@@ -73,7 +73,9 @@ export interface EditorSiteConfig {
   workersSubdomain: string | null;
   dailyChangeLimit: number;
   ignoredChecks: string[];
-  /** Where "a change was stopped" is emailed; missing or null means the site's own address. */
+  /** What must be green before a build ("Build it for me") is ready; missing means the ruleset's own checks, CodeQL and design-review (ask/big-runner.ts). */
+  requiredChecks?: string[];
+  /** Where Huston Logic is emailed (a stopped change, a request, a build); missing or null means the site's own address. */
   agencyEmail?: string | null;
   /** Optional so an older fixture still compiles; missing means the spec defaults with `enabled` false. */
   uploads?: UploadsConfig;
@@ -116,7 +118,9 @@ export interface EditorConfig {
   workersSubdomain: string | null;
   dailyChangeLimit: number;
   ignoredChecks: string[];
-  /** `editor.agencyEmail`: where "a change was stopped" is emailed. Null or missing means the site's own address (stopped-email.ts). */
+  /** `editor.requiredChecks`: what a build needs green before it is ready. Missing means the default list (ask/big-runner.ts). */
+  requiredChecks?: string[];
+  /** `editor.agencyEmail`: where Huston Logic is emailed about a stopped change (stopped-email.ts), a request (request-email.ts) or a build (big-email.ts). Null or missing means the site's own address. */
   agencyEmail?: string | null;
   productionBranch: string;
   uploads: UploadsConfig;
@@ -124,6 +128,9 @@ export interface EditorConfig {
   fixedBrand: boolean;
   /** The `fixedMenu` setting: true means the editor refuses every menu change (a page's /menu/..., a new page's menu entry). */
   fixedMenu: boolean;
+  /** The site has a booking link, and try-it mode is on for its live pages: two places a button can go (build 13). */
+  bookingLink?: boolean;
+  tryIt?: boolean;
   /** Edit mode (`editor.editMode.enabled`): the /owner/edit routes answer only while this and `enabled` are true. */
   editMode: boolean;
   /** Catalog editing (`editor.editMode.catalog.enabled`): true only while Edit mode is on too. */
@@ -239,11 +246,14 @@ export function buildEditorConfig(config: WorkerSiteConfig): EditorConfig {
     workersSubdomain: editor?.workersSubdomain ?? null,
     dailyChangeLimit: editor?.dailyChangeLimit ?? 10,
     ignoredChecks: [...(editor?.ignoredChecks ?? [])],
+    ...(editor?.requiredChecks ? { requiredChecks: [...editor.requiredChecks] } : {}),
     agencyEmail: editor?.agencyEmail?.trim() || null,
     productionBranch: config.domain.productionBranch ?? "main",
     uploads: { ...DEFAULT_UPLOADS, ...(editor?.uploads ?? {}), types: [...(editor?.uploads?.types ?? DEFAULT_UPLOADS.types)] },
     fixedBrand: config.fixedBrand === true,
     fixedMenu: config.fixedMenu === true,
+    bookingLink: Boolean(config.contact?.schedulerUrl) && config.contact?.schedulerUrl !== "none",
+    tryIt: editor?.editMode?.tryIt?.enabled === true,
     editMode,
     catalog: editMode && editor?.editMode?.catalog?.enabled === true,
     booking: Boolean(config.booking),

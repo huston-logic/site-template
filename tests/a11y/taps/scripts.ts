@@ -185,6 +185,16 @@ export const SCRIPTS: Record<string, JobScript> = {
   "price-list-item": (d, page) => words(d, page, field(page, "price-list", "/items/1/name"), "Dark rye loaf"),
   // The button's words.
   "button-words": (d, page) => words(d, page, field(page, "hero", "/action/label"), "Order today"),
+  // Under a part's words: the part, Add a button, its words (not a tap), Where it goes, a page, Save.
+  "add-button": async (d, page) => {
+    await d.tap(page.locator(`[data-block="faq"]`), { at: { x: 4, y: 4 } });
+    await d.tap(press(page, "Add a button"));
+    await d.type("Order today");
+    await d.tap(press(page, "Where it goes"));
+    await d.tap(sheet(page).getByRole("group", { name: "One of your pages" }).getByRole("button").first());
+    await d.tap(press(page, "Save"));
+    await d.expectDrafted("Order today");
+  },
   // To one of the site's pages. A web address instead (a booking service) takes a tap into the box and "Use this address": one more.
   "book-now": async (d, page) => {
     await d.tap(field(page, "hero", "/action/label"));
@@ -220,6 +230,11 @@ export const SCRIPTS: Record<string, JobScript> = {
   "menu-links": async (d, page) => {
     const link = page.locator("footer nav a").first();
     await d.tap(link);
+    if (siteConfig.fixedMenu) {
+      await expect(press(page, "Go to this page")).toBeVisible();
+      await expect(press(page, "Change its name in the menu")).toHaveCount(0);
+      throw new CannotDo("This site's menu is code, so the editor has nothing to rename it with.");
+    }
     await d.tap(press(page, "Change its name in the menu"));
     await d.type("Our bakery", { replace: true });
     await d.tap(press(page, "Save"));
@@ -253,6 +268,11 @@ export const SCRIPTS: Record<string, JobScript> = {
   "logo-colors": async (d, page) => {
     await quick(d, page);
     await d.tap(press(page, "Style"));
+    if (siteConfig.fixedBrand) {
+      await expect(sheet(page).getByText("Your brand is set by Huston Logic.")).toBeVisible();
+      await expect(sheet(page).getByRole("button", { name: /Try the look/ })).toHaveCount(0);
+      throw new CannotDo("This site's brand is set by Huston Logic.");
+    }
     await d.tap(sheet(page).getByRole("button", { name: /Try the look/ }).first());
   },
   // The title for search (the part named first). The job puts the cursor in the box.

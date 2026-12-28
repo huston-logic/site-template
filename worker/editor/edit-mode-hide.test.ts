@@ -86,6 +86,27 @@ test("the top section cannot be hidden, with the same reason as taking it out", 
   assert.equal((await state(t)).draft.count, 0);
 });
 
+test("a section something links to is not hidden, in the words taking it out uses; once the link goes elsewhere it hides", async () => {
+  const linked = (href: string) =>
+    helpFile([
+      { type: "hero", content: { title: "Help", action: { label: "What happens", href } } },
+      { type: "faq", content: { heading: "Questions", items: [item(1), item(2)] } },
+      { type: "steps", anchor: "next", content: { heading: "What happens next", steps: [step(1), step(2)] } },
+    ]);
+  const t = make(linked("/help#next"));
+  const hidden = await save(t, "/blocks/2/hidden", true);
+  assert.equal(hidden.text, "This would leave a link on the page \u201cHelp\u201d leading nowhere. Change that link first.");
+  assert.equal(hidden.text, (await layout(t, { action: "remove", block: "2" })).text);
+  assert.equal((await state(t)).draft.count, 0);
+  ok(await save(t, "/blocks/1/hidden", true));
+  ok(await save(t, "/blocks/0/content/action/href", "/help"));
+  ok(await save(t, "/blocks/2/hidden", true));
+  const file = await publish(t);
+  assert.deepEqual(file.blocks.map((block) => block.hidden === true), [false, true, true]);
+  // The link cannot go back while the section is hidden.
+  assert.equal((await save(t, "/blocks/0/content/action/href", "/help#next")).isError, true);
+});
+
 test("only true or nothing can be set on hidden", async () => {
   const t = make();
   assert.equal((await save(t, "/blocks/1/hidden", "yes")).isError, true);

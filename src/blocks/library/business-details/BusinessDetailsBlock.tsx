@@ -1,3 +1,4 @@
+import { buttonsUnder } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { HlLink } from "@/components/hl/HlLink";
 import { Text } from "@/components/ui/Text";
@@ -37,72 +38,75 @@ export function BusinessDetailsBlock({ content, variant, anchor, headingId, labe
         <h2 id={headingId} className="font-ui text-h2 font-bold" {...field("/heading")}>
           <Text>{content.heading}</Text>
         </h2>
-        <div className={`mt-10 grid gap-10 ${columns ? "md:grid-cols-3" : "max-w-measure"}`} {...(real ? docMark(BUSINESS_KEY) : {})}>
-          {address.length > 0 ? (
-            <div>
-              <h3 className={labelClass}>{chrome.addressHeading}</h3>
-              <address className="mt-3 text-body not-italic">
-                {address.map((line) => (
-                  <p key={line.index} {...mark(`/address/${line.index}`)}>
-                    <Text>{line.text}</Text>
-                  </p>
-                ))}
-              </address>
-            </div>
-          ) : null}
-          {contact.length > 0 ? (
-            <div>
-              <h3 className={labelClass}>{chrome.contactHeading}</h3>
-              <ul className="mt-3 text-body">
-                {contact.map(({ line, pointer }) => (
-                  <li key={pointer}>
-                    {line.href ? (
-                      <HlLink href={line.href} className="inline-flex min-h-11 items-center underline underline-offset-4">
+        {buttonsUnder(
+          <div className={`mt-10 grid gap-10 ${columns ? "md:grid-cols-3" : "max-w-measure"}`} {...(real ? docMark(BUSINESS_KEY) : {})}>
+            {address.length > 0 ? (
+              <div>
+                <h3 className={labelClass}>{chrome.addressHeading}</h3>
+                <address className="mt-3 text-body not-italic">
+                  {address.map((line) => (
+                    <p key={line.index} {...mark(`/address/${line.index}`)}>
+                      <Text>{line.text}</Text>
+                    </p>
+                  ))}
+                </address>
+              </div>
+            ) : null}
+            {contact.length > 0 ? (
+              <div>
+                <h3 className={labelClass}>{chrome.contactHeading}</h3>
+                <ul className="mt-3 text-body">
+                  {contact.map(({ line, pointer }) => (
+                    <li key={pointer}>
+                      {line.href ? (
+                        <HlLink href={line.href} className="inline-flex min-h-11 items-center underline underline-offset-4">
+                          <Marked mark={mark(pointer)}>
+                            <Text>{line.text}</Text>
+                          </Marked>
+                        </HlLink>
+                      ) : (
                         <Marked mark={mark(pointer)}>
                           <Text>{line.text}</Text>
                         </Marked>
-                      </HlLink>
-                    ) : (
-                      <Marked mark={mark(pointer)}>
-                        <Text>{line.text}</Text>
-                      </Marked>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {hasHours ? (
-            <div>
-              <h3 className={labelClass}>{chrome.hoursHeading}</h3>
-              {view.hours.length > 0 ? (
-                <dl className="mt-3 text-body" {...mark("/hours")}>
-                  {view.hours.map((row) => (
-                    <div key={row.days} className="flex flex-wrap gap-x-3">
-                      <dt className="font-semibold">{row.days}</dt>
-                      <dd>{row.time}</dd>
-                    </div>
+                      )}
+                    </li>
                   ))}
-                </dl>
-              ) : null}
-              {view.specialHours.length > 0 ? (
-                <dl className="mt-4 border-t border-hairline pt-4 text-body" {...mark("/specialHours")}>
-                  {view.specialHours.map((row) => (
-                    <div key={row.days} className="flex flex-wrap gap-x-3">
-                      <dt className="font-semibold">{row.days}</dt>
-                      <dd>{row.time}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : null}
-              {view.hoursNote ? (
-                <p className="mt-3 text-small text-ink-2" {...mark("/hoursNote")}>
-                  <Text>{view.hoursNote}</Text>
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+                </ul>
+              </div>
+            ) : null}
+            {hasHours ? (
+              <div>
+                <h3 className={labelClass}>{chrome.hoursHeading}</h3>
+                {view.hours.length > 0 ? (
+                  <dl className="mt-3 text-body" {...mark("/hours")}>
+                    {view.hours.map((row) => (
+                      <div key={row.days} className="flex flex-wrap gap-x-3">
+                        <dt className="font-semibold">{row.days}</dt>
+                        <dd>{row.time}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+                {view.specialHours.length > 0 ? (
+                  <dl className="mt-4 border-t border-hairline pt-4 text-body" {...mark("/specialHours")}>
+                    {view.specialHours.map((row) => (
+                      <div key={row.days} className="flex flex-wrap gap-x-3">
+                        <dt className="font-semibold">{row.days}</dt>
+                        <dd>{row.time}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+                {view.hoursNote ? (
+                  <p className="mt-3 text-small text-ink-2" {...mark("/hoursNote")}>
+                    <Text>{view.hoursNote}</Text>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>,
+          content.buttons,
+        )}
       </Container>
     </section>
   );

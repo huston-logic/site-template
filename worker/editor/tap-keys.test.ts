@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ABILITIES, abilitiesFor } from "../../src/edit-mode/abilities.ts";
+import { NEW_SPOT } from "../../src/edit-mode/spots.ts";
 import { POINTER_FAMILIES } from "./edit-mode/drafts.ts";
 import { ASK_POSTS, POSTS } from "./edit-mode/routes.ts";
-import { DRAFT_BODY, FAMILY_TAPS, NOT_TAPS, TAP_KEYS, TAP_ROUTES, tapKeyOf } from "./edit-mode/tap-keys.ts";
+import { PLACE_KINDS } from "./edit-mode/own-rules.ts";
+import { DRAFT_BODY, FAMILY_TAPS, NOT_TAPS, TAP_KEYS, TAP_ROUTES, carriedBy, tapKeyOf } from "./edit-mode/tap-keys.ts";
 import { BY_CHAT } from "./busy-owner/recipes.ts";
 import { SESSIONS, SESSION_NAMES, recipesAsked } from "./busy-owner/session.ts";
 
@@ -65,4 +67,34 @@ test("a pointer that is not on the list is never given a name", () => {
   assert.equal(tapKeyOf("/", "/blocks/2/content/items/0/hidden"), "set listed hidden");
   assert.equal(tapKeyOf("settings:pricing", "/exact/a-ring"), "set pricing /exact/<piece>");
   assert.throws(() => tapKeyOf("settings:business", "/founder"), /not on the list of taps/);
+});
+
+/** The entries whose AI step pull request 5 writes. It takes each off this list as it does. */
+const ASKED_LATER = [
+  "add-button", "move-button", "remove-button",
+  ...PLACE_KINDS.map((kind) => `button-to-${kind}`),
+  "format-bold", "format-italic", "format-accent", ...PLACE_KINDS.map((kind) => `format-link-${kind}`), "format-list", "format-new-line",
+  "menu-in", "menu-out", "menu-move", "put-back-item", "title-in-list",
+];
+
+test("asking: a reason is a real one, and only the entries listed here wait for pull request 5", () => {
+  assert.deepEqual(ABILITIES.filter((ability) => ability.ask && "later" in ability.ask).map((ability) => ability.id).sort(), [...ASKED_LATER].sort());
+  for (const { id, ask } of ABILITIES) if (ask && "never" in ask) assert.ok(ask.never.length >= 20, `${id}: say why asking never does it.`);
+});
+
+test("every kind of place is a row of the Where it goes screen, and every row is a kind of place", () => {
+  const screen = /function whereView\(opts\) \{[\s\S]*?\n {2}\}\n/.exec(sourceOf("layers/buttons.ts"))?.[0] ?? "";
+  const rows = [...screen.matchAll(/choice\(host, "[^"]+", "(\w+)"/g)].map((match) => match[1]);
+  const kinds: Record<string, string> = { spot: "spot", demo: "demo", call: "phone", email: "email", file: "file", booking: "booking" };
+  // The pages are a group of their own, and a website is the box for an address.
+  assert.deepEqual([...rows.map((row) => kinds[row] ?? row), "page", "website"].sort(), [...PLACE_KINDS].sort());
+});
+
+test("what a value carries: where a button goes, and the marks in words", () => {
+  for (const [href, tap] of [["/about", "page"], ["/about#hours", "spot"], ["/?try-it", "demo"], ["tel:+13035550142", "phone"], ["mailto:a@b.co", "email"], ["upload:abcd1234", "file"], ["/files/a-b.pdf", "file"], ["https://example.com", "website"], ["@booking", "booking"]]) assert.deepEqual(carriedBy("/blocks/1/content/action/href", href), [`goes to ${tap}`]);
+  assert.deepEqual(carriedBy("/blocks/1/content/action/href", null, true), ["goes to spot"]);
+  assert.deepEqual(carriedBy("/x", "**a** *b* ==c==\n- [d](/e) [f](https://g.co)").sort(), ["mark accent", "mark bold", "mark italic", "mark link to page", "mark link to website", "mark list"]);
+  assert.deepEqual(carriedBy("/x", "a\nb"), ["mark newline"]);
+  // A link in words says each kind of place, a new spot and an owner's own file among them.
+  for (const [href, tap] of [["/about", "page"], [`/about#${NEW_SPOT}`, "spot"], ["/?try-it", "demo"], ["tel:+13035550142", "phone"], ["mailto:a@b.co", "email"], ["upload:abcd1234", "file"], ["https://example.com", "website"], ["@booking", "booking"]]) assert.deepEqual(carriedBy("/x", `[d](${href})`), [`mark link to ${tap}`]);
 });

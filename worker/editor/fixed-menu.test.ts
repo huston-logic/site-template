@@ -34,7 +34,7 @@ const state = async (t: ReturnType<typeof make>): Promise<EditStateData> => {
 const NEW_PAGE = { name: "Fresh", title: "Fresh page title", description: "A description for the fresh page that is long enough for search." };
 
 test("the message is the agreed words", () => {
-  assert.equal(MENU_FIXED_MESSAGE, "On this site the menu is set by Huston Logic, so it cannot be changed here. Ask Huston Logic.");
+  assert.equal(MENU_FIXED_MESSAGE, "On this site the menu is set by Huston Logic, so it cannot be changed here. Huston Logic can change it for you.");
 });
 
 test("fixedMenu: a menu name is refused with the message, the sheet offers none, and the page's other fields still save", async () => {

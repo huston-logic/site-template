@@ -88,7 +88,7 @@ test.describe("one tap on words, signed in", () => {
       await expect(sheet(page, "More")).toBeVisible();
       await expect(tile(dlg, name)).toBeFocused();
     }
-    await expect(dlg.getByRole("button").last()).toHaveText("Send this to Huston Logic");
+    await expect(dlg.getByRole("button").last()).toHaveText("Send to a person");
     await press(tile(dlg, "Back"), touch);
     await noSheet(page);
     // Ask is its own screen, with the line and what fits a headline.
@@ -148,7 +148,7 @@ test.describe("one tap on everything else, signed in", () => {
     // Its own heading, never the design's title.
     await expect(dlg.locator(".ssub")).toHaveText(/^\u201c.+\u201d$/);
     await expect(dlg.getByText("Questions and answers")).toHaveCount(0);
-    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Ask", "More"]);
+    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Add a button", "Ask", "More"]);
     if (touch) await allShown(dlg);
     await axeClean(page);
     await press(tile(dlg, "Hide"), touch);
@@ -156,7 +156,7 @@ test.describe("one tap on everything else, signed in", () => {
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   });
 
-  test("a fixed thing says why in one line, and offers Send this to Huston Logic", async ({ page, browserName }, testInfo) => {
+  test("a fixed thing says why in one line, and offers Send to a person", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await open(page, browserName, ["photo-text"], {
       domTweak: (p) => p.evaluate(() => {
@@ -175,7 +175,7 @@ test.describe("one tap on everything else, signed in", () => {
     await press(img, touch);
     const dlg = sheet(page, "Part of the design");
     await expect(dlg.getByText("This photo is part of the section's design, so it can't be changed here.")).toBeVisible();
-    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Send this to Huston Logic", "Ask", "More"]);
+    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Send to a person", "Ask", "More"]);
     if (touch) await allShown(dlg);
     await axeClean(page);
   });
@@ -377,12 +377,12 @@ test.describe("typing, signed in", () => {
     await box.press("Control+A");
     await page.keyboard.insertText(LONG);
     expect(asks).toEqual([]);
-    await expect(page.getByText(/^Uses 1 of your AI asks\. \d+ left this month\.$/)).toBeVisible();
+    await expect(page.getByText(/^This uses 1 of your asks\. \d+ left this month\.$/)).toBeVisible();
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/suggest");
     const held = await holdBack(page, "**/owner/edit/ask/suggest");
     await press(page.getByRole("button", { name: "Shorten it for me" }), touch);
     // The wait is said, not only shown.
-    await expect(page.locator("[aria-live=polite]").getByText("Working on it", { exact: true }).first()).toBeAttached();
+    await expect(page.locator("[aria-live=polite]").getByText("Asking the AI\u2026", { exact: true }).first()).toBeAttached();
     held.letGo();
     expect((await sent).postDataJSON()).toMatchObject({ style: "shorter", typed: LONG });
     const versions = page.getByRole("group", { name: "Shorter versions" }).getByRole("button");

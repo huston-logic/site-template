@@ -196,11 +196,13 @@ export const siteConfig = {
         monthlyCredits: 100,
         dailyCredits: 30,
         /**
-         * Big builds (docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md): a big ask can be built as a preview the owner
-         * accepts or drops. `perMonth` is 0 to 10 (0 is off); above 0 it needs the ask box on. `selfServe` stays false until
-         * Huston Logic has reviewed the first ten builds. Without a build runner wired into the Worker the routes answer 404.
+         * Build it for me (docs/EDITING.md, that part): a section that does not exist yet, built as a preview the owner accepts or
+         * drops. On by default: `perMonth` is how many a month, 0 to 10. The owner sees the offer only once the ask box is on, the
+         * GitHub settings and `workersSubdomain` above are set, and the site's repository has proved its own setup
+         * (docs/proposals/big-ask-files/README.md has the steps); until then nothing about it shows. 0 turns it off for good.
+         * `selfServe` stays false until Huston Logic has reviewed the first ten builds.
          */
-        bigAsks: { perMonth: 0, selfServe: false },
+        bigAsks: { perMonth: 2, selfServe: false },
       },
       /**
        * Try-it mode (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md): a visitor with no account opens any
@@ -225,8 +227,8 @@ export const siteConfig = {
     /** Pull request checks that never count when judging whether a change is stuck. */
     ignoredChecks: ["change-report", "change-scope", "Workers Builds"] as string[],
     /**
-     * Where Huston Logic is emailed when a published change is stopped before it goes live (docs/EDITING.md, "How a change goes
-     * live"). Null sends it to the site's own address (`contact.siteEmail`), which on a client's site is the client's inbox:
+     * Where Huston Logic is emailed: a published change was stopped before it went live, or the owner pressed Send to a person
+     * (docs/EDITING.md, "How a change goes live" and "Send to a person"). Null sends both to the site's own address (`contact.siteEmail`), which on a client's site is the client's inbox:
      * `npm run check:config` warns while the editor is on and this is null. After a change run `npm run sync:config`.
      */
     agencyEmail: null as string | null,

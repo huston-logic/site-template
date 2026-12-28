@@ -8,7 +8,7 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
   /* The words are tidied and checked as the owner's are, by the same rules. */
   var lgBaseCheck = tryCheck;
   tryCheck = function (field, value) {
-    return lgBaseCheck(field, field.kind === "text" && typeof value === "string" && value !== field.value ? HLPristine.tidyWords(value) : value);
+    return lgBaseCheck(field, field.kind === "text" && typeof value === "string" && value !== field.value ? HLPristine.tidyWords(value, marksOf(field).indexOf("newline") >= 0) : value);
   };
   var lgBaseDoc = trySaveDoc;
   trySaveDoc = function (docs, body) {
@@ -114,7 +114,7 @@ export const TRY_IT_LOOKS_SCRIPT = String.raw`  var LG_OUTSIDE = "On your own si
   };
   /* The prepared shorter version: the first words, cut at a word. With the demo's ask on, the AI gives it. */
   if (SHORTEN) LG.shorten = function (slot, typed) {
-    var plain = String(typed).replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+    var plain = HLMarks.plainText(String(typed)).replace(/\s+/g, " ").trim();
     var part = plain.slice(0, Math.max(8, Math.ceil(plain.length * 0.55)));
     var at = part.lastIndexOf(" ");
     var short = (at > 0 ? part.slice(0, at) : part).replace(/(?:\s+(?:and|or|the|a|an|with|to|of|for|in|on|at|by))+$/i, "").replace(/[\s,;:.\u2013\u2014-]+$/, "");

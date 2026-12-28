@@ -262,7 +262,7 @@ test("compare, checkRuns, pullFiles, listPulls and openIssue use the right reque
   const { calls, fetcher } = mock({
     ...TOKEN_ROUTE,
     "GET /repos/acme/site/compare/a...b": { json: { status: "ahead" } },
-    "GET /repos/acme/site/commits/b/check-runs?per_page=100": { json: { check_runs: [{ name: "check", status: "completed", conclusion: "success" }, { name: "a11y", status: "in_progress", conclusion: null }] } },
+    "GET /repos/acme/site/commits/b/check-runs?per_page=100": { json: { check_runs: [{ name: "check", status: "completed", conclusion: "success" }, { name: "a11y", status: "in_progress", conclusion: null, id: 7, app: { slug: "github-actions" } }] } },
     "GET /repos/acme/site/pulls/5/files?per_page=100": { json: [{ filename: "x.json", status: "modified" }] },
     "GET /repos/acme/site/pulls?state=all&sort=created&direction=desc&per_page=100&page=1": { json: [] },
     "POST /repos/acme/site/issues": { status: 201, json: { number: 9, html_url: "https://github.com/acme/site/issues/9" } },
@@ -271,7 +271,7 @@ test("compare, checkRuns, pullFiles, listPulls and openIssue use the right reque
   assert.equal(await gh.compare("a", "b"), "ahead");
   assert.deepEqual(await gh.checkRuns("b"), [
     { name: "check", status: "completed", conclusion: "success" },
-    { name: "a11y", status: "in_progress", conclusion: null },
+    { name: "a11y", status: "in_progress", conclusion: null, id: 7, app: "github-actions" },
   ]);
   assert.deepEqual(await gh.pullFiles(5), [{ path: "x.json", status: "modified" }]);
   assert.deepEqual(await gh.listPulls("all"), []);
@@ -350,7 +350,7 @@ test("FakeGitHub: close, issues and the clean auto-merge answer", async () => {
   assert.equal((await fake.getPull(pull.number))?.state, "closed");
   assert.equal((await fake.getPull(pull.number))?.merged, false);
   await fake.deleteBranch("change/owner-2");
-  assert.deepEqual(await fake.openIssue({ title: "Owner request: x", body: "b", labels: ["owner-request"] }), { number: 1, url: "https://github.com/fake/fake/issues/1" });
+  assert.deepEqual(await fake.openIssue({ title: "Owner request: x", body: "b", labels: ["owner-request"] }), { number: 2, url: "https://github.com/fake/fake/issues/2" });
   assert.equal(fake.issues[0].labels[0], "owner-request");
 });
 
@@ -570,4 +570,36 @@ test("a tree listing GitHub cut short is an error, never a short list of files",
   const { fetcher } = mock({ ...TOKEN_ROUTE, "GET /repos/acme/site/git/trees/t1?recursive=1": { json: { tree: [{ path: "a.json", sha: sha(1), type: "blob" }], truncated: true } } });
   const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
   await assert.rejects(gh.tree("t1"), (e: unknown) => e instanceof GitHubError && e.operation === "read tree" && e.reason === "truncated");
+});
+
+test("the big build's calls: an issue's state and labels, labels added, an issue closed, what a commit changed, and a merge pinned to a head", async () => {
+  const many = Array.from({ length: 300 }, (_, i) => ({ filename: `public/images/${i}.webp`, status: "added" }));
+  const { calls, fetcher } = mock({
+    ...TOKEN_ROUTE,
+    "GET /repos/acme/site/issues/7": { json: { number: 7, state: "open", labels: [{ name: "big-ask" }, "big-ask-built"] } },
+    "GET /repos/acme/site/issues/8": { status: 410 },
+    "POST /repos/acme/site/issues/7/labels": { json: [] },
+    "PATCH /repos/acme/site/issues/7": { json: {} },
+    "GET /repos/acme/site/compare/main...c9": { json: { status: "ahead", files: [{ filename: "src/site-blocks/x/definition.ts", status: "renamed", previous_filename: "worker/contact.ts" }] } },
+    "GET /repos/acme/site/compare/main...c10": { json: { status: "ahead", files: many } },
+    "GET /repos/acme/site/compare/main...c11": { json: { status: "ahead" } },
+    "PUT /repos/acme/site/pulls/9/merge": [{ status: 405, json: {} }, { status: 409, json: {} }, { json: { merged: true } }],
+  });
+  const gh = createGitHub({ ...BASE, privateKeyPem: PKCS8_PEM, fetch: fetcher });
+  assert.deepEqual(await gh.getIssue(7), { number: 7, state: "open", labels: ["big-ask", "big-ask-built"] });
+  assert.equal(await gh.getIssue(8), null);
+  await gh.addLabels(7, ["owner-accepted"]);
+  assert.deepEqual(calls.at(-1)?.body, { labels: ["owner-accepted"] });
+  await gh.closeIssue(7);
+  assert.deepEqual(calls.at(-1)?.body, { state: "closed", state_reason: "not_planned" });
+  assert.deepEqual(await gh.changedFiles("c9"), { files: [{ path: "src/site-blocks/x/definition.ts", status: "renamed", previous: "worker/contact.ts" }], complete: true });
+  // GitHub's list may be cut at 300, and an answer without one says nothing: neither is taken as the whole change.
+  assert.equal((await gh.changedFiles("c10")).complete, false);
+  assert.equal((await gh.changedFiles("c11")).complete, false);
+  assert.equal(await gh.mergePull(9, "c9"), "not_yet");
+  assert.equal(await gh.mergePull(9, "c9"), "moved");
+  assert.equal(await gh.mergePull(9, "c9"), "merged");
+  assert.deepEqual(calls.at(-1)?.body, { sha: "c9", merge_method: "squash" });
+  // The App asks for nothing new.
+  assert.deepEqual((calls[0].body as { permissions: unknown }).permissions, { contents: "write", pull_requests: "write", issues: "write", checks: "read", metadata: "read" });
 });

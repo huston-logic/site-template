@@ -20,7 +20,7 @@ import { isObject } from "./json.ts";
 import { applyOperations, deepEqual, type BlockIds } from "./operations.ts";
 import { catalogResult, collectionResult, collectionsResult, formResult, formsResult, guideResult, itemResult, overviewResult, pageResult, settingsResult } from "./read-tools.ts";
 import { filesFor, formFilesFor, formKeyOf, isCommittablePath, isPageFile, itemFilesFor, itemKeyOf, createSiteReader, settingNameOf, settingsFilesFor, validateSet, type Pending, type Snapshot } from "./site-reader.ts";
-import { BRANCH_PREFIX, changeTitle, createStatusReader, deployedReader, editorPulls, isEditorPull, statusLine, withdrawnKey, type ChangeStatus } from "./status.ts";
+import { BRANCH_PREFIX, changePulls, changeTitle, createStatusReader, deployedReader, editorPulls, isEditorPull, isMergedBuild, statusLine, withdrawnKey, type ChangeStatus } from "./status.ts";
 import { createStoppedWatch, FLIGHT_KEY, WATCH_TTL } from "./stopped-watch.ts";
 import { GITHUB_DOWN, type ChangeView, type Editor, type EditorDeps, type Owner, type ProposalView, type ToolResult, type UploadView } from "./types.ts";
 import { cardRepoPath, hasUploadRef, markCardUploads, MISSING_CARD, resolveUploads, type ProposalUpload } from "./uploads.ts";
@@ -41,7 +41,7 @@ const KINDS = ["change", "undo", "withdraw"];
 const PREVIEW_COUNT_TTL = 172_800;
 /** A safety stop so a bug cannot build hundreds of previews; it costs no AI money and is not the publish limit. */
 export const PREVIEW_SAFETY_CAP = 50;
-const PREVIEW_PAUSED = "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow, or send this to Huston Logic so they can look into it.";
+const PREVIEW_PAUSED = "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow. Huston Logic can look into it for you.";
 const SWEEP_LIMIT = 10;
 /** Binary files and leftover branches one preview has room for: Edit mode's review of a brand change makes 13 other calls, and no request makes more than 25 (call-budget.test.ts). */
 const PREVIEW_ROOM = 12;
@@ -183,6 +183,8 @@ export function createEditor(deps: EditorDeps): Editor {
       log("editor_watch_failed", { change });
     }
   };
+  /** What Status and Undo know: the editor's changes, and a build once it is merged. */
+  const isAChange = (pull: Pull): boolean => isEditorPull(pull, config) || isMergedBuild(pull, config);
   const deployed = () => deployedReader(assets, config.siteUrl);
   const inbox = deps.uploads;
   /** One reader per editor, so every read in a request shares its trees and file texts (and KV, by blob sha). */
@@ -197,7 +199,7 @@ export function createEditor(deps: EditorDeps): Editor {
       proposal.uploads.some((upload) => !isCommittablePath(upload.path) || (upload.card === true && !isCommittablePath(cardRepoPath(upload))))
     ) {
       log("editor_path_refused");
-      return error("This proposal would change a file the editor is not allowed to change, so nothing was written. Propose it again, or ask " + AGENCY_NAME + ".");
+      return error("This proposal would change a file the editor is not allowed to change, so nothing was written. Propose it again. " + AGENCY_NAME + " can help if it happens again.");
     }
     for (const upload of proposal.uploads) {
       const bytes = inbox ? await inbox.file(upload.id) : null;
@@ -346,7 +348,7 @@ export function createEditor(deps: EditorDeps): Editor {
 
   async function undoMerged(pull: Pull, owner: Owner, withRows: boolean): Promise<ToolResult> {
     const merge = pull.mergeCommitSha;
-    if (merge === null) return error(`I can't find where change ${pull.number} landed on the site, so I can't undo it. Ask ${AGENCY_NAME}.`);
+    if (merge === null) return error(`I can't find where change ${pull.number} landed on the site, so I can't undo it. ${AGENCY_NAME} can help.`);
     const snapshot = await site.read();
     const changed = (await github.pullFiles(pull.number)).map((file) => file.path);
     const parent = await github.commitParent(merge);
@@ -374,7 +376,7 @@ export function createEditor(deps: EditorDeps): Editor {
       }
       try {
         if (before === null && setting !== null) {
-          problems.push(`${name} did not exist before change ${pull.number}, so it cannot be put back. Ask ${AGENCY_NAME}.`);
+          problems.push(`${name} did not exist before change ${pull.number}, so it cannot be put back. ${AGENCY_NAME} can help.`);
           continue;
         }
         const restored: unknown = before === null ? { ...(JSON.parse(current) as Record<string, unknown>), status: "archived" } : JSON.parse(before);
@@ -383,7 +385,7 @@ export function createEditor(deps: EditorDeps): Editor {
         else if (setting !== null) settings.set(setting, restored);
         else after.set(isObject(restored) && typeof restored.path === "string" ? restored.path : pathForFile(path), restored);
       } catch {
-        problems.push(`${name} cannot be read, so it cannot be restored. Ask ${AGENCY_NAME}.`);
+        problems.push(`${name} cannot be read, so it cannot be restored. ${AGENCY_NAME} can help.`);
       }
     }
     if (problems.length > 0) return error(problems.join("\n"), { problems });
@@ -437,7 +439,7 @@ export function createEditor(deps: EditorDeps): Editor {
     const pulls = await editorPulls(github, config, "all");
     for (const pull of pulls) if (pull.merged) landed.add(pull.number);
     const today = madeToday(pulls);
-    if (today >= config.dailyChangeLimit) return error(`This site has had ${today} changes today, the daily limit. Try again tomorrow, or ask ${AGENCY_NAME}.`);
+    if (today >= config.dailyChangeLimit) return error(`This site has had ${today} changes today, the daily limit. Try again tomorrow. ${AGENCY_NAME} can help.`);
     const [inFlight] = await editorPulls(github, config, "open");
     if (inFlight) {
       const stuck = (await readChange(inFlight, deployed())).state === "stuck";
@@ -526,7 +528,7 @@ export function createEditor(deps: EditorDeps): Editor {
     let uploads: ProposalUpload[] = [];
     let pending: Pending | undefined;
     if (hasUploadRef(operations)) {
-      if (!inbox) return refused(error(`${NO_UPLOADS} Ask ${AGENCY_NAME}.`));
+      if (!inbox) return refused(error(`${NO_UPLOADS} ${AGENCY_NAME} can help.`));
       const resolved = await resolveUploads(combineDocuments(applied.after, applied.items, applied.settings, applied.forms), touchedKeys(touched.pages, touched.items, touched.settings, touched.forms), inbox, now());
       if (!resolved.ok) return refused(refusal(resolved.problems));
       const split = splitDocuments(resolved.after);
@@ -584,7 +586,7 @@ export function createEditor(deps: EditorDeps): Editor {
   /** The newest change and, when it is another, the change numbered `wanted`: one list call and one status read each, never ten. Null when GitHub cannot be reached. */
   async function changes(wanted?: number): Promise<ChangeView[] | null> {
     try {
-      const pulls = await editorPulls(github, config, "all");
+      const pulls = await changePulls(github, config);
       const read = deployed();
       return await Promise.all(
         pulls
@@ -622,6 +624,8 @@ export function createEditor(deps: EditorDeps): Editor {
     uploadsOn: inbox !== undefined,
     fixedBrand: config.fixedBrand,
     fixedMenu: config.fixedMenu,
+    bookingLink: config.bookingLink !== false,
+    tryIt: config.tryIt === true,
     catalog: config.catalog,
     features: { booking: config.booking, giftCards: config.giftCards },
     reviews: config.reviews,
@@ -779,7 +783,7 @@ export function createEditor(deps: EditorDeps): Editor {
       if (!validChange(change)) return error("The change number must be a whole number such as 12.");
       return guarded(async () => {
         const pull = await github.getPull(change);
-        if (!pull || !isEditorPull(pull, config)) return noChange(change);
+        if (!pull || !isAChange(pull)) return noChange(change);
         return statusResult(await readChange(pull, deployed()));
       }, () => "GitHub could not be reached right now, so I can't check. Try again in a minute.");
     },
@@ -801,7 +805,7 @@ export function createEditor(deps: EditorDeps): Editor {
 
     async recent(): Promise<ToolResult<ChangeView[]>> {
       try {
-        const pulls = (await editorPulls(github, config, "all")).slice(0, 10);
+        const pulls = (await changePulls(github, config)).slice(0, 10);
         const read = deployed();
         const changes: ChangeView[] = await Promise.all(
           pulls.map(async (pull): Promise<ChangeView> => {
@@ -825,7 +829,7 @@ export function createEditor(deps: EditorDeps): Editor {
       if (!validChange(change)) return error("The change number must be a whole number such as 12.");
       return guarded(async () => {
         const pull = await github.getPull(change);
-        if (!pull || !isEditorPull(pull, config)) return noChange(change);
+        if (!pull || !isAChange(pull)) return noChange(change);
         if (pull.state === "open") {
           const changeList = `Withdraws change ${change} (${changeTitle(pull)}). It never went live, so nothing on the site changes.`;
           const withdrawn = await store({ kind: "withdraw", summary: `Withdraw change ${change}`, email: owner.email, baseCommit: "", pagesTree: "", imagesTree: "", uploads: [], files: [], changeList, withdraw: change });
@@ -855,19 +859,22 @@ export function createEditor(deps: EditorDeps): Editor {
       if (reason.length > 500) return error("The reason must be at most 500 characters.");
       return guarded(async () => {
         const title = defuse(`Owner request: ${request.replace(/\s+/g, " ").slice(0, 60)}`);
+        // A send from Edit mode's sheet is the owner asking for a person; a tool call is their AI app saying the sections cannot.
+        const fromSheet = input.fromSheet === true;
         const body = [
-          "A site owner asked for something the block library cannot do.",
+          fromSheet ? "A site owner sent this to a person from Edit mode." : "A site owner asked for something the block library cannot do.",
           "",
           ...request.split(/\r?\n/).map((line) => `> ${defuse(line)}`),
           "",
-          `Why it needs ${AGENCY_NAME} (from the owner's AI app): ${defuse(reason)}`,
+          fromSheet ? `How it was sent: ${defuse(reason)}` : `Why it needs ${AGENCY_NAME} (from the owner's AI app): ${defuse(reason)}`,
           "",
           `Date: ${now().toISOString().slice(0, 10)}. Recorded by the site editor.`,
         ].join("\n");
         const issue = await github.openIssue({ title, body, labels: ["owner-request"] });
         return {
           text: `Recorded for ${AGENCY_NAME} as request ${issue.number}. This needs ${AGENCY_NAME}: the site's sections can't do it. ${AGENCY_NAME} has the request and will say what it takes.`,
-          data: { request: issue.number },
+          // The sheet's emails link the issue; the chat tool's answer is as it was.
+          data: fromSheet ? { request: issue.number, url: issue.url } : { request: issue.number },
         };
       }, () => "GitHub could not be reached right now, so the request was not recorded. Try again in a minute.");
     },

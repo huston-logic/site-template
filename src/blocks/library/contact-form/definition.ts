@@ -7,7 +7,7 @@ export const contactFormDefinition = defineBlock({
   source: "library",
   fields: {
     heading: { kind: "text", label: "Booking heading", max: 60 },
-    body: { kind: "text", label: "Booking text", max: 400 },
+    body: { kind: "text", label: "Booking text", max: 400, format: "paragraph" },
     buttonLabel: { kind: "text", label: "Booking button label", word: "Button", max: 40 },
     unsetNote: {
       kind: "text",
@@ -17,6 +17,7 @@ export const contactFormDefinition = defineBlock({
       help: "Visitors see this instead of a working button until the site's booking link is set up.",
     },
   },
+  buttons: { none: "Its form and booking button are the action; another button would compete with them." },
   variants: [{ name: "default", description: "The booking column on the left, the form on the right (stacked on phones)." }],
   placement: { position: "any", maxPerPage: 1, rhythm: "compact", joinsHero: true },
   notInPicker: "It needs the contact form set up with Huston Logic.",

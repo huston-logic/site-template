@@ -6,17 +6,27 @@
 /** `busy` is the copy with everything added, `spare` the one with everything taken away. The recipes are in worker/editor/busy-owner/. */
 export type BusyUse = { copy: "busy" | "spare" | "both"; recipe: string } | { none: string };
 
+/**
+ * How asking does it (5.1), on the abilities added since build 12: the AI's step, the words the ask line does without the AI, or why asking
+ * never does it. `later` stands only on the entries pull request 5 gives a step: tap-keys.test.ts lists them by id, and an entry that has its
+ * step comes off that list.
+ */
+export type AskUse = { step: string } | { free: string } | { never: string } | { later: "pull request 5" };
+
 export interface Ability {
   id: string;
   /** What it does, in the owner's words. */
   does: string;
   tap: readonly string[];
   busy: BusyUse;
+  ask?: AskUse;
 }
 
 const busy = (recipe: string): BusyUse => ({ copy: "busy", recipe });
 const spare = (recipe: string): BusyUse => ({ copy: "spare", recipe });
 const both = (recipe: string): BusyUse => ({ copy: "both", recipe });
+/** Placeholder: pull request 5 writes the AI's step here. */
+const LATER: AskUse = { later: "pull request 5" };
 
 export const ABILITIES: readonly Ability[] = [
   // Words, photos, days and buttons in a section
@@ -26,6 +36,31 @@ export const ABILITIES: readonly Ability[] = [
   { id: "change-day", does: "Set a section's last day", tap: ["set section date"], busy: busy("words") },
   { id: "button-link", does: "Change where a button goes", tap: ["set section href"], busy: busy("buttons") },
   { id: "button-look", does: "Change how a button looks", tap: ["set section style"], busy: busy("buttons") },
+  // Build 13's taps: a section's row of buttons, where a button goes, and Format (docs/EDITING.md, "Buttons", "Where it goes", "Format")
+  { id: "add-button", does: "Add a button to a section", tap: ["button add"], busy: busy("button-rows"), ask: LATER },
+  { id: "move-button", does: "Change which of two buttons comes first", tap: ["button move"], busy: busy("button-rows"), ask: LATER },
+  { id: "remove-button", does: "Take a button out", tap: ["button remove"], busy: spare("bare-buttons"), ask: LATER },
+  { id: "button-to-page", does: "Send a button to one of the pages", tap: ["goes to page"], busy: busy("button-rows"), ask: LATER },
+  { id: "button-to-spot", does: "Send a button to a spot on a page", tap: ["goes to spot"], busy: busy("button-rows"), ask: LATER },
+  { id: "button-to-demo", does: "Send a button to the demo", tap: ["goes to demo"], busy: busy("button-rows"), ask: LATER },
+  { id: "button-to-phone", does: "Make a button call a number", tap: ["goes to phone"], busy: busy("button-rows"), ask: LATER },
+  { id: "button-to-email", does: "Make a button start an email", tap: ["goes to email"], busy: busy("button-rows"), ask: LATER },
+  { id: "button-to-file", does: "Make a button open one of the files", tap: ["goes to file"], busy: busy("button-rows"), ask: LATER },
+  { id: "button-to-website", does: "Send a button to another website", tap: ["goes to website"], busy: busy("button-rows"), ask: LATER },
+  { id: "button-to-booking", does: "Send a button to the booking link", tap: ["goes to booking"], busy: busy("button-rows"), ask: LATER },
+  { id: "format-bold", does: "Make words bold", tap: ["mark bold"], busy: busy("formats"), ask: LATER },
+  { id: "format-italic", does: "Make words italic", tap: ["mark italic"], busy: busy("formats"), ask: LATER },
+  { id: "format-accent", does: "Put words in the accent style", tap: ["mark accent"], busy: busy("formats"), ask: LATER },
+  { id: "format-link-page", does: "Link words to one of the pages", tap: ["mark link to page"], busy: busy("formats"), ask: LATER },
+  { id: "format-link-spot", does: "Link words to a spot on a page", tap: ["mark link to spot"], busy: busy("formats"), ask: LATER },
+  { id: "format-link-demo", does: "Link words to the demo", tap: ["mark link to demo"], busy: busy("formats"), ask: LATER },
+  { id: "format-link-phone", does: "Make words call a number", tap: ["mark link to phone"], busy: busy("formats"), ask: LATER },
+  { id: "format-link-email", does: "Make words start an email", tap: ["mark link to email"], busy: busy("formats"), ask: LATER },
+  { id: "format-link-file", does: "Make words open one of the files", tap: ["mark link to file"], busy: busy("formats"), ask: LATER },
+  { id: "format-link-website", does: "Link words to another website", tap: ["mark link to website"], busy: busy("formats"), ask: LATER },
+  { id: "format-link-booking", does: "Link words to the booking link", tap: ["mark link to booking"], busy: busy("formats"), ask: LATER },
+  { id: "format-list", does: "Make lines a list", tap: ["mark list"], busy: busy("formats"), ask: LATER },
+  { id: "format-new-line", does: "Start a new line", tap: ["mark newline"], busy: busy("formats"), ask: LATER },
   { id: "same-words", does: "Change the same words everywhere", tap: ["draft everywhere"], busy: busy("everywhere") },
   // Sections
   { id: "add-section", does: "Add a section", tap: ["layout add"], busy: both("sections") },
@@ -47,11 +82,16 @@ export const ABILITIES: readonly Ability[] = [
   { id: "drop-new-page", does: "Drop a new page before it is published", tap: ["page/drop"], busy: busy("new-page") },
   { id: "page-search-words", does: "Change a page's title and line on Google", tap: ["set page /title", "set page /description"], busy: busy("page-words") },
   { id: "menu-name", does: "Change a page's name in the menu", tap: ["set page /menu/label"], busy: busy("page-words") },
+  { id: "menu-in", does: "Put a page in the menu", tap: ["menu in"], busy: busy("menu"), ask: LATER },
+  { id: "menu-out", does: "Take a page out of the menu", tap: ["menu out"], busy: spare("no-menu"), ask: LATER },
+  { id: "menu-move", does: "Move a page earlier or later in the menu", tap: ["menu move"], busy: busy("menu"), ask: LATER },
   // Posts, events, people, videos, episodes and reviews
   { id: "add-item", does: "Add a post, an event, a person, a video, an episode or a review", tap: ["layout add-doc"], busy: busy("new-items") },
   { id: "change-added-item", does: "Change one just added", tap: ["layout change-doc"], busy: busy("new-items") },
   { id: "remove-item", does: "Take one off the site", tap: ["layout remove-doc"], busy: spare("no-items") },
   { id: "restore-item", does: "Take it back", tap: ["layout restore-doc"], busy: busy("new-items") },
+  { id: "put-back-item", does: "Put back one taken out in an earlier publish", tap: ["item put back"], busy: busy("put-back"), ask: LATER },
+  { id: "title-in-list", does: "Change a post's title, or a name, where it is listed", tap: ["set posts /title", "set team /name", "set events /name", "set videos /title", "set episodes /title"], busy: busy("item-words"), ask: LATER },
   { id: "post-words", does: "Change a post's title, summary, photo and words", tap: ["set posts /title", "set posts /description", "set posts /image", "set posts /body", "draft post"], busy: busy("item-words") },
   { id: "event-words", does: "Change an event", tap: ["set events /name", "set events /start", "set events /end", "set events /place", "set events /description"], busy: busy("item-words") },
   { id: "team-words", does: "Change a person", tap: ["set team /name", "set team /role", "set team /bio", "set team /photo"], busy: busy("item-words") },

@@ -4,14 +4,14 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { JOBS, type Job } from "./jobs.ts";
 
-test("there are 33 jobs, numbered 1 to 33 in order, each with its own kebab-case id", () => {
-  assert.equal(JOBS.length, 33);
-  assert.deepEqual(JOBS.map((job) => job.n), Array.from({ length: 33 }, (_, i) => i + 1));
-  assert.equal(new Set(JOBS.map((job) => job.id)).size, 33);
+test("there are 34 jobs, numbered 1 to 34 in order, each with its own kebab-case id", () => {
+  assert.equal(JOBS.length, 34);
+  assert.deepEqual(JOBS.map((job) => job.n), Array.from({ length: 34 }, (_, i) => i + 1));
+  assert.equal(new Set(JOBS.map((job) => job.id)).size, 34);
   for (const job of JOBS) assert.match(job.id, /^[a-z]+(-[a-z]+)*$/, job.id);
 });
 
-test("tiers are 1 (jobs 1 to 7), 2 (8 to 18) and 3 (19 to 33), with budgets of 2, 3 and 4 taps", () => {
+test("tiers are 1 (jobs 1 to 7), 2 (8 to 18) and 3 (19 to 34), with budgets of 2, 3 and 4 taps", () => {
   const tierOf = (job: Job): 1 | 2 | 3 => (job.n <= 7 ? 1 : job.n <= 18 ? 2 : 3);
   for (const job of JOBS) {
     assert.equal(job.tier, tierOf(job), job.id);

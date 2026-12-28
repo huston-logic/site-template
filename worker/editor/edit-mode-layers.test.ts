@@ -19,7 +19,7 @@ test("every marker is in the template once, on a line of its own, in order", () 
   const lines = RAW_SCRIPT.split("\n").map((line) => line.trim());
   const at = MARKERS.map((marker) => lines.indexOf(marker));
   assert.ok(at.every((line, i) => line >= 0 && (i === 0 || line > at[i - 1])), at.join(" "));
-  assert.deepEqual(LAYERS.map(([marker]) => marker), ["QUICK", "HOURS", "LISTS", "PHOTOS", "POST", "NUDGES", "LOOKS"].map((name) => `/*HL_${name}*/`));
+  assert.deepEqual(LAYERS.map(([marker]) => marker), ["FORMAT", "QUICK", "HOURS", "LISTS", "PHOTOS", "POST", "BUTTONS", "NUDGES", "LOOKS"].map((name) => `/*HL_${name}*/`));
 });
 
 test("no marker is left in what is served: the owner's script keeps only the ask marker, which its route takes out, and the demo's none", () => {

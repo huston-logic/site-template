@@ -19,7 +19,7 @@ const fixed = () => makeUploadsEditor({ github: seedSite(), config: { fixedBrand
 const MESSAGE = BRAND_FIXED_MESSAGE;
 
 test("the message is the agreed words", () => {
-  assert.equal(MESSAGE, "On this site the colors, fonts and logo are set by Huston Logic, so they cannot be changed here. Ask Huston Logic.");
+  assert.equal(MESSAGE, "On this site the colors, fonts and logo are set by Huston Logic, so they cannot be changed here. Huston Logic can change them for you.");
 });
 
 test("set_brand_color, set_font and set on the brand settings are each refused with the message, and nothing is proposed", async () => {

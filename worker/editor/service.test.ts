@@ -180,7 +180,7 @@ test("the daily cap counts today's editor pull requests, not other people's or y
   await ship(t, "Friday: 9 to 1");
   await ship(t, "Friday: 9 to 2");
   const blocked = await t.editor.publish(await propose(t, "Friday: 9 to 3"), "Yes", OWNER);
-  assert.equal(blocked.text, "This site has had 2 changes today, the daily limit. Try again tomorrow, or ask Huston Logic.");
+  assert.equal(blocked.text, "This site has had 2 changes today, the daily limit. Try again tomorrow. Huston Logic can help.");
   assert.equal(blocked.isError, true);
   assert.match((await t.editor.overview()).text, /Changes left today: 0\./);
   t.now.value = new Date(Date.parse(TEST_NOW) + 24 * 3600_000);
@@ -622,7 +622,7 @@ test("the preview safety stop answers in plain words and a new day lifts it", as
   const id = await propose(t, "Friday: 9 to 1");
   await t.kv.put("previews:2026-01-01", String(PREVIEW_SAFETY_CAP));
   const refused = await t.editor.preview(id);
-  assert.equal(refused.text, "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow, or send this to Huston Logic so they can look into it.");
+  assert.equal(refused.text, "Previews are paused for today as a safety stop, because this site has made far more than anyone needs. Try again tomorrow. Huston Logic can look into it for you.");
   assert.equal(refused.isError, true);
   t.now.value = new Date(Date.parse(TEST_NOW) + 24 * 3600_000);
   assert.equal((await t.editor.preview(id)).isError, undefined);

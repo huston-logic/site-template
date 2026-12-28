@@ -37,7 +37,7 @@ test.describe("the demo's ask line", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const dlg = await openAsk(page, page.locator(SECOND_TEXT.selector).first(), touch);
     const box = dlg.getByRole("textbox", { name: "Ask for a change" });
-    const send = dlg.getByRole("button", { name: "Send", exact: true });
+    const send = dlg.getByRole("button", { name: "Ask AI", exact: true });
     await box.fill("make it sound friendlier");
     await activate(page, send, touch);
     await expect(dlg.locator("#hl-line-status")).toHaveText("On your own site, this asks the AI. Try a sample below.");
@@ -46,7 +46,7 @@ test.describe("the demo's ask line", () => {
     await box.fill("hide this");
     await activate(page, send, touch);
     await expect(sheet(page)).toBeHidden();
-    await expect(bar.getByText(/Done\. That one didn't use a credit\.$/)).toBeVisible();
+    await expect(bar.getByText(/Done\. That one didn't use an ask\.$/)).toBeVisible();
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expectNoWrites(seen);
   });

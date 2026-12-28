@@ -3,6 +3,7 @@
 import { OWED_KEY, OWED_MAX } from "./stopped-watch.ts";
 import { TEST_NOW } from "./test-support.ts";
 import { JPEG } from "./uploads-test-support.ts";
+import { advanceBigRuns, watchChanges } from "./watch.ts";
 import { World, type Settled, type WorldOptions } from "./call-budget-support.ts";
 
 export interface Scenario {
@@ -53,7 +54,7 @@ const openChange = async (w: World): Promise<number> => {
 /** The 5-minute timer's look (watch.ts): no request, so the editor is built and asked. */
 const watched = async (w: World): Promise<Settled> => {
   w.begin();
-  await w.build().editor.watchChange();
+  await w.asRuntime(() => w.build().editor.watchChange());
   return { status: 200, body: {} };
 };
 
@@ -82,7 +83,7 @@ const brandColor = async (w: World): Promise<void> => {
   if (!jsonOk(colored)) throw new Error(`prep: color failed: ${JSON.stringify(colored.body).slice(0, 300)}`);
 };
 /** A review, with the email service down: what it would cost to tell Huston Logic from here. */
-const reviewNow = (w: World) => w.withMail(() => w.owner("POST", "/owner/edit/review", {}));
+const reviewNow = (w: World) => w.owner("POST", "/owner/edit/review", {});
 const madePreview = (a: Settled): boolean => jsonOk(a) && (a.body as { preview?: unknown }).preview !== undefined;
 
 /** A change that has merged and whose deploy is not confirmed yet (the worst case for a status read). */
@@ -178,16 +179,47 @@ const NEW_YEAR = "holiday:new-years-day:2026";
 /** Words the scripted AI answers with a one-line change. */
 const askWords = (w: World, words: string, page = PAGE) => w.owner("POST", "/owner/edit/ask", { page, block: null, ask: words });
 
-const bigAsk = (w: World) => w.quietly(() => askWords(w, "add a pricing calculator with my own design"));
-const bigStarted = async (w: World) => {
+const BIG_WORDS = "add a pricing calculator with my own design";
+/** GitHub's setup for builds is there and proved, and one is asked for. */
+const bigAsk = (w: World) => (w.github.proveBuilds(), w.quietly(() => askWords(w, BIG_WORDS)));
+const CHECKS = ["check", "a11y", "lighthouse", "dependency-review", "CodeQL", "design-review", "big-ask-scope"];
+const started = async (w: World): Promise<number> => {
   await bigAsk(w);
   await w.quietly(() => w.owner("POST", "/owner/edit/ask/big/start", {}));
+  return w.github.issues.at(-1)?.number ?? 0;
 };
-/** A big build whose preview is ready to accept (the mock runner walks building, checks, ready). */
-const bigReady = async (w: World) => {
-  await bigStarted(w);
-  for (let i = 0; i < 3; i++) await w.quietly(() => w.owner("GET", "/owner/edit/ask/big/status"));
+/** The workflow has pushed the branch and said so: the next look checks the fence and opens the pull request. */
+const bigBuilt = async (w: World): Promise<string> => {
+  const issue = await started(w);
+  const sha = w.github.pushBuild(`build/ask-${issue}`, {
+    "src/site-blocks/price-cards/definition.ts": "export const priceCards = {};\n",
+    "src/site-blocks/price-cards/PriceCardsBlock.tsx": "export function PriceCardsBlock() { return null; }\n",
+  });
+  await w.github.addLabels(issue, ["big-ask-built"]);
+  return sha;
 };
+/** Its pull request is open and every check is green: the next look sees the preview and sends both emails. */
+const bigGreen = async (w: World): Promise<void> => {
+  const sha = await bigBuilt(w);
+  await w.quietly(() => w.owner("GET", "/owner/edit/ask/big/status"));
+  w.github.setChecks(sha, CHECKS.map((name) => ({ name, status: "completed", conclusion: "success" })));
+  w.previewCommit = sha;
+};
+const bigReady = async (w: World): Promise<void> => {
+  await bigGreen(w);
+  await w.quietly(() => w.owner("GET", "/owner/edit/ask/big/status"));
+};
+/** The 5-minute timer as the Worker runs it (watch.ts): a change in flight and a build due to become ready, in one tick. */
+const ticked = async (w: World): Promise<Settled> => {
+  w.begin();
+  const env = { ...w.env, OAUTH_KV: w.env.EDITOR_KV };
+  await w.asRuntime(async () => {
+    await watchChanges(env, w.config, { fetch: w.fetch, now: () => w.now.value });
+    await advanceBigRuns(env, w.config, { fetch: w.fetch, now: () => w.now.value });
+  });
+  return { status: 200, body: JSON.parse(w.kv.store.get(`bigbuild:${w.github.issues.at(-1)?.number}`)?.value ?? "{}") as unknown };
+};
+const stateIs = (state: string) => (answer: Settled): boolean => jsonOk(answer) && (answer.body as { state?: string }).state === state;
 
 export const scenarios: Scenario[] = [
   // ------------------------------------------------------------------------------------------------- the owner's AI app (MCP)
@@ -224,7 +256,7 @@ export const scenarios: Scenario[] = [
       const owed = Array.from({ length: OWED_MAX }, (_, i) => ({ change: 900 + i, title: "Edit mode: 1 change", reasons: ["closed by someone"], url: "https://github.com/fake/fake/pull/900" }));
       await w.quietly(() => w.kv.put(OWED_KEY, JSON.stringify(owed)));
     },
-    run: (w) => w.withMail(() => watched(w)),
+    run: watched,
     ok: httpOk,
   },
   { name: "mcp list_uploads", prep: uploaded, run: (w) => w.mcp("list_uploads"), ok: mcpOk },
@@ -281,6 +313,27 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/history", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/history", { action: "undo" }), ok: jsonOk },
   { name: "POST /owner/edit/discard", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/discard", {}), ok: jsonOk },
   { name: "POST /owner/edit/layout", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "remove", block: "2" }), ok: jsonOk },
+  { name: "POST /owner/edit/layout (a new button to a spot on a page)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/buttons", content: { action: { label: "Read about it", spot: { page: "/page-6", block: 1 } } } }), ok: jsonOk },
+  {
+    name: "POST /owner/edit/draft (a button's spot on a page)",
+    prep: async (w) => {
+      const added = await w.quietly(() => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/buttons", content: { action: { label: "Read about it", href: "/about" } } }));
+      if (!jsonOk(added)) throw new Error(`prep: the button was not added: ${JSON.stringify(added.body).slice(0, 300)}`);
+    },
+    run: (w) => w.owner("POST", "/owner/edit/draft", { page: PAGE, pointer: "/blocks/1/content/buttons/@1/action/href", value: null, spot: { page: "/page-6", block: 1 } }),
+    ok: jsonOk,
+  },
+  { name: "POST /owner/edit/draft (a page into the menu)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/draft", { page: PAGE, pointer: "/menu", value: { label: "Page five" } }), ok: jsonOk },
+  { name: "POST /owner/edit/draft (a page moved in the menu)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/draft", { page: "/page-2", pointer: "/menu/order", value: "earlier" }), ok: jsonOk },
+  {
+    name: "POST /owner/edit/layout (put back something taken out before)",
+    prep: async (w) => {
+      const member = JSON.parse(w.github.filesOn("main")["src/content/collections/team/item-1.json"]) as Record<string, unknown>;
+      w.github.commitToMain({ "src/content/collections/team/item-1.json": JSON.stringify({ ...member, status: "archived" }) });
+    },
+    run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "restore-doc", item: "team/item-1" }),
+    ok: jsonOk,
+  },
   { name: "POST /owner/edit/layout (a whole new list item)", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/paragraphs", content: { text: "A third paragraph, typed whole." } }), ok: jsonOk },
   {
     name: "POST /owner/edit/layout (a new list item with an uploaded photo)",
@@ -341,6 +394,8 @@ export const scenarios: Scenario[] = [
     ok: jsonOk,
   },
   { name: "POST /owner/edit/request", run: (w) => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE, what: "the headline" }), ok: jsonOk },
+  // The same words again: no issue, no email, only the sent answer (build 13).
+  { name: "POST /owner/edit/request (a repeat)", prep: (w) => w.quietly(() => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE })), run: (w) => w.owner("POST", "/owner/edit/request", { words: "Please add a map of the shop.", page: PAGE }), ok: jsonOk },
   { name: "POST /owner/edit/review", prep: withDraft, run: (w) => w.owner("POST", "/owner/edit/review", {}), ok: jsonOk },
   {
     name: "POST /owner/edit/publish",
@@ -407,7 +462,7 @@ export const scenarios: Scenario[] = [
       await publishDraft(w, "closed");
       return id(await w.quietly(() => w.owner("POST", "/owner/edit/review", {})), "proposal");
     },
-    run: (w, proposal) => w.withMail(() => w.owner("POST", "/owner/edit/publish", { proposal })),
+    run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }),
     ok: jsonOk,
   },
   { name: "POST /owner/edit/undo (merged change touching 20 files)", prep: bigChangeMerged, run: (w) => w.owner("POST", "/owner/edit/undo", {}), ok: jsonOk },
@@ -423,14 +478,17 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/ask/describe (6 photos)", prep: sixPhotos, run: (w, uploads) => w.owner("POST", "/owner/edit/ask/describe", { uploads }), ok: (a) => jsonOk(a) && (a.body as { descriptions?: unknown[] }).descriptions?.length === 6 },
   { name: "POST /owner/edit/ask/tidy", run: (w) => w.owner("POST", "/owner/edit/ask/tidy", { title: "Holiday hours", notes: "Open late in December.\nClosed on the 25th." }), ok: jsonOk },
   { name: "POST /owner/edit/ask/drop", prep: (w) => w.quietly(() => askWords(w, "Please change the headline.")), run: (w) => w.owner("POST", "/owner/edit/ask/drop", {}), ok: jsonOk },
-  // An ask the sections cannot do is held for "Send this to Huston Logic".
+  // An ask the sections cannot do is held for "Send to a person".
   { name: "POST /owner/edit/ask/send", prep: (w) => w.quietly(() => askWords(w, "I want payments on my site")), run: (w) => w.owner("POST", "/owner/edit/ask/send", {}), ok: jsonOk },
   { name: "POST /owner/edit/ask/cancel", prep: (w) => w.quietly(() => askWords(w, "Make over the home page for me.", "/")), run: (w) => w.owner("POST", "/owner/edit/ask/cancel", {}), ok: jsonOk },
-  // The big build runs on the mock runner, as the tests do; the Worker has no real runner yet, so these routes answer 404 in production.
-  { name: "POST /owner/edit/ask/big/start", prep: bigAsk, run: (w) => w.owner("POST", "/owner/edit/ask/big/start", {}), ok: jsonOk },
-  { name: "GET /owner/edit/ask/big/status", prep: bigStarted, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: jsonOk },
-  { name: "POST /owner/edit/ask/big/accept", prep: bigReady, run: (w) => w.owner("POST", "/owner/edit/ask/big/accept", {}), ok: jsonOk },
-  { name: "POST /owner/edit/ask/big/drop", prep: bigStarted, run: (w) => w.owner("POST", "/owner/edit/ask/big/drop", {}), ok: jsonOk },
+  // Build it for me, on the real runner: each step where it asks the most.
+  { name: "POST /owner/edit/ask (a big ask: is GitHub set up for builds)", prep: async (w) => void w.github.proveBuilds(), run: (w) => askWords(w, BIG_WORDS), ok: (a) => jsonOk(a) && "bigBuild" in (a.body as object) },
+  { name: "POST /owner/edit/ask/big/start", prep: bigAsk, run: (w) => w.owner("POST", "/owner/edit/ask/big/start", {}), ok: stateIs("queued") },
+  { name: "GET /owner/edit/ask/big/status (opens the pull request)", prep: bigBuilt, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: stateIs("checks") },
+  { name: "GET /owner/edit/ask/big/status (becomes ready)", prep: bigGreen, run: (w) => w.owner("GET", "/owner/edit/ask/big/status"), ok: stateIs("ready") },
+  { name: "POST /owner/edit/ask/big/accept", world: { selfServe: true }, prep: bigReady, run: (w) => w.owner("POST", "/owner/edit/ask/big/accept", { head: w.previewCommit }), ok: (a) => jsonOk(a) && /goes live in a few minutes/.test((a.body as { message: string }).message) },
+  { name: "POST /owner/edit/ask/big/drop", prep: bigReady, run: (w) => w.owner("POST", "/owner/edit/ask/big/drop", {}), ok: jsonOk },
+  { name: "the 5-minute timer (a change in flight and a build that becomes ready)", prep: async (w) => (await bigGreen(w), await openChange(w)), run: ticked, ok: (a) => (a.body as { phase?: string }).phase === "ready" },
 
   // ------------------------------------------------------------------------------------------------- catalog editing
   { name: "GET /owner/edit/catalog", world: { catalog: true }, run: (w) => w.owner("GET", "/owner/edit/catalog"), ok: (a) => a.status === 200 || a.status === 400 },

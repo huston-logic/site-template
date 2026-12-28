@@ -1,0 +1,74 @@
+# Active once it is copied to .github/workflows/big-ask-ready.yml (an owner-only path; docs/proposals/big-ask-files/README.md has the steps).
+# The proof that Build it for me is set up here. The site editor cannot read this repository's secrets or variables, so this checks them on
+# every change to main, and the editor reads whether the check named big-ask-ready is green (worker/editor/edit-mode/ask/big-ready.ts). Red or
+# missing: the owner is not offered a build, and nothing else happens. A red one blocks no pull request.
+# After you fix a variable or the key: Actions, big-ask-ready, Run workflow.
+# With BIG_ASKS not "on" the job is skipped: nothing is red, and a skipped check proves nothing, so the offer stays hidden.
+# Its own file: big-ask.yml runs one at a time for the whole file, and a run waiting there would be replaced by this one.
+name: big-ask-ready
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: big-ask-ready-${{ github.ref }}
+  cancel-in-progress: true
+
+# Nothing by default: the job names what it needs.
+permissions: {}
+
+jobs:
+  big-ask-ready:
+    name: big-ask-ready
+    if: vars.BIG_ASKS == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    # Values reach the commands only as environment variables, and no step prints one.
+    steps:
+      - name: The site editor's App is named
+        env:
+          EDITOR_BOT_LOGIN: ${{ vars.EDITOR_BOT_LOGIN }}
+        run: |
+          if [ -z "$EDITOR_BOT_LOGIN" ]; then
+            echo "The repository variable EDITOR_BOT_LOGIN is not set."
+            exit 1
+          fi
+      - name: Fetch the site's settings, that one file
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: site.config.ts
+          sparse-checkout-cone-mode: false
+      # big-ask.yml starts only for the App this variable names, so another name would start no build.
+      - name: It is the App in the site's settings
+        env:
+          EDITOR_BOT_LOGIN: ${{ vars.EDITOR_BOT_LOGIN }}
+        run: |
+          if ! grep -qF -- "botLogin: \"$EDITOR_BOT_LOGIN\"" site.config.ts; then
+            echo "The repository variable EDITOR_BOT_LOGIN must equal editor.github.botLogin in site.config.ts."
+            exit 1
+          fi
+      - name: There is a key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "The repository secret ANTHROPIC_API_KEY is not set."
+            exit 1
+          fi
+      # One real message, one word in and one token out, to the model the builds use: it fails for a wrong key, a key that cannot pay and a
+      # key that may not use that model. It costs a small fraction of a cent on each change to main. The model is the one in big-ask.yml
+      # and design-review.yml (a test holds the three together). The key goes in through a pipe, so it is on no command line.
+      - name: The key can pay for the model the builds use
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          code="$(printf 'x-api-key: %s\n' "$KEY" | curl --silent --max-time 20 --output /dev/null --write-out '%{http_code}' --header @- --header 'anthropic-version: 2023-06-01' --header 'content-type: application/json' --data '{"model":"claude-sonnet-5-6","max_tokens":1,"messages":[{"role":"user","content":"hi"}]}' https://api.anthropic.com/v1/messages || true)"
+          if [ "$code" != "200" ]; then
+            echo "A test message with the repository secret ANTHROPIC_API_KEY failed: Anthropic answered $code (000 means no answer). Check the key, its workspace's credit and limits, and that it may use the builds' model."
+            exit 1
+          fi

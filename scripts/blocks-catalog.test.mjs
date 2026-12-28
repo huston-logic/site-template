@@ -30,6 +30,7 @@ const hero = defineBlock({
   variants: [{ name: "default", description: "Left-aligned." }],
   placement: { position: "first", maxPerPage: 1, rhythm: "hero" },
   motion: { entrance: "none", reason: "It is the first paint." },
+  buttons: { none: "It already has the one button it needs." },
   example: { title: "A headline" },
 });
 
@@ -66,7 +67,7 @@ test("catalog has the expected shape and key order", () => {
   assert.equal(catalog.generatedBy, "npm run blocks:catalog");
   assert.equal(catalog.blocks.length, 2);
   const [h, g] = catalog.blocks;
-  assert.deepEqual(Object.keys(h), ["type", "title", "description", "source", "variants", "placement", "motion", "fixedAnchor", "interactive", "fields", "example"]);
+  assert.deepEqual(Object.keys(h), ["type", "title", "description", "source", "variants", "placement", "motion", "fixedAnchor", "interactive", "buttons", "fields", "example"]);
   assert.deepEqual(h.variants, [{ name: "default", description: "Left-aligned.", default: true }]);
   assert.deepEqual(h.placement, { position: "first", maxPerPage: 1, rhythm: "hero", joinsHero: false });
   assert.deepEqual(h.motion, { entrance: "none", reason: "It is the first paint.", signature: null });
@@ -188,6 +189,15 @@ test("the new field kinds are described in plain words with their limits", () =>
   assert.match(md, /\| `count` \| Count \| yes \| a whole number from 0 to 999 \|/);
   assert.match(md, /\| `episode` \| Episode \| yes \| a Spotify or Apple Podcasts episode link \|/);
   assert.match(md, /\| `body` \| Body \| yes \| up to 200 parts and 40000 characters: headings, paragraphs, lists, quotes and photos \|/);
+});
+
+test("each section says whether it takes a row of buttons", () => {
+  const row = defineBlock({ ...gallery, fields: gallery.fields, buttons: "row" });
+  const catalog = buildCatalog([hero, row, gallery]);
+  assert.deepEqual(catalog.blocks.map((b) => b.buttons), [{ none: "It already has the one button it needs." }, { row: 2 }, null]);
+  const md = renderBlocksMarkdown(catalog);
+  assert.match(md, /\*\*Buttons of its own:\*\* up to 2, in `buttons`, under the section's words or beside its own button\./);
+  assert.match(md, /\*\*Buttons of its own:\*\* none\. It already has the one button it needs\./);
 });
 
 test("the catalog has a Collections section: every kind with fields, limits, sort and an example", () => {

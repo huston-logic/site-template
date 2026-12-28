@@ -196,7 +196,7 @@ test("home: four tiles at the top, each a link with one line, and Edit mode off 
 test("Connections: a tag in words for each row, the line, and a way back", () => {
   const page = renderConnections({ ...base, rows: [{ name: "Form messages", connected: true, line: "Messages reach you." }, { name: "Payments", connected: false, line: "Not set up yet. Huston Logic connects it." }] });
   assert.match(page, /<h1>Connections<\/h1>/);
-  assert.match(page, /This page only shows what is connected\. To connect something, use Send this to Huston Logic or write to Huston Logic\./);
+  assert.match(page, /This page only shows what is connected\. To connect something, use Send to a person or write to Huston Logic\./);
   assert.match(page, /<h2>Form messages<\/h2><p><span class="tag">Connected<\/span><\/p><p>Messages reach you\.<\/p>/);
   assert.match(page, /<h2>Payments<\/h2><p><span class="tag">Not connected<\/span><\/p>/);
   assert.match(page, /<a class="nav-link" href="\/owner">Back to the owner page<\/a>/);

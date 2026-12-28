@@ -1,8 +1,10 @@
 // Block schema: what a block is, what fields it takes and how a page file is shaped. Import-free (plain Node and Next
 // both load it), so no aliases, enums or parameter properties. Content types are inferred from the field schema, so a
 // component's props and the content check can never disagree.
+import { HAS_SECOND_VOICE } from "../brand/second-voice.ts";
 import type { CollectionKind } from "../collections/schema.ts";
 import type { ServedNeed } from "../edit-mode/jobs.ts";
+import type { Mark } from "../lib/marks.ts";
 import { CONTACT_PATH, THANKS_PATH } from "./contact-path.generated.ts";
 
 export const MENU_PLACES = ["header", "footer", "legal"] as const;
@@ -74,6 +76,31 @@ type FieldBase = { label: string; help?: string; word?: string };
 /** A field is required unless it says `required: false`. */
 type Optionality = { required?: boolean };
 
+/** What a text field's words may carry: nothing, a heading's marks, one line's, or a long text's. */
+export type TextPreset = "heading" | "line" | "paragraph" | "none";
+
+const PRESET_MARKS: Record<TextPreset, readonly Mark[]> = {
+  heading: ["bold", "accent"],
+  line: ["bold", "italic"],
+  paragraph: ["bold", "italic", "link", "list", "newline"],
+  none: [],
+};
+/** Field names that are headings, and the one that holds a button's words. */
+const HEADING_NAMES = ["title", "heading", "headline"];
+const BUTTON_NAME = "buttonLabel";
+
+/** A text field's preset: its own, else none for a button's words and text that is not on the page, heading by its name, else line. */
+export function textPreset(name: string, field: { format?: TextPreset; editInPlace?: false }): TextPreset {
+  if (field.format !== undefined) return field.format;
+  if (field.editInPlace === false || name === BUTTON_NAME) return "none";
+  return HEADING_NAMES.includes(name) ? "heading" : "line";
+}
+
+/** The marks a preset allows on this site, in the order the editor's row shows them. */
+export function presetMarks(preset: TextPreset): readonly Mark[] {
+  return HAS_SECOND_VOICE ? PRESET_MARKS[preset] : PRESET_MARKS[preset].filter((mark) => mark !== "accent");
+}
+
 export type TextField = FieldBase &
   Optionality & {
     kind: "text";
@@ -84,6 +111,8 @@ export type TextField = FieldBase &
      * stored as text): Edit mode never offers it to tap, so no element carries its mark. Chat edits still change it.
      */
     editInPlace?: false;
+    /** What the words may carry (build 13, Format). Without one, `textPreset` decides. `paragraph` needs a component that draws with `RichText`. */
+    format?: TextPreset;
   };
 export type LinkField = FieldBase & Optionality & { kind: "link" };
 /** The looks a button may take: the filled Button and the green Text link. A site adds one here and in `actionLook` (src/blocks/action-look.ts). */
@@ -148,7 +177,7 @@ export type Field =
   | FormRefField;
 export type Fields = { readonly [name: string]: Field };
 
-/** Text with links in it: a string, or a list of strings and link objects. Text allows only **bold** and [[placeholder]]. */
+/** Text with links in it: a string, or a list of strings and link objects. Its strings take no link written as a mark. */
 export type Inline = string | (string | { text: string; href: string })[];
 
 export const BODY_HEADING_LEVELS = [2, 3] as const;
@@ -212,6 +241,46 @@ export type Motion = ({ entrance: "default" } | { entrance: "none"; reason: stri
 
 export type Variant = { name: string; description: string };
 
+/**
+ * Whether a section takes its own row of buttons under its words (`ButtonRow`), or why it takes none. Every library section
+ * says one of the two; `"row"` gives it the field `buttons` (`defineBlock`).
+ */
+export type ButtonsChoice = "row" | { readonly none: string };
+/** At most this many buttons in a row; one where the section has a button of its own, so no section shows more than two. */
+export const ROW_BUTTONS_MAX = 2;
+export const ROW_LABEL_MAX = 40;
+
+/** The `buttons` field a row section gets: an optional list, each entry one button. */
+export type ButtonsField = {
+  readonly kind: "list";
+  readonly label: "Buttons";
+  /** The owner reads "Button 1", never the section's word for its own items ("Question 1"). */
+  readonly itemWord: "Button";
+  readonly min: 0;
+  readonly max: number;
+  readonly required: false;
+  readonly of: {
+    readonly kind: "object";
+    readonly label: "Button";
+    readonly fields: { readonly action: { readonly kind: "action"; readonly label: "Button"; readonly labelMax: number } };
+  };
+};
+
+function buttonsField(fields: Fields): ButtonsField {
+  const ownButton = Object.values(fields).some((field) => field.kind === "action");
+  return {
+    kind: "list",
+    label: "Buttons",
+    itemWord: "Button",
+    min: 0,
+    max: ownButton ? ROW_BUTTONS_MAX - 1 : ROW_BUTTONS_MAX,
+    required: false,
+    of: { kind: "object", label: "Button", fields: { action: { kind: "action", label: "Button", labelMax: ROW_LABEL_MAX } } },
+  };
+}
+
+type WithRow<F extends Fields, B> = B extends "row" ? F & { readonly buttons: ButtonsField } : F;
+
 export type BlockDefinition<F extends Fields = Fields> = {
   type: string;
   title: string;
@@ -222,6 +291,8 @@ export type BlockDefinition<F extends Fields = Fields> = {
   placement: Placement;
   motion: Motion;
   fixedAnchor?: string;
+  /** A row of up to two buttons under the section's words, or why it has none (see `ButtonsChoice`). */
+  buttons?: ButtonsChoice;
   /**
    * Set (a plain reason in owner words, such as "It needs a form made first.") on a block the owner cannot add from the
    * section picker in Edit mode because it needs a setting or another thing made first. Unset means it is offered.
@@ -249,9 +320,20 @@ export type BlockDefinition<F extends Fields = Fields> = {
 /** A definition of any block, as the registry and the check see it. */
 export type AnyBlockDefinition = Omit<BlockDefinition, "example"> & { example: unknown };
 
-/** Declares a block. The `const` parameter keeps the field schema exact so `ContentOf` can read it. */
-export function defineBlock<const F extends Fields>(definition: BlockDefinition<F>): BlockDefinition<F> {
-  return definition;
+/** What `defineBlock` takes: the definition as written, with the row's buttons already allowed in the example. */
+type BlockInput<F extends Fields, B extends ButtonsChoice | undefined> = Omit<BlockDefinition<F>, "buttons" | "example"> & {
+  buttons?: B;
+  example: ContentOf<WithRow<F, B>>;
+};
+
+/**
+ * Declares a block. The `const` parameters keep the field schema exact so `ContentOf` can read it. A section that says
+ * `buttons: "row"` gets the `buttons` field here; one that already has a field of that name keeps it (the registry check
+ * then refuses it).
+ */
+export function defineBlock<const F extends Fields, const B extends ButtonsChoice | undefined = undefined>(definition: BlockInput<F, B>): BlockDefinition<WithRow<F, B>> {
+  const fields = definition.buttons === "row" && !("buttons" in definition.fields) ? { ...definition.fields, buttons: buttonsField(definition.fields) } : definition.fields;
+  return { ...definition, fields } as unknown as BlockDefinition<WithRow<F, B>>;
 }
 
 export type BlockInstance = {

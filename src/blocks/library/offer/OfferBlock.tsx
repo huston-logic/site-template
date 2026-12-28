@@ -1,4 +1,5 @@
 import { ActionLink } from "@/components/hl/ActionLink";
+import { buttonsBeside } from "@/components/hl/ButtonRow";
 import { Container } from "@/components/hl/Container";
 import { Eyebrow } from "@/components/hl/Eyebrow";
 import { Text } from "@/components/ui/Text";
@@ -38,9 +39,11 @@ export function OfferBlock({ content, variant, anchor, headingId, labelId }: Blo
               </p>
             ) : null}
           </div>
-          {content.action ? (
+          {content.action || content.buttons?.length ? (
             <div className={panel ? "shrink-0" : "mt-8"}>
-              <ActionLink action={content.action} fallback="button" mark={field("/action/label")} />
+              {buttonsBeside(content.action ? <ActionLink action={content.action} fallback="button" mark={field("/action/label")} /> : null, content.buttons,
+                // Beside the words of a panel two buttons stack until the page is wide, so the words keep their room.
+                panel ? "split:flex-col split:items-start xl:flex-row xl:items-center" : "")}
             </div>
           ) : null}
         </div>

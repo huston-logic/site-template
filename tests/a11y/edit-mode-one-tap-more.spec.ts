@@ -130,7 +130,7 @@ test("a title of two lines keeps clear of the handle", async ({ page, browserNam
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 700 });
     await activate(page, barButton(page.getByRole("region", { name: "Edit mode" }), "Quick changes"), true);
-    const dlg = await openScreen(page, sheet(page, "What do you want to do?"), "Send this to Huston Logic", true);
+    const dlg = await openScreen(page, sheet(page, "What do you want to do?"), "Send to a person", true);
     const gap = await dlg.evaluate((d) => {
       const head = d.querySelector(".shead")!.getBoundingClientRect();
       const range = document.createRange();

@@ -67,6 +67,9 @@ function pictureFor(path, logo) {
   return number % 3 === 2 && !logo.includes(path.replace(/^public/, "")) ? "small.webp" : "photo.webp";
 }
 
+/** The owner's one PDF: an empty page. Only that it is there and opens as a PDF counts. */
+const PDF = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
+
 /** Writes the site as it was after `count` publishes into the copy, over whatever state it is in. */
 function writeState(folder, played, base, count = played.player.publishes.length) {
   const all = played.player.changedFiles();
@@ -80,7 +83,8 @@ function writeState(folder, played, base, count = played.player.publishes.length
     if (change === undefined && text === undefined) rmSync(file, { force: true });
     else {
       mkdirSync(dirname(file), { recursive: true });
-      if (change?.upload) copyFileSync(join(PICTURES, pictureFor(path, logo)), file);
+      if (change?.upload && path.endsWith(".pdf")) writeFileSync(file, PDF);
+      else if (change?.upload) copyFileSync(join(PICTURES, pictureFor(path, logo)), file);
       else writeFileSync(file, text);
     }
   }

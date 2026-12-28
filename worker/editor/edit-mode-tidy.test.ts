@@ -47,7 +47,8 @@ test("the address's lines are tidied, and bold marks stay", async () => {
   assert.deepEqual(await stored(t), [["12 High Street", "Springfield"]]);
   const bold = site();
   await save(bold, "/about", "/blocks/1/content/paragraphs/0/text", "We are  **very**\nglad.");
-  assert.deepEqual(await stored(bold), ["We are **very** glad."]);
+  // A paragraph is a long text (build 13): its new line stays.
+  assert.deepEqual(await stored(bold), ["We are **very**\nglad."]);
 });
 
 test("words saved as they already are stay no change, even where the site's own are untidy", async () => {

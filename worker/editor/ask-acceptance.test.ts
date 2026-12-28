@@ -79,13 +79,15 @@ const sent = (rig: OwnerRig, index = 0): RequestBody => rig.requests[index] as R
 const fieldEnum = (body: RequestBody): string[] => body.tools[0].input_schema.properties.changes?.items.properties.field.enum ?? [];
 const pageDataOf = (body: RequestBody): { blocks: { block: number; fields: { id: string; kind: string; current: string }[] }[] } => JSON.parse(String(/<page_data>(.*)<\/page_data>/s.exec(body.messages[0].content)?.[1]));
 
+const LINK_NOTES = JSON.stringify({ path: "/index-notes", title: "Notes", description: "Notes from the shop.", status: "live", blocks: [{ type: "hero", content: { title: "Notes" } }, { type: "prose", content: { heading: "News", paragraphs: [{ text: "Follow me on Instagram." }] } }] });
+
 test("a headline: one ask, one credit, one edit in the draft, nothing published", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
   const done = await ask(rig, { ask: "make this shorter" });
   assert.equal(done.status, 200);
   assert.equal(done.body.ok, true, JSON.stringify(done.body));
   assert.equal(done.body.outcome, "done");
-  assert.equal(done.body.message, "Done: 1 change, not yet published.");
+  assert.equal(done.body.message, "Changed: headline on Home, not yet published.");
   assert.equal(done.body.count, 1);
   assert.deepEqual(done.body.changed, [{ pointer: TITLE, label: "Headline" }]);
   assert.deepEqual(done.body.credits, { left: 99, monthly: 100, dailyLeft: 29, daily: 30, renews: "tomorrow" });
@@ -497,4 +499,20 @@ test("asks refused before the AI do not count toward the per-minute cap", async 
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
   for (let i = 0; i < 6; i++) assert.equal((await ask(rig, { ask: "x" })).status, 400);
   for (let i = 0; i < 4; i++) assert.equal((await ask(rig, { ask: "make this shorter" })).status, 200, `ask ${i + 1}`);
+});
+
+test("a link to an address nobody gave is refused in code; the same link with the address in the ask is kept", async () => {
+  const rig = await makeOwnerRig({ ...pages(), "src/content/pages/index-notes.json": LINK_NOTES }, { ai: {}, strictKv: true });
+  const linked = (body: unknown) => {
+    const field = pageDataOf(body as RequestBody).blocks.flatMap((block) => block.fields).find((entry) => entry.current === "Follow me on Instagram.");
+    return toolReply("change_text", { changes: [{ field: field?.id, text: "Follow me on [Instagram](https://www.instagram.com/some-guess)." }] });
+  };
+  rig.queue.push(linked);
+  const no = await ask(rig, { page: "/index-notes", ask: "make the word Instagram a link to our page" });
+  assert.equal(no.body.outcome, "refused");
+  assert.deepEqual(no.body.problems, ["The assistant linked to an address you didn't give. Put the whole address in your ask, like example.com/menu, or tap the words and use Link."]);
+  assert.deepEqual((await stateOf(rig)).draft.edits, []);
+  rig.queue.push(linked);
+  const yes = await ask(rig, { page: "/index-notes", ask: "link the word Instagram to instagram.com/some-guess" });
+  assert.equal(yes.body.outcome, "done", JSON.stringify(yes.body));
 });

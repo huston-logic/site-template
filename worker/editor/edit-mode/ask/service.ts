@@ -1,6 +1,8 @@
 // The ask box (design A3 to A11): one owner ask in, one outcome out. The AI only ever picks offered field ids; the Worker maps them
 // to build 1's pointers and saves them through the draft path (`editApplyAsk`), so it has no route to publish, to another page, to a
 // pointer the field list did not offer or to any tool beyond the three. Credits are taken before the call and checked in code.
+import type { Mark } from "../../../../src/lib/marks.ts";
+import { changedLine } from "../../../../src/edit-mode/step-words.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
 import { formatDates, isDay } from "../../../../src/settings/special-hours.ts";
 import { todayIn } from "../../../../src/settings/notice.ts";
@@ -9,9 +11,10 @@ import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
 import type { Editor, Owner } from "../../types.ts";
 import { GITHUB_DOWN } from "../../types.ts";
-import { CATALOG_WARN_PIECES, type ClosureSaveData, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
+import { CATALOG_WARN_PIECES, type ClosureSaveData, type EditApplyData, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
 import { BASE_PIECES_MAX, parsePriceChange, possessive, sayBackLines, type AskCatalog, type PriceChange } from "../price-change.ts";
-import { cleanNote, noteLine, REQUEST_NOTE_MAX, sendRequest } from "../request.ts";
+import type { RequestNotify } from "../../request-email.ts";
+import { cleanAt, cleanNote, noteLine, placeLine, REQUEST_NOTE_MAX, REQUEST_WHAT_MAX, REQUEST_WORDS_MAX, sendRequest } from "../request.ts";
 import {
   ASK_COSTS,
   REACHES,
@@ -49,6 +52,7 @@ import { createMeter, monthStamp, type Taken } from "./meter.ts";
 import { RequestKv } from "./request-kv.ts";
 import { buildPlanContext, buildPlanPrompt, filesBlock, planTools, readPlan, runPlan } from "./plan.ts";
 import { buildPrompt, type AskField, type PageSection } from "./prompt.ts";
+import { STRAY_LINK, strayLinks } from "./given-links.ts";
 import { callAsk, type ProviderInput, type ProviderResult } from "./provider.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
@@ -68,9 +72,11 @@ export interface AskDeps {
   timeZone: string;
   /** Where the API key is read from (`askKey`): the Worker's environment. */
   env: { ANTHROPIC_API_KEY?: string | undefined };
+  /** Emails a request that is sent on (request-email.ts); absent where no email is ever sent. */
+  notify?: RequestNotify;
   fetch?: typeof fetch;
   now?: () => Date;
-  /** Builds a big ask as a preview (B9). Production injects none, so the big routes answer 404 whatever `settings.bigAsks` says. */
+  /** Builds something new as a preview (ask/big-runner.ts, injected by factory.ts). With none, or `settings.bigAsks.perMonth` 0, the big routes answer 404. */
   bigRunner?: BigBuildRunner;
 }
 
@@ -262,6 +268,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const catalogIds = await editor.catalogAskContext(owner);
     const catalog = !catalogIds.isError && catalogIds.data ? catalogIds.data : undefined;
     const files = data.uploads === null || data.uploads === undefined ? null : filesBlock({ pages: [], draftEdits: [], uploads: data.uploads });
+    const context = await editor.aiContext(owner);
     const prompt = buildPrompt({
       hours: { today: today() },
       sizes: { files },
@@ -273,7 +280,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       block: body.block,
       ...(body.tapped !== undefined ? { tapped: body.tapped } : {}),
       voice: await voiceGuide(),
-      context: await editor.aiContext(owner),
+      context,
       ...(structure ? { structure: { sections: structure.sections.map(({ number, type, title }) => ({ number, type, title })), choices: structure.choices } } : {}),
       ...(earlier ? { earlier } : {}),
     });
@@ -309,7 +316,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         log("ask_unusable");
         return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
       }
-      return await outcome(owner, key, body, earlier, prompt.fields, result, structure, data, catalog);
+      return await outcome(owner, key, body, earlier, prompt.fields, result, structure, data, catalog, context.facts);
     } catch {
       if (!answered) await meter.refund(taken.charged);
       log("ask_failed");
@@ -332,21 +339,21 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const data: EditStateData = state.data;
     if (!data.page) return refused(NO_PAGE);
     const removedKeys = new Set((data.layout?.entries ?? []).filter((entry) => entry.removed).map((entry) => entry.key));
-    let found: { label: string; kind: string; max: number; min: number; live: unknown } | null = null;
+    let found: { label: string; kind: string; max: number; min: number; live: unknown; marks?: readonly Mark[] } | null = null;
     for (const block of withoutTakenOut(data)) {
       if (removedKeys.has(String(block.index))) continue;
       for (const field of block.fields) {
         if (`/blocks/${block.index}/content${field.pointer}` !== pointer) continue;
-        found = { label: field.label, kind: field.kind, max: field.kind === "text" ? field.max : 0, min: field.kind === "text" ? field.min : 0, live: field.value };
+        found = { label: field.label, kind: field.kind, max: field.kind === "text" ? field.max : 0, min: field.kind === "text" ? field.min : 0, live: field.value, marks: field.kind === "text" ? field.format : undefined };
       }
     }
     if (found === null) return refused("Those words can't be changed here.");
     if (found.kind !== "text") return refused(SUGGEST_NOT_TEXT);
     const draft = data.draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
     const value = draft ? draft.value : found.live;
-    const current = typedWords(typed, found.max) ?? (typeof value === "string" ? value : "");
+    const current = typedWords(typed, found.max, found.marks) ?? (typeof value === "string" ? value : "");
     if (current.trim() === "") return refused(SUGGEST_EMPTY);
-    const field: SuggestField = { label: found.label, max: found.max, min: found.min, current };
+    const field: SuggestField = { label: found.label, max: found.max, min: found.min, current, marks: found.marks };
 
     const prompt = buildSuggestPrompt({ style: style as SuggestStyle, field, voice: await voiceGuide(), context: await editor.aiContext(owner) });
     const key = await ownerKey(owner.email);
@@ -500,12 +507,6 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     });
   }
 
-  /** The history step an ask makes: "your ask: <the first words>". */
-  const askLabel = (text: string): string => {
-    const one = text.replace(/\s+/g, " ").trim();
-    return `your ask: ${one.length > 40 ? `${one.slice(0, 39).trimEnd()}\u2026` : one}`;
-  };
-
   async function outcome(
     owner: Owner,
     key: string,
@@ -516,6 +517,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     structure: Structure | null,
     data: EditStateData,
     catalog: AskCatalog | undefined,
+    facts: Record<string, unknown> | null,
   ): Promise<{ status: number; body: AskAnswer }> {
     const unusable = async () => {
       log("ask_unusable");
@@ -536,7 +538,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       await kv.delete(`askq:${key}`);
       const words = earlier ? `${earlier.ask}\n${body.ask}` : body.ask;
       await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: words, reason }), { expirationTtl: ASK_LIMITS.holdSeconds });
-      return reply(200, { ok: true, outcome: "needs-us", message: "That needs something Edit mode can't do yet.", reason });
+      return reply(200, { ok: true, outcome: "needs-us", message: "That needs something Edit mode can't do yet.", reason, words });
     }
 
     if (structure && (Object.values(ASK_SECTION_TOOLS) as string[]).includes(result.name)) return sectionOutcome(owner, key, body, result, structure);
@@ -544,11 +546,13 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (result.name !== ASK_TOOLS.change) return unusable();
     const changes = parseChanges(result.input, new Map(fields.map((field) => [field.id, field])));
     if (changes === null) return unusable();
+    const stray = strayLinks({ words: fields.flatMap((field) => (typeof field.current === "string" ? [field.current] : [])), said: earlier ? `${earlier.ask}\n${body.ask}` : body.ask, facts });
+    if (changes.some(({ field, text }) => field.kind === "text" && stray(text) !== null)) return reply(200, { ok: false, outcome: "refused", message: "That change can't be made as asked, so nothing changed.", problems: [STRAY_LINK] });
     const items = changes.map(({ field, text }) => ({
       pointer: field.pointer,
       value: field.kind === "image" ? (isObject(field.current) ? { ...field.current, alt: text } : null) : text,
     }));
-    const applied = await editor.editApplyAsk(owner, body.page, items, { label: askLabel(body.ask) });
+    const applied = await editor.editApplyAsk(owner, body.page, items);
     if (applied.isError) {
       const problems = isObject(applied.data) && Array.isArray(applied.data.problems) ? applied.data.problems.map(String) : [applied.text];
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) {
@@ -557,9 +561,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return reply(200, { ok: false, outcome: "refused", message: "That change can't be made as asked, so nothing changed.", problems });
     }
     await kv.delete(`askq:${key}`);
-    const done = applied.data !== null && "changed" in applied.data ? applied.data : { count: 0, changed: [] };
+    const done: EditApplyData = applied.data !== null && "changed" in applied.data ? applied.data : { count: 0, changed: [] };
     const { changed } = done;
-    const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : `Done: ${plural(changed.length, "change", "changes")}, not yet published.`;
+    const message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : changedLine(changed.map((item) => item.label), done.where ?? "");
     await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
   }
@@ -592,7 +596,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       const days = isDay(from) && isDay(to) && from <= to ? ` on ${formatDates(from, to, today())}` : "";
       return askBack(key, body, earlier, `What time do you open and close${days}?`);
     }
-    const saved = await editor.saveClosure(owner, { entry: closed ? { from, to, closed: true } : { from, to, opens, closes }, ...(announce === true ? { announce: {} } : {}) }, { fromAsk: true, label: askLabel(body.ask) });
+    const saved = await editor.saveClosure(owner, { entry: closed ? { from, to, closed: true } : { from, to, opens, closes }, ...(announce === true ? { announce: {} } : {}) }, { fromAsk: true });
     if (saved.isError || saved.data === null || !("closure" in saved.data)) {
       const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) return reply(502, { ok: false, outcome: "unavailable", message: GITHUB_DOWN });
@@ -603,7 +607,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // Each change by the key the editor knows a document's field by ("settings:business/specialHours"); the announcement's words and last day are one.
     const changed = done.changed.filter((item) => !(item.pointer === "/endsOn" && done.changed.some((other) => other.pointer === "/text"))).map((item) => ({ pointer: `${item.page}${item.pointer}`, label: item.label }));
     const said = !done.announced ? "" : done.showsHours ? " The announcement at the top of your site says so too." : " Your site doesn't show opening hours, so the announcement at the top says it.";
-    const message = changed.length === 0 ? "Your site already says that, so nothing changed." : `Done: ${done.closure}, not yet published.${said}`;
+    const message = changed.length === 0 ? "Your site already says that, so nothing changed." : `Changed: ${done.closure}, not yet published.${said}`;
     await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed });
   }
@@ -634,7 +638,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       await kv.delete(`askq:${key}`);
       return reply(200, { ok: true, outcome: "done", message: "That section is already there, so nothing changed.", count: 0, changed: [] });
     }
-    const saved = await editor.layoutSave(owner, { ...input, page: body.page }, { fromAsk: true, label: askLabel(body.ask) });
+    const saved = await editor.layoutSave(owner, { ...input, page: body.page }, { fromAsk: true });
     if (saved.isError) {
       const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems.map(String) : [saved.text];
       if (problems.length === 1 && problems[0] === GITHUB_DOWN) return reply(502, { ok: false, outcome: "unavailable", message: GITHUB_DOWN });
@@ -647,7 +651,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       ...(done.id === undefined ? {} : { id: done.id }),
       ...(done.position === undefined ? {} : { position: done.position, total: done.total ?? 0 }),
     };
-    const message = `Done: ${action.words}, not yet published.`;
+    const message = `Changed: ${action.words}, not yet published.`;
     await meter.recordEnd("done");
     return reply(200, { ok: true, outcome: "done", message, count: done.count, changed: [], layout });
   }
@@ -729,7 +733,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         const seen = [found.line, `This changes the base price of ${found.touched} ${found.itemWord.plural}.`];
         const needs = `${found.line} (${found.touched} ${found.itemWord.plural}).${parsed.hustonPart === "" ? "" : ` Also: ${parsed.hustonPart}.`}`.slice(0, ASK_LIMITS.maxNeedsChars);
         await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: seen, needs, where: `${pageName} (${body.page}), the catalog's prices` }), { expirationTtl: ASK_LIMITS.holdSeconds });
-        return reply(200, { ok: true, outcome: "big", message: overMessage(found.itemWord), understood: seen, needs });
+        return reply(200, { ok: true, outcome: "big", message: overMessage(found.itemWord), words: asked, understood: seen, needs });
       }
       if (checked.isError || found.state !== "ok") return reject(found.state === "invalid" ? found.problem : found.state === "refused" ? (found.problems[0] ?? checked.text) : checked.text);
       const others = parsed.photos.length > 0 || parsed.hustonPart !== "" || parsed.pages.some((path) => path !== found.catalogPath);
@@ -742,9 +746,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     }
     const pageName = data.pages?.find((page) => page.path === body.page)?.name ?? body.page;
     const section = body.block === null ? undefined : (structure?.sections.find((entry) => entry.key === String(body.block))?.title ?? data.layout?.entries.find((entry) => entry.key === String(body.block))?.title);
-    await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: parsed.understood, needs: parsed.needs, where: `${pageName} (${body.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
-    const allowance = deps.big ? await deps.big.allowance() : null;
-    return reply(200, { ok: true, outcome: "big", message: "This needs Huston Logic to build.", understood: parsed.understood, ...(parsed.needs === "" ? {} : { needs: parsed.needs }), ...(allowance ? { bigBuild: allowance } : {}) });
+    await kv.put(`askout:${key}`, JSON.stringify({ page: body.page, ask: asked, understood: parsed.understood, needs: parsed.needs, ...(parsed.size === "big" ? { build: true } : {}), where: `${pageName} (${body.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
+    const allowance = deps.big && parsed.size === "big" ? await deps.big.allowance() : null;
+    return reply(200, { ok: true, outcome: "big", message: allowance ? "This needs something new built for your site." : "This needs Huston Logic to build.", words: asked, understood: parsed.understood, ...(parsed.needs === "" ? {} : { needs: parsed.needs }), ...(allowance ? { bigBuild: allowance } : {}) });
   }
 
   const toBase64 = (bytes: Uint8Array): string => {
@@ -777,7 +781,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // A part only Huston Logic can do stays on offer, as after any Build: Send uses the same held write-up.
     if (ends.hustonPart !== "") await kv.put(`askout:${key}`, JSON.stringify({ page: ends.page, ask: ends.asked, understood: ends.understood, needs: ends.hustonPart, where: `${ends.page}, and the catalog's prices` }), { expirationTtl: ASK_LIMITS.holdSeconds });
     await meter.recordEnd("done");
-    return reply(200, { ok: true, outcome: "done", message: `Done: ${found.label}, not yet published.`, count: found.count ?? 0, changed: [], ...(tour.length > 0 ? { tour } : {}), ...(ends.hustonPart === "" ? {} : { hustonPart: ends.hustonPart, addedEvents: false }) });
+    return reply(200, { ok: true, outcome: "done", message: `Changed: ${found.label}, not yet published.`, count: found.count ?? 0, changed: [], ...(tour.length > 0 ? { tour } : {}), ...(ends.hustonPart === "" ? {} : { hustonPart: ends.hustonPart, addedEvents: false }) });
   }
 
   async function build(owner: Owner, chosen?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {
@@ -852,7 +856,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
           sent.push(id);
         }
       }
-      const prompt = buildPlanPrompt({ ask: asked, understood, ctx, voice: await voiceGuide(), files: filesBlock(outline.data), reach, context: await editor.aiContext(owner), photoIds: sent });
+      const context = await editor.aiContext(owner);
+      const prompt = buildPlanPrompt({ ask: asked, understood, ctx, voice: await voiceGuide(), files: filesBlock(outline.data), reach, context, photoIds: sent });
       const result = await callAsk({ apiKey: askKey(deps.env), model: settings.planModel, system: prompt.system, user: prompt.user, fieldIds: [], tools: planTools(ctx), forceTool: PLAN_TOOL, maxTokens: ASK_LIMITS.maxPlanOutputTokens, timeoutMs: ASK_LIMITS.planTimeoutMs, images, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await giveBack();
@@ -862,7 +867,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         return reply(502, { ok: false, outcome: "unavailable", message: `${UNAVAILABLE_BUILD}${retry}` });
       }
       await meter.addUsage(settings.planModel, result.usage);
-      const plan = result.kind === "tool" && result.name === PLAN_TOOL ? readPlan(result.input, ctx) : null;
+      const plan = result.kind === "tool" && result.name === PLAN_TOOL ? readPlan(result.input, ctx, { said: asked, facts: context.facts }) : null;
       if (plan === null) {
         await failed(true);
         log("plan_unusable");
@@ -873,7 +878,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         log("plan_empty");
         return reply(200, { ok: false, outcome: "refused", message: NOTHING_LANDED, ...(plan.notDone.length > 0 ? { problems: plan.notDone } : {}) });
       }
-      const applied = await editor.planApply(owner, askLabel(asked), async (ops) => {
+      const applied = await editor.planApply(owner, async (ops) => {
         const run = await runPlan(ops, owner, plan, ctx);
         return { landed: run.landed, value: run };
       });
@@ -899,7 +904,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         return reply(200, { ok: true, outcome: "partial", message: `I couldn't do ${plural(run.notDone.length, "part", "parts")}:`, count, changed: run.changed, did: run.did, tour: run.tour, notDone: run.notDone, ...huston });
       }
       await meter.recordEnd("done");
-      return reply(200, { ok: true, outcome: "done", message: `Done: ${plural(run.landed, "change", "changes")}, not yet published.`, count, changed: run.changed, did: run.did, tour: run.tour, ...huston });
+      return reply(200, { ok: true, outcome: "done", message: `Changed: ${plural(run.landed, "thing", "things")}, not yet published.`, count, changed: run.changed, did: run.did, tour: run.tour, ...huston });
     } catch {
       await giveBack();
       await failed(false);
@@ -930,24 +935,39 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     async send(owner: Owner, body?: Record<string, unknown>): Promise<{ status: number; body: AskSendAnswer }> {
       const note = cleanNote(body?.note);
       if (note === false) return { status: 400, body: { ok: false, message: `Your note can be at most ${REQUEST_NOTE_MAX} characters.` } };
+      // The request screen's own box (build 13): the words the owner read before pressing Send to a person.
+      const typed = typeof body?.words === "string" ? body.words.trim() : "";
+      if (typed.length > REQUEST_WORDS_MAX) return { status: 400, body: { ok: false, message: `Write between 1 and ${REQUEST_WORDS_MAX.toLocaleString("en-US")} characters.` } };
+      const tapped = typeof body?.what === "string" ? body.what.trim().slice(0, REQUEST_WHAT_MAX) : "";
       const key = await ownerKey(owner.email);
-      const held = await kv.get(`askout:${key}`, "json");
-      if (!isObject(held) || typeof held.ask !== "string" || typeof held.page !== "string") return { status: 400, body: { ok: false, message: NOTHING_TO_SEND } };
-      const needs = typeof held.needs === "string" && held.needs !== "" ? held.needs : typeof held.reason === "string" ? held.reason : "";
-      const understood = Array.isArray(held.understood) ? held.understood.filter((line): line is string => typeof line === "string").join("; ") : "";
-      const where = typeof held.where === "string" ? held.where : held.page;
+      const found = await kv.get(`askout:${key}`, "json");
+      const held = isObject(found) && typeof found.ask === "string" && typeof found.page === "string" ? found : null;
+      // With nothing held (it ran out, or it was sent already) the box's words still go, as a plain request.
+      const page = held ? String(held.page) : typeof body?.page === "string" ? body.page : null;
+      const words = typed !== "" ? typed : held ? String(held.ask) : "";
+      if (words === "" || page === null) return { status: 400, body: { ok: false, message: NOTHING_TO_SEND } };
+      const needs = !held ? "" : typeof held.needs === "string" && held.needs !== "" ? held.needs : typeof held.reason === "string" ? held.reason : "";
+      const understood = held && Array.isArray(held.understood) ? held.understood.filter((line): line is string => typeof line === "string").join("; ") : "";
+      const where = held && typeof held.where === "string" ? held.where : page;
       // The write-up (A5): one plain-text request, within the 2,000 characters the editor takes.
-      const writeUp = [
-        `Owner's words: ${held.ask}`,
-        `What the AI understood: ${understood === "" ? "(not given)" : understood}`,
-        `Pages and sections: ${where}`,
-        `What would need building: ${needs === "" ? "(not given)" : needs}`,
-      ].join("\n");
-      const extra = noteLine(note);
-      const sent = await sendRequest(editor, kv, owner, now(), `${writeUp.slice(0, 2000 - extra.length)}${extra}`, `Asked in Edit mode's ask box. ${needs === "" ? "" : `The AI said: ${needs}`}`.trim().slice(0, 500));
+      const writeUp = held
+        ? [
+            `Owner's words: ${words}`,
+            `What the AI understood: ${understood === "" ? "(not given)" : understood}`,
+            `Pages and sections: ${where}`,
+            `What would need building: ${needs === "" ? "(not given)" : needs}`,
+          ].join("\n")
+        : `${words}\nPage: ${page}\nTapped: ${tapped === "" ? "(nothing named)" : tapped}`;
+      const at = cleanAt(body?.at);
+      // A write-up names the thing only when it has a place of its own: which picture, of several that go by one name.
+      const extra = `${held && at !== "" ? `\nTapped: ${tapped === "" ? "(nothing named)" : tapped}` : ""}${placeLine(at)}${noteLine(note)}`;
+      const laneReason = (held ? `Asked in Edit mode's ask box. ${needs === "" ? "" : `The AI said: ${needs}`}` : "Sent from Edit mode's sheet.").trim().slice(0, 500);
+      const from = { page: typeof body?.page === "string" ? body.page : page, what: tapped, at };
+      // KV itself, not the request's buffer: a second press while the emails go must find the count and the repeat guard.
+      const sent = await sendRequest(editor, real, owner, now(), { words: `${words}${noteLine(note)}`, text: `${writeUp.slice(0, 2000 - extra.length)}${extra}`, laneReason, page, what: tapped === "" && held ? where : tapped, from, missing: needs }, deps.notify);
       if (!sent.ok) return { status: sent.status, body: { ok: false, message: sent.message } };
-      await kv.delete(`askout:${key}`);
-      await meter.recordEnd("sent");
+      if (held) await kv.delete(`askout:${key}`);
+      if (!sent.repeat) await meter.recordEnd("sent");
       return { status: 200, body: { ok: true, message: sent.message, ...(sent.request === undefined ? {} : { request: sent.request }) } };
     },
 

@@ -12,6 +12,7 @@ export const eventListDefinition = defineBlock({
     intro: { kind: "text", label: "Intro", max: 240, required: false },
     emptyText: { kind: "text", label: "Text while there are no events", max: 160, help: "Shown when no event is coming up." },
   },
+  buttons: "row",
   variants: [
     { name: "list", description: "One row per event, divided by soft lines, with its day and time above its name, place and description." },
     { name: "cards", description: "The events are cards in a grid, each with its day and time, name, place and description." },

@@ -28,7 +28,7 @@ async function trySentence(page: Page, sentence: string): Promise<boolean> {
   const box = page.getByRole("dialog").getByRole("textbox", { name: "Ask for a change" });
   await expect(box).toBeVisible();
   await box.fill(sentence);
-  await page.getByRole("dialog").getByRole("button", { name: "Send", exact: true }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Ask AI", exact: true }).tap();
   return expect
     .poll(async () => (await page.evaluate(readCount)) ?? start, { timeout: 8_000 })
     .toBeGreaterThan(start)
@@ -196,3 +196,28 @@ for (const job of JOBS) {
     expect(problem, problem ?? "").toBeNull();
   });
 }
+
+// Build 13: a request reaches a person in three taps: the thing, Send to a person, and Send to a person once the words are typed.
+test("a request to a person takes three taps", async ({ page, browserName }, testInfo) => {
+  test.skip(testInfo.project.name !== PHONE, "phone only");
+  await openTryDemo(page, browserName, ["photo-text", "faq", "closing-cta"]);
+  const d = new TapDriver(page);
+  // A picture built into a section's design: the thing an owner cannot change themselves.
+  await page.evaluate(() => {
+    const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]")[1]!;
+    const img = document.createElement("img");
+    img.id = "fixed-test-img";
+    img.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    img.alt = "";
+    img.width = 240;
+    img.height = 120;
+    img.style.display = "block";
+    wrap.prepend(img);
+  });
+  await d.tap(page.locator("#fixed-test-img"));
+  await d.tap(page.getByRole("dialog").getByRole("button", { name: "Send to a person", exact: true }));
+  await d.type("Please change this picture.");
+  await d.tap(page.getByRole("dialog").getByRole("button", { name: "Send to a person", exact: true }));
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText("On your own site, this sends your request to Huston Logic.");
+  expect(d.result().taps).toBe(3);
+});

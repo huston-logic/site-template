@@ -827,7 +827,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       } else if (beat.action === "send") {
         await closeSheet();
         await openSheet();
-        let send = sheet().getByRole("button", { name: "Send this to Huston Logic", exact: true }).first();
+        let send = sheet().getByRole("button", { name: "Send to a person", exact: true }).first();
         if (!(await send.count())) {
           // The headline can change, so its sheet has no Send; something the editor cannot change does.
           await closeSheet();
@@ -835,14 +835,14 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
           await tapQuiet(fixed);
           await sheet().waitFor({ timeout: 8000 }).catch(() => {});
           await settle(800);
-          send = sheet().getByRole("button", { name: "Send this to Huston Logic", exact: true }).first();
+          send = sheet().getByRole("button", { name: "Send to a person", exact: true }).first();
         }
         if (await send.count()) {
           await shoot({ zoomOn: send, card: first, still: true }, async (mark) => {
             await holdPoint(send, holdMs(first), mark);
           });
         } else {
-          console.log(`${name}: the Send this to Huston Logic button was not found, so the send beat shows its card over the sheet.`);
+          console.log(`${name}: the Send to a person button was not found, so the send beat shows its card over the sheet.`);
           await shoot({ card: first, still: true }, () => pause(holdMs(first)));
         }
         await page.evaluate(() => window.__rec.clear());

@@ -21,7 +21,7 @@ description: Run a client handoff meeting: build the owner's site guide with pic
 4. Open out-handoff/guide.pdf. Confirm there is no DRAFT mark and no "Missing before handoff" box. If there is, stop and list what is missing.
 5. Commit src/content/handoff-shots/ and src/content/handoff.json on a branch for a pull request (never main).
 6. Meeting outline, in this order, each as a short demonstration on the owner's own phone: sign in; tap a headline and change it;
-   Review and publish; Undo; the ask box (or Send this to Huston Logic when it is off).
+   Review and publish; Undo; the ask box (or Send to a person when it is off).
 7. Afterwards record the walk in docs/STATUS.md ("Last run"): date, who was there, which of the five things the owner did
    themselves, and anything they asked for. Tick checklist item E2a with the date.
 ```
