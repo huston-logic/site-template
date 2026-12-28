@@ -34,34 +34,36 @@ What that became:
   the one real build is Grant's tap, watched from GitHub by the run.
 - Check-ins are kept scheduled for each of the next five hours at all times.
 
-## In flight (20:30 UTC)
+## In flight (01:10 UTC, 28 December)
 
-The run sat idle from about 12:40 to 19:54 UTC: it hit the 5-hour usage limit and nothing woke it. No work was lost;
-every builder was resumed from its saved state.
+Two usage limits so far: 12:40 to 19:54 UTC (nothing woke the run) and 21:55 to 00:50 UTC (the run woke itself at 00:53, as Grant
+asked). Every builder was resumed from its saved work each time.
 
-**Merged:** pull requests 152 (an owner's change can never fail a check, and a stopped change loses nothing) and 153
-(the busy owner's page scans shared between two shards; shard times after it 9 min 39 s, 11 min 14 s, 9 min 25 s).
+**Merged in the template:** pull requests 152 (an owner's change can never fail a check; a stopped change loses nothing), 153 (the
+busy owner's scans shared between two shards) and 154 (a stale content snapshot fails the check; two small fixes from the ports).
 
 | What | Branch | State |
 | --- | --- | --- |
-| The taps: buttons and links, Format, a request reaches a person, Build it for me | `claude/b13-taps` | all four joined; the joiner is on its items D to H (tests, the abilities list, the busy owner, the whole suite, screenshots) |
-| Build it for me on by default | `claude/b13-big-on` | a builder, started 20:25; joins the taps before their full check |
-| Ask for anything, the Worker (pull request 5) | `claude/b13-pr5a` | a builder, resumed; the screens (`claude/b13-pr5b`) wait for a free place |
+| The taps: buttons and links, Format, a request reaches a person, Build it for me (on by default, hidden until proven) | `claude/b13-taps` | joined, with `claude/b13-big-on`; the joiner is adding three small fixes from the port reviews, then the full check and the browser suite |
+| Ask for anything, the Worker | `claude/b13-pr5a` | built; real asks, round 2: Sonnet 5 of 5 plans, Haiku 57 of 58; one fault being fixed (a new section kept sample words) |
+| Ask for anything, the screens | `claude/b13-pr5b` | a builder, on top of the Worker side |
+| The full check on a Mac | `claude/b13-mac-chrome` | a builder: the page scans find Google Chrome where a Mac keeps it; CLAUDE.md says what the full check runs |
 | The proof round (pull request 7) | not started | tap budgets, three first-time owners, the critique, the accessibility review |
-| Ports of pull request 152 | hustonlogic.com `claude/b13-part-a`; Dylan's site and Jewelry Creation Studios `claude/sharp-ramanujan-45ld2c` | three builders, each near its end. Jewelry Creation Studios sits on top of its open pull request 29 and is never queued to merge |
-| The questionnaire (hustonlogic.com) | pull request 140 | every check green, open. GitHub will not queue a merge on a pull request that is already clean, and the repo's rules allow no other way, so it is queued at its next run of checks (after `main` moves) |
+| Jewelry Creation Studios, port of 152 to 154 | pull request 30, on top of 29 | reviewed, four findings fixed; first run red only because a scan ran out of time; moved to the shard with room; checks re-running. Never queued to merge |
+| Dylan's site, port of 152 to 154 | `claude/sharp-ramanujan-45ld2c` | reviewed; five fixes in progress (my layout fix was wrong and is out; the builder's rule is back as a stopgap) |
+| hustonlogic.com, port of 152 to 154 | `claude/b13-part-a` | reviewed; three small fixes in progress; then a pull request, queued |
+| The questionnaire (hustonlogic.com) | pull request 140 | green, open. After the port merges it needs `main` merged in (three conflicts) and its tests moved off the live public email; then queued |
 
-Things the main session must not lose are in the scratchpad file `followups.md`.
+Things the main session must not lose are in the scratchpad file `followups.md` (the latest section is last).
 
 ## Next, in order
 
-1. The taps as one pull request (with Build it for me on by default) once the join passes `npm run check` and the
-   whole browser suite; reviews first. The moment it merges: the setup list for hustonlogic.com to Grant, with the two
-   workflow files ready to copy on a hustonlogic.com branch.
-2. hustonlogic.com: the port of pull request 152 (in flight), then the port of the taps at once, so the one real build
-   can run as soon as Grant's setup is done. Pull request 140 is queued during that run of checks.
-3. Ask for anything on top of the taps; the asks until every case passes twice; then the proof round; then their ports.
-4. Dylan's site and Jewelry Creation Studios: the port of 152 (in flight), then build 13.
+1. The taps as one pull request once the join passes `npm run check` and the whole browser suite; reviews first. The moment it
+   merges: the setup list for hustonlogic.com to Grant (the three workflow files are ready on its branch `claude/big-ask-setup`).
+2. hustonlogic.com: the port of 152 to 154, then pull request 140, then the port of the taps at once, so the one real build can run as
+   soon as Grant's setup is done (he taps; the run watches from GitHub).
+3. Ask for anything on top of the taps; every ask twice on the final files; then the proof round; then their ports.
+4. Dylan's site and Jewelry Creation Studios: their ports of 152 to 154, then build 13.
 5. The film, last. Then STATUS in all four repos: every switch a feature of this run ships off with, and why.
 
 ## For whoever picks this up
