@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, expectShortened, headline, isTouch, press, sheet, watch, webkitHeaders, openAsk, fromChanges, closeChanges } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, expectShortened, headline, isTouch, press, ringWhole, sheet, watch, webkitHeaders, openAsk, fromChanges, closeChanges } from "./edit-sheet-support";
 
 // Try-it mode, build 9 (A9) at 390 wide, no sign-in, with the demo AI off: the ask box offers three prepared "Sample" answers.
 // They play in the tab; nothing is sent, nothing is saved, and none of them claims to be a live answer.
@@ -117,7 +117,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const ask = await openAsk(page, page.locator('[data-block="hero"] [data-hl-f="/title"]'), touch);
     await activate(page, ask.getByRole("button", { name: /^We're closing early this Saturday/ }), touch);
     const say = sheet(page, "Sample answer");
-    await expect(say.getByText("Here is what will change:")).toBeFocused();
+    await ringWhole(say.getByText("Here is what will change:"));
     await expect(say.getByRole("listitem")).toHaveCount(2);
     const times = say.getByRole("group", { name: /^What time do you close on / });
     await expect(times.getByRole("button")).toHaveCount(4);

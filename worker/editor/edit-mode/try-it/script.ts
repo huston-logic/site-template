@@ -2835,7 +2835,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     function sampleSayBack(sample) {
       /* As the owner's: focus goes to the heading, read with what will change and what it costs. */
-      var heading = el("p", "snote", "Here is what I think you want:");
+      var heading = el("p", "snote sayhead", "Here is what I think you want:");
       heading.id = "hl-sample-head";
       heading.setAttribute("tabindex", "-1");
       heading.setAttribute("aria-describedby", "hl-sample-lines hl-sample-cost");

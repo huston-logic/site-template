@@ -26,7 +26,7 @@ test("a button is added, goes to a spot or a number, and comes out again, kept i
   await axeClean(page);
   await call.getByRole("textbox").fill("12");
   await activate(page, call.getByRole("button", { name: "Use this number", exact: true }), touch);
-  await expect(call.getByRole("alert")).toHaveText("That doesn't look like a phone number. Use numbers, like 555 0142.");
+  await expect(call.getByRole("alert").filter({ hasText: /\S/ })).toHaveText("That doesn't look like a phone number. Use numbers, like 555 0142.");
   await call.getByRole("textbox").fill("(555) 014-2000");
   await activate(page, call.getByRole("button", { name: "Use this number", exact: true }), touch);
   await activate(page, sheet(page, "New button").getByRole("button", { name: "Save", exact: true }), touch);

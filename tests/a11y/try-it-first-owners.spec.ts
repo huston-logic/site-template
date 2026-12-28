@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openMore, openTryDemo, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openMore, openTryDemo, ringWhole, sheet, watch, webkitHeaders } from "./edit-sheet-support";
 import { firstOwnerCases } from "./first-owners-cases";
 import { openSample } from "./taps/driver";
 import { swipe } from "../../scripts/finger.mjs";
@@ -69,10 +69,11 @@ test("the sample's menu of one page has no dead Move buttons, and offers a new p
 test("the sample's say-back has the keyboard on its heading, read with what will change and what it costs", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await openSample(page, browserName);
+  await page.setViewportSize({ width: 390, height: 500 });
   const ask = await openAsk(page, page.locator('[data-block="hero"] [data-hl-f="/title"]'), touch);
   await activate(page, ask.locator('[data-sample="sample-medium"],[data-act="sample-medium"]').first(), touch);
   const heading = sheet(page, "Sample answer").getByText("Here is what I think you want:", { exact: true });
-  await expect(heading).toBeFocused();
+  await ringWhole(heading);
   await expect(heading).toHaveAccessibleDescription(/\S This uses \d+ of your asks\. Build it\?$/);
   await axeClean(page);
 });

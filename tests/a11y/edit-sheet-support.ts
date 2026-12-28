@@ -172,6 +172,19 @@ export async function activate(page: Page, target: Locator, touch: boolean): Pro
 }
 
 /** The sheet (and every view in it) is one dialog whose name follows its view. */
+/** The outline of the thing with the keyboard, in a sheet, shows whole: the part of the sheet that scrolls cuts none of its four sides. */
+export async function ringWhole(target: Locator): Promise<void> {
+  await expect(target).toBeFocused();
+  const cut = (): Promise<string> => target.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const out = style.outlineStyle === "none" ? 0 : parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const [ring, room] = [node.getBoundingClientRect(), node.closest(".sbody")!.getBoundingClientRect()];
+    const sides = { outline: out > 0, top: ring.top - out >= room.top, left: ring.left - out >= room.left, right: ring.right + out <= room.right, bottom: ring.bottom + out <= room.bottom };
+    return Object.entries(sides).filter(([, whole]) => !whole).map(([side]) => side).join(", ");
+  });
+  await expect.poll(cut, { message: "the sides of the outline that are cut off" }).toBe("");
+}
+
 export const sheet = (page: Page, name?: string | RegExp): Locator => (name === undefined ? page.getByRole("dialog") : page.getByRole("dialog", { name }));
 /**
  * What this site's settings and its own page files make of the things the specs tap. The specs never hard-code the template's
