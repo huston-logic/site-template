@@ -88,7 +88,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     ["undo", "redo"].forEach(function (k) {
       if (!h || !Array.isArray(h[k])) return;
       h[k].forEach(function (x) {
-        if (x && typeof x.label === "string" && typeof x.page === "string" && typeof x.snap === "string" && x.snap.length < 600000) out[k].push({ label: x.label.slice(0, 120), page: x.page, snap: x.snap });
+        if (x && typeof x.label === "string" && typeof x.page === "string" && typeof x.snap === "string" && x.snap.length < 600000) out[k].push({ label: x.label.slice(0, 120), page: x.page, at: typeof x.at === "string" ? x.at.slice(0, 20) : "", snap: x.snap });
       });
       out[k] = out[k].slice(-40);
     });
@@ -1592,7 +1592,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryLabels() {
     var u = T.hist.undo.length ? T.hist.undo[T.hist.undo.length - 1].label : null;
     var r = T.hist.redo.length ? T.hist.redo[T.hist.redo.length - 1].label : null;
-    return { undo: u, redo: r };
+    var at = T.hist.undo.length ? T.hist.undo[T.hist.undo.length - 1].at : null;
+    return { undo: u, redo: r, undoAt: at || null };
   }
   function trySnap() {
     return JSON.stringify({ edits: T.edits, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, items: T.items, dx: T.dx, cat: T.cat, pr: T.pr, look: T.look, lastAsk: T.lastAsk, stamps: T.stamps });
@@ -1702,7 +1703,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     Object.keys(now).forEach(function (id) { stamps[id] = beforeRows[id] === now[id] ? (T.stamps[id] || 0) : at; });
     T.stamps = stamps;
     var ids = Object.keys(now).filter(function (id) { return beforeRows[id] !== now[id]; }).length + Object.keys(beforeRows).filter(function (id) { return !(id in now); }).length;
-    T.hist.undo.push({ label: tryLabelFor(name, body, res, before, ids).slice(0, 120), page: typeof (body && body.page) === "string" ? body.page : pagePath, snap: before });
+    T.hist.undo.push({ label: tryLabelFor(name, body, res, before, ids).slice(0, 120), page: typeof (body && body.page) === "string" ? body.page : pagePath, at: String(at), snap: before });
     T.hist.undo = T.hist.undo.slice(-40);
     T.hist.redo = [];
   }
@@ -1713,7 +1714,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var step = from[from.length - 1];
     if (!step) return tryRefuse(action === "undo" ? "There is nothing to undo." : "There is nothing to redo.");
     from.pop();
-    to.push({ label: step.label, page: step.page, snap: trySnap() });
+    to.push({ label: step.label, page: step.page, at: step.at, snap: trySnap() });
     while (to.length > 40) to.shift();
     tryRestore(step.snap);
     return { ok: true, count: tryCount(), label: step.label, history: tryLabels() };

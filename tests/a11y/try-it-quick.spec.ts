@@ -47,7 +47,7 @@ test("every job on the sample page goes somewhere, and none sends anything", asy
     await expect(list(page)).toBeHidden();
     /* This one opens the phone's own chooser and nothing of ours. */
     if (id === "gallery-photos") continue;
-    const pointing = page.getByText(/^Tap the .* you want to (change|hide)\.$/);
+    const pointing = page.getByText(/^Tap the .* (you want to (change|hide)|that needs a button)\.$/);
     await expect(sheet(page).or(pointing).first()).toBeVisible();
     if ((await page.locator("dialog[open]").count()) > 0) {
       await page.keyboard.press("Escape");

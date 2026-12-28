@@ -540,13 +540,28 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return t.pointer ? t.pointer : t.section ? "section:" + t.section : "";
   }
   function tourSave() {
-    try { window.sessionStorage.setItem(TOUR_KEY, JSON.stringify({ targets: tour.targets, i: tour.i, extra: tour.extra })); } catch (e) { /* no storage: the tour ends on this page */ }
+    try { window.sessionStorage.setItem(TOUR_KEY, JSON.stringify({ targets: tour.targets, i: tour.i, extra: tour.extra, at: tour.at })); } catch (e) { /* no storage: the tour ends on this page */ }
   }
   function tourEnd() {
     if (tour && tour.note) { tour.note.remove(); fitBody(); }
     clearFound();
     try { window.sessionStorage.removeItem(TOUR_KEY); } catch (e) { /* no storage */ }
     tour = null;
+  }
+  /* The note is answered: the keyboard goes on from the thing that changed, or from the bar. */
+  function tourDone() {
+    var node = tour ? tourNode(tour.targets[tour.i]) : null;
+    tourEnd();
+    say("");
+    var to = node && isShowable(node) ? stopOf(node) : null;
+    if (to && to.matches("a[href],button,[tabindex]")) to.focus({ preventScroll: true });
+    if (!to || focusLost()) toBar();
+  }
+  /* The ask's changes are not there any more (taken back elsewhere, thrown away, published): the note has nothing left to say. */
+  function tourOver() {
+    if (!tour || tour.own) return;
+    tourEnd();
+    if (focusLost()) toBar();
   }
   /* The old words fade out, the new fade in: opacity only, on the element, inline. */
   function tourFade(node, slot, before) {
@@ -579,7 +594,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!tour) return;
     var t = tour.targets[tour.i];
     var many = tour.targets.length > 1;
-    if (!tour.note) {
+    var fresh = !tour.note;
+    if (fresh) {
       tour.note = el("div", "tournote");
       tour.note.setAttribute("role", "region");
       tour.note.setAttribute("aria-label", "What changed");
@@ -596,7 +612,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ui.root.appendChild(tour.note);
     }
     clear(tour.acts);
-    tour.line.textContent = "Changed: " + t.label + (many ? " (" + (tour.i + 1) + " of " + tour.targets.length + ")" : "");
+    var says = "Changed: " + t.label + (many ? " (" + (tour.i + 1) + " of " + tour.targets.length + ")" : "");
+    if (!fresh) tourSays(says);
+    /* A line that arrives with its words in it is not read out: a new note's words come a moment after it. */
+    else window.setTimeout(function () { if (tour && tour.targets[tour.i] === t && tour.line && tour.line.textContent === "") { tourSays(says); fitBody(); } }, 50);
     tourChoicesFor(tour.extra).forEach(function (c) {
       tour.acts.appendChild(button(c.label, "primary", function () { c.run(tourSays); }));
     });
@@ -607,11 +626,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var back = button("Undo", "", function () { tourUndo(); });
     tour.acts.appendChild(back);
     tour.takes = Array.prototype.filter.call(tour.acts.querySelectorAll("button"), function (b) { return b === back || b.textContent === "Drop it"; });
-    var fin = button("Done", "", function () { tourEnd(); say(""); });
+    var fin = button("Done", "", tourDone);
     tour.acts.appendChild(fin);
     fitBody();
     /* The button that was pressed is gone: the keyboard stays on the note, on the next step or, at the end, on Done. */
-    if (refocus) (next || fin).focus({ preventScroll: true });
+    if (refocus && !session && !sh.open) (next || fin).focus({ preventScroll: true });
     tourPaint();
   }
   /* Why the note's Undo and Drop it cannot take anything back right now; "" when they can. */
@@ -623,6 +642,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* Both are off, with the reason under them, for as long as the editor cannot take a step back. */
   function tourPaint() {
     if (!tour || !tour.note || !tour.takes) return;
+    if (st && !(st.history && st.history.undo) && !session && !lay.busy && !ui.stepping && !tour.own) { tourOver(); return; }
     var why = tourBlocked();
     tour.takes.forEach(function (b) {
       if (why) { b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-describedby", tour.why.id); }
@@ -641,10 +661,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!was) return;
     var why = tourBlocked();
     if (why) { tourPaint(); announce(why); return; }
+    was.own = true;
     /* The step may leave this page, so the tour is not kept for the next one; the note stays until the step is back. */
     try { window.sessionStorage.removeItem(TOUR_KEY); } catch (e) { /* no storage */ }
     stepHistory("undo").then(function (r) {
       if (tour !== was) return;
+      was.own = false;
       if (r.ok || !r.message) { tourEnd(); if (focusLost()) afterStep(null); return; }
       tourSave();
       tourSays(r.message);
@@ -695,16 +717,24 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var lead = !first ? Promise.resolve() : new Promise(function (seen) {
       afterPop(function () { showFound(tourFind(list[0])); seen(); });
     }).then(function () { return tourWait(reduced() ? 400 : 700); });
-    return lead.then(function () { return apply(); }).then(function () { return tourShow(0); });
+    return lead.then(function () { return apply(); }).then(function () {
+      if (tour) tour.at = tourStep();
+      return tourShow(0);
+    });
+  }
+  /* The step the bar's Undo would take now. */
+  function tourStep() {
+    return (st && st.history && st.history.undoAt) || "";
   }
   /* A tour waiting in this tab (another page's change) picks up where it left off. */
   function tourResume() {
     var saved = null;
     try { saved = JSON.parse(window.sessionStorage.getItem(TOUR_KEY) || "null"); } catch (e) { saved = null; }
     if (!saved || !Array.isArray(saved.targets) || typeof saved.i !== "number" || !saved.targets[saved.i] || saved.targets[saved.i].page !== pagePath) return;
-    tour = { targets: saved.targets, i: saved.i, extra: null, before: {}, note: null, line: null, acts: null };
+    tour = { targets: saved.targets, i: saved.i, extra: null, before: {}, note: null, line: null, acts: null, at: typeof saved.at === "string" ? saved.at : "" };
     tour.extra = saved.extra && typeof saved.extra === "object" ? saved.extra : null;
-    tourShow(saved.i);
+    /* The page was left with Next change under the keyboard: it is on the note again, and the note is read out. */
+    tourShow(saved.i, true);
   }
   /* New, on the events list an ask built: the sheet opens on that section's New screen, where Add an event is. */
   function tourAddEvents() {
@@ -6389,6 +6419,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var gone = row.back.route === "page/drop" && row.back.body.path === pagePath;
     api("POST", "/owner/edit/" + row.back.route, row.back.body).then(function (res) {
       if (!res.ok) { btn.removeAttribute("aria-disabled"); sheetSay(words(res.problems, res.message || "That could not be taken back.")); return null; }
+      if (tour && tour.targets.some(function (t) { return tourFind(t) !== "" && tourFind(t) === row.target; })) tourOver();
       if (gone) { try { sessionStorage.setItem("hl-edit-note", "Took back: " + row.text + "."); } catch (e) { /* no storage */ } if (lay.inPlace) location.reload(); else location.assign("/"); return null; }
       var items = btn.closest ? btn.closest("ul") : null;
       var buttons = items ? Array.prototype.slice.call(items.querySelectorAll("li button")) : [];
@@ -6451,10 +6482,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var pressed = action === "undo" ? ui.hundo : ui.hredo;
     var hist = st && st.history ? st.history : {};
     var expect = action === "undo" ? hist.undoAt : hist.redoAt;
+    var asks = !!tour && !tour.own && action === "undo" && !!tour.at && tour.at === hist.undoAt;
     var here = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
     return api("POST", "/owner/edit/history", expect ? { action: action, expect: expect } : { action: action }).then(function (res) {
       if (!res.ok) { result.message = res.message || "That could not be changed."; say(result.message); return refresh().then(function () { afterStep(pressed); }); }
       var text = HLSteps.stepSentence(action === "undo" ? "Undid" : "Redid", res.label);
+      if (asks) tourOver();
       return refresh().then(function () {
         var still = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
         if (here && !still) {
