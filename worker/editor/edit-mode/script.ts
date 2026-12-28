@@ -985,7 +985,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       /* The screen a tap opens is as tall as what it holds, in whatever font the owner's device has: only one taller than the screen scrolls. */
       "dialog.sheet.own{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}",
       ".pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
-      ".pair button.act{justify-content:center;text-align:center;margin:0}",
+      ".pair button.act,.pair~button.act[data-act=add-buttons]{justify-content:center;text-align:center;margin:0}",
       "button.act.mid{justify-content:center;text-align:center}",
       "button.act.primary{background:" + A + ";border-color:" + A + ";color:" + C.white + "}",
       "button.big,button.act.big{display:block;width:100%;min-height:52px;margin:0 0 8px;font-size:1.0625rem;text-align:center}",
@@ -1885,9 +1885,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* What stands beside Done and Cancel: Format between them where the field takes marks (layers/format.ts), or, for a button, a row of its own that says where it goes. */
   function wordActs(host, slot, done, cancel) {
+    /* Done and Cancel stand together on the first line of a phone's card, for words as for a button. */
     host.appendChild(done);
-    var marks = linkable(slot) ? null : formatActs(host, slot);
     host.appendChild(cancel);
+    var marks = linkable(slot) ? null : formatActs(host, slot);
     if (marks) host.appendChild(marks);
     if (!linkable(slot)) return;
     var goes = button("Where it goes: " + placeOf(currentHref(slot) || ""), "goesbtn", function () { leaveWords("goes"); });

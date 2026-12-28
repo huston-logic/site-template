@@ -22,7 +22,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await expect(ask.getByRole("textbox")).toBeEditable();
     await expect(ask.getByText("prepared answers, not a live AI")).toBeVisible();
     await expect(ask.getByRole("group", { name: "Try a sample:" })).toBeVisible();
-    for (const name of ["Make this headline shorter", "Make the whole page friendlier", "add a countdown clock to the holiday"]) {
+    for (const name of ["Make this headline shorter", "Make the whole page friendlier", "Add a countdown clock to the holiday"]) {
       await expect(ask.getByRole("button", { name: new RegExp("^" + name + " ?Sample$") })).toBeVisible();
       const box = await ask.getByRole("button", { name: new RegExp("^" + name) }).boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(44);
@@ -80,7 +80,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const ask = await openAsk(page, headline(page), touch);
     await activate(page, ask.getByRole("button", { name: /^Make the whole page friendlier/ }), touch);
     await activate(page, sheet(page, "Sample answer").getByRole("button", { name: "Change my ask", exact: true }), touch);
-    await expect(sheet(page).getByRole("button", { name: /^add a countdown clock to the holiday/ })).toBeVisible();
+    await expect(sheet(page).getByRole("button", { name: /^Add a countdown clock to the holiday/ })).toBeVisible();
     await activate(page, sheet(page).getByRole("button", { name: /^Make the whole page friendlier/ }), touch);
     await activate(page, sheet(page, "Sample answer").getByRole("button", { name: "Cancel", exact: true }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
@@ -95,7 +95,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     // The editor script builds the bar after load: tap nothing before it says it is ready.
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, headline(page), touch);
-    await activate(page, ask.getByRole("button", { name: /^add a countdown clock to the holiday/ }), touch);
+    await activate(page, ask.getByRole("button", { name: /^Add a countdown clock to the holiday/ }), touch);
     const say = sheet(page, "Sample answer");
     await expect(say.getByText("I couldn't do 1 part:")).toBeFocused();
     await expect(say.getByRole("button", { name: /person|Huston Logic|Build/ })).toHaveCount(1);
@@ -136,7 +136,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, page.locator('[data-block="hero"] [data-hl-f="/title"]'), touch);
-    await activate(page, ask.getByRole("button", { name: /^hide the hiring section/ }), touch);
+    await activate(page, ask.getByRole("button", { name: /^Hide the hiring section/ }), touch);
     const say = sheet(page, "Sample answer");
     await expect(say.getByRole("listitem")).toHaveCount(1);
     await activate(page, say.getByRole("button", { name: "Do it", exact: true }), touch);

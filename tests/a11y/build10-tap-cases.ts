@@ -169,7 +169,7 @@ export function registerCases(mode: Mode): void {
       if (touch) {
         const card = page.getByRole("dialog", { name: HEADLINE_LABEL });
         await expect(editor).toBeFocused();
-        await expect(card.getByRole("button")).toHaveText(["Done", HAS_SECOND_VOICE ? "Format" : "Bold", "Cancel", "Ask", "More"]);
+        await expect(card.getByRole("button")).toHaveText(["Done", "Cancel", HAS_SECOND_VOICE ? "Format" : "Bold", "Ask", "More"]);
         await editor.fill("Hello brave new world");
         // Select "brave" by keyboard, then Bold.
         await page.keyboard.press("Control+Home"); // the field's start, not the line's: the words may wrap
