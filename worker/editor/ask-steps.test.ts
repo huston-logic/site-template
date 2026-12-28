@@ -314,3 +314,65 @@ test("in a plan, the rest lands and what a part was not given is left as its one
   assert.deepEqual(built.body.left, [{ what: "What should it say under “For the office”?" }]);
   assert.doesNotMatch(JSON.stringify([...r.t.kv.store.values()]), EXAMPLE);
 });
+
+const NOISE = [
+  ["set_style", { what: "heading_font", value: "" }],
+  ["set_style", { what: "main_color", value: "" }],
+  ["set_photo", { photo: "", file: "", description: "", shows: "same" }],
+  ["item", { list: "", item: 0, do: "hide", to: 0, side: "none" }],
+  ["doc", { doc: "", do: "take_out" }],
+  callOf.button({ do: "change" }),
+  callOf.doc({}),
+  ["set_announcement", { do: "put_up", text: "", last_day: "" }],
+  ["set_hours", { days: [], closed: false, opens: "usual", closes: "usual" }],
+  ["set_menu", { page: "", do: "add", name: "", next_to: "", side: "none" }],
+  callOf.words(["", ""]),
+  callOf.words(),
+] as const;
+const INTRO = "A short line about the shop\\.";
+
+test("words that would leave a line empty are said back first, even for the thing that was tapped, and Do it takes them out", async () => {
+  const r = await rig();
+  r.queue.push((body) => toolsReply([callOf.words([fieldId(body, INTRO), ""])]));
+  const said = await ask(r, "take the line under the headline out", { block: 0 });
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  assert.equal(said.body.lines?.length, 1);
+  assert.match(said.body.lines?.[0] ?? "", / on Home: its words “A short line about the shop\.” are taken out$/);
+  assert.equal((await state(r)).draft.count, 0);
+  const done = await send(r, "ask/do", {});
+  assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+  assert.equal(done.body.credits?.left, 99);
+  assert.equal(r.requests.length, 1);
+  assert.deepEqual((await state(r)).draft.edits.map((edit) => edit.pointer), ["/blocks/0/content/intro"]);
+});
+
+test("one emptied line holds the whole ask, and what a model filled in with nothing is not told to the owner", async () => {
+  const r = await rig();
+  r.queue.push((body) => toolsReply([...NOISE, callOf.words([fieldId(body, "Things done"), "Done well"], [fieldId(body, INTRO), ""])].slice(-8)));
+  const said = await ask(r, "should say Done well", { block: 0 });
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  assert.equal(said.body.lines?.length, 2);
+  assert.deepEqual(said.body.left, []);
+  assert.equal((await state(r)).draft.count, 0);
+});
+
+test("a call that gives nothing is dropped: beside a real change that change lands alone, and by itself it is no answer", async () => {
+  for (const call of NOISE) {
+    const r = await rig();
+    r.queue.push((body) => toolsReply([call, callOf.words([fieldId(body, "Things done"), "Done well"])]));
+    const done = await ask(r, "should say Done well", { block: 0 });
+    assert.deepEqual([done.body.outcome, done.body.left ?? []], ["done", []], JSON.stringify([call, done.body]));
+    r.queue.push(() => toolsReply([call]));
+    const none = await ask(r, "and what about this one", { block: 0 });
+    assert.deepEqual([none.body.outcome, none.body.message], ["unusable", "That didn't work, and nothing changed. Try saying it another way."], JSON.stringify([call, none.body]));
+    assert.equal((await state(r)).draft.count, 1);
+  }
+});
+
+test("a call that names something the site lacks is still told", async () => {
+  const r = await rig();
+  r.queue.push((body) => toolsReply([["set_style", { what: "heading_font", value: "Comic Sans" }], callOf.words([fieldId(body, "Things done"), "Done well"])]));
+  const part = await ask(r, "should say Done well, in Comic Sans", { block: 0 });
+  assert.equal(part.body.outcome, "partial", JSON.stringify(part.body));
+  assert.deepEqual(part.body.left?.map((entry) => entry.what), ["A font this site does not have."]);
+});

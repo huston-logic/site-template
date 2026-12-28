@@ -193,6 +193,32 @@ function closureOf(input: Record<string, unknown>, map: AskMap, asked: string): 
 }
 
 /** One call as a step, or why it is not one, in plain words that go after "I couldn't do". */
+/**
+ * Whether a call holds nothing to do: the thing it is about, or the one value it brings, is empty. A model fills a tool in that way beside the
+ * change it means, so it is dropped and never told to the owner. A call that does say something, and gets it wrong, is still named.
+ */
+function givesNothing(name: string, input: Record<string, unknown>, map: AskMap): boolean {
+  const none = (...keys: string[]): boolean => keys.every((key) => String(input[key]).trim() === "");
+  const empty = (key: string): boolean => (input[key] as unknown[]).length === 0;
+  switch (name) {
+    // A button always says something, so no words for one is no change.
+    case "change_text": return (input.changes as { field: string; text: string }[]).every(({ field, text }) => text.trim() === "" && (field.trim() === "" || map.buttons.has(field.trim())));
+    case "set_photo": return none("photo") || (none("file") && input.shows === "same");
+    case "add_section": return none("design") && empty("words");
+    case "add_item": return none("list") && empty("words");
+    case "item": return none("list");
+    case "button": return none("words", "goes_to") && (input.do === "add" || none("button") || (input.do === "change" && input.look === "same"));
+    case "add_doc": return none("name", "url", "description", "body");
+    case "doc": return none("doc");
+    case "set_announcement": return input.do === "put_up" && none("text", "last_day");
+    case "set_hours": return empty("days");
+    case "set_menu": return none("page") || (input.do === "rename" && none("name"));
+    case "set_style": return none("value");
+    case "new_page": return none("name", "title", "description") && empty("words");
+    default: return false;
+  }
+}
+
 function readStep(name: string, input: Record<string, unknown>, map: AskMap, asked: string): Got<Step[]> | { question: string } {
   const s = (key: string): string => String(input[key]).trim();
   const n = (key: string): number => Number(input[key]);
@@ -208,6 +234,8 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       for (const change of changes) {
         const ref = map.fields.get(change.field.trim());
         const button = map.buttons.get(change.field.trim());
+        // Empty words for nothing named, or for a button, are not a change.
+        if (change.text.trim() === "" && (button || change.field.trim() === "")) continue;
         if (button) out.push({ do: "button", ref: button, words: fitting(change.text, undefined), goes: null, look: "same" });
         else if (ref && !out.some((step) => step.do === "words" && step.ref === ref)) {
           const made = linked(fitting(change.text, ref.marks), ref.marks, map);
@@ -412,6 +440,7 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
       continue;
     }
     if (!(STEP_TOOLS as readonly string[]).includes(call.name)) continue;
+    if (givesNothing(call.name, call.input, map)) continue;
     const read = readStep(call.name, call.input, map, asked);
     if (typeof read === "string") out.left.push(person(upper(read)));
     else if ("question" in read) out.question = read.question;
@@ -439,13 +468,16 @@ function eventWhen(start: string, today: string): string {
   return `, ${formatDates(start.slice(0, 10), start.slice(0, 10), today)}${TIME.test(start.slice(11)) ? ` at ${clockWords(start.slice(11))}` : ""}`;
 }
 
+/** Whether a step leaves nothing where there were words, or a social link. A model may send "" without meaning it, so it never happens unseen. */
+const empties = (step: Step): boolean => (step.do === "words" ? plainText(step.text).trim() === "" && step.ref.now.trim() !== "" : step.do === "social" && step.url === "");
+
 /** What a step will do, in one line of the editor's own words: made from the step, never from what the AI said about it. */
 export function stepLine(step: Step, today: string): string {
   switch (step.do) {
     case "words": {
       const what = `${step.ref.name}${step.ref.where === "" ? "" : step.ref.target.startsWith("/") ? ` on ${step.ref.where}` : ` of ${step.ref.where}`}`;
       const said = step.ref.kind === "date" || step.ref.kind === "datetime" ? (isDay(step.text.slice(0, 10)) ? eventWhen(step.text, today).slice(2) : step.text) : quote(step.text, 120);
-      return step.text === "" ? `${upper(what)}: taken out` : `${upper(what)}: ${said}`;
+      return empties(step) ? `${upper(what)}: its words ${quote(step.ref.now, 120)} are taken out` : step.text === "" ? `${upper(what)}: left empty` : `${upper(what)}: ${said}`;
     }
     case "photo": return `${upper(step.ref.name)} ${step.ref.target.startsWith("/") ? "on" : "of"} ${step.ref.where}: ${step.file ? `your photo ${quote(step.file.name)}` : `show ${step.shows === "center" ? "the middle" : step.shows === "left" || step.shows === "right" ? `the ${step.shows} side` : `the ${step.shows}`} of it`}`;
     case "section-add": {
@@ -596,10 +628,11 @@ function isAboutTap(step: Step, map: AskMap): boolean {
 
 /**
  * Whether the steps are said back first (5.3): the Worker decides, never the AI. They land at once when each is about what was tapped, or, with
- * nothing tapped, when there is one that takes nothing away. A blank is always asked, and so is an announcement the owner did not ask for that
+ * nothing tapped, when there is one that takes nothing away. Emptying a line is always said back, whatever was tapped. A blank is always asked, and so is an announcement the owner did not ask for that
  * would take another one's place.
  */
 export function saidBack(steps: readonly Step[], map: AskMap): boolean {
+  if (steps.some(empties)) return true;
   if (steps.some((step) => step.do === "closure" && ((!step.closed && (step.opens === null || step.closes === null)) || (step.added && map.site.notice.text !== "")))) return true;
   if (steps.length > 0 && steps.every((step) => isAboutTap(step, map))) return false;
   const whole = map.tapped.section === null && map.tapped.target === null;
