@@ -49,6 +49,9 @@ fourth object.
 **R3. Publishing.** After the operations are applied, the editor walks the pages they changed: an upload that now sits in a `phoneCopy`
 field is marked `small`, the way a catalog photo is marked `card`. For a marked upload whose inbox has the copy, preview and publish
 commit `<id>-small.webp` too. A marked upload with no copy (uploaded before this change) is published without one, with no refusal.
+The same walk finds an uploaded photo that was on the site already (a chat change can name its address) and has no copy beside it: a
+publish adds the copy while the inbox still holds it. That copy takes only a place the change's own files leave free, so it never
+refuses a change and never takes a publish past 12 files. A copy that cannot be read at that moment is left out.
 `UPLOAD_PHOTO` in `site-reader.ts` admits `-small` beside `-card`.
 
 **R4. The count.** `newFiles()` counts the copy, so the 12-file cap and the 25-call budget hold: a photo placed in a `phoneCopy` field is
@@ -71,8 +74,8 @@ copy like any image.
 
 - The library's own `Photo`, a post's lead photo, the catalog piece's main photo and the logo keep one file. They pass today; each can
   take the flag later.
-- Photos already published stay as they are. Picking the photo again from Files while it is still in the inbox publishes it with its
-  copy.
+- A published photo gets a copy only while the inbox still has one: with the next change to its page, or when it is picked again from
+  Files. A photo uploaded before this change has none in the inbox, so the owner sends it again.
 - One GitHub call for all files (approach 3).
 
 ## What a site does (the port)

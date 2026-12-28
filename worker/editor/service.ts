@@ -11,6 +11,7 @@ import { ownerKey } from "./owner-id.ts";
 import type { UploadRecord } from "../uploads/types.ts";
 import { formatSize, addedPlaceholders, buildChangeList, makeCtx, matchBlockIds } from "./change-list.ts";
 import { documentSections } from "./change-list-documents.ts";
+import { NEW_FILES_PER_PUBLISH } from "./edit-mode/files-cap.ts";
 import { undoRows } from "./edit-mode/undo-rows.ts";
 import { createDrafts, type BuildOutcome } from "./edit-mode/drafts.ts";
 import { combineDocuments, documentLabel, documentsMoved, finishLogo, formLabel, splitDocuments, touchedKeys, touchesBrand } from "./documents.ts";
@@ -23,7 +24,7 @@ import { filesFor, formFilesFor, formKeyOf, isCommittablePath, isPageFile, itemF
 import { BRANCH_PREFIX, changePulls, changeTitle, createStatusReader, deployedReader, editorPulls, isEditorPull, isMergedBuild, statusLine, withdrawnKey, type ChangeStatus } from "./status.ts";
 import { createStoppedWatch, FLIGHT_KEY, WATCH_TTL } from "./stopped-watch.ts";
 import { GITHUB_DOWN, type ChangeView, type Editor, type EditorDeps, type Owner, type ProposalView, type ToolResult, type UploadView } from "./types.ts";
-import { cardRepoPath, hasUploadRef, markCardUploads, markSmallUploads, MISSING_CARD, resolveUploads, smallRepoPath, type ProposalUpload } from "./uploads.ts";
+import { cardRepoPath, hasUploadRef, markCardUploads, markSmallUploads, MISSING_CARD, photosWithoutCopies, resolveUploads, smallRepoPath, type ProposalUpload } from "./uploads.ts";
 import { AGENCY_NAME, LOOK_AGAIN, WAITING_LINE } from "./words.ts";
 
 /**
@@ -83,6 +84,8 @@ interface Proposal {
   settingsShas?: Record<string, string>;
   /** The uploads this change puts on the site; their bytes are read from the inbox at preview and publish. */
   uploads: ProposalUpload[];
+  /** Photos already on the site (upload ids) whose phone copy this change adds, if the inbox still has it. Absent when there are none. */
+  copies?: string[];
   files: { path: string; content: string }[];
   changeList: string;
   undoOf?: number;
@@ -96,7 +99,7 @@ const isCount = (value: unknown): value is number => typeof value === "number" &
 /** A stored draft, or null when any field the tools rely on is missing or the wrong type (treated as expired). */
 function parseProposal(value: unknown, id: string): Proposal | null {
   if (!isObject(value) || value.id !== id) return null;
-  const { kind, summary, createdAt, email, baseCommit, pagesTree, imagesTree, filesTree, collectionsTree, formsTree, settingsShas, uploads, files, changeList, undoOf, withdraw, preview } = value;
+  const { kind, summary, createdAt, email, baseCommit, pagesTree, imagesTree, filesTree, collectionsTree, formsTree, settingsShas, uploads, copies, files, changeList, undoOf, withdraw, preview } = value;
   const strings = [summary, createdAt, email, baseCommit, pagesTree, imagesTree, changeList];
   if (typeof kind !== "string" || !KINDS.includes(kind) || !strings.every((item) => typeof item === "string")) return null;
   if (!Array.isArray(files) || !files.every((file) => isObject(file) && typeof file.path === "string" && typeof file.content === "string")) return null;
@@ -105,6 +108,7 @@ function parseProposal(value: unknown, id: string): Proposal | null {
   if (formsTree !== undefined && typeof formsTree !== "string") return null;
   if (settingsShas !== undefined && !(isObject(settingsShas) && Object.values(settingsShas).every((sha) => typeof sha === "string"))) return null;
   if (uploads !== undefined && !(Array.isArray(uploads) && uploads.every(isProposalUpload))) return null;
+  if (copies !== undefined && !(Array.isArray(copies) && copies.every((id) => typeof id === "string" && ID_RE.test(id)))) return null;
   if (undoOf !== undefined && !isCount(undoOf)) return null;
   if (kind === "withdraw" ? !isCount(withdraw) : withdraw !== undefined) return null;
   if (preview !== undefined && !(isObject(preview) && typeof preview.branch === "string" && typeof preview.commit === "string")) return null;
@@ -192,6 +196,16 @@ export function createEditor(deps: EditorDeps): Editor {
   const site = createSiteReader(github, kv);
   const cardReader = deps.cardReader;
 
+  /** A photo's phone copy, or null: it is a help, so a photo without one, or one that cannot be read right now, stops nothing. */
+  async function phoneCopy(id: string): Promise<Uint8Array | null> {
+    try {
+      return inbox ? await inbox.small(id) : null;
+    } catch {
+      log("editor_small_failed");
+      return null;
+    }
+  }
+
   /** The files a proposal commits: its pages, then each upload's bytes read from the inbox and checked against the proposal. */
   async function filesToCommit(proposal: Proposal): Promise<CommitFile[] | ToolResult> {
     const files: CommitFile[] = [...proposal.files];
@@ -218,8 +232,12 @@ export function createEditor(deps: EditorDeps): Editor {
         files.push({ path: cardRepoPath(upload), bytes: card });
       }
       // A photo without a phone copy is published as it is: phones get the one big file, as they did before there were copies.
-      const small = upload.small === true && inbox ? await inbox.small(upload.id) : null;
+      const small = upload.small === true ? await phoneCopy(upload.id) : null;
       if (small) files.push({ path: smallRepoPath(upload), bytes: small });
+    }
+    for (const id of proposal.copies ?? []) {
+      const small = await phoneCopy(id);
+      if (small) files.push({ path: smallRepoPath({ path: `public/images/uploads/${id}.webp` }), bytes: small });
     }
     return files;
   }
@@ -550,6 +568,9 @@ export function createEditor(deps: EditorDeps): Editor {
       const values = (kind: ProposalUpload["kind"]) => new Set(uploads.filter((u) => u.kind === kind).map((u) => pageValueFor(u.path)));
       pending = { images: new Set([...values("photo"), ...marked.cards]), files: values("pdf"), names: resolved.names };
     }
+    // Only in the places the change's own files leave free, so a copy the owner never asked for can neither refuse a change nor overfill a publish.
+    const own = uploads.reduce((sum, upload) => sum + 1 + (upload.card === true ? 1 : 0) + (upload.small === true ? 1 : 0), 0);
+    const copies = inbox ? photosWithoutCopies(after, touched.pages, registry, snapshot.images, uploads).slice(0, Math.max(0, NEW_FILES_PER_PUBLISH - own)) : [];
     const problems = [
       ...addedPlaceholders(snapshot.pages, after),
       ...addedPlaceholders(snapshot.items, docs.items, documentLabel),
@@ -573,6 +594,7 @@ export function createEditor(deps: EditorDeps): Editor {
         formsTree: snapshot.formsTree,
         settingsShas: snapshot.settingsShas,
         uploads,
+        ...(copies.length > 0 ? { copies } : {}),
         files: built.files,
         changeList: built.changeList,
       },

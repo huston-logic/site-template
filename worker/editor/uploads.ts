@@ -96,6 +96,17 @@ export function markSmallUploads(pages: ReadonlyMap<string, unknown>, touched: r
   return uploads.map((upload) => (upload.kind === "photo" && used.has(pageValueFor(upload.path)) ? { ...upload, small: true } : upload));
 }
 
+const ON_SITE = /^\/images\/uploads\/[a-z0-9]{8}\.webp$/;
+
+/**
+ * The uploaded photos already on the site that stand in a field asking for a phone copy on a touched page, and have none beside them:
+ * their ids. However such a photo got there (a chat change can name its address), a publish adds the copy while the inbox still has it.
+ */
+export function photosWithoutCopies(pages: ReadonlyMap<string, unknown>, touched: readonly string[], registry: readonly AnyBlockDefinition[], images: ReadonlySet<string>, uploads: readonly ProposalUpload[]): string[] {
+  const travelling = new Set(uploads.map((upload) => pageValueFor(upload.path)));
+  return [...phonePhotosOn(pages, touched, registry)].filter((src) => ON_SITE.test(src) && !travelling.has(src) && !images.has(smallRepoPath({ path: src }))).map((src) => src.slice(-13, -5));
+}
+
 export type ResolvedUploads =
   | { ok: true; after: Map<string, unknown>; uploads: ProposalUpload[]; names: Map<string, string> }
   | { ok: false; problems: string[] };

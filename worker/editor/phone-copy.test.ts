@@ -40,15 +40,18 @@ const held = async (t: UploadsEditor) => (await t.editor.editState(owner, "/help
 const uploadsOn = (t: UploadsEditor, branch: string): string[] =>
   Object.keys(t.github.filesOn(branch)).flatMap((path) => /^public\/images\/uploads\/(.+)\.webp$/.exec(path)?.[1] ?? []).sort();
 const branchOf = (proposal: string) => `change/owner-${proposal}`;
-/** Reviews and publishes the draft; the photos its pull request holds, which are never more than the count said. */
-async function publish(t: UploadsEditor): Promise<string[]> {
+/** Reviews and publishes the draft; the photos its pull request holds. It adds no more than the count said (`sweeps`: but for the copies of photos that were there already), and never more than 12. */
+async function publish(t: UploadsEditor, sweeps = false): Promise<string[]> {
   const counted = await held(t);
   const review = await t.editor.editReview(owner);
   saved(review);
   const { proposal } = review.data as { proposal: string };
   saved(await t.editor.publish(proposal, "Yes", owner));
+  await t.editor.editPublished(owner, proposal, t.github.pulls.length);
   const files = uploadsOn(t, branchOf(proposal));
-  assert.ok(counted !== undefined && counted >= files.length, `counted ${counted}, committed ${files.length}`);
+  const before = uploadsOn(t, "main");
+  const added = files.filter((name) => !before.includes(name)).length;
+  assert.ok(counted !== undefined && added <= NEW_FILES_PER_PUBLISH && (counted >= added || sweeps), `counted ${counted}, added ${added}`);
   return files;
 }
 
@@ -108,9 +111,88 @@ test("a photo uploaded before there were phone copies is published without one, 
   assert.deepEqual(await publish(t), [id]);
 });
 
+/** The last change merges and its build is up; the owner comes back to an empty draft. */
+async function goesLive(t: UploadsEditor): Promise<void> {
+  t.github.merge(t.github.pulls.length);
+  t.assets.commit = t.github.pulls.at(-1)!.mergeCommitSha;
+  saved(await t.editor.editState(owner, "/help", []));
+}
+/** A photo the owner published in the gallery, which asks for no copy: only <id>.webp is on the site. */
+async function published(t: UploadsEditor, pointer = "/blocks/3/content/photos/0/image"): Promise<string> {
+  const [id] = await upload(t);
+  await choose(t, pointer, id);
+  await publish(t);
+  await goesLive(t);
+  return id;
+}
+const live = (id: string) => ({ src: `/images/uploads/${id}.webp`, alt: ALT });
+
+test("a photo already on the site that the AI app puts in an opening by its address gets its copy, once", async () => {
+  const t = make();
+  const ai = aiApp(t);
+  const id = await published(t);
+  assert.deepEqual(uploadsOn(t, "main"), [id]);
+  const change = async (value: unknown, pointer = "/blocks/1/content/photo") => {
+    const proposed = await ai("propose_change", { summary: "The gallery's photo at the top", operations: [{ op: "set", page: "/help", pointer, value }] });
+    assert.equal(proposed.isError, false, proposed.text);
+    const result = await ai("publish_change", { proposal_id: String(proposed.data.proposal_id), owner_confirmation: "Yes" });
+    assert.equal(result.isError, false, result.text);
+    const branch = t.github.pulls.at(-1)!.headRef;
+    const commit = await t.github.branchHead(branch);
+    t.github.merge(t.github.pulls.length);
+    return { branch, commit };
+  };
+  await change(live(id));
+  assert.deepEqual(uploadsOn(t, "main"), [id, `${id}-small`]);
+  assert.deepEqual(t.github.bytesOn("main", `public/images/uploads/${id}-small.webp`), await t.store.small(id));
+  // It is there now, so the next change to that page brings no file at all.
+  const read = t.store.small;
+  let reads = 0;
+  t.store.small = async (which) => ((reads += 1), read(which));
+  await change("Welcome back", "/blocks/1/content/title");
+  assert.equal(reads, 0);
+});
+
+test("the copy of a photo that was there already never costs the owner a change: it goes only where there is room", async () => {
+  const t = make([opening(own, own), slides, gallery, opening(own)]);
+  const old = await published(t, "/blocks/1/content/inset");
+  // The old photo is moved to the last section's opening on main, by hand and without its copy.
+  const page = JSON.parse(t.github.filesOn("main")["src/content/pages/help.json"]) as { blocks: { content: Record<string, unknown> }[] };
+  page.blocks[4].content.photo = live(old);
+  t.github.commitToMain({ "src/content/pages/help.json": JSON.stringify(page) });
+  const ids = await upload(t, 6);
+  saved(await t.editor.layoutSave(owner, { page: "/help", action: "add-item", block: 2, list: "/slides", items: ids.map((id) => ({ image: picture(id) })) }));
+  assert.equal(await held(t), 12);
+  saved(await t.editor.editSave(owner, { page: "/help", pointer: "/blocks/4/content/title", value: "Good morning" }));
+  const files = await publish(t);
+  assert.equal(files.length, 13, "the old photo and the twelve");
+  assert.equal(files.includes(`${old}-small`), false);
+  await goesLive(t);
+  // With room, the next change to that page brings it.
+  saved(await t.editor.editSave(owner, { page: "/help", pointer: "/blocks/4/content/title", value: "Good evening" }));
+  assert.equal((await publish(t, true)).includes(`${old}-small`), true);
+});
+
+test("a copy the storage cannot read just now stops nothing: the photo goes without it, in a preview and a publish", async () => {
+  const t = make();
+  const ai = aiApp(t);
+  const onSite = await published(t);
+  const [id] = await upload(t);
+  const get = t.r2.bucket.get.bind(t.r2.bucket);
+  (t.r2.bucket as unknown as { get: unknown }).get = async (key: string) => {
+    if (key.endsWith("/small")) throw new Error("R2 is having a moment");
+    return get(key);
+  };
+  const proposed = await ai("propose_change", { summary: "Two opening photos", operations: [{ op: "set", page: "/help", pointer: "/blocks/1/content/photo", value: picture(id) }, { op: "insert_block", page: "/help", at: 5, block: opening(live(onSite)) }] });
+  const proposal = String(proposed.data.proposal_id);
+  assert.equal((await ai("preview_change", { proposal_id: proposal })).isError, false);
+  assert.equal((await ai("publish_change", { proposal_id: proposal, owner_confirmation: "Yes" })).isError, false);
+  assert.deepEqual(uploadsOn(t, branchOf(proposal)), [onSite, id].sort());
+});
+
 test("a photo already on the page keeps no count of its own, until the draft places the same upload anew", async () => {
-  const live = { src: "/images/uploads/up000001.webp", alt: ALT };
-  const t = make([opening(live), slides, gallery], { github: seedSite({ "src/content/pages/help.json": help([opening(live), slides, gallery]), "public/images/uploads/up000001.webp": "old" }) });
+  const old = live("up000001");
+  const t = make([], { github: seedSite({ "src/content/pages/help.json": help([opening(old), slides, gallery]), "public/images/uploads/up000001.webp": "old" }) });
   const [id, other] = await upload(t, 2);
   assert.equal(id, "up000001");
   await choose(t, "/blocks/3/content/photos/1/image", other);
