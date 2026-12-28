@@ -215,3 +215,92 @@ test("a line the owner acts on here has no heading of its own and nobody to send
   await axeClean(page);
   await shot(page, "8-did-not-fit");
 });
+
+test("a typed time the day cannot have is said while the question stays up", async ({ page, context, browserName }, testInfo) => {
+  const touch = touchOf(testInfo);
+  await start(page, context, browserName);
+  const view = await ask(page, NAMED, touch);
+  await view.getByLabel("Or type a time").fill("02:00");
+  await activate(page, button(view, "Use this time"), touch);
+  await expect(view.getByText(/closes at or before it opens\. Pick a later closing time\./)).toBeVisible();
+  const times = view.getByRole("group", { name: /^What time do you close on / });
+  await activate(page, times.getByRole("button").first(), touch);
+  await expect(view).toBeHidden();
+  await expect(page.getByRole("region", { name: "What changed" })).toContainText("Changed: ");
+});
+
+test("the answer to Do it lost on the way: the page is read again, and a second press gives the same answer", async ({ page, context, browserName }, testInfo) => {
+  const touch = touchOf(testInfo);
+  const rig = await start(page, context, browserName);
+  // The site makes the change, and its first answer comes back cut off.
+  const real = rig.handle;
+  let cut = false;
+  rig.handle = async (request) => {
+    const response = await real(request);
+    if (cut || !request.url.endsWith("/ask/do")) return response;
+    cut = true;
+    return new Response("{", { headers: { "content-type": "application/json" } });
+  };
+  const view = await ask(page, NAMED, touch);
+  const chip = view.getByRole("group", { name: /^What time do you close on / }).getByRole("button").first();
+  await activate(page, chip, touch);
+  await expect(view.getByText(/Couldn't reach the site/)).toBeVisible();
+  await activate(page, chip, touch);
+  await expect(view).toBeHidden();
+  await expect(page.getByRole("region", { name: "What changed" })).toContainText("Changed: ");
+});
+
+const LEFT = { ok: true, outcome: "partial", message: "Changed: headline on Home, not yet published.", count: 1, changed: [{ page: "/", pointer: "/blocks/0/content/title", label: "Headline" }], left: [{ what: "Online ordering needs to be set up by a person.", kind: "person" }], words: "x" };
+
+test("what changed is read out with what is left, and is drawn even when the page cannot be read again", async ({ page, context, browserName }, testInfo) => {
+  const touch = touchOf(testInfo);
+  await start(page, context, browserName);
+  await answered(page, "ask", LEFT);
+  await page.route("**/owner/edit/state**", (route) => route.abort());
+  const view = await ask(page, "shorten this and add online ordering", touch);
+  const head = view.locator(".sayhead");
+  await expect(head).toBeFocused();
+  await expect(head).toHaveAccessibleDescription(/^Changed: headline on Home, not yet published\. .*Online ordering/);
+  await expect(view.getByText(LEFT.message)).toBeInViewport();
+});
+
+test("a sheet closed while the AI answers: what landed is shown, and what is left is said in the bar", async ({ page, context, browserName }, testInfo) => {
+  const touch = touchOf(testInfo);
+  await start(page, context, browserName);
+  let answer = (): void => {};
+  const wait = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route("**/owner/edit/ask", async (route) => { await wait; await route.fulfill({ json: LEFT }); });
+  const view = await ask(page, "shorten this and add online ordering", touch);
+  await page.keyboard.press("Escape");
+  await expect(view).toBeHidden();
+  answer();
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText(/I couldn't do 1 part: Online ordering needs to be set up by a person\./)).toBeVisible();
+});
+
+test("an answer that is too long keeps its question; a failed answer is not added twice, and a tapped one keeps the focus", async ({ page, context, browserName }, testInfo) => {
+  const touch = touchOf(testInfo);
+  await start(page, context, browserName);
+  const sent: Record<string, unknown>[] = [];
+  const replies = [
+    { ok: true, outcome: "question", held: "q1", message: "One question.", question: "Which day?", choices: ["Monday"] },
+    { ok: false, outcome: "unavailable", message: "The assistant could not be reached." },
+    { ok: false, outcome: "refused", held: "q1", message: "Those words are 90 letters. This fits 60." },
+    { ok: true, outcome: "say-back", held: "s1", message: "Here is what will change:", lines: ["Monday: closed"], left: [] },
+  ];
+  await page.route("**/owner/edit/ask", async (route) => {
+    sent.push(route.request().postDataJSON() as Record<string, unknown>);
+    if (sent.length === 2) await expect(page.locator("#hl-ask-status")).toBeFocused();
+    await route.fulfill({ json: replies[sent.length - 1] });
+  });
+  const view = await ask(page, "we're closed for a day", touch);
+  const chip = button(view, "Monday");
+  await chip.focus();
+  await page.keyboard.press("Enter");
+  const box = view.getByLabel("Your answer");
+  await expect(box).toBeFocused();
+  for (let n = 0; n < 2; n++) await activate(page, button(view, "Ask AI"), touch);
+  await expect(view.locator(".sayhead")).toHaveText("Here is what will change:");
+  expect(sent.map((body) => [body.answering, body.held])).toEqual([[false, undefined], [true, "q1"], [true, "q1"], [true, "q1"]]);
+  await activate(page, button(view, "Change my ask"), touch);
+  await expect(view.getByLabel("Ask for a change")).toHaveValue("we're closed for a day Monday");
+});

@@ -1,7 +1,7 @@
 // Which outside addresses the assistant may put in a link in words: only one that is already in the words it was shown, or one the owner
 // gave. The prompt says so too (MARKS_RULE); this is the check. A page, a file or a spot on the site is judged by own-rules.ts linkRefusal.
 import { linksInWords, plainText } from "../../../../src/lib/marks.ts";
-import { isEmail } from "../../../../src/settings/business-facts.ts";
+import { hostMatches, isEmail } from "../../../../src/settings/business-facts.ts";
 
 /** Said when a small ask's words hold an address nobody gave; nothing is changed. */
 export const STRAY_LINK = "The assistant linked to an address you didn't give. Put the whole address in your ask, like example.com/menu, or tap the words and use Link.";
@@ -54,9 +54,10 @@ export function strayLinks(given: GivenLinks): (text: string) => string | null {
   return (text) => linksInWords(text).find(stray) ?? null;
 }
 
-/** Whether what the owner said names the page an address ends in ("we're on Instagram as mill bakery"). Only for a network or a player whose own host the site checks. */
-export const namesPage = (said: string, address: string): boolean => {
-  const name = address.match(/[A-Za-z0-9_.-]{4,}/g)?.pop() ?? "";
+/** Whether what the owner said names the page a social address ends in ("we're on Instagram as mill bakery"): only on the network's own site, and only by the last part of its path. */
+export const namesPage = (said: string, address: string, hosts: readonly string[]): boolean => {
+  if (!hostMatches(address, hosts)) return false;
+  const name = address.replace(/^https?:\/\/[^/?#]*/i, "").replace(/[?#].*$/, "").match(/[A-Za-z0-9_.-]{4,}(?=\/*$)/)?.[0] ?? "";
   const letters = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]/g, "");
   return letters(name) !== "" && letters(said).includes(letters(name));
 };

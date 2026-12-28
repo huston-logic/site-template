@@ -68,6 +68,8 @@ export interface ReadCalls {
   left: LeftPart[];
   /** A step needs both of its times, a time on a day with no regular hours, or a number only the owner has: too much for one blank, so it is asked. */
   question?: string;
+  /** The question is for the business's own phone number or email. */
+  own?: true;
 }
 
 const oneLine = (text: string, max: number): string => text.replace(/\s+/g, " ").trim().slice(0, max);
@@ -411,7 +413,7 @@ function writesStray(map: AskMap, asked: string): (step: Step) => boolean {
   const inWords = strayLinks(given);
   const button = (href: string): boolean => stray(href) && !shown.has(href);
   /** A whole line that is an address, as a video's is. */
-  const address = (text: string): boolean => /^https?:\/\/\S+$/i.test(tidyAddress(text)) && stray(tidyAddress(text)) && !namesPage(asked, text);
+  const address = (text: string): boolean => /^https?:\/\/\S+$/i.test(tidyAddress(text)) && stray(tidyAddress(text));
   const line = (text: string): boolean => inWords(text) !== null || address(text);
   return (step) => {
     switch (step.do) {
@@ -426,7 +428,7 @@ function writesStray(map: AskMap, asked: string): (step: Step) => boolean {
       case "button-add": return step.goes !== null && "href" in step.goes && button(step.goes.href);
       case "doc-add": return Object.values(step.values).some((value) => (typeof value === "string" ? line(value) : Array.isArray(value) && value.some((part) => isObject(part) && line(String(part.text)))));
       case "announce": return step.text !== null && line(step.text);
-      case "social": return step.url !== "" && address(step.url);
+      case "social": return step.url !== "" && address(step.url) && !namesPage(asked, step.url, SOCIAL_NETWORKS.find((entry) => entry.id === step.network)?.hosts ?? []);
       case "page": return step.words.some((word) => line(word.text));
       default: return false;
     }
@@ -457,7 +459,7 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     else if ("question" in read) out.question = read.question;
     else for (const step of read) {
       const kind = ownNumber(step);
-      if (kind !== null && !givesOne(asked, kind)) { out.question = kind === "phone" ? "What phone number should your site show?" : "What email address should your site show?"; continue; }
+      if (kind !== null && !givesOne(asked, kind)) { out.own = true; out.question = kind === "phone" ? "What phone number should your site show?" : "What email address should your site show?"; continue; }
       // The owner's to give, so it has no other way beside it.
       if (stray(step)) { out.left.push({ what: `${stepLine(step, map.site.today)} (${STRAY_LINK_STEP}).` }); continue; }
       // A photo cannot be asked for in words: what it needs is said, and it is the owner's to add.
@@ -710,6 +712,8 @@ export interface Run {
   already: number;
   /** The places in the list of the steps the draft refused. */
   refused: number[];
+  /** Steps that were made a little differently than asked, by their place: how they are said, and made on Do it. */
+  instead: Map<number, Step>;
   /** A closure's word about the announcement, for the line that says what changed. */
   said?: string;
   addedEvents?: boolean;
@@ -722,10 +726,21 @@ export const noRoom = (count: number, why: string): LeftPart[] => (count === 0 ?
 
 /** Runs checked steps in order through the draft's own methods, over the site as `outline` has it. What the draft refuses is named, and the rest go on. */
 export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[], outline: PlanOutline): Promise<Run> {
-  const run: Run = { landed: 0, changed: [], did: [], tour: [], left: [], already: 0, refused: [] };
+  const run: Run = { landed: 0, changed: [], did: [], tour: [], left: [], already: 0, refused: [], instead: new Map() };
   const { site } = outline;
   const orders = new Map(outline.pages.map((page) => [page.path, (page.layout?.entries ?? []).filter((entry) => !entry.removed).map((entry) => entry.key)]));
-  const lists = new Map<string, (number | string)[]>(outline.pages.flatMap((page) => page.lists.map((list) => [`${page.path}|${list.block}|${list.pointer}`, list.refs.filter((ref) => typeof ref === "string" || !list.hidden.includes(ref))] as const)));
+  /** Each list's items in order, and which of them are hidden: a move counts only the ones that show. */
+  const lists = new Map<string, { refs: (number | string)[]; hidden: Set<number | string> }>(outline.pages.flatMap((page) => page.lists.map((list) => [`${page.path}|${list.block}|${list.pointer}`, { refs: list.refs, hidden: new Set<number | string>(list.hidden) }] as const)));
+  /** The order a section's or an item's save left, as the draft has it now. */
+  const entriesOf = (saved: Saved): string[] | null => {
+    const layout = isObject(saved.data) && isObject(saved.data.layout) && Array.isArray(saved.data.layout.entries) ? saved.data.layout.entries : null;
+    return layout && layout.flatMap((entry: unknown) => (isObject(entry) && entry.removed !== true && typeof entry.key === "string" ? [entry.key] : []));
+  };
+  const relist = (key: string, saved: Saved | null): void => {
+    const list = lists.get(key);
+    const now = isObject(saved?.data) && isObject(saved.data.list) && Array.isArray(saved.data.list.refs) ? (saved.data.list.refs as (number | string)[]) : null;
+    if (list && now) list.refs = now;
+  };
   const menu = (site.menu ?? []).filter((entry) => entry.inMenu).map((entry) => entry.path);
   const photos = new Map<string, Record<string, unknown>>();
   const answers = new Map(outline.docs.flatMap((doc) => (doc.values ? [[doc.key, { ...doc.values }] as const] : [])));
@@ -819,8 +834,9 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         if (saved.isError || id === null) { refuse(step, why(saved)); break; }
         for (const { name, spot } of step.spots) spotted(step, await ops.editSave(owner, { page, pointer: `/blocks/${id}/content/${placed(name)}/href`, value: null, spot }));
         for (const { name, text, spot } of step.words) if (spot) spotted(step, await ops.editSave(owner, { page, pointer: `/blocks/${id}/content/${placed(name)}`, value: text, spot }));
-        const order = mine ? mine.keys : orders.get(page);
-        order?.splice(order.indexOf(after) + 1, 0, id);
+        const now = entriesOf(saved);
+        if (now && mine) mine.keys = now;
+        else if (now) orders.set(page, now);
         if (step.type === "event-list") run.addedEvents = true;
         land(step, { page, section: id, label });
         break;
@@ -836,8 +852,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
           if (!saved.isError) { rest.splice(at, 0, step.key); orders.set(step.page, rest); }
         } else if (step.act === "remove" || step.act === "put_back") {
           saved = await ops.layoutSave(owner, { page: step.page, action: step.act === "remove" ? "remove" : "restore", block: step.key });
-          const layout = isObject(saved.data) && isObject(saved.data.layout) && Array.isArray(saved.data.layout.entries) ? saved.data.layout.entries : null;
-          if (!saved.isError && layout) orders.set(step.page, layout.flatMap((entry: unknown) => (isObject(entry) && entry.removed !== true && typeof entry.key === "string" ? [entry.key] : [])));
+          const now = saved.isError ? null : entriesOf(saved);
+          if (now) orders.set(step.page, now);
         } else {
           saved = await ops.editSave(owner, { page: step.page, pointer: step.act === "design" ? `/blocks/${step.key}/variant` : `/blocks/${step.key}/hidden`, value: step.act === "design" ? step.design : step.act === "hide" ? true : null });
         }
@@ -850,7 +866,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         const saved: Saved = await ops.layoutSave(owner, { page: list.page, action: "add-item", block: list.block, list: list.pointer, content: itemContent(step.words.map(beforeSpot)) });
         if (saved.isError) { refuse(step, why(saved)); break; }
         const id = isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : null;
-        if (id !== null) lists.get(`${list.page}|${list.block}|${list.pointer}`)?.push(id);
+        relist(`${list.page}|${list.block}|${list.pointer}`, saved);
         for (const { name, text, spot } of step.words) if (spot && id !== null) spotted(step, await ops.editSave(owner, { page: list.page, pointer: `/blocks/${list.block}/content${list.pointer}/${id}/${name}`, value: text, spot }));
         land(step, { page: list.page, section: String(list.block), label });
         break;
@@ -861,19 +877,25 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         const key = `${list.page}|${list.block}|${list.pointer}`;
         let saved: Saved | null = null;
         if (step.act === "move" && step.next) {
-          const refs = lists.get(key) ?? [];
+          const shown = lists.get(key);
+          const refs = shown ? shown.refs.filter((ref) => !shown.hidden.has(ref)) : [];
           const rest = refs.filter((ref) => ref !== step.ref);
           const place = rest.indexOf(step.next.to) + (step.next.side === "after" ? 1 : 0);
           let now = refs.indexOf(step.ref);
           if (now === -1 || rest.indexOf(step.next.to) === -1) { refuse(step, "it is hidden or taken out"); break; }
           if (now === place) { run.already += 1; break; }
-          for (; now !== place && !saved?.isError; now += now < place ? 1 : -1) saved = await ops.layoutSave(owner, { ...at, action: "move-item", index: step.ref, direction: now < place ? "down" : "up" });
-          rest.splice(place, 0, step.ref);
-          lists.set(key, rest);
+          saved = await ops.whole(async () => {
+            let moved: Saved | null = null;
+            for (; now !== place && !moved?.isError; now += now < place ? 1 : -1) moved = await ops.layoutSave(owner, { ...at, action: "move-item", index: step.ref, direction: now < place ? "down" : "up" });
+            return moved;
+          });
+          if (!saved?.isError) relist(key, saved);
         } else if (step.act === "hide" || step.act === "show") {
           saved = await ops.editSave(owner, { page: list.page, pointer: `/blocks/${list.block}/content${list.pointer}/${step.ref}/hidden`, value: step.act === "hide" ? true : null });
+          if (!saved.isError) lists.get(key)?.hidden[step.act === "hide" ? "add" : "delete"](step.ref);
         } else {
           saved = await ops.layoutSave(owner, { ...at, action: step.act === "remove" ? "remove-item" : "restore-item", index: step.ref });
+          if (!saved.isError) relist(key, saved);
         }
         if (saved?.isError) refuse(step, why(saved));
         else land(step, { page: list.page, section: String(list.block), label });
@@ -892,10 +914,13 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
       case "button": {
         const { ref } = step;
         const at = { page: ref.page };
-        let saved: Saved | null = null;
-        if (step.goes !== null) saved = "spot" in step.goes ? await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: null, spot: step.goes.spot }) : await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: step.goes.href });
-        if (!saved?.isError && step.words !== "") saved = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/label`, value: step.words });
-        if (!saved?.isError && step.look !== "same") saved = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/style`, value: step.look });
+        const saved = await ops.whole(async () => {
+          let made: Saved | null = null;
+          if (step.goes !== null) made = "spot" in step.goes ? await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: null, spot: step.goes.spot }) : await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: step.goes.href });
+          if (!made?.isError && step.words !== "") made = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/label`, value: step.words });
+          if (!made?.isError && step.look !== "same") made = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/style`, value: step.look });
+          return made;
+        });
         if (saved === null || saved.isError) { refuse(step, saved === null ? "nothing to change" : why(saved)); break; }
         run.changed.push({ page: ref.page, pointer: `${ref.pointer}/label`, label: "Button" });
         land(step, { page: ref.page, pointer: `${ref.pointer}/label`, label });
@@ -996,7 +1021,11 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
           let now = menu.indexOf(step.page);
           if (now === -1 || rest.indexOf(step.next.to) === -1) { refuse(step, "both pages have to be in the menu"); break; }
           if (now === place) { run.already += 1; break; }
-          for (; now !== place && !saved?.isError; now += now < place ? 1 : -1) saved = await ops.editSave(owner, { ...at, pointer: "/menu/order", value: now < place ? "later" : "earlier" });
+          saved = await ops.whole(async () => {
+            let moved: Saved | null = null;
+            for (; now !== place && !moved?.isError; now += now < place ? 1 : -1) moved = await ops.editSave(owner, { ...at, pointer: "/menu/order", value: now < place ? "later" : "earlier" });
+            return moved;
+          });
           if (!saved?.isError) { rest.splice(place, 0, step.page); menu.splice(0, menu.length, ...rest); }
         }
         if (saved === null || saved.isError) { refuse(step, saved === null ? "it did not say where to" : why(saved)); break; }
@@ -1006,17 +1035,18 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         break;
       }
       case "style": {
-        let used = step.value;
-        let saved: Saved = await ops.editSave(owner, { page: "settings:brand", pointer: step.pointer, value: used });
-        // The contrast check stays the hard stop. A color it refuses comes with the nearest one that can be read, which is the same color to the eye.
+        let used = step;
+        let saved: Saved = await ops.editSave(owner, { page: "settings:brand", pointer: step.pointer, value: used.value });
+        // The contrast check stays the hard stop. A color it refuses comes with the nearest one that can be read, and the line says so: it can look like another color.
         const nearest = isObject(saved.data) ? saved.data.nearest : undefined;
         if (saved.isError && typeof nearest === "string") {
-          used = nearest;
-          saved = await ops.editSave(owner, { page: "settings:brand", pointer: step.pointer, value: used });
+          used = { ...step, value: nearest, line: `${step.line.replace(/: .*$/, "")}: ${lookColorWord(nearest)}, the closest to your color that people can read` };
+          saved = await ops.editSave(owner, { page: "settings:brand", pointer: step.pointer, value: used.value });
+          run.instead.set(steps.indexOf(step), used);
         }
         if (saved.isError) { refuse(step, why(saved)); break; }
-        run.changed.push({ pointer: `settings:brand${step.pointer}`, label: step.line });
-        land(step);
+        run.changed.push({ pointer: `settings:brand${step.pointer}`, label: used.line });
+        land(used);
         break;
       }
       case "page": {

@@ -267,6 +267,28 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await expect(bar.getByText("No changes yet")).toBeVisible();
 });
 
+test("the demo ask says what its small AI leaves out is done on a real site", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await webkitHeaders(page, browserName);
+  const { tryItEditorJs } = await editorJs();
+  const script = tryItEditorJs({ colors: siteConfig.editor.pageColors, photoBytes: 20_000_000, ai: true, turnstileSiteKey: "1x00000000000000000000AA" });
+  await page.route("**/_try-it/editor.js", (route: Route) => route.fulfill({ status: 200, contentType: "application/javascript", body: script }));
+  await page.route("https://challenges.cloudflare.com/**", (route: Route) => route.fulfill({ status: 200, contentType: "text/javascript", body: TURNSTILE_STUB }));
+  const reason = "Adding a button is more than the demo does.";
+  await page.route("**/api/try-it/ask", (route: Route) => route.fulfill({
+    json: route.request().method() === "POST"
+      ? { ok: false, outcome: "cannot", reason, message: reason, status: { visitorLeft: 2, visitorAsks: 5, siteLeft: true } }
+      : { ok: true, visitorLeft: 3, visitorAsks: 5, siteLeft: true, maxAskChars: 500 },
+  }));
+  await page.goto("/?try-it");
+  await expect(page.getByRole("region", { name: "Edit mode demo" })).toBeVisible();
+  const view = await openAsk(page, heroHeadline(page), touch, HEADLINE_LABEL);
+  await view.getByLabel("Ask for a change").fill("add a button under this");
+  await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
+  await expect(sheet(page).getByText(reason)).toBeVisible();
+  await expect(sheet(page).getByText("On your own site, the AI does this too.")).toBeVisible();
+});
+
 test("a same-site ?try-it link loads the next page whole, so the demo starts on it", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await webkitHeaders(page, browserName);

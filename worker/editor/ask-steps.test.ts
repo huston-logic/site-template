@@ -458,3 +458,74 @@ test("a call that names something the site lacks is still told", async () => {
   assert.equal(part.body.outcome, "partial", JSON.stringify(part.body));
   assert.deepEqual(part.body.left?.map((entry) => entry.what), ["A font this site does not have."]);
 });
+
+const long = JSON.stringify({
+  ...(JSON.parse(home) as object),
+  blocks: [
+    { type: "hero", content: { title: "Things done well" } },
+    ...["Two", "Three", "Four"].map((heading) => ({ type: "prose", content: { heading, paragraphs: [{ text: `All about ${heading}.` }] } })),
+    { type: "faq", content: { heading: "Questions", items: ["A", "B", "C", "D"].map((name) => ({ question: `${name}?`, answer: "Yes." })) } },
+    { type: "closing-cta", content: { heading: "Say hello", action: { label: "Get in touch", href: "/contact" } } },
+  ],
+});
+const longRig = () => makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": long }, { ai: {}, strictKv: true });
+/** Asks, presses Do it, and says what is left. */
+async function doAll(r: OwnerRig, calls: (body: unknown) => (readonly [string, unknown])[]): Promise<AskAnswer> {
+  r.queue.push((body) => toolsReply(calls(body)));
+  assert.equal((await ask(r, "please change these things, and use example.net/menu")).body.outcome, "say-back");
+  return (await send(r, "ask/do", {})).body;
+}
+
+test("an item moved after another one went, came back or was hidden in the same ask lands where it was told to", async () => {
+  type Move = Record<string, unknown>;
+  const after = async (...moves: Move[]) => {
+    const r = await longRig();
+    const list = (body: unknown) => /"list":"(l\d+)","each_item":"[^"]*uestion/.exec(userMessageOf(body))?.[1] ?? "";
+    const done = await doAll(r, (body) => moves.map((move) => callOf.item({ list: list(body), ...move })));
+    assert.equal(done.outcome, "done", JSON.stringify(done));
+    const { lists } = (await state(r)) as unknown as { lists: { block: number; refs: number[]; hidden: number[] }[] };
+    const { refs, hidden } = lists.filter((entry) => entry.block === 4)[0];
+    return refs.filter((ref) => !hidden.includes(ref)).map((ref) => "ABCD"[ref]).join("");
+  };
+  assert.equal(await after({ item: 2, do: "remove" }, { item: 1, do: "move", to: 3, side: "after" }), "CAD");
+  assert.equal(await after({ item: 2, do: "remove" }, { item: 4, do: "move", to: 1, side: "before" }), "DAC");
+  assert.equal(await after({ item: 2, do: "hide" }, { item: 1, do: "move", to: 3, side: "after" }), "CAD");
+  assert.equal(await after({ item: 3, do: "remove" }, { item: 3, do: "put_back" }, { item: 3, do: "move", to: 1, side: "before" }), "CABD");
+});
+
+test("a section put in the place of one that was taken out does not shift a later move", async () => {
+  const r = await longRig();
+  const done = await doAll(r, () => [
+    callOf.section({ section: 3, do: "remove" }),
+    ["add_section", { design: "prose/default", after: 3, words: [{ name: "heading", text: "New", target: "" }, { name: "paragraphs/1/text", text: "All new.", target: "" }] }],
+    callOf.section({ section: 5, do: "move", to: 2, side: "after" }),
+  ]);
+  assert.equal(done.outcome, "done", JSON.stringify(done));
+  const { layout } = (await state(r)) as unknown as { layout: { entries: { key: string; removed?: boolean }[] } };
+  assert.deepEqual(layout.entries.filter((entry) => !entry.removed).map((entry) => (entry.key.startsWith("@") ? "new" : entry.key)), ["0", "1", "4", "new", "3", "5"]);
+});
+
+test("a button change that cannot be made whole changes nothing of the button", async () => {
+  const r = await longRig();
+  const button = (body: unknown): string => /"button":"(b\d+)"/.exec(userMessageOf(body))?.[1] ?? "";
+  const done = await doAll(r, (body) => [callOf.words([fieldId(body, "Things done"), "Done well"]), callOf.button({ do: "change", button: button(body), goes_to: "example.net/menu", words: "x".repeat(200) })]);
+  assert.equal(done.outcome, "partial", JSON.stringify(done));
+  assert.deepEqual((await state(r)).draft.edits.map((edit) => edit.pointer), ["/blocks/0/content/title"]);
+});
+
+test("a color nobody could read is said as the one that was used", async () => {
+  const r = await rig();
+  const color = () => toolsReply([["set_style", { what: "main_color", value: "#ffff00" }]]);
+  r.queue.push(color, (body) => toolsReply([["set_style", { what: "main_color", value: "#ffff00" }], callOf.words([fieldId(body, "Things done"), "Done well"])]));
+  const done = await ask(r, "make the main color bright yellow");
+  assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+  const used = (await state(r)).draft.edits.find((edit) => edit.pointer === "/colors/brand")?.value;
+  assert.notEqual(used, "#ffff00");
+  assert.match(done.body.did?.[0] ?? "", /^The main color of the site: .+, the closest to your color that people can read$/);
+  await send(r, "history", { action: "undo" });
+  const said = await ask(r, "make the main color bright yellow and the headline Done well");
+  assert.equal(said.body.outcome, "say-back");
+  assert.equal(said.body.lines?.[0], done.body.did?.[0], "the say-back names it before Do it");
+  await send(r, "ask/do", {});
+  assert.equal((await state(r)).draft.edits.find((edit) => edit.pointer === "/colors/brand")?.value, used);
+});

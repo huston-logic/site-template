@@ -793,7 +793,10 @@ export interface PlanOutline {
 }
 
 /** The draft methods a plan's steps go through: the ones every tap uses. */
-export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave" | "pageDrop" | "itemSave" | "saveClosure" | "editSavePost">;
+export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave" | "pageDrop" | "itemSave" | "saveClosure" | "editSavePost"> & {
+  /** Several saves that are one change: when the last answer is a refusal, the draft is as it was before the first. */
+  whole<T extends { isError?: boolean } | null>(run: () => Promise<T>): Promise<T>;
+};
 
 /** One section the owner may pick, one design of it: what the ask box is offered. `takes` are the lines a new one may be given. */
 export interface SectionChoice {
@@ -2280,6 +2283,13 @@ class BufferedKv {
   }
   async delete(key: string): Promise<void> {
     this.pending.set(key, { value: null });
+  }
+  held(): ReadonlyMap<string, { value: string | null; ttl?: number }> {
+    return new Map(this.pending);
+  }
+  putBack(held: ReadonlyMap<string, { value: string | null; ttl?: number }>): void {
+    this.pending.clear();
+    for (const [key, value] of held) this.pending.set(key, value);
   }
   async flush(): Promise<void> {
     for (const [key, held] of this.pending) {
@@ -4490,7 +4500,13 @@ function build(deps: DraftDeps): Built {
     const start = await scoped.load(owner);
     const startSnap = snapOf(start);
     const history = await scoped.loadHistory(owner);
-    const done = await run(scoped.methods);
+    const whole: PlanOps["whole"] = async (several) => {
+      const before = buffer.held();
+      const saved = await several();
+      if (saved?.isError) buffer.putBack(before);
+      return saved;
+    };
+    const done = await run({ ...scoped.methods, whole });
     const after = await scoped.load(owner);
     if (done.landed === 0 || contentKey(after) === contentKey(start)) {
       // Nothing landed: the steps' own history entries are dropped with the buffer, and the stored draft and history stay as they were.

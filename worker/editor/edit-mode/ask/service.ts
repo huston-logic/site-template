@@ -553,7 +553,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (tried.isError || !tried.data) return reply(502, { ok: false, outcome: "unavailable", message: tried.isError ? tried.text : GITHUB_DOWN });
     const dry = tried.data;
     const left = [...before, ...dry.left];
-    const kept = steps.filter((_, at) => !dry.refused.includes(at));
+    const kept = steps.flatMap((step, at) => (dry.refused.includes(at) ? [] : [dry.instead.get(at) ?? step]));
     if (dry.landed === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
     const { today } = outline.site;
     const open = blankOf(kept, outline, asked.ask);
@@ -846,7 +846,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /** A plan asks nothing, so a time it left open is a part left; and it stays on as many pages as one publish may touch. */
   function readPlan(read: ReturnType<typeof readCalls>): { steps: Step[]; left: LeftPart[] } {
-    const left = [...read.left, ...(read.question === undefined ? [] : [{ what: `Your different hours need a time: ${read.question}`, kind: "person" as const }])];
+    const left = [...read.left, ...(read.question === undefined ? [] : [read.own ? { what: `${read.question} Ask again with it.` } : { what: `Your different hours need a time: ${read.question}`, kind: "person" as const }])];
     const pages = new Set<string>();
     let over = 0;
     const steps = read.steps.filter((step) => {

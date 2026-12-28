@@ -139,6 +139,35 @@ test("the business's own number and email are only ever the owner's: asked for w
   }
 });
 
+test("a plan with a new phone number nobody gave asks for the number, in words about the number", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([callOf.size({ understood: ["You want new contact details."], huston_part: "", pages: ["/"] })]));
+  assert.equal((await ask(r, "update the headline and our phone number")).outcome, "say-back");
+  r.queue.push((body) => toolsReply([callOf.words([idOf(body, "303-555-0142"), "(303) 555-0177"], [idOf(body, "Follow me on"), "Come and say hello."])]));
+  r.clock.advance(61_000);
+  const done = await send(r, "ask/build", {});
+  assert.deepEqual(done.left, [{ what: "What phone number should your site show? Ask again with it." }], JSON.stringify(done));
+  assert.ok(draft(r).includes("Come and say hello.") && !draft(r).includes("555-0177"));
+});
+
+test("a page named without its address is kept only for a social link, on that network, by the name its address ends in", async () => {
+  const social = (network: string, address: string): Calls => () => [["set_social", { network, address }]];
+  const video: Calls = () => [callOf.doc({ kind: "videos", name: "Our bakery", url: "https://www.youtube.com/watch?v=dQw4w9millbakery" })];
+  const cases: [string, Calls, string][] = [
+    ["we're on instagram as mill bakery", social("instagram", "https://www.instagram.com/millbakery/"), "done"],
+    ["we're on instagram as mill bakery", social("instagram", "https://millbakery.example.com/millbakery"), "nothing"],
+    ["we're on instagram as mill bakery", social("instagram", "https://www.instagram.com/some-guess?as=millbakery"), "nothing"],
+    ["add our instagram", social("instagram", "https://www.instagram.com/instagram.com"), "nothing"],
+    ["add the mill bakery video", video, "nothing"],
+  ];
+  for (const [words, calls, outcome] of cases) {
+    const r = await rig();
+    r.queue.push((body) => toolsReply([...calls(body)]));
+    const got = await ask(r, words);
+    assert.equal(got.outcome, outcome, `${words}: ${JSON.stringify(got)}`);
+  }
+});
+
 test("each of the eight kinds of place is one an ask can send a button and a link to, by the name <places> gives it", async () => {
   const reached = { button: new Set<string>(), link: new Set<string>() };
   for (const wanted of PLACE_KINDS) {
