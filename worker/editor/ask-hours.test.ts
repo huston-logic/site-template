@@ -247,3 +247,39 @@ test("asking for the same closure twice changes nothing the second time", async 
   assert.deepEqual(again.body.changed, []);
   assert.equal(again.body.message, "Your site already says that, so nothing changed.");
 });
+
+test("an announcement that takes another one's place says which, for a closure and for the owner's own words", async () => {
+  const day = dayAfter(TODAY, 2);
+  const showing = { ...files(null), "src/content/notice.json": file({ text: "Now taking holiday orders", endsOn: null }) };
+  for (const call of [callOf.closure({ from: day, to: day }), ["set_announcement", { do: "put_up", text: "New menu on Saturday", last_day: day }] as const]) {
+    const rig = await makeOwnerRig(showing, { ai: {}, strictKv: true });
+    rig.queue.push(() => toolsReply([call]));
+    let done = await ask(rig, "tell people at the top of the site");
+    if (done.body.outcome === "say-back") done = await send(rig, "POST", "/owner/edit/ask/do", {});
+    assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+    assert.match(done.body.message, / It replaces “Now taking holiday orders”\.$/);
+    assert.equal(rig.requests.length, 1, "no second call");
+  }
+  const none = await make(null);
+  none.queue.push(() => toolsReply([["set_announcement", { do: "put_up", text: "New menu on Saturday", last_day: day }]]));
+  assert.doesNotMatch((await ask(none, "say new menu on Saturday at the top")).body.message, /replaces/);
+});
+
+test("a next weekday that could be either of two days is asked about, with both days to pick, and nothing changes until one is", async () => {
+  // Said on a day when the weekday it names is less than a week away, "next" is either of two days.
+  const [near, far] = [dayAfter(TODAY, 3), dayAfter(TODAY, 10)];
+  const weekday = new Date(`${near}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  for (const picked of [near, far]) {
+    const rig = await make();
+    rig.queue.push(tool({ from: picked, to: picked }));
+    const said = await ask(rig, `We'll be closed next ${weekday} for the wedding`);
+    assert.equal(said.body.outcome, "question", JSON.stringify(said.body));
+    assert.equal(said.body.question, `Which ${weekday} do you mean?`);
+    assert.equal(said.body.choices?.length, 2);
+    for (const choice of said.body.choices ?? []) assert.match(JSON.stringify(choice), new RegExp(weekday));
+    assert.equal((await stateOf(rig)).draft.count, 0);
+  }
+  const plain = await make();
+  plain.queue.push(tool({ from: near, to: near }));
+  assert.equal((await ask(plain, `We'll be closed this ${weekday} for the wedding`)).body.outcome, "done");
+});

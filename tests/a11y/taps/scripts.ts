@@ -217,7 +217,7 @@ export const SCRIPTS: Record<string, JobScript> = {
     await d.expectShown(added(page, "video-list"), "Kneading the dough");
     await d.expectDrafted("aqz-KE-bpKQ");
   },
-  "replace-pdf": cannot("The sample page has no PDF, and a button can only go to a page or a web address, not to a file the owner adds."),
+  "replace-pdf": cannot("The sample page has no PDF, and the demo uploads nothing, so it has no file for a button to go to. In the real editor, Where it goes lists the owner's files."),
   "hide-and-show": (d, page) => hideAndShow(d, page, "highlights"),
   // The service area is a Business fact. It is on no page yet, so the owner sees nothing change.
   "areas-served": async (d, page) => {

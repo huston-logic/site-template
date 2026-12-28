@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askStepLabel, stepSentence, chipTime, leftView } from "./step-words.ts";
+import { askStepLabel, stepSentence, chipTime, leftView, replacedLine } from "./step-words.ts";
 
 test("F6: a step an ask made is named for what changed, never for what was typed", () => {
   assert.equal(askStepLabel(1, "headline on Home"), "headline on Home");
@@ -51,4 +51,18 @@ test("a time on a chip is said the way a person says it, minutes and all", () =>
   assert.equal(chipTime("00:00"), "12:00 am");
   assert.equal(chipTime("12:00"), "12:00 pm");
   assert.equal(chipTime("Friday"), "Friday");
+});
+
+test("a new announcement says which one it replaces, and only when one was showing and the words differ", () => {
+  const today = "2026-12-28";
+  const old = "Now taking holiday orders";
+  assert.equal(replacedLine({ text: old, endsOn: null }, "Closed Friday, January 1.", today), "It replaces “Now taking holiday orders”.");
+  assert.equal(replacedLine({ text: "Closed today.", endsOn: today }, "Back tomorrow", today), "It replaces “Closed today”.");
+  for (const [was, now] of [
+    [{ text: old, endsOn: "2026-12-27" }, "Closed Friday."],
+    [{ text: "", endsOn: null }, "Closed Friday."],
+    [{ text: old, endsOn: null }, old],
+    [{ text: old, endsOn: null }, ""],
+    [{ text: old, endsOn: null }, null],
+  ] as const) assert.equal(replacedLine(was, now, today), "");
 });

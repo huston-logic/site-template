@@ -218,6 +218,6 @@ test("a request to a person takes three taps", async ({ page, browserName }, tes
   await d.tap(page.getByRole("dialog").getByRole("button", { name: "Send to a person", exact: true }));
   await d.type("Please change this picture.");
   await d.tap(page.getByRole("dialog").getByRole("button", { name: "Send to a person", exact: true }));
-  await expect(page.getByRole("dialog").getByRole("status")).toHaveText("On your own site, this sends your request to Huston Logic.");
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText("Nothing was sent, because this is a demo. On your own site, this sends your request to Huston Logic.");
   expect(d.result().taps).toBe(3);
 });

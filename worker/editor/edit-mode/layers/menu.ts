@@ -106,6 +106,8 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
     if (!pages) host.appendChild(el("p", "snote", MENU_FIXED));
     else {
       host.appendChild(el("p", "help", "These changes show on every page once you publish."));
+      /* One page in the menu has nowhere to move. */
+      var only = pages.filter(function (p) { return p.inMenu; }).length === 1;
       pages.forEach(function (p, at) {
         var group = el("div", "grp");
         group.setAttribute("role", "group");
@@ -130,12 +132,23 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
         on.setAttribute("role", "switch");
         on.setAttribute("data-act", "in" + p.path);
         on.setAttribute("aria-checked", String(p.inMenu));
-        on.setAttribute("aria-label", "In the menu: " + p.name);
+        /* The words on it first, as they are read on the screen, then which page it is about. */
+        on.setAttribute("aria-label", "In the menu: " + (p.inMenu ? "Yes" : "No") + ", " + p.name);
         group.appendChild(on);
         if (focusKey === "in" + p.path) focus = on;
-        if (p.inMenu) {
+        if (p.inMenu && only) {
+          group.appendChild(el("p", "snote", p.name + " is the only page in your menu."));
+          if (st.layout) act("New page", "new", function () {
+            newPageView();
+            sh.backTo = function () { menuScreen("new" + p.path); };
+            sh.back.hidden = false;
+          }, lay.frozen ? FROZEN : "").removeAttribute("aria-label");
+        }
+        if (p.inMenu && !only) {
           act("Move earlier", "earlier", function () { menuSaveChange(p.path, "/menu/order", "earlier", "Moved " + p.name + " earlier, not published.", tell, again("earlier")); }, p.earlier ? "" : "It is already first.");
           act("Move later", "later", function () { menuSaveChange(p.path, "/menu/order", "later", "Moved " + p.name + " later, not published.", tell, again("later")); }, p.later ? "" : "It is already last.");
+        }
+        if (p.inMenu) {
           act("Change its name", "name", function () {
             var field = { pointer: "/menu/label", label: "Name in the menu", value: p.name };
             var back = function () { if (sh.open) menuScreen("name" + p.path); };
@@ -162,14 +175,14 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
     input.setAttribute("maxlength", "24");
     var lab = el("label", "fld", "Name in the menu");
     lab.setAttribute("for", input.id);
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
+    var err = errLine();
+    input.addEventListener("input", function () { if (err.textContent) boxErr(input, err, ""); });
     var save = button("Save", "primary", function () {
       var value = input.value.trim();
-      if (value === "") { err.textContent = "Type a short name for the menu."; return; }
-      menuSaveChange(p.path, "/menu", { label: value }, value + " is in the menu, not published.", function (t) { err.textContent = t; }, function () { if (sh.open) menuScreen("in" + p.path); });
+      if (value === "") { boxErr(input, err, "Type a short name for the menu."); return; }
+      menuSaveChange(p.path, "/menu", { label: value }, value + " is in the menu, not published.", function (t) { if (t === NETWORK) err.textContent = t; else boxErr(input, err, t); }, function () { if (sh.open) menuScreen("in" + p.path); });
     });
     var acts = el("div", "acts");
     acts.appendChild(save);
-    showView({ id: "menu-new", title: "Name in the menu", sub: p.name, nodes: [lab, input, acts, err], focus: input, form: true, backTo: function () { menuScreen("in" + p.path); } });
+    showView({ id: "menu-new", title: "Name in the menu", sub: p.name, nodes: [lab, input, err, acts], focus: input, form: true, backTo: function () { menuScreen("in" + p.path); } });
   }`;

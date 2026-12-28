@@ -100,6 +100,42 @@ test("two buttons change places", async () => {
   assert.deepEqual((file.blocks[1].content.buttons as { action: { label: string } }[]).map((b) => b.action.label), ["Second one", "First one"]);
 });
 
+const withOwn = () => {
+  const file = JSON.parse(helpFile()) as { blocks: { content: Record<string, unknown> }[] };
+  file.blocks[0].content.action = { label: "Order a cake", href: "/help" };
+  return { "src/content/pages/help.json": page(file) };
+};
+
+test("a section's own button goes where its design allows it, and its row then takes two", async () => {
+  const t = make(withOwn());
+  assert.deepEqual([rowOf(await state(t), 0)?.max, rowOf(await state(t), 0)?.canAdd], [1, true]);
+  const owns = (await state(t)).page?.blocks.flatMap((block) => block.fields.flatMap((field) => (field.kind === "text" && field.ownButton ? [[block.index, field.pointer, field.ownButton]] : [])));
+  assert.deepEqual(owns, [[0, "/action/label", "optional"], [2, "/action/label", "needed"]]);
+  ok(await save(t, "/blocks/0/content/action/label", "Order one"));
+  ok(await save(t, "/blocks/0/content/action", null));
+  assert.deepEqual((await state(t)).draft.edits.map((edit) => [edit.pointer, edit.value]), [["/blocks/0/content/action", null]], "what was changed inside it goes with it");
+  assert.equal(rowOf(await state(t), 0)?.max, 2);
+  ok(await addButton(t, 0, button("/help", "One more")));
+  ok(await addButton(t, 0, button("/help", "And another")));
+  assert.equal(rowOf(await state(t), 0)?.canAdd, false);
+  const back = await t.editor.editRevert(owner, { page: "/help", pointer: "/blocks/0/content/action" });
+  assert.equal(back.isError, true);
+  assert.equal(back.text, "This part has two buttons already. Take one of them out, then take this one back.");
+  const file = await publish(t);
+  assert.equal(file.blocks[0].content.action, undefined);
+  assert.equal((file.blocks[0].content.buttons as unknown[]).length, 2);
+  assert.deepEqual([rowOf(await state(t), 0)?.max, rowOf(await state(t), 0)?.canAdd], [2, false], "the live page with no button of its own has a row of two");
+});
+
+test("a section's own button comes back while there is room, and one its design needs stays", async () => {
+  const t = make(withOwn());
+  ok(await save(t, "/blocks/0/content/action", null));
+  ok(await addButton(t, 0, button("/help", "One more")));
+  ok(await t.editor.editRevert(owner, { page: "/help", pointer: "/blocks/0/content/action" }));
+  assert.equal((await state(t)).draft.edits.length, 0);
+  assert.deepEqual(said(await save(t, "/blocks/2/content/action", null)), ["This part's design always has a button. You can change its words or where it goes, or hide the whole part."]);
+});
+
 test("every kind of place a button can go", async () => {
   const t = make({ "public/files/price-list.pdf": "%PDF-1.4" }, { bookingLink: false });
   for (const href of ["tel:5550142", "mailto:hello@example.org", "/files/price-list.pdf", "https://example.org/menu", "/help"]) ok(await save(t, "/blocks/2/content/action/href", href));

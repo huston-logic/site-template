@@ -82,7 +82,7 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, headline(page), touch);
-    await activate(page, ask.getByRole("button", { name: /^add a countdown clock to the holiday/ }), touch);
+    await activate(page, ask.getByRole("button", { name: /^Add a countdown clock to the holiday/ }), touch);
     const say = sheet(page, "Sample answer");
     await activate(page, say.getByRole("button", { name: "Send to a person", exact: true }), touch);
     const view = sheet(page, "Send to a person");
@@ -92,7 +92,7 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     expect((await page.locator("dialog.sheet").boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);
     await axeClean(page);
     await activate(page, view.getByRole("button", { name: "Send to a person", exact: true }), touch);
-    await expect(view.getByRole("status")).toHaveText("On your own site, this sends your request to Huston Logic.");
+    await expect(view.getByRole("status")).toHaveText("Nothing was sent, because this is a demo. On your own site, this sends your request to Huston Logic.");
     await expect(box).toBeHidden();
     expectNoWrites(seen);
   });

@@ -30,17 +30,28 @@ export const TRY_IT_QUICK_SCRIPT = `
     if (tryOwnRow) tryOwnRow.remove();
     tryOwnRow = null;
   }
+  /* The list of jobs has no samples on it: one button opens the screen that does. */
+  function tryOwnSamples() {
+    if (sh.view !== "quick") return;
+    tryOwnRow = button("See sample asks", "act", function () { tryOwnClear(); askScreen(sh.ctx || lineCtx()); });
+    tryOwnRow.setAttribute("data-act", "own-samples");
+    line.status.parentNode.insertBefore(tryOwnRow, line.status.nextSibling);
+  }
   var tryQuickSend = lineSend;
   lineSend = function () {
     tryOwnClear();
     var typed = line.box.value;
     tryQuickSend();
-    if (!EXTRA.noAsk || !line.status || line.status.textContent !== EXTRA.noAsk) return;
+    if (!EXTRA.noAsk || !line.status) return;
+    /* Nothing typed: the sample asks are what a visitor is looking for. */
+    if (typed.trim() === "") { tryOwnSamples(); return; }
+    if (line.status.textContent !== EXTRA.noAsk) return;
     var found = HLJobWords.jobIn(typed, quickList().map(function (j) { return j.id; }));
     var job = found ? quickJob(found) : null;
     if (!job) {
       /* Samples are promised only where they are below. */
       lineSay(TRY_ASKS_AI + (sh.body.querySelector("[data-sample]") ? " Try a sample below." : ""));
+      tryOwnSamples();
       return;
     }
     lineSay("You can do that yourself:");

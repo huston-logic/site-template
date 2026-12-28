@@ -150,13 +150,18 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       sayUp = false;
       letGo(sayId);
     }
-    function sayLines(head, lines) {
+    function sayLines(head, lines, also) {
       clear(sayBox);
       var h = el("p", "sayhead", head);
       h.setAttribute("tabindex", "-1");
+      /* Focus goes to the heading, so what stands under it is read with it. */
+      h.setAttribute("aria-describedby", ("hl-ask-lines " + (also || "")).trim());
       sayBox.appendChild(h);
-      askList(sayBox, lines);
+      askList(sayBox, lines, "hl-ask-lines");
       return h;
+    }
+    function sayPart(id, words1) {
+      sayBox.appendChild(el("p", "", words1)).id = id;
     }
     function showActs() {
       holding(false);
@@ -323,9 +328,9 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     }
     /* A medium ask: said back with its price; nothing more is spent until Build. */
     function showSay(res) {
-      var head = sayLines("Here is what I think you want:", res.understood);
+      var head = sayLines("Here is what I think you want:", res.understood, (res.hustonPart ? "hl-ask-part " : "") + "hl-ask-cost");
       /* A medium ask with a part only Huston Logic can do (build 10, V3): said back in two parts. */
-      if (res.hustonPart) sayBox.appendChild(el("p", "", "I can build the rest now. " + String(res.hustonPart).replace(/[.\s]+$/, "") + " needs a one-time setup with Huston Logic."));
+      if (res.hustonPart) sayPart("hl-ask-part", "I can build the rest now. " + String(res.hustonPart).replace(/[.\s]+$/, "") + " needs a one-time setup with Huston Logic.");
       var cost = res.cost || 5;
       var more = cost - 1;
       var credits = res.credits || ask.credits;
@@ -347,7 +352,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       paintReach();
       sayBox.appendChild(reachLine);
       sayBox.appendChild(reachSwitch);
-      sayBox.appendChild(el("p", "", "This uses " + cost + " of your asks. Build it?"));
+      sayPart("hl-ask-cost", "This uses " + cost + " of your asks. Build it?");
       var buildBtn = button("Build", "primary", function () { doBuild(buildBtn); });
       var row = el("div", "acts");
       row.appendChild(buildBtn);
@@ -439,9 +444,9 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     /* A big ask, or one for Huston Logic: said back, then sent as a write-up. */
     function showBig(res) {
       sayId = null;
-      var head = sayLines("Here is what I think you want:", res.understood);
-      if (res.needs) sayBox.appendChild(el("p", "", res.needs));
-      sayBox.appendChild(el("p", "", res.message || "This needs Huston Logic to build."));
+      var head = sayLines("Here is what I think you want:", res.understood, (res.needs ? "hl-ask-part " : "") + "hl-ask-why");
+      if (res.needs) sayPart("hl-ask-part", res.needs);
+      sayPart("hl-ask-why", res.message || "This needs Huston Logic to build.");
       var sendBig = personButton("primary", function () { openPerson(res.words || box.value.trim()); });
       var row = el("div", "acts");
       /* Something new can be built (layers/big-build.ts): only when the answer carries the month's allowance, so with it off nothing here changes. */

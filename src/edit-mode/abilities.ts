@@ -40,7 +40,7 @@ export const ABILITIES: readonly Ability[] = [
   { id: "add-button", does: "Add a button to a section", tap: ["button add"], busy: busy("button-rows"), ask: tool("button", "add") },
   { id: "move-button", does: "Change which of two buttons comes first", tap: ["button move"], busy: busy("button-rows"), ask: tool("button", "move") },
   { id: "remove-button", does: "Take a button out", tap: ["button remove"], busy: spare("bare-buttons"), ask: tool("button", "remove") },
-  { id: "own-button-out", does: "Take out the one button a section brings, where it may do without", tap: ["set section button"], busy: { none: "Only an ask does this: a tap takes out the buttons of a section's row, which the bare-buttons recipe plays." }, ask: tool("button", "remove") },
+  { id: "own-button-out", does: "Take out the one button a section brings, where it may do without", tap: ["set section button"], busy: spare("bare-buttons"), ask: tool("button", "remove") },
   { id: "button-to-page", does: "Send a button to one of the pages", tap: ["goes to page"], busy: busy("button-rows"), ask: tool("button", "change") },
   { id: "button-to-spot", does: "Send a button to a spot on a page", tap: ["goes to spot"], busy: busy("button-rows"), ask: tool("button", "change") },
   { id: "button-to-demo", does: "Send a button to the demo", tap: ["goes to demo"], busy: busy("button-rows"), ask: tool("button", "change") },
