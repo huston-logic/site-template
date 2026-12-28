@@ -100,7 +100,13 @@ export function heaviest(out, routes, count = HEAVIEST) {
     const file = [join(out, `${route}.html`), join(out, route, "index.html")].find((path) => existsSync(path));
     if (file === undefined) return 0;
     const html = readFileSync(file, "utf8");
-    const named = new Set([...html.matchAll(/(?:src|href)="(\/[^"?#]+\.[a-z0-9]+)"/g)].map((match) => match[1]));
+    // Lighthouse looks as a phone does: a picture with a file for phones weighs that file, not the big one beside it.
+    const phone = html.replace(/<picture\b[^>]*>[\s\S]*?<\/picture>/g, (picture) => {
+      const source = (picture.match(/<source\b[^>]*>/gi) ?? []).find((tag) => /\bmedia="[^"]*max-width/i.test(tag));
+      const small = /\bsrcset="([^"\s,]+)/i.exec(source ?? "")?.[1];
+      return small ? `<img src="${small}">` : picture;
+    });
+    const named = new Set([...phone.matchAll(/(?:src|href)="(\/[^"?#]+\.[a-z0-9]+)"/g)].map((match) => match[1]));
     return [...named].reduce((sum, path) => sum + (existsSync(join(out, path)) ? statSync(join(out, path)).size : 0), html.length);
   };
   const byWeight = routes.map((route) => ({ route, bytes: weigh(route) })).sort((a, b) => b.bytes - a.bytes).map(({ route }) => route);

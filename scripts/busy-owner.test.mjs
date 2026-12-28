@@ -197,6 +197,11 @@ test("the heaviest pages count what they name: a page with a big picture comes b
   writeFileSync(join(out, "contact.html"), "x".repeat(100));
   assert.deepEqual(heaviest(out, ["/", "/about", "/contact", "/missing"], 2), ["/about", "/"]);
   assert.deepEqual(heaviest(out, ["/", "/about", "/blog/new", "/blog/page/2"], 2), ["/blog/new", "/about"], "the newest post is always one");
+  // A phone never loads the big picture that has a file for phones beside it.
+  writeFileSync(join(out, "images/big-small.webp"), "x".repeat(500));
+  writeFileSync(join(out, "phone.html"), '<picture><source srcSet="/images/big-small.webp" media="(max-width: 767px)" width="800"/><img src="/images/big.webp"/></picture>');
+  writeFileSync(join(out, "wide.html"), '<picture><source media="(min-width: 768px)" srcSet="/images/big-small.webp"/><img src="/images/big.webp"/></picture>');
+  assert.deepEqual(heaviest(out, ["/phone", "/", "/wide", "/about"], 4), ["/wide", "/about", "/", "/phone"]);
 });
 
 test("the pictures are what the site's converter would store: real WebP files, inside its limits, with nothing hidden in them", () => {
