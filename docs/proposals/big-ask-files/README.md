@@ -8,15 +8,26 @@ Claude may not write in `.github/workflows/`.
 Do this once for each site, in this order. About ten minutes. The site's editor and its ask box must be working first, with
 `editor.workersSubdomain` and `editor.github.botLogin` set in `site.config.ts` (`npm run check:config` says so if one is missing).
 
-**What proves the setup.** One of the files, `big-ask-ready.yml`, runs on every change to `main` and looks: is `BIG_ASKS` on, is
-`EDITOR_BOT_LOGIN` set, is the key there, and does Anthropic accept it. That last look uses no tokens, so it costs nothing. If all is well its
-check, **big-ask-ready**, is green, and the site's editor reads that. If not, it is red, its log has one line that says what is missing, and
-the offer stays hidden. It cannot tell whether `EDITOR_BOT_LOGIN` is the right name, or whether the key has money left.
+**What proves the setup.** One of the files, `big-ask-ready.yml`, runs on every change to `main` and makes a check named **big-ask-ready**. The
+site's editor reads that check, and shows the offer only while it is green. Each step proves one thing:
+
+| Step | What it proves |
+|---|---|
+| (before any step) | `BIG_ASKS` is `on`. If it is not, the check is skipped: nothing is red, and the offer stays hidden |
+| The site editor's App is named | `EDITOR_BOT_LOGIN` is set |
+| It is the App in the site's settings | `EDITOR_BOT_LOGIN` equals `editor.github.botLogin` in `site.config.ts`. A build starts only for that App |
+| There is a key | `ANTHROPIC_API_KEY` is set |
+| The key can pay for the model the builds use | One tiny real message to that model works: the key is right, its workspace can pay, and it may use the model |
+
+If a step fails, the check is red and its log has one line that says what is wrong. It never prints a value. After you fix a variable or the
+key: **Actions**, **big-ask-ready**, **Run workflow**.
 
 ## What it costs
 
 About **$2 to $5 a build**. That is the design's estimate, not a measurement: nobody has run one yet. At 2 a month for one site, about $10
 a month at most. A build that fails can still cost something, because the assistant worked before it failed.
+
+The proof's test message costs a small fraction of a cent on each change to `main`.
 
 ## The steps
 
@@ -60,7 +71,7 @@ The tools these files use are named by a commit SHA, the fingerprint of one exac
 is written beside it.
 
 **5. Merge it, and wait.** Within about ten minutes of that pull request merging, the offer appears by itself. You should see
-**big-ask-ready** with a green tick under **Actions**. If it is red, open it: one line says what is missing. Fix that, then **Actions**,
+**big-ask-ready** with a green tick under **Actions**. If it is red, open it: one line says what is wrong. Fix that, then **Actions**,
 **big-ask-ready**, **Run workflow**. The offer follows within about ten minutes.
 
 **6. One real test (about 40 minutes, mostly waiting).** On a site that is not a client's, signed in as the owner:
@@ -77,7 +88,8 @@ is written beside it.
 6. When it is live, use **Undo last change** in the editor. The section leaves the page. Its code stays, ready to be used again.
 
 If GitHub has not started it within about 10 minutes, the editor says "Couldn't finish", nothing is counted, and the email to you says what to
-check: most often `EDITOR_BOT_LOGIN` is not the App's exact name. Any other "Couldn't finish" has its reason in the email too.
+check. The offer then stays hidden, even after ten minutes, until **big-ask-ready** has passed again: fix what was wrong, then **Actions**,
+**big-ask-ready**, **Run workflow** (a change to `main` does it too). Any other "Couldn't finish" has its reason in the email too.
 
 **7. Later: the two extra checks.** `big-ask-scope` is a second look, by the repository itself, at what a build changed. Copy it in when you
 like, the same way as step 4 (your terminal, selftest, Claude opens the pull request):
@@ -105,13 +117,13 @@ and the site's editor App opens the pull request.
 - **From GitHub, at once for new builds:** set the variable `BIG_ASKS` to `off`, then **Actions**, **big-ask-ready**, **Run workflow**. No build can
   start from the moment you change the variable, and the offer goes within about ten minutes of that run. An owner who presses it before then
   reads that builds aren't available and that nothing was counted. A build that is going carries on. While it is off, **big-ask-ready** is
-  red on every change to `main` and GitHub may email you about it. It blocks nothing.
+  skipped, so nothing is red and GitHub sends no email about it.
 
 ## Who can do what
 
 | Part | Has the key | Can push | Runs what the assistant wrote |
 |---|---|---|---|
-| `big-ask-ready` (asks Anthropic whether the key works) | yes | no | no |
+| `big-ask-ready` (sends one test message) | yes | no | no |
 | `begin`, `failed` (labels only) | no | no | no |
 | `write` (the assistant: reads and edits files, no commands) | yes | no | no |
 | `generate` (the section list in `docs/`) | no | no | yes |

@@ -69,7 +69,7 @@ interface Rec {
 const recordKey = (id: string): string => `bigbuild:${id}`;
 /** There for as long as a build dropped while it was being written may still be running on GitHub, where one at a time runs. */
 const BUSY_KEY = "bigbusy";
-const NOT_STARTED = "GitHub did not start the build. Check the variables BIG_ASKS and EDITOR_BOT_LOGIN and that big-ask.yml is on main.";
+const NOT_STARTED = "GitHub did not start the build. Check the variables BIG_ASKS and EDITOR_BOT_LOGIN and that big-ask.yml is on main. Then run big-ask-ready under Actions: the offer stays hidden until it passes again.";
 const isPhase = (value: unknown): value is Phase => PHASES.some((phase) => phase === value);
 const PASSED = (run: CheckRun): boolean => run.status === "completed" && (run.conclusion === "success" || (run.conclusion === "neutral" && run.name === "CodeQL"));
 const BROKEN = (run: CheckRun): boolean => run.status === "completed" && run.conclusion !== null && [...FAILED, "startup_failure", "stale"].includes(run.conclusion);
