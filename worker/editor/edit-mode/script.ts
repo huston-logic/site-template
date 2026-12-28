@@ -1077,6 +1077,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
       ".chips.four{grid-template-columns:repeat(2,minmax(0,1fr))}",
       "button.chip{padding:8px 6px;border-radius:999px;white-space:nowrap;text-align:center;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
+      ".choices{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0}",
+      ".choices button.chip{white-space:normal;margin:0;padding-inline:14px}",
       ".quiet{margin:4px 0 8px;color:" + C.muted + "}",
       "button.opt2{display:block;width:100%;margin:0 0 8px;text-align:left;font-weight:400}",
       ".askstatus{margin:12px 0 0}",

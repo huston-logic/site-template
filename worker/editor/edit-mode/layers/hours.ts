@@ -1065,7 +1065,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   /* "next Friday" is meant two ways: which one is asked here, free, with the two dates to tap. */
   function hrWhich(found) {
     lineSay(found.which, true);
-    var group = hr.which = el("div", "chips");
+    var group = hr.which = el("div", "choices");
     group.setAttribute("role", "group");
     group.setAttribute("aria-labelledby", line.status.id);
     found.choices.forEach(function (choice) {

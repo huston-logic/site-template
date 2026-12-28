@@ -80,6 +80,11 @@ export async function askWhichDay(page: Page, ask: Locator, touch: boolean, toda
   };
   await send(`open next ${day} 10 to 2`);
   await expectFits(page);
+  // The longest date there is stays inside its button, on the narrowest phone too.
+  expect(await which.getByRole("button").evaluateAll((all) => all.map((one) => {
+    one.textContent = "Wednesday, September 23, 2027";
+    return one.scrollWidth <= one.clientWidth;
+  })), "the words fit their buttons").toEqual([true, true]);
   await axeClean(page);
   await press(which.getByRole("button").first(), touch);
   await expect(says(ask, `Done: open ${days(first, first, today)}, 10 am to 2 pm.`)).toBeVisible();

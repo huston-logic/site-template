@@ -216,8 +216,6 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     return answersBaseCss() + "\n" + [
       ".sayback .blankq{font-weight:600}",
       ".sayback .chips,.sayback .choices{margin:0 0 8px}",
-      ".choices{display:flex;flex-wrap:wrap;gap:8px}",
-      ".choices button.chip{white-space:normal;margin:0}",
       ".sayback input[type=time],.sayback textarea{display:block;width:100%;margin:0 0 8px}",
       ".sampletag{display:inline-block;margin-left:8px;padding:0 8px;border:1px solid currentColor;border-radius:999px;font-size:.8125rem;line-height:1.5}",
       ".sayback .personbox button,.sayback>button{margin:0 0 8px}"
