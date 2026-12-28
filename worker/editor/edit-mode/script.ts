@@ -1719,12 +1719,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var blank = clean.replace(/\s/g, "") === "";
     return blank ? "" : slot.arrow ? clean.trimEnd() + " " + slot.arrow : clean;
   }
+  /* Why a line needs words. A button that may go says how to take it away (layers/buttons.ts). */
+  function emptyWhy() { return "This line can't be empty."; }
   function checkWords(slot, raw) {
     var field = slot.field;
     var clean = fmClean(raw);
     var blank = clean.replace(/\s/g, "") === "";
     var read = HLMarks.visibleLength(clean, marksOf(field));
-    if (blank && field.required) return "This line can't be empty.";
+    if (blank && field.required) return emptyWhy(slot);
     if (read > room(slot)) return TOO_LONG;
     if (!blank && read < field.min) return "Use at least " + plural(field.min, "character") + ".";
     if (session && session.tick && !session.tick.checked) return CONSENT_OFF;
@@ -3813,6 +3815,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       return true;
     }
     if (name === "show") return freeShow();
+    if (name === "button-out" || (name === "remove" && !cmd.section)) {
+      var gone = freeButton(cmd.name || "", name === "button-out");
+      if (gone !== null) return gone;
+    }
     var t = freeTarget();
     if (!t) return false;
     if (t.item) {
@@ -3844,6 +3850,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (name === "up" || name === "down") return e[name] ? freeWhy(e[name]) : freeAct(function () { return moveSection(e, name); }, "Moved the section " + sname + " " + name + ".");
     return e.keep ? freeWhy(e.keep) : freeAct(function () { return removeSection(e); }, "Took out the section: " + sname + ".");
   }
+  /* A button by its words, or the tapped one, taken out as its own Remove does it (layers/buttons.ts). null: these words are not about one of its buttons. */
+  function freeButton() { return null; }
   /* Show again: the tapped thing when it is hidden; with the chip cleared (the whole page), the last thing hidden on this page. */
   function freeShow() {
     var found = null;

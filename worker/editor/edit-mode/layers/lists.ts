@@ -593,11 +593,11 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     group.setAttribute("aria-labelledby", "hl-item-label");
     var here = itemHere(ctx);
     var doc = here ? null : docItemOf(ctx.slot);
-    if (!here && !doc) return;
-    var head = el("h3", "part", here ? here.list.itemWord : cap(doc.word));
+    if (!here && !doc && !ctx.slot.field.ownButton) return;
+    var head = el("h3", "part", here ? here.list.itemWord : doc ? cap(doc.word) : "Button");
     head.id = "hl-item-label";
     group.appendChild(head);
-    var thing = thingAt(ctx.slot.node);
+    var thing = here || doc ? thingAt(ctx.slot.node) : null;
     var words1 = thing ? firstWordsOf(thing) : "";
     if (words1) group.appendChild(el("p", "partsub", words1));
     if (itemPairs(group, ctx)) body.appendChild(group);

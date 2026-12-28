@@ -20,6 +20,8 @@ export type EditableText = {
   help?: string;
   /** What the typing card's Format row offers for this text; absent means nothing (no Format button). */
   format?: readonly Format[];
+  /** Set on the words of a section's own button: whether its design may do without the button, or needs one. */
+  ownButton?: "optional" | "needed";
 } & Partial<OwnerNames>;
 export type EditableImage = { pointer: string; kind: "image"; label: string; shape: ImageShape; required: boolean; altMax: number } & Partial<OwnerNames>;
 /** A day (`date`, written YYYY-MM-DD), or a day and a time (`datetime`, YYYY-MM-DDTHH:MM; with `dayAlone` the time may be left out). */
@@ -48,7 +50,7 @@ function walk(field: Field, value: unknown, pointer: string, name: string, label
     }
     case "action":
       if (isRecord(value) && typeof value.label === "string") {
-        out.push({ pointer: `${pointer}/label`, kind: "text", label: `${label}: button text`, max: field.labelMax, min: 1, required: true });
+        out.push({ pointer: `${pointer}/label`, kind: "text", label: `${label}: button text`, max: field.labelMax, min: 1, required: true, ...(/^\/[^/]+$/.test(pointer) ? { ownButton: field.required === false ? ("optional" as const) : ("needed" as const) } : {}) });
       }
       return;
     case "image":

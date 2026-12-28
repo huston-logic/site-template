@@ -250,6 +250,12 @@ export const endsRow = (label: string, day: string | null, today: string): strin
 export const endsNote = (day: string, today: string, timed: boolean): string => (day < today ? PAST_DAY : comesDownLine(dayWords(day, today), timed));
 
 export const EMPTY_LINE = "This line can't be empty.";
+/** The same for the words of a button that can be taken away whole. */
+export const EMPTY_BUTTON = "This line can't be empty. To take the button away, press Remove this button.";
+/** A section's own button that its design cannot do without, and what can be done instead (hiding the part only where it can be hidden). */
+export const neededButton = (canHide: boolean): string => `This part's design always has a button. You can change its words or where it goes${canHide ? ", or hide the whole part" : ""}.`;
+/** A section's own button cannot come back beside a row that has taken its place. */
+export const OWN_BUTTON_FULL = "This part has two buttons already. Take one of them out, then take this one back.";
 /** What the owner reads when a check refuses a change in words meant for the people who build the site. */
 export const UNFIT = "Something in this change doesn't fit. Send to a person.";
 

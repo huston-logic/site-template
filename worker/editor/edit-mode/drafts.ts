@@ -20,7 +20,7 @@ import { tidyAddress, tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { ALL_MARKS, markProblems, plainText, tokenize, visibleLength } from "../../../src/lib/marks.ts";
-import { byItsWords, AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { byItsWords, AREAS, EMPTY_LINE, OWN_BUTTON_FULL, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, neededButton, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { exampleSentences, sectionNeeds, sectionTakes, type Need, type Resolved, type Take } from "./ask/new-words.ts";
@@ -110,6 +110,7 @@ import {
   listOperations,
   listSpecs,
   listViews,
+  specNow,
   parseLists,
   shownItems,
   type ListAction,
@@ -1381,7 +1382,7 @@ function locateOwnButton(registry: readonly AnyBlockDefinition[], snapshot: Snap
   const block = match ? livePage(snapshot, page)?.blocks[Number(match[1])] : undefined;
   const field = match && isObject(block) ? registry.find((entry) => entry.type === block.type)?.fields[match[2]] : undefined;
   if (field?.kind !== "action") return null;
-  if (field.required !== false) return { ok: false, problem: "This part needs its button. You can change its words and where it goes." };
+  if (field.required !== false) return { ok: false, problem: neededButton(true) };
   const current = valueAt(snapshot.pages.get(page), pointer);
   return isObject(current) ? { ok: true, field: { pointer, kind: "text", label: field.label, word: "Button", max: 0, min: 0, required: false }, current, value: null } : { ok: false, problem: CANNOT };
 }
@@ -2815,7 +2816,8 @@ function build(deps: DraftDeps): Built {
       if (has(draft.pages, page)) return problemsOf(["Publish this new page first; then its lists can be changed."]);
       const block = livePage(snapshot, page)?.blocks[action.block];
       const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
-      const spec: ListSpec | undefined = definition ? listSpecs(definition).find((entry) => entry.pointer === action.list) : undefined;
+      const designed: ListSpec | undefined = definition ? listSpecs(definition).find((entry) => entry.pointer === action.list) : undefined;
+      const spec = definition && designed && isObject(block) ? specNow(definition, designed, block.content, page, action.block, draft.edits) : undefined;
       const liveList = isObject(block) && definition && spec ? liveListOf(definition, spec, block.content) : undefined;
       if (!definition || !spec || !liveList) return problemsOf(["That list can't be changed here."]);
       if ((own(draft.layouts, page) ?? []).some((entry) => !isNewEntry(entry) && entry.from === action.block && entry.removed === true)) return problemsOf(["Take that section back first."]);
@@ -3837,6 +3839,17 @@ function build(deps: DraftDeps): Built {
           const all = listPages(snapshot.pages.values()).map((entry) => [entry.path, snapshot.pages.get(entry.path)] as const);
           const over = (list: readonly Edit[]): boolean => headerIsOver(menuInOrder(all, list), newInMenu(draft));
           return over(edits) && !over(draft.edits) ? fail(MENU_WORDS.full, null) : { text: "", data: null };
+        }, null);
+        if (full.isError) return full;
+      }
+      // A section's own button comes back only where there is room for it beside the buttons of its row.
+      if (typeof input.page === "string" && typeof input.pointer === "string" && draft.edits.some((edit) => edit.page === input.page && edit.pointer === input.pointer && takesButtonOut(edit.page, edit.pointer, edit.value))) {
+        const page = input.page;
+        const block = Number(OWN_BUTTON_RE.exec(input.pointer)?.[1]);
+        const full = await guarded<null>(async () => {
+          const snapshot = await deps.readSite();
+          const row = listViews(livePage(snapshot, page)?.blocks ?? [], registry, page, draft.lists, draft.layouts, edits, false).find((list) => list.block === block && list.row);
+          return row && row.refs.length > row.max ? fail(OWN_BUTTON_FULL, null) : { text: "", data: null };
         }, null);
         if (full.isError) return full;
       }

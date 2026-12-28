@@ -285,7 +285,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var save = button("Save", "primary", function () {
       if (busy) return;
       var says = label.value.trim();
-      if (says === "") { err.textContent = "Write what the button says."; label.setAttribute("aria-invalid", "true"); label.focus({ preventScroll: true }); return; }
+      if (says === "") { err.textContent = added ? HLWords.EMPTY_BUTTON : "Write what the button says."; label.setAttribute("aria-invalid", "true"); label.focus({ preventScroll: true }); return; }
       if (!made.dest) { err.textContent = "Choose where the button goes."; goes.focus({ preventScroll: true }); return; }
       busy = true;
       var done = function () {
@@ -334,6 +334,110 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     }
     addAct(host, "Remove this button", function () { (drop || first)(function () { removeItem(list, ref); }); }, why, "button-out");
   }
+  /* ---------- a section's own button: the one its design brings, which some designs may do without ---------- */
+
+  function ownPointer(slot) { return slot.ptr.replace(/\/label$/, ""); }
+  /* The own buttons a change takes out: { pointer, slot, going (it is in a change being published) }. */
+  function ownOuts() {
+    var out = [];
+    slots.forEach(function (s) {
+      if (!s.field.ownButton || s.target !== pagePath || !s.node.isConnected) return;
+      var key = s.full.replace(/\/label$/, "");
+      var e = edits[key] || pubs[key];
+      if (e && e.value === null) out.push({ pointer: key, slot: s, going: !edits[key] });
+    });
+    return out;
+  }
+  function ownAnchor(slot) { return slot.node.closest("a[href],button") || slot.node; }
+  function ownSays(slot) { return "\u201c" + cut(visible(slot, shown(slot)), 40) + "\u201d"; }
+  /* Why a section's own button cannot be taken out, or "". A part that cannot be hidden is not told to be. */
+  function ownWhy(slot) {
+    if (lay.frozen) return FROZEN;
+    if (slot.field.ownButton === "needed") return HLWords.neededButton(!!ownHide(slot));
+    if (slot.full.indexOf("/blocks/@") === 0) return "Publish this new part first, then take its button out.";
+    return "";
+  }
+  /* The section a needed button is in, where it can be hidden instead. */
+  function ownHide(slot) {
+    var m = /^\/blocks\/([^\/]+)\//.exec(slot.full);
+    var e = m ? entryByKey(m[1]) : null;
+    return e && !e.removed && !e.hidden && !hideWhyOf(e) ? e : null;
+  }
+  function ownCall(route, body, done, fail) {
+    if (lay.busy || lay.frozen) return Promise.resolve(false);
+    lay.busy = true;
+    fail("");
+    return api("POST", "/owner/edit/" + route, body).then(function (res) {
+      if (!res.ok) { lay.busy = false; update(); fail(words(res.problems, res.message || "That could not be changed.")); return false; }
+      return kept(res, done);
+    }).catch(function (err) { lay.busy = false; update(); failed(err, fail); return false; });
+  }
+  function takeOutOwn(slot) {
+    var full = slot.full.replace(/\/label$/, "");
+    return ownCall("draft", { page: slot.target, pointer: ownPointer(slot), value: null }, function () {
+      closeSheet({ noFocus: true });
+      announce("Took out the button, not published. Take back is where it was.");
+      var strip = lay.itemBars["own:" + full];
+      if (strip) (strip.restore || strip.label).focus();
+      else focusMark(full.split("/")[2]);
+    }, sheetSay);
+  }
+  function takeBackOwn(slot) {
+    return ownCall("revert", { page: slot.target, pointer: ownPointer(slot) }, function () {
+      announce("Took back the button.");
+      stopOf(slot.node).focus({ preventScroll: true });
+    }, say);
+  }
+  function drawOwnOuts() {
+    document.querySelectorAll("[data-hl-ownout]").forEach(function (n) { n.removeAttribute("data-hl-ownout"); n.removeAttribute("data-hl-item"); });
+    if (!pageEl || !st) return;
+    ownOuts().forEach(function (o) {
+      var at = ownAnchor(o.slot);
+      at.setAttribute("data-hl-item", "removed");
+      at.setAttribute("data-hl-ownout", "");
+      var made = itemHost(at, "own:" + o.pointer);
+      lay.itemBars["own:" + o.pointer] = thinBar(made.outer, made.root, "Button taken out, not published", ownSays(o.slot), "Take back", function () { takeBackOwn(o.slot); });
+      at.parentNode.insertBefore(made.outer, at);
+    });
+  }
+  /* Remove this button, and for a part that needs its button what can be done instead. */
+  function ownActs(host, slot, first, drop) {
+    addAct(host, "Remove this button", function () { drop(function () { takeOutOwn(slot); }); }, ownWhy(slot), "button-out");
+    var e = slot.field.ownButton === "needed" && !lay.frozen ? ownHide(slot) : null;
+    if (e) addAct(host, "Hide this part", function () { first(function () { toggleSection(e, true, true); }); }, "", "part-hide");
+  }
+  emptyWhy = function (slot) {
+    var it = itemOf(slot);
+    return (slot.field.ownButton ? ownWhy(slot) === "" : !!it && it.list.row) ? HLWords.EMPTY_BUTTON : "This line can't be empty.";
+  };
+
+  /* Every button of this page that shows, new ones too: { says, slot, list, ref }. */
+  function pageButtons() {
+    var out = [];
+    slots.forEach(function (s) {
+      if (s.target !== pagePath || !s.node.isConnected || !linkable(s) || s.node.closest("[data-hl-item=removed],[data-hl-sect=hidden]")) return;
+      var it = itemOf(s);
+      var list = it && it.list.row ? freshList(it.list) : null;
+      if (list || s.field.ownButton) out.push({ says: visible(s, shown(s)), slot: s, list: list, ref: list ? it.ref : null });
+    });
+    ((st && st.lists) || []).forEach(function (l) { if (l.row) l.added.forEach(function (a) { out.push({ says: addedLabel(a), slot: null, list: l, ref: "@" + a.id }); }); });
+    return out;
+  }
+  freeButton = function (name, asked) {
+    var ctx = line.chip.on ? sh.ctx : null;
+    var all = pageButtons();
+    var tapped = ctx && ctx.slot ? all.filter(function (b) { return b.slot && b.slot.full === ctx.slot.full; }) : [];
+    var found = name === "" ? tapped : all.filter(function (b) { return freeWords(b.says) === name; });
+    if (found.length > 1 && tapped.length === 1 && found.indexOf(tapped[0]) >= 0) found = tapped;
+    /* None of that name, or two of them: the words are for the ask. */
+    if (found.length !== 1) return asked ? false : null;
+    var b = found[0];
+    var what = "Took out the button \u201c" + cut(b.says, 40) + "\u201d.";
+    if (b.list) return freeAct(function () { return removeItem(b.list, b.ref); }, what);
+    var why = ownWhy(b.slot);
+    return why ? freeWhy(why) : freeAct(function () { return takeOutOwn(b.slot); }, what);
+  };
+
   function openButton(list, added) {
     var wrap = wrapOf(String(list.block));
     if (!wrap) return;
@@ -377,6 +481,11 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   var baseItemPairs = itemPairs;
   itemPairs = function (host, ctx) {
     var here = itemHere(ctx);
+    if (!here && ctx.slot && ctx.slot.field.ownButton) {
+      var now = function (run) { run(); };
+      ownActs(host, ctx.slot, now, now);
+      return true;
+    }
     if (!here || !here.list.row) return baseItemPairs(host, ctx);
     rowActs(host, here.list, here.ref, function (run) { run(); });
     return true;
@@ -387,14 +496,17 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     baseWordActs(host, slot, done, cancel, bold);
     var it = itemOf(slot);
     var list = it && it.list.row ? freshList(it.list) : null;
-    if (!list) return;
+    if (!list && !slot.field.ownButton) return;
     var row = el("div", "rowacts");
-    rowActs(row, list, it.ref, function (run) { afterWords(run); }, function (run) {
+    var keep = function (run) { afterWords(run); };
+    var drop = function (run) {
       if (!session || session.saving) return;
       if (session.card) cardCancel();
       else finishEdit(false);
       run();
-    });
+    };
+    if (list) rowActs(row, list, it.ref, keep, drop);
+    else ownActs(row, slot, keep, drop);
     host.appendChild(row);
   };
 
@@ -442,6 +554,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     if (st && Array.isArray(kept1)) st.lists = kept1.map(function (l) { return l.row ? Object.assign({}, l, { added: [], refs: l.refs.filter(function (r) { return typeof r === "number"; }) }) : l; });
     buttonsBaseApply();
     if (st) st.lists = kept1;
+    drawOwnOuts();
     if (pageEl && st && !showBefore && !(st.draft && st.draft.published)) (kept1 || []).forEach(function (l) { if (l.row) drawButtons(l); });
   };
 

@@ -1314,6 +1314,31 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     });
     return out;
   }
+  /* A row of buttons takes one more once the section's own button is out, as rowRoom (src/blocks/schema.ts) has it. */
+  function tryOwnOut(list) {
+    if (!list.row || !list.own) return false;
+    var e = T.edits[tryEditKey("/blocks/" + list.block + "/content" + list.own)];
+    return !!e && e.value === null;
+  }
+  function tryRoom(list) { return list.max + (tryOwnOut(list) ? 1 : 0); }
+  /* A section's own button taken out, where its design may do without one. */
+  function tryOwnButton(page, body) {
+    var ptr = String(body.pointer);
+    var field = tryField(page, ptr + "/label");
+    if (!field || !field.ownButton) return tryRefuse("That can't be changed on this page.");
+    if (field.ownButton === "needed") return tryRefuse(HLWords.neededButton(true));
+    Object.keys(T.edits).forEach(function (k) { if (k.indexOf(tryEditKey(ptr + "/")) === 0) delete T.edits[k]; });
+    tryKeep(ptr, { word: "Button", label: "Button", value: { label: field.value } }, null);
+    return { ok: true, count: tryCount() };
+  }
+  /* It comes back only where its row left it room. */
+  function tryOwnBack(page, body) {
+    var full = null;
+    (page.lists || []).forEach(function (l) {
+      if (l.row && l.own && body.pointer === "/blocks/" + l.block + "/content" + l.own && tryOwnOut(l) && tryShownRefs(l, tryItemDraft(l)).length > l.max) full = l;
+    });
+    return full ? tryRefuse(HLWords.OWN_BUTTON_FULL) : null;
+  }
   function tryListView(page, list) {
     var d = tryItemDraft(list);
     var shown = tryShownRefs(list, d).length;
@@ -1322,7 +1347,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       pointer: list.pointer,
       itemWord: list.itemWord,
       min: list.min,
-      max: list.max,
+      max: tryRoom(list),
       live: list.live,
       removed: d.removed.slice(),
       moved: !!d.order,
@@ -1336,7 +1361,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           return Object.assign({}, f, { pointer: full, value: edit ? edit.value : f.value });
         }) };
       }),
-      canAdd: shown < list.max,
+      canAdd: shown < tryRoom(list),
       needsPhoto: list.needsPhoto === true,
       fields: list.fields || [],
       canRemove: tryShownRefs(list, d).filter(function (r) { return !tryItemHidden(list, r); }).length > list.min
@@ -1400,7 +1425,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return answer();
     }
     if (body.action === "add-item") {
-      if (refs.length >= list.max) return tryRefuse("This section can show at most " + list.max + " " + noun + ". Take one out before adding another.");
+      if (refs.length >= tryRoom(list)) return tryRefuse("This section can show at most " + tryRoom(list) + " " + noun + ". Take one out before adding another.");
       if (refs.length === 0) return tryRefuse("There is no " + one + " here to start from, so one can't be added.");
       var id = d.nextId;
       d.nextId += 1;
@@ -1423,7 +1448,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     if (body.action === "restore-item") {
       if (typeof body.index !== "number" || d.removed.indexOf(body.index) < 0) return tryRefuse("That " + one + " isn't taken out.");
-      if (refs.length >= list.max) return tryRefuse("This section can show at most " + list.max + " " + noun + ". Take one out before taking another back.");
+      if (refs.length >= tryRoom(list)) return tryRefuse("This section can show at most " + tryRoom(list) + " " + noun + ". Take one out before taking another back.");
       d.removed = d.removed.filter(function (i) { return i !== body.index; });
       return answer();
     }
@@ -2157,6 +2182,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       /* A menu link is renamed from any page; the two lines for Google only on their own. */
       if (body && ((body.page === pagePath && /^\/(title|description)$/.test(String(body.pointer))) || body.pointer === "/menu/label")) return trySite().then(function (site) { return trySaveMeta(site, body); });
       if (body && body.page === pagePath && /^\/blocks\/\d+\/variant$/.test(String(body.pointer))) return tryPage().then(function (page) { return trySaveVariant(page, body); });
+      if (body && body.page === pagePath && body.value === null && /^\/blocks\/\d+\/content\/[A-Za-z][A-Za-z0-9_-]*$/.test(String(body.pointer))) return tryPage().then(function (page) { return tryField(page, body.pointer + "/label") ? tryOwnButton(page, body) : trySave(page, body); });
       if (body && body.page === pagePath && /\/href$/.test(String(body.pointer))) return trySite().then(function (site) { return trySaveHref(site, body); });
       if (body && body.page === pagePath && /\/style$/.test(String(body.pointer))) return Promise.resolve(trySaveStyle(body));
       if (body && typeof body.page === "string" && /^item:catalog\//.test(body.page)) return tryCatalog().then(function (file) { return tryCatSave(file, body); });
@@ -2167,7 +2193,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "POST" && name === "history") return Promise.resolve(tryHistory(body && body.action));
     if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.dx = {}; T.cat = {}; T.pr = { table: {}, amounts: {}, exact: {} }; T.look = null; T.lastAsk = null; T.question = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
     if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
-    if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") { delete T.edits[tryEditKey(body.pointer, body.page)]; if (body.pointer === "/start" && /^item:events\//.test(body.page)) delete T.edits[tryEditKey("/end", body.page)]; return Promise.resolve({ ok: true, count: tryCount() }); }
+    if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") return tryPage().then(function (page) {
+      var no = page && body.page === pagePath ? tryOwnBack(page, body) : null;
+      if (no) return no;
+      delete T.edits[tryEditKey(body.pointer, body.page)];
+      if (body.pointer === "/start" && /^item:events\//.test(body.page)) delete T.edits[tryEditKey("/end", body.page)];
+      return { ok: true, count: tryCount() };
+    });
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : body && body.sampleEvents === true ? trySampleEvents() : body && Array.isArray(body.sample) ? trySampleApply(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/suggest") return BOOT.ask ? tryAskSuggest(body) : Promise.resolve(tryDemo());
