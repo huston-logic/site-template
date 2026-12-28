@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rules } from "./change-scope-rules.mjs";
 import { evaluateChange, formatReport } from "./check-change-scope.mjs";
-import { BROWSER_ARGS, affectedPages, allPages, buildReportMarkdown, catalogOrderFromTexts, changedPages, collectionBlockTypes, extractOptions, findImporters, formForFile, itemForFile, itemInfoFromTexts, pageInfoFromTexts, routeForPageFile, shotName, slugForRoute, tilesOf, VIEWPORTS } from "./change-report.mjs";
+import { BROWSER_ARGS, affectedPages, allPages, buildReportMarkdown, catalogOrderFromTexts, changedPages, collectionBlockTypes, extractOptions, findImporters, formForFile, itemForFile, itemInfoFromTexts, newSections, pageInfoFromTexts, routeForPageFile, shotName, showsAny, slugForRoute, tilesOf, VIEWPORTS } from "./change-report.mjs";
 import { registry } from "../src/blocks/definitions.ts";
 
 const allRoutes = ["/", "/services", "/about", "/contact", "/privacy", "/contact/thanks", "/blocks"];
@@ -257,7 +257,15 @@ test("--tiles cuts a page into screen-high strips that cover it once, from the t
   assert.equal(shotName("after", "phone"), "after-phone.png");
   assert.deepEqual([0, 11].map((i) => shotName("after", "phone", i)), ["after-phone-01.png", "after-phone-12.png"]);
   const markdown = buildReportMarkdown({ scopeText: "ok", base: "main", head: "HEAD", viewports: VIEWPORTS, pages: [{ route: "/a", slug: "a", before: false, after: true, reason: "r", tiles: { "after-phone": 3, "after-desktop": 2 } }] });
-  assert.match(markdown, /3 picture\(s\), a\/after-phone-01\.png on/);
+  assert.match(markdown, /3 picture\(s\), a\/after-phone-01 on/);
+});
+
+test("the pictures that show a section the change adds are marked as new", () => {
+  assert.deepEqual(newSections([{ status: "A", path: "src/site-blocks/price-cards/definition.ts" }, { status: "A", path: "src/site-blocks/price-cards/Card.tsx" }, { status: "M", path: "src/site-blocks/map/definition.ts" }, { status: "M", path: "src/site-blocks/definitions.ts" }]), ["price-cards"]);
+  assert.equal(shotName("after", "phone", 1, true), "after-phone-02-new.png");
+  const strips = tilesOf(3000, VIEWPORTS[0]);
+  assert.deepEqual(strips.map((strip) => showsAny(strip, [{ top: 800, bottom: 1688 }])), [true, true, false, false]);
+  assert.deepEqual(strips.map((strip) => showsAny(strip, [{ top: 900, bottom: 900 }])), [false, false, false, false]);
 });
 
 test("BROWSER_ARGS render in software so two shots of one build are identical", () => {

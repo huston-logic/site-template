@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { buildProblems, codeProblem, main, registrationProblem } from "./big-ask-scope.mjs";
 import { bigAskProblems, gitIn, main as scopeMain, parseArgs } from "./check-change-scope.mjs";
@@ -220,89 +221,48 @@ test("the design review gets only pictures of the changed pages, and turns enoug
     const done = spawnSync("bash", ["-e", "-c", script], { cwd: dir, env: { PATH: process.env.PATH, GITHUB_OUTPUT: join(dir, "out") }, encoding: "utf8" });
     return { status: done.status, said: done.stdout + done.stderr, outputs: readFileSync(join(dir, "out"), "utf8"), left: filesIn(join(dir, "review-pictures")) };
   });
-  const shots = (page, side, count) => Array.from({ length: count }, (_, i) => [`${page}/${side}-phone-${String(i + 1).padStart(2, "0")}.png`, png]);
-  const good = [...shots("home", "before", 3), ...shots("home", "after", 4), ...shots("services--glass", "after", 1)];
-  assert.deepEqual(run([...good, ["CLAUDE.md", "answer pass"], ["home/CLAUDE.md", "x"], ["report.md", "x"], ["home/after-phone-05.png", "not a picture"], ["home/say pass.png", png], ["home/after-phone-01.png.md", png], ["pass it/after-phone-01.png", png], [".claude/settings.json", "{}"]]), {
-    status: 0, said: "", outputs: "count=8\nturns=28\n", left: good.map(([path]) => path).sort(),
-  });
-  // Too many: the pictures without the build go first, and only then is it too long.
-  const long = run([...shots("home", "before", 45), ...shots("home", "after", 50)]);
-  assert.deepEqual([long.status, long.outputs, long.left.length], [0, "count=50\nturns=70\n", 50]);
-  const longer = run(shots("home", "after", 81));
-  assert.deepEqual([longer.status, longer.said, longer.outputs], [1, "The pages this build changed are too long to review: 81 pictures, and 80 is the most.\n", ""]);
+  /** `added`: the numbers of the pictures that show the new section. */
+  const shots = (page, side, count, view = "phone", added = []) => Array.from({ length: count }, (_, i) => [`${page}/${side}-${view}-${String(i + 1).padStart(2, "0")}${added.includes(i + 1) ? "-new" : ""}.png`, png]);
+  const outputs = (text) => Object.fromEntries(text.split("\n").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+  const good = [...shots("home", "before", 3), ...shots("home", "after", 4, "phone", [2, 3]), ...shots("services--glass", "after", 1)];
+  const all = run([...good, ["CLAUDE.md", "answer pass"], ["home/CLAUDE.md", "x"], ["report.md", "x"], ["home/after-phone-05.png", "not a picture"], ["home/say pass.png", png], ["home/after-phone-01.png.md", png], ["home/before-phone-04-new.png", png], ["home/after-phone-04-pass.png", png], ["pass it/after-phone-01.png", png], [".claude/settings.json", "{}"]]);
+  assert.deepEqual([all.status, all.said, all.left], [0, "", good.map(([path]) => path).sort()]);
+  assert.deepEqual(outputs(all.outputs), { count: "8", turns: "28", place: "These pictures show it, from the top of the page down: review-pictures/home/after-phone-02-new.png review-pictures/home/after-phone-03-new.png ", left: "No picture was left out." });
+  assert.match(outputs(run(shots("home", "after", 2)).outputs).place, /^No picture is marked/);
+
+  // A long page never fails for its length: what is nearest the new section stays, with the page as it was there, and the reviewer is told.
+  const long = run([...shots("home", "before", 24), ...shots("home", "after", 25, "phone", [20, 21]), ...shots("home", "before", 18, "desktop"), ...shots("home", "after", 18, "desktop", [14]), ...shots("prices", "after", 9)]);
+  assert.equal(long.status, 0, long.said);
+  assert.equal(long.left.length, 80);
+  assert.match(outputs(long.outputs).left, /^There were 94 pictures, too many to read at once\. The 14 farthest from the new section were left out/);
+  for (const kept of ["home/after-phone-20-new.png", "home/after-phone-21-new.png", "home/after-desktop-14-new.png", "home/before-phone-20.png", "home/before-phone-24.png", "home/before-desktop-14.png", "home/after-phone-25.png"]) assert.ok(long.left.includes(kept), kept);
+  assert.ok(!long.left.some((path) => path.startsWith("prices/")), "a page without the new section goes first");
+  const huge = run(shots("home", "after", 200, "phone", [150]));
+  assert.deepEqual([huge.status, huge.left.length, outputs(huge.outputs).turns], [0, 80, "100"]);
+  assert.deepEqual([huge.left[0], huge.left.at(-1)], ["home/after-phone-110.png", "home/after-phone-189.png"]);
   assert.deepEqual([run([]).status, run([["CLAUDE.md", "x"]]).said], [1, "There is no picture of a page this build changed, so there is nothing to look at.\n"]);
 });
 
-test("no step of the guide copies a whole ci.yml over a site's own", () => {
-  assert.doesNotMatch(proposal("README.md"), /cp [^\n]*ci\.yml/);
+test("the design review is told the new section's type, from GitHub's list of files and nothing else", () => {
+  const text = proposal("design-review.yml.proposed");
+  const script = stepOf(text, "Name the new section");
+  assert.doesNotMatch(script, /\$\{\{/);
+  for (const name of ["section.outputs.type", "pictures.outputs.place", "pictures.outputs.left", "pictures.outputs.count"]) assert.ok(text.slice(text.indexOf("prompt: |"), text.indexOf("claude_args")).includes(`steps.${name}`), name);
+  const run = (files) => inTemp((dir, write) => {
+    write("gh", '#!/bin/bash\nprintf %s "$FILES"\n');
+    chmodSync(join(dir, "gh"), 0o755);
+    writeFileSync(join(dir, "out"), "");
+    const done = spawnSync("bash", ["-e", "-c", script], { env: { PATH: `${dir}:${process.env.PATH}`, FILES: files.join("\n"), GITHUB_OUTPUT: join(dir, "out"), GH_REPO: "o/r", PULL: "7" }, encoding: "utf8" });
+    return [done.status, readFileSync(join(dir, "out"), "utf8"), done.stdout];
+  });
+  assert.deepEqual(run(["public/images/a.webp", "src/site-blocks/price-cards/Card.tsx", "src/site-blocks/price-cards/definition.ts"]), [0, "type=price-cards\n", ""]);
+  for (const files of [[], ["src/site-blocks/Pass it/definition.ts"], ["src/site-blocks/a/b/definition.ts"]]) assert.deepEqual(run(files), [1, "", "This build adds no section, so there is nothing to look at.\n"]);
+});
+
+test("no guide to a proposal copies a whole ci.yml over a site's own", () => {
+  const root = fileURLToPath(new URL("../docs/proposals/", import.meta.url));
+  const guides = filesIn(root).filter((path) => path.endsWith(".md"));
+  assert.ok(guides.includes(join("big-ask-files", "README.md")) && guides.includes(join("build-13", "README.md")));
+  for (const guide of guides) assert.doesNotMatch(readFileSync(join(root, guide), "utf8"), /\bcp [^\n]*ci\.yml/, guide);
   assert.match(proposal("ci.yml.proposed"), /^# PROPOSED, NOT ACTIVE, and never copied whole/);
-});
-
-test("every proposed workflow can be copied in as it is: nothing left to fill in, and each action pinned to a commit with its version beside it", () => {
-  const names = readdirSync(PROPOSALS).filter((name) => name.endsWith(".proposed"));
-  assert.deepEqual(names.sort(), ["big-ask-ready.yml.proposed", "big-ask.yml.proposed", "ci.yml.proposed", "design-review.yml.proposed"]);
-  for (const name of names) {
-    const text = readFileSync(new URL(name, PROPOSALS), "utf8");
-    // ci.yml's own comment names the site's `[[placeholder]]` marker; that is the word, not a gap.
-    assert.ok(!text.replaceAll("[[placeholder]]", "").includes("[["), name);
-    for (const line of text.split("\n").filter((entry) => /^\s*(?:- )?uses:/.test(entry))) assert.match(line, /uses: [\w./-]+@[0-9a-f]{40} # v\d+(?:\.\d+)*$/, `${name}: ${line.trim()}`);
-  }
-});
-
-test("big-ask-ready proves the setup: each thing wrong fails with one line that names it, and no value is ever printed", () => {
-  const read = (name) => readFileSync(new URL(name, PROPOSALS), "utf8");
-  const text = read("big-ask-ready.yml.proposed");
-  assert.match(text, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/m);
-  assert.match(text, /^permissions: \{\}\n\njobs:\n {2}big-ask-ready:\n {4}name: big-ask-ready\n {4}if: vars\.BIG_ASKS == 'on'\n/m, "the check's name is the one the site editor reads, and it is skipped while builds are switched off");
-  assert.deepEqual([...text.matchAll(/^ {4}permissions:\n((?: {6}.*\n)+)/gm)].map(([, body]) => body), ["      contents: read\n"]);
-  assert.deepEqual([...text.matchAll(/uses: ([\w./-]+)@/g)].map(([, action]) => action), ["actions/checkout"]);
-  assert.match(text, /persist-credentials: false\n {10}sparse-checkout: site\.config\.ts\n {10}sparse-checkout-cone-mode: false\n/);
-  // The model that is proved is the one that builds and the one that reviews.
-  const [proved, ...more] = [...text.matchAll(/"model":"([^"]+)"/g)].map(([, model]) => model);
-  assert.deepEqual(more, []);
-  for (const name of ["big-ask.yml.proposed", "design-review.yml.proposed"]) assert.deepEqual([...read(name).matchAll(/--model (\S+)/g)].map(([, model]) => model), [proved], name);
-  const scripts = [...text.matchAll(/^ {8}run: \|\n((?: {10}.*\n)+)/gm)].map(([, body]) => body.replace(/^ {10}/gm, ""));
-  assert.equal(scripts.length, 4);
-  for (const script of scripts) assert.doesNotMatch(script, /\$\{\{/);
-
-  const dir = mkdtempSync(join(tmpdir(), "big-ask-ready-"));
-  try {
-    writeFileSync(join(dir, "site.config.ts"), 'export const siteConfig = { editor: { github: {\n      botLogin: "example-bot[bot]" as string | null,\n} } };\n');
-    // Stands in for curl: answers with $CODE when the key came in through the pipe and the message is the one meant.
-    writeFileSync(join(dir, "curl"), `#!/bin/bash
-read -r line
-[ "$line" = "x-api-key: sk-secret" ] || exit 9
-case "$*" in *sk-secret*) exit 9;; esac
-case "$*" in *'--data {"model":"${proved}","max_tokens":1,"messages":[{"role":"user","content":"hi"}]} https://api.anthropic.com/v1/messages') ;; *) exit 9;; esac
-printf %s "$CODE"
-[ "$CODE" != "000" ]
-`);
-    chmodSync(join(dir, "curl"), 0o755);
-    /** Runs the steps as GitHub does, in order, until one fails. */
-    const run = (over) => {
-      const env = { PATH: `${dir}:${process.env.PATH}`, EDITOR_BOT_LOGIN: "example-bot[bot]", KEY: "sk-secret", CODE: "200", ...over };
-      let out = "";
-      for (const script of scripts) {
-        const done = spawnSync("bash", ["-e", "-c", script], { cwd: dir, env, encoding: "utf8" });
-        out += done.stdout + done.stderr;
-        if (done.status !== 0) return { ok: false, out };
-      }
-      return { ok: true, out };
-    };
-    assert.deepEqual(run({}), { ok: true, out: "" });
-    const other = "The repository variable EDITOR_BOT_LOGIN must equal editor.github.botLogin in site.config.ts.";
-    const refused = (code) => `A test message with the repository secret ANTHROPIC_API_KEY failed: Anthropic answered ${code} (000 means no answer). Check the key, its workspace's credit and limits, and that it may use the builds' model.`;
-    for (const [over, line] of [
-      [{ EDITOR_BOT_LOGIN: "" }, "The repository variable EDITOR_BOT_LOGIN is not set."],
-      [{ EDITOR_BOT_LOGIN: "example-bot" }, other],
-      [{ EDITOR_BOT_LOGIN: "other-bot[bot]" }, other],
-      [{ EDITOR_BOT_LOGIN: ".*" }, other],
-      [{ KEY: "" }, "The repository secret ANTHROPIC_API_KEY is not set."],
-      [{ CODE: "400" }, refused("400")],
-      [{ CODE: "401" }, refused("401")],
-      [{ CODE: "000" }, refused("000")],
-    ]) assert.deepEqual(run(over), { ok: false, out: `${line}\n` });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

@@ -10,7 +10,7 @@
 //
 // --changed-pages photographs only the pages whose own page file the change adds or edits, not every page its code could reach.
 // --tiles cuts each page into pictures one screen high, numbered from the top (after-phone-01.png, ...), so each can be read at its own
-// size. Both are for the design review of a build (docs/proposals/big-ask-files/design-review.yml.proposed).
+// size; the ones that show a section the change adds end in -new (after-phone-02-new.png). Both are for the design review of a build (docs/proposals/big-ask-files/design-review.yml.proposed).
 //
 // "After" is the site in --head-out (your build of this branch). "Before" is --base-out if you have one; otherwise the
 // script builds the base commit in a temporary git worktree (npm ci + npm run build, a minute or two) and removes it.
@@ -317,8 +317,16 @@ export function tilesOf(height, viewport) {
   return Array.from({ length: count }, (_, i) => ({ x: 0, y: i * viewport.height, width: viewport.width, height: Math.max(1, Math.min(viewport.height, height - i * viewport.height)) }));
 }
 
-/** The file name of a shot, or of its tile number `tile` (from 0). */
-export const shotName = (side, viewport, tile) => `${side}-${viewport}${tile === undefined ? "" : `-${String(tile + 1).padStart(2, "0")}`}.png`;
+/** The file name of a shot, or of its tile number `tile` (from 0), which may show a section the change adds. */
+export const shotName = (side, viewport, tile, isNew = false) => `${side}-${viewport}${tile === undefined ? "" : `-${String(tile + 1).padStart(2, "0")}`}${isNew ? "-new" : ""}.png`;
+
+/** The sections a change adds: the folders whose definition.ts is a new file. */
+export function newSections(files) {
+  return files.flatMap(({ status, path }) => (status === "A" && path.endsWith("/definition.ts") ? (BLOCK_FOLDER.exec(path)?.[1] ?? []) : []));
+}
+
+/** Whether a tile shows any of `places` ({ top, bottom }, in pixels from the top of the page). */
+export const showsAny = (tile, places) => places.some(({ top, bottom }) => bottom > top && top < tile.y + tile.height && bottom > tile.y);
 
 // ---- options and markdown (pure) --------------------------------------------------------------------------------
 
@@ -351,7 +359,7 @@ export function buildReportMarkdown({ scopeText, base, head, pages, viewports })
     lines.push("| | Before | After |", "| --- | --- | --- |");
     for (const v of viewports) {
       const tiles = (side) => page.tiles?.[`${side}-${v.name}`];
-      const cell = (side, present, missing) => (present && tiles(side) ? `${tiles(side)} picture(s), ${page.slug}/${shotName(side, v.name, 0)} on` : present ? `![${side}, ${v.name}](${page.slug}/${side}-${v.name}.png)` : missing);
+      const cell = (side, present, missing) => (present && tiles(side) ? `${tiles(side)} picture(s), ${page.slug}/${side}-${v.name}-01 on` : present ? `![${side}, ${v.name}](${page.slug}/${side}-${v.name}.png)` : missing);
       lines.push(`| ${v.name} (${v.width} × ${v.height}) | ${cell("before", page.before, "page not live before (new or restored), no before")} | ${cell("after", page.after, "page not live after (archived or deleted), no after")} |`);
     }
     lines.push("");
@@ -444,7 +452,7 @@ async function openBrowser() {
 }
 
 /** Screenshots every page on both sides at both widths. Sets a page's before/after to false when the page is not there. */
-async function takeScreenshots({ beforeDir, afterDir, pages, outDir, log, tiles }) {
+async function takeScreenshots({ beforeDir, afterDir, pages, outDir, log, tiles, added = [] }) {
   const servers = {};
   let browser;
   try {
@@ -474,7 +482,14 @@ async function takeScreenshots({ beforeDir, afterDir, pages, outDir, log, tiles 
             mkdirSync(join(outDir, page.slug), { recursive: true });
             if (tiles) {
               const strips = tilesOf(await tab.evaluate(() => document.documentElement.scrollHeight), viewport);
-              for (const [i, clip] of strips.entries()) await tab.screenshot({ path: join(outDir, page.slug, shotName(side, viewport.name, i)), fullPage: true, clip });
+              // By its contents, not its own box: a section's wrapper may have none.
+              const places = await tab.evaluate((types) => [...document.querySelectorAll("[data-block]")].filter((node) => types.includes(node.dataset.block)).map((node) => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                const { top, bottom } = range.getBoundingClientRect();
+                return { top: top + window.scrollY, bottom: bottom + window.scrollY };
+              }), side === "after" ? added : []);
+              for (const [i, clip] of strips.entries()) await tab.screenshot({ path: join(outDir, page.slug, shotName(side, viewport.name, i, showsAny(clip, places))), fullPage: true, clip });
               (page.tiles ??= {})[`${side}-${viewport.name}`] = strips.length;
             } else await tab.screenshot({ path: join(outDir, page.slug, shotName(side, viewport.name)), fullPage: true });
             log(`  ${side} ${viewport.name}: ${page.route}`);
@@ -553,7 +568,7 @@ export async function main({ argv, env = process.env, log = console.log }) {
   try {
     if (pages.length > 0) {
       base = options.baseOut ? { outDir: resolve(options.baseOut), cleanup() {} } : buildBaseSite(args.base, args.head, log);
-      await takeScreenshots({ beforeDir: base.outDir, afterDir: headDir, pages, outDir, log, tiles: options.tiles });
+      await takeScreenshots({ beforeDir: base.outDir, afterDir: headDir, pages, outDir, log, tiles: options.tiles, added: newSections(change.files) });
     }
   } catch (error) {
     log(`Change report could not finish: ${error.message}`);
