@@ -291,7 +291,7 @@ test.describe("the request screen from the ask line, with the ask box off, signe
     await expect(box).toHaveValue("Please add a gallery.");
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/request");
     await activate(page, view.getByRole("button", { name: "Send to a person", exact: true }), touch);
-    expect((await sent).postDataJSON()).toEqual({ words: "Please add a gallery.", page: "/", what: expect.any(String) });
+    expect((await sent).postDataJSON()).toEqual({ words: "Please add a gallery.", page: "/", what: expect.any(String), at: expect.stringMatching(/^\/blocks\//) });
     await expect(view.getByRole("status")).toContainText("Sent to Huston Logic. Grant replies within two business days.");
     await expect(box).toBeHidden();
     await expect(view.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(0);

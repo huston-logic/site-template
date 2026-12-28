@@ -9,12 +9,14 @@ import { jsonResponse } from "../../http.ts";
 import { log } from "../../env.ts";
 import { isObject } from "../json.ts";
 import { ownerKey } from "../owner-id.ts";
-import type { RequestNotify } from "../request-email.ts";
+import type { RequestEmail, RequestNotify } from "../request-email.ts";
 import type { Editor, Owner } from "../types.ts";
 
 export const REQUEST_DAILY_CAP = 5;
 export const REQUEST_WORDS_MAX = 1000;
 export const REQUEST_WHAT_MAX = 120;
+/** The tapped thing's own place, made by the editor's script: longer than this is cut, never refused. */
+export const REQUEST_AT_MAX = 160;
 /** The note box of an older page (build 10, B1): the screen no longer has one, and its words are still taken for one release. */
 export const REQUEST_NOTE_MAX = 500;
 /** How long the same words about the same thing are not sent a second time. */
@@ -49,13 +51,18 @@ export function cleanNote(value: unknown): string | false {
 /** The line that carries the note into a request, or nothing when there is none. */
 export const noteLine = (note: string): string => (note === "" ? "" : `\nOwner's note: ${note}`);
 
+/** The tapped thing's place (its pointer, or its place in the section) on one line; "" for none or anything that is not text. */
+export const cleanAt = (value: unknown): string => (typeof value === "string" ? value.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, REQUEST_AT_MAX) : "");
+/** The line that tells Huston Logic which one is meant, where two things on a page go by the same name; nothing when there is none. */
+export const placeLine = (at: string): string => (at === "" ? "" : `\nPlace: ${at}`);
+
 /**
- * What a repeat is judged by, kept only as a digest: the page and the thing tapped as the browser sent them, and the words trimmed and
+ * What a repeat is judged by, kept only as a digest: the page and the thing tapped (its name and its place) as the browser sent them, and the words trimmed and
  * lower-cased. "Please change this picture" about another picture is another request. An ask's held write-up is left out on purpose:
  * the first send takes it away, so a real second press never has it.
  */
 async function fingerprint(from: Request["from"], words: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([from.page, from.what, words.trim().toLowerCase()])));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([from.page, from.what, from.at, words.trim().toLowerCase()])));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -68,7 +75,7 @@ export interface Request {
   page: string;
   what: string;
   /** The page and the tapped thing exactly as the browser sent them, the same on every press: a repeat is judged by them and the words. */
-  from: { page: string; what: string };
+  from: { page: string; what: string; at: string };
   /** What the AI said was missing; "" when it was not asked. */
   missing: string;
 }
@@ -83,6 +90,16 @@ export interface SentAnswer {
 }
 
 export type SentRequest = ({ ok: true; repeat: boolean } & SentAnswer) | { ok: false; status: number; message: string };
+
+/** What the emails say besides the words, kept with the guard so a second press can finish the emailing. */
+type Mail = Pick<RequestEmail, "request" | "issueUrl" | "page" | "what" | "at" | "missing">;
+
+function heldMail(value: unknown): Mail | null {
+  if (!isObject(value) || !isObject(value.mail)) return null;
+  const { request, issueUrl, page, what, at, missing } = value.mail;
+  if (typeof request !== "number" || typeof issueUrl !== "string" || typeof page !== "string" || typeof what !== "string" || typeof at !== "string" || typeof missing !== "string") return null;
+  return { request, issueUrl, page, what, at, missing };
+}
 
 function heldAnswer(value: unknown, print: string): SentAnswer | null {
   if (!isObject(value) || value.print !== print || !isObject(value.answer)) return null;
@@ -101,10 +118,27 @@ export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner,
   const lastKey = `editrequest-last:${await ownerKey(owner.email)}`;
   const mailedKey = `editrequest-mailed:${await ownerKey(owner.email)}`;
   const print = await fingerprint(input.from, input.words);
-  const before = heldAnswer(await kv.get(lastKey, "json"), print);
+  // Once the request is recorded nothing may turn it into an error, so a write KV refuses is only logged.
+  const keep = (name: string, value: string): Promise<void> => kv.put(name, value, { expirationTtl: REQUEST_REPEAT_SECONDS }).catch(() => log("edit_request_repeat_unkept"));
+  /** Emails the request and marks it emailed. The emails' keys come from the issue's number, so doing it again never sends one twice. */
+  async function email(mail: Mail): Promise<boolean> {
+    if (!notify) return false;
+    let went = false;
+    try {
+      went = await notify({ ...mail, ownerEmail: owner.email, words: input.words });
+    } catch {
+      log("edit_request_email_failed");
+    }
+    if (went) await keep(mailedKey, print);
+    return went;
+  }
+  const last: unknown = await kv.get(lastKey, "json");
+  const before = heldAnswer(last, print);
   if (before) {
     log("edit_request_repeated");
-    const emailed = (await kv.get(mailedKey)) === print;
+    // With no mark, the first press was cut off before its email went, or the email failed: this press tries again.
+    const mail = heldMail(last);
+    const emailed = (await kv.get(mailedKey)) === print || (mail !== null && (await email(mail)));
     return { ok: true, repeat: true, ...before, emailed, message: sentLine(owner.email, emailed) };
   }
   const key = await keyFor(owner, now);
@@ -126,19 +160,10 @@ export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner,
   const data = isObject(sent.data) ? sent.data : {};
   const request = typeof data.request === "number" ? data.request : undefined;
   const answered = (emailed: boolean): SentAnswer => ({ message: sentLine(owner.email, emailed), email: owner.email, emailed, left: REQUEST_DAILY_CAP - used - 1, ...(request === undefined ? {} : { request }) });
-  // The request is recorded, so nothing from here on may turn it into an error, and a second press must find it before the emails are done.
-  const keep = (name: string, value: string): Promise<void> => kv.put(name, value, { expirationTtl: REQUEST_REPEAT_SECONDS }).catch(() => log("edit_request_repeat_unkept"));
-  await keep(lastKey, JSON.stringify({ print, answer: answered(false) }));
-  let emailed = false;
-  if (notify) {
-    try {
-      emailed = await notify({ request: request ?? 0, issueUrl: typeof data.url === "string" ? data.url : "", ownerEmail: owner.email, words: input.words, page: input.page, what: input.what, missing: input.missing });
-    } catch {
-      log("edit_request_email_failed");
-    }
-  }
-  if (emailed) await keep(mailedKey, print);
-  return { ok: true, repeat: false, ...answered(emailed) };
+  const mail: Mail = { request: request ?? 0, issueUrl: typeof data.url === "string" ? data.url : "", page: input.page, what: input.what, at: input.from.at, missing: input.missing };
+  // Before the emails: a second press must find it while they are still going.
+  await keep(lastKey, JSON.stringify({ print, answer: answered(false), mail }));
+  return { ok: true, repeat: false, ...answered(await email(mail)) };
 }
 
 /** `page` is the body's page after the route's same-site check (null when it failed). */
@@ -148,12 +173,13 @@ export async function postRequest(body: Record<string, unknown>, page: string | 
   if (words.length < 1 || words.length > REQUEST_WORDS_MAX) return no(400, `Write between 1 and ${REQUEST_WORDS_MAX.toLocaleString("en-US")} characters.`);
   if (page === null) return no(400, "That page isn't one of this site's.");
   if (what === null || what.length > REQUEST_WHAT_MAX) return no(400, `What you tapped can be at most ${REQUEST_WHAT_MAX} characters.`);
+  const at = cleanAt(body.at);
   const note = cleanNote(body.note);
   if (note === false) return no(400, `Your note can be at most ${REQUEST_NOTE_MAX} characters.`);
 
   // KV has no atomic increment, so two sends in the same instant can both pass the last place: the cap is best-effort, and the
   // per-owner rate limit in front of every /owner route bounds what that can cost (a few extra issues).
-  const sent = await sendRequest(editor, kv, owner, now, { words: `${words}${noteLine(note)}`, text: `${words}\nPage: ${page}\nTapped: ${what === "" ? "(nothing named)" : what}${noteLine(note)}`, laneReason: LANE_REASON, page, what, from: { page, what }, missing: "" }, notify);
+  const sent = await sendRequest(editor, kv, owner, now, { words: `${words}${noteLine(note)}`, text: `${words}\nPage: ${page}\nTapped: ${what === "" ? "(nothing named)" : what}${placeLine(at)}${noteLine(note)}`, laneReason: LANE_REASON, page, what, from: { page, what, at }, missing: "" }, notify);
   if (!sent.ok) return no(sent.status, sent.message, sent.status === 429 ? { left: 0 } : {});
   const { message, email, emailed, left } = sent;
   return jsonResponse(200, { ok: true, message, email, emailed, left });

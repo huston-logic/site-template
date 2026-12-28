@@ -106,7 +106,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       sendView(sh.ctx || lineCtx(), "", words, sendAsked);
     }
     function sendAsked(words) {
-      return api("POST", "/owner/edit/ask/send", { words: words, page: pagePath, what: sh.ctx ? whatOf(sh.ctx) : "" });
+      return api("POST", "/owner/edit/ask/send", { words: words, page: pagePath, what: sh.ctx ? whatOf(sh.ctx) : "", at: sh.ctx ? atOf(sh.ctx) : "" });
     }
     var sayUp = false;
     var buildShort = false;
