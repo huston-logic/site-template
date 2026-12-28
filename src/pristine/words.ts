@@ -69,7 +69,7 @@ function asWritten(text: string, names: readonly string[]): string {
   return out;
 }
 
-/** Lower case, then a capital on the first letter of the text and of each sentence, "I" and the names in `keep`. Placeholders keep their own letters. */
+/** Lower case, then a capital on the first letter of the text, of each line and of each sentence, "I" and the names in `keep`. Placeholders keep their own letters. */
 function sentenceCase(text: string, keep: readonly string[]): string {
   const kept = new RegExp(`${PLACEHOLDER.source}|${ADDRESS.source}`, "g");
   const held = text.match(kept) ?? [];
@@ -78,7 +78,7 @@ function sentenceCase(text: string, keep: readonly string[]): string {
     .replace(kept, HELD)
     .toLowerCase()
     // A letter after a digit belongs to the number ("1st", "24 hour"). The dot that ends "i.e." or "a.m." does not end a sentence.
-    .replace(/(^|(?<!\.\p{L})[.!?](?:\*\*|\*|==)? )([^\p{L}\p{N}\uE000]*)(\p{L})/gu, (_, start: string, between: string, letter: string) => start + between + letter.toUpperCase())
+    .replace(/(^|(?<!\.\p{L})[.!?](?:\*\*|\*|==)? )([^\p{L}\p{N}\uE000]*)(\p{L})/gmu, (_, start: string, between: string, letter: string) => start + between + letter.toUpperCase())
     .replace(LONE_I, "I");
   return asWritten(cased, keep).replace(/\uE000/g, () => held[next++] ?? "");
 }

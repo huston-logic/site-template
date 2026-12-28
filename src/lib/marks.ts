@@ -39,12 +39,13 @@ export function safeAddress(href: string): boolean {
 }
 
 // Each pattern's source. A placeholder is always read, so it wins over a link; `**` is read as it always was, except that it no
-// longer swallows a link. A single star or `==` needs words right inside it, and a star between two digits is a sum, not a mark.
+// longer swallows a link. A single star or `==` needs words right inside it, and a star between two digits is a sum, not a mark. A star
+// right after a word and right before a comma or full stop is a footnote's ("Free quote*, free visit*"), so it opens nothing.
 const MARK_PLACEHOLDER = String.raw`\[\[[^\]\n]+\]\]`;
 const MARK_PATTERNS: Record<"bold" | "link" | "italic" | "accent", string> = {
   bold: String.raw`\*\*(?:(?!\]\()[^*\n])+\*\*`,
   link: String.raw`\[(?!\[)(?:[^\[\]\n]|\[(?!\[)[^\[\]\n]*\])+\]\((?:[^\s()]|\([^\s()]*\))+\)`,
-  italic: String.raw`(?<!\*)(?!(?<=\d)\*\d)\*(?![\s*])(?:(?!\[\[|\]\()[^*\n])+?(?<![\s*])(?!(?<=\d)\*\d)\*(?!\*)`,
+  italic: String.raw`(?<!\*)(?!(?<=\d)\*\d)(?!(?<=[^\s*])\*[,.;:!?)])\*(?![\s*])(?:(?!\[\[|\]\()[^*\n])+?(?<![\s*])(?!(?<=\d)\*\d)\*(?!\*)`,
   accent: String.raw`(?<!=)==(?![\s=])(?:(?!\[\[|\]\()[^=\n])+?(?<![\s=])==(?!=)`,
 };
 

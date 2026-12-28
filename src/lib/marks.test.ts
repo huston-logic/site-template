@@ -44,6 +44,12 @@ describe("the inline marks", () => {
     assert.deepEqual(all("5*x*2"), [text("5"), { kind: "italic", value: "x" }, text("2")]);
   });
 
+  it("a footnote's star after a word and before a comma or full stop opens nothing", () => {
+    for (const plain of ["Free quote*, free visit*", "$20*, see note*", "Free quote*. Free visit*", "(terms*) apply*"]) assert.deepEqual(all(plain), [text(plain)], plain);
+    assert.deepEqual(all("Free quote*, *free* visit"), [text("Free quote*, "), { kind: "italic", value: "free" }, text(" visit")]);
+    assert.deepEqual(markProblems("Free quote*, free visit*", ["bold"], () => null), []);
+  });
+
   it("keeps placeholders, which win over a link", () => {
     assert.deepEqual(all("a [[Name]] b"), [text("a "), { kind: "placeholder", value: "[[Name]]" }, text(" b")]);
     assert.deepEqual(all("[[Name]](/about)"), [{ kind: "placeholder", value: "[[Name]]" }, text("(/about)")]);
