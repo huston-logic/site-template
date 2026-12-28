@@ -201,7 +201,7 @@ const putBack: Recipe = async (player) => {
     if (await player.tap("layout remove-doc", item, () => player.editor.itemSave(player.owner, { action: "remove-doc", item }))) gone.push(item);
   }
   await player.publish();
-  for (const item of gone) await player.tap("item put back", item, () => player.editor.itemSave(player.owner, { action: "restore-doc", item }));
+  for (const item of gone) await player.tap("item put back", item, () => player.editor.itemSave(player.owner, { action: "restore-doc", item, consent: true }));
 };
 
 /** The same words put in two places, then changed in both at once. */

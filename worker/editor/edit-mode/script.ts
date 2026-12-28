@@ -5076,13 +5076,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
         }
         todo.push({ r: r, v: v });
       }
-      if (todo.length === 0) { closeSheet({}); return; }
+      if (todo.length === 0) { if (one && one.stay) one.done(); else closeSheet({}); return; }
       save.setAttribute("aria-disabled", "true");
       var next = function () {
         var t = todo.shift();
         if (!t) return refresh().then(function () {
           save.removeAttribute("aria-disabled");
-          closeSheet({ noFocus: true });
+          if (!one || !one.stay) closeSheet({ noFocus: true });
           if (one) one.done();
           else toBar();
           announce(CHANGED);

@@ -69,15 +69,31 @@ export function newMenuEntry(label: unknown, current: readonly (MenuEntry & { pa
   return { ok: true, entry: { label: name, order: current.reduce((top, entry) => Math.max(top, entry.order), 0) + 10, places: ["header", "footer"] } };
 }
 
-/** The new places of two pages when one moves past its neighbour: the nearest page that shows in one of the same menus. */
-export function swapOrder(current: readonly (MenuEntry & { path: string })[], path: string, direction: "earlier" | "later"): { ok: true; orders: [string, number][] } | { ok: false; problem: string } {
+/** Whether more pages show at the top of the site than fit. */
+export const headerIsOver = (entries: readonly MenuEntry[]): boolean => entries.filter((entry) => entry.places.includes("header")).length > MAX_HEADER_LINKS;
+
+/**
+ * The new places when a page moves past its neighbour, the nearest page that shows in one of the same menus. Only the moved page gets a new
+ * number where there is room between the neighbour and the page after it, because one publish changes few pages; `home`, its number on
+ * the site, is used again where it fits, so moving a page back leaves no change. With no room the two change numbers.
+ */
+export function moveOrder(current: readonly (MenuEntry & { path: string })[], path: string, direction: "earlier" | "later", home?: number): { ok: true; orders: [string, number][] } | { ok: false; problem: string } {
   const at = current.findIndex((entry) => entry.path === path);
   if (at === -1) return { ok: false, problem: MENU_WORDS.out };
   const me = current[at];
   const step = direction === "earlier" ? -1 : 1;
-  let next = at + step;
-  while (next >= 0 && next < current.length && !current[next].places.some((place) => me.places.includes(place))) next += step;
+  const nextFrom = (from: number): number => {
+    let next = from + step;
+    while (next >= 0 && next < current.length && !current[next].places.some((place) => me.places.includes(place))) next += step;
+    return next;
+  };
+  const next = nextFrom(at);
   const other = current[next];
   if (!other) return { ok: false, problem: direction === "earlier" ? MENU_WORDS.first : MENU_WORDS.last };
+  const beyond = current[nextFrom(next)]?.order;
+  const fits = (order: number): boolean => (order - other.order) * step > 0 && (beyond === undefined || (beyond - order) * step > 0);
+  if (home !== undefined && fits(home)) return { ok: true, orders: [[path, home]] };
+  const between = beyond === undefined ? other.order + 10 * step : Math.floor((other.order + beyond) / 2);
+  if (fits(between)) return { ok: true, orders: [[path, between]] };
   return { ok: true, orders: other.order === me.order ? [[path, other.order + step]] : [[path, other.order], [other.path, me.order]] };
 }

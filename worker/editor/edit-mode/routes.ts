@@ -194,7 +194,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       // The post screen's Save (build 12, 7.4): a post's title, summary, photo and body, all or none, as one step of history.
       if (body.pointer === "/body" && isObject(body.post)) return answer(await editor.editSavePost(owner, { page: body.page, title: body.post.title, description: body.post.description, image: body.post.image, body: body.value }));
       if (body.targets !== undefined) return answer(await editor.editSaveGroup(owner, { targets: body.targets, value: body.value, was: body.was }));
-      return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value, ...("end" in body ? { end: body.end } : {}), consent: body.consent, ...(body.endsOn === undefined ? {} : { endsOn: body.endsOn }), ...(body.spot === undefined ? {} : { spot: body.spot }) }));
+      return answer(await editor.editSave(owner, { page: body.page, pointer: body.pointer, value: body.value, ...("end" in body ? { end: body.end } : {}), consent: body.consent, ...(body.endsOn === undefined ? {} : { endsOn: body.endsOn }), ...(body.spot === undefined ? {} : { spot: body.spot }), ...(body.label === undefined ? {} : { label: body.label }) }));
     case "closure":
       // A day off or different hours, and the announcement when asked, as one step (build 12, 6.3). `announce: true` uses the standard words.
       return answer(await editor.saveClosure(owner, { entry: body.entry, announce: body.announce === true ? {} : isObject(body.announce) ? { text: body.announce.text } : null, replaces: body.replaces, until: body.until }));

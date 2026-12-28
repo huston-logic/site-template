@@ -80,11 +80,66 @@ test("a PDF added in the demo can be where a button goes, kept in the tab", asyn
   await press(sheet(page, "Files").getByRole("button", { name: "Add a photo or file" }), touch);
   await chooseFile(page, await chooser, { name: "Price list.pdf", mimeType: "application/pdf", buffer: PDF });
   await expect(sheet(page, "Files").getByText("Price list.pdf").first()).toBeVisible();
-  await activate(page, sheet(page, "Files").getByRole("button", { name: "Close", exact: true }), touch);
-  await activate(page, block(page, "steps").locator('[data-hl-f="/buttons/0/action/label"]'), touch);
-  await activate(page, page.getByRole("button", { name: /^Where it goes: / }), touch);
-  await activate(page, sheet(page, "Change where it goes").getByRole("button", { name: "One of your files", exact: true }), touch);
+  // Back goes to where the button goes, with the new file in the list.
+  await activate(page, sheet(page, "Files").getByRole("button", { name: "Back", exact: true }), touch);
   await activate(page, sheet(page, "One of your files").getByRole("button", { name: "Price list.pdf", exact: true }), touch);
   await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("1 change", { exact: true })).toBeAttached();
+  expectNoWrites(seen);
+});
+
+test("a new button's words are still there after a file is added for it", async ({ page, browserName }, testInfo) => {
+  test.slow();
+  const touch = isTouch(testInfo);
+  await openTryDemo(page, browserName, ["faq"]);
+  const seen = watch(page);
+  const more = await openMore(page, block(page, "faq").locator('[data-hl-f="/heading"]'), touch);
+  await activate(page, more.getByRole("button", { name: "Add a button", exact: true }), touch);
+  await sheet(page, "New button").getByRole("textbox", { name: "What the button says" }).fill("See our price list");
+  await activate(page, sheet(page, "New button").getByRole("button", { name: "Where it goes", exact: true }), touch);
+  await activate(page, sheet(page, "Where it goes").getByRole("button", { name: "One of your files", exact: true }), touch);
+  await activate(page, sheet(page, "One of your files").getByRole("button", { name: "Add a file", exact: true }), touch);
+  const chooser = page.waitForEvent("filechooser");
+  await press(sheet(page, "Files").getByRole("button", { name: "Add a photo or file" }), touch);
+  await chooseFile(page, await chooser, { name: "Price list.pdf", mimeType: "application/pdf", buffer: PDF });
+  await expect(sheet(page, "Files").getByText("Price list.pdf").first()).toBeVisible();
+  await activate(page, sheet(page, "Files").getByRole("button", { name: "Back", exact: true }), touch);
+  await activate(page, sheet(page, "One of your files").getByRole("button", { name: "Price list.pdf", exact: true }), touch);
+  await expect(sheet(page, "New button").getByRole("textbox", { name: "What the button says" })).toHaveValue("See our price list");
+  await activate(page, sheet(page, "New button").getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(page.getByRole("button", { name: "New button, not published: See our price list" })).toBeVisible();
+  // Its words and its place changed in one Save are one step to undo.
+  await activate(page, page.getByRole("button", { name: "New button, not published: See our price list" }), touch);
+  await sheet(page, "This button").getByRole("textbox", { name: "What the button says" }).fill("Call the shop");
+  await activate(page, sheet(page, "This button").getByRole("button", { name: /^Where it goes/ }), touch);
+  await activate(page, sheet(page, "Change where it goes").getByRole("button", { name: "The demo", exact: true }), touch);
+  await activate(page, sheet(page, "This button").getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(page.getByRole("button", { name: "New button, not published: Call the shop" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await activate(page, page.getByRole("button", { name: /^Undo/ }), touch);
+  await activate(page, page.getByRole("button", { name: "New button, not published: See our price list" }), touch);
+  await expect(sheet(page, "This button").getByRole("button", { name: "Where it goes: The file Price list.pdf", exact: true })).toBeVisible();
+  expectNoWrites(seen);
+});
+
+test("a page this tab put in the demo's menu can be renamed there, and its changes are named as the editor names them", async ({ page, browserName }, testInfo) => {
+  test.skip(SITE.fixedMenu, "this site's menu is code");
+  const touch = isTouch(testInfo);
+  await openTryDemo(page, browserName, ["faq"]);
+  const seen = watch(page);
+  const more = await openMore(page, block(page, "faq").locator('[data-hl-f="/heading"]'), touch);
+  await activate(page, more.getByRole("button", { name: "Switch page", exact: true }), touch);
+  await activate(page, sheet(page, "Switch page").getByRole("button", { name: "Your menu", exact: true }), touch);
+  const menu = sheet(page, "Your menu");
+  await activate(page, menu.getByRole("switch", { name: "In the menu: Try demo", exact: true }), touch);
+  await activate(page, menu.getByRole("button", { name: "Change its name: Try demo", exact: true }), touch);
+  await sheet(page, "Name in the menu").getByRole("textbox").fill("Try me");
+  await activate(page, sheet(page, "Name in the menu").getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(menu.getByRole("heading", { name: "Try me", exact: true })).toBeVisible();
+  await activate(page, menu.getByRole("button", { name: "Move earlier: Try me", exact: true }), touch);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /^Undo/ })).toHaveAccessibleName(/the order of your menu/);
+  await activate(page, page.getByRole("region", { name: "Edit mode demo" }).getByRole("button", { name: /^2 changes/ }), touch);
+  await expect(sheet(page, "Your changes").getByText("The order of your menu", { exact: true })).toBeVisible();
+  await expect(sheet(page, "Your changes").getByText("Put in the menu: Try me", { exact: true })).toBeVisible();
   expectNoWrites(seen);
 });

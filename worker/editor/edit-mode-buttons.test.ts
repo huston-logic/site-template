@@ -2,6 +2,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { resetAccessKeyCache } from "./access.ts";
+import { registry } from "../../src/blocks/definitions.ts";
+import { tryItPage } from "../../src/edit-mode/try-it-pages.ts";
+import { listSpecs } from "./edit-mode/lists.ts";
 import type { EditReviewData, EditStateData, LayoutSaveData } from "./edit-mode/drafts.ts";
 import { seedSite } from "./test-support.ts";
 import { makeUploadsEditor, OWNER, pdfBytes, type UploadsEditor } from "./uploads-test-support.ts";
@@ -192,4 +195,157 @@ test("a PDF from the owner's files is linked, and its file goes to the site with
   const href = (file.blocks[2].content.action as { href: string }).href;
   assert.match(href, /^\/files\/price-list-[a-z0-9]+\.pdf$/);
   assert.ok(Object.keys(t.github.filesOn("main")).includes(`public${href}`), href);
+});
+
+// ---- What the review of build 13 found ----
+
+const heads = ["Arctic", "Alpha", "Bravo", "Charlie", "Delta", "Echo"];
+const slugOf = (name: string) => name.toLowerCase();
+const menuFile = (name: string, order: number | null, places: string[] = ["header", "footer"], blocks: unknown[] = [{ type: "hero", content: { title: name } }]) =>
+  page({ path: `/${slugOf(name)}`, title: `${name} page`, description: `The ${name} page says a fair amount about itself, so this description is long enough.`, status: "live", ...(order === null ? {} : { menu: { label: name, order, places } }), blocks });
+/** A site whose top menu is exactly these pages, 10 apart: every page of the seed keeps its file and loses its entry. */
+function menuSite(names: string[], more: Record<string, string> = {}): UploadsEditor {
+  const seeded = make().github.filesOn("main");
+  const bare = Object.fromEntries(Object.entries(seeded).filter(([path]) => /^src\/content\/pages\/.*\.json$/.test(path)).map(([path, text]) => {
+    const file = JSON.parse(text) as Record<string, unknown>;
+    delete file.menu;
+    return [path, page(file)];
+  }));
+  return make({ ...bare, ...Object.fromEntries(names.map((name, at) => [`src/content/pages/${slugOf(name)}.json`, menuFile(name, (at + 1) * 10)])), ...more });
+}
+const inMenu = async (t: UploadsEditor) => (await state(t)).menuPages?.filter((entry) => entry.inMenu).map((entry) => entry.name) ?? [];
+const menu = (t: UploadsEditor, name: string, pointer: string, value: unknown) => t.editor.editSave(owner, { page: `/${slugOf(name)}`, pointer, value });
+const FULL = "The top of the site has room for 6 pages. Take one out of the menu first.";
+
+test("every section that says it takes a row of buttons has one, in the editor and in the demo", () => {
+  const rows = registry.filter((definition) => definition.buttons === "row");
+  assert.ok(rows.length > 15);
+  for (const definition of rows) {
+    assert.ok(listSpecs(definition).some((spec) => spec.pointer === "/buttons"), `${definition.type} in the editor`);
+    const shown = tryItPage({ path: "/x", title: "x", description: "x", status: "live", blocks: [{ type: definition.type, content: { ...(definition.example as object), buttons: undefined } }] }, registry, { contactPath: "/contact", catalogPath: null });
+    assert.ok(shown?.lists?.some((list) => list.pointer === "/buttons" && list.row), `${definition.type} in the demo`);
+    if (definition.collection !== undefined) assert.deepEqual(listSpecs(definition).map((spec) => spec.pointer), ["/buttons"], `${definition.type}: only its buttons are a list of the page's own`);
+  }
+});
+
+test("a section that lists people takes a button, publishes it and gives it up again", async () => {
+  const t = make({ "src/content/collections/team/sam-reyes.json": page({ name: "Sam Reyes", role: "Baker", status: "live", order: 1 }), "src/content/pages/help.json": helpFile().replace('"type": "faq"', '"type": "team"').replace(/"items": \[[^\]]*\]/, '"intro": "The people here."') });
+  assert.equal(rowOf(await state(t), 1)?.canAdd, true);
+  ok(await addButton(t, 1, button("/help", "Meet everyone")));
+  assert.deepEqual((await publish(t)).blocks[1].content.buttons, [button("/help", "Meet everyone")]);
+  ok(await layout(t, { action: "remove-item", block: 1, list: "/buttons", index: 0 }));
+  assert.deepEqual((await publish(t)).blocks[1].content.buttons, []);
+});
+
+test("a section the site leaves out today is no spot to pick, and a link already made to it can stay", async () => {
+  const file = (endsOn: string) => page({ ...JSON.parse(helpFile()), blocks: [{ type: "hero", content: { title: "Help" } }, { type: "offer", anchor: "spring-sale", content: { heading: "Spring sale", endsOn } }, { type: "team", anchor: "people", content: { heading: "Who we are" } }, { type: "closing-cta", content: { heading: "Ready?", action: { label: "Get in touch", href: "/help#spring-sale" } } }] });
+  const gone = Object.fromEntries(Object.entries(make().github.filesOn("main")).filter(([path]) => path.startsWith("src/content/collections/team/")).map(([path, text]) => [path, text.replace('"live"', '"archived"')]));
+  const spots = async (t: UploadsEditor) => (await state(t)).linkTo?.spots.filter((spot) => spot.page === "/help").map((spot) => spot.heading);
+  const t = make({ ...gone, "src/content/pages/help.json": file("2020-03-01") });
+  assert.deepEqual(await spots(t), ["Ready?"]);
+  assert.deepEqual(said(await addButton(t, 3, { action: { label: "See the sale", spot: { page: "/help", block: 1 } } })), ["That spot isn't on that page any more."]);
+  // The link that is there already stops nothing else from being saved.
+  ok(await save(t, "/blocks/3/content/heading", "Ready when you are?"));
+  // A new last day brings the section back, and the spot with it.
+  ok(await save(t, "/blocks/1/content/endsOn", "2099-03-01"));
+  assert.deepEqual(await spots(t), ["Spring sale", "Ready when you are?"]);
+  assert.deepEqual(await spots(make({ ...gone, "src/content/pages/help.json": file("2099-03-01"), "src/content/collections/team/sam-reyes.json": page({ name: "Sam Reyes", role: "Baker", status: "live", order: 1 }) })), ["Spring sale", "Who we are", "Ready?"]);
+});
+
+test("the last of six pages goes to the front of the menu in one draft, and back leaves no change", async () => {
+  const t = menuSite(heads);
+  assert.deepEqual(await inMenu(t), heads);
+  for (let n = 0; n < 5; n++) ok(await menu(t, "Echo", "/menu/order", "earlier"));
+  assert.deepEqual(await inMenu(t), ["Echo", ...heads.slice(0, 5)]);
+  assert.deepEqual((await state(t)).draft.edits.map((edit) => edit.page), ["/echo"]);
+  for (let n = 0; n < 5; n++) ok(await menu(t, "Echo", "/menu/order", "later"));
+  assert.deepEqual(await inMenu(t), heads);
+  assert.equal((await state(t)).draft.count, 0);
+  ok(await menu(t, "Bravo", "/menu/order", "later"));
+  assert.deepEqual(await inMenu(t), ["Arctic", "Alpha", "Charlie", "Bravo", "Delta", "Echo"]);
+});
+
+test("pages with no room between them change numbers, as before", async () => {
+  const t = menuSite([], { "src/content/pages/alpha.json": menuFile("Alpha", 1), "src/content/pages/bravo.json": menuFile("Bravo", 2), "src/content/pages/charlie.json": menuFile("Charlie", 3) });
+  ok(await menu(t, "Charlie", "/menu/order", "earlier"));
+  assert.deepEqual(await inMenu(t), ["Alpha", "Charlie", "Bravo"]);
+  ok(await menu(t, "Charlie", "/menu/order", "earlier"));
+  assert.deepEqual(await inMenu(t), ["Charlie", "Alpha", "Bravo"]);
+});
+
+test("a page taken back into a full menu is refused in plain words, and the draft still saves", async () => {
+  const t = menuSite(heads, { "src/content/pages/foxtrot.json": menuFile("Foxtrot", null) });
+  ok(await menu(t, "Alpha", "/menu", null));
+  ok(await menu(t, "Foxtrot", "/menu", { label: "Foxtrot" }));
+  const before = (await state(t)).draft.edits;
+  const refused = await t.editor.editRevert(owner, { page: "/alpha", pointer: "/menu" });
+  assert.deepEqual([refused.isError, refused.text], [true, FULL]);
+  assert.deepEqual((await state(t)).draft.edits, before);
+  ok(await save(t, "/title", "Help and answers"));
+  // With room again it comes back.
+  ok(await menu(t, "Foxtrot", "/menu", null));
+  ok(await t.editor.editRevert(owner, { page: "/alpha", pointer: "/menu" }));
+  assert.deepEqual(await inMenu(t), heads);
+});
+
+test("a page that shows only in the footer goes back in the menu while the top is full", async () => {
+  const t = menuSite(heads, { "src/content/pages/foxtrot.json": menuFile("Foxtrot", 90, ["footer"]) });
+  ok(await menu(t, "Foxtrot", "/menu", null));
+  ok(await menu(t, "Foxtrot", "/menu", { label: "Foxtrot" }));
+  assert.equal((await state(t)).draft.count, 0);
+  // One that shows at the top still needs room there.
+  ok(await menu(t, "Alpha", "/menu", null));
+  const golf = menuSite(heads, { "src/content/pages/golf.json": menuFile("Golf", null) });
+  assert.deepEqual(said(await menu(golf, "Golf", "/menu", { label: "Golf" })), [FULL]);
+});
+
+test("the example a kind ships with is never offered as taken out, nor put back", async () => {
+  const person = (name: string) => page({ name, role: "Baker", status: "archived", order: 1 });
+  const t = make({ "src/content/collections/team/example.json": person("Pat Example"), "src/content/collections/team/sam-reyes.json": person("Sam Reyes"), "src/content/pages/help.json": page({ ...JSON.parse(helpFile()), blocks: [{ type: "hero", content: { title: "Help" } }, { type: "team", content: { heading: "Who we are" } }] }) });
+  assert.deepEqual((await state(t)).collections?.find((entry) => entry.kind === "team")?.takenOut, [{ key: "team/sam-reyes", name: "Sam Reyes" }]);
+  assert.deepEqual(said(await t.editor.itemSave(owner, { action: "restore-doc", item: "team/example" })), ["That team member isn't taken out."]);
+});
+
+test("a review taken out in an earlier publish goes back only with the owner's tick", async () => {
+  const review = page({ quote: "They fixed the oven the same day and were kind about it.", name: "Jo Marsh", status: "archived", order: 1 });
+  const t = make({ "src/content/collections/testimonials/jo-marsh.json": review }, { reviews: true });
+  assert.deepEqual(said(await t.editor.itemSave(owner, { action: "restore-doc", item: "testimonials/jo-marsh" })), ["Tick the box to say these are a real customer's words."]);
+  assert.equal((await state(t)).draft.count, 0);
+  ok(await t.editor.itemSave(owner, { action: "restore-doc", item: "testimonials/jo-marsh", consent: true }));
+  assert.equal((await state(t)).draft.count, 1);
+});
+
+test("a new button's words and place saved together are one change: one Undo, or nothing at all", async () => {
+  const t = make();
+  ok(await addButton(t, 1, button("/help")));
+  const now = async () => {
+    const added = rowOf(await state(t), 1)?.added[0];
+    return [added?.fields[0].value, added?.href];
+  };
+  const href = "/blocks/1/content/buttons/@1/action/href";
+  assert.deepEqual(said(await save(t, href, null, { label: "Read them all", spot: { page: "/help", block: 9 } })), ["That spot isn't on that page any more."]);
+  assert.deepEqual(await now(), ["See the answers", "/help"], "a refused place keeps the old words");
+  assert.deepEqual(said(await save(t, href, "https://example.org/x", { label: " " })), ["This line can't be empty."]);
+  assert.deepEqual(await now(), ["See the answers", "/help"], "refused words keep the old place");
+  ok(await save(t, href, null, { label: "Read them all", spot: { page: "/help", block: 1 } }));
+  assert.deepEqual(await now(), ["Read them all", "/help#questions-we-hear"]);
+  assert.equal((await state(t)).history?.undo, "button on Help");
+  await t.editor.editHistory(owner, "undo");
+  assert.deepEqual(await now(), ["See the answers", "/help"]);
+  assert.deepEqual(said(await save(t, "/blocks/2/content/action/href", "/help", { label: "Hello" })), ["Say which button to change."]);
+});
+
+test("a spot whose address is still going live waits for it, in words that say so", async () => {
+  const t = make();
+  ok(await save(t, "/blocks/2/content/action/href", null, { spot: { page: "/help", block: 1 } }));
+  const review = (await t.editor.editReview(owner)).data as EditReviewData;
+  const published = await t.editor.publish(review.proposal, "test", owner);
+  await t.editor.editPublished(owner, review.proposal, (published.data as { change: number }).change);
+  const link = () => save(t, "/blocks/2/content/action/href", null, { spot: { page: "/help", block: 1 } });
+  ok(await save(t, "/blocks/2/content/action/href", "https://example.org/x"));
+  assert.deepEqual(said(await link()), ["Wait until your last publish is live, then send the link to that spot."]);
+  t.github.merge(t.github.pulls.length);
+  t.assets.commit = t.github.pulls[t.github.pulls.length - 1]?.mergeCommitSha ?? null;
+  await state(t);
+  ok(await link());
 });
