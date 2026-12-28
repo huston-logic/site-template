@@ -2515,7 +2515,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       out.outcome = "nothing";
       out.ok = true;
       out.left = [{ what: typeof a.reason === "string" && a.reason ? a.reason : "That is more than the demo's AI does", kind: "person" }];
-      out.note = "On your own site, the AI does this too.";
     } else if (a.outcome === "used-up" || a.outcome === "visitor-used-up") {
       out.outcome = "no-credits";
     } else if (a.outcome === "done") {

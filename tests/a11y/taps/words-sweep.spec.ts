@@ -270,7 +270,7 @@ for (const door of DOORS) {
     // Nothing typed, then something a tap cannot do: whatever the line says, the rules hold.
     await say(page, "");
     found.push(...quickProblems("Quick changes, nothing typed", await look(page)));
-    await say(page, "add a section about our team");
+    await say(page, "let people book online");
     if (door.asks) {
       const person = page.locator("dialog[open]").getByRole("button", { name: PEOPLE, exact: true });
       await expect(person).toHaveCount(1);
@@ -288,7 +288,7 @@ for (const door of DOORS) {
       expect(now.buttons).toContain(PEOPLE);
       // The one that is there takes along what was typed.
       await page.locator("dialog[open]").getByRole("button", { name: PEOPLE, exact: true }).tap();
-      await expect(sheet(page, PEOPLE).getByLabel("What do you need? Say it in your own words.")).toHaveValue("add a section about our team");
+      await expect(sheet(page, PEOPLE).getByLabel("What do you need? Say it in your own words.")).toHaveValue("let people book online");
       found.push(...problems("the request", await look(page)));
       await sheet(page, PEOPLE).getByRole("button", { name: "Back", exact: true }).tap();
       await expect(sheet(page, QUICK)).toBeVisible();
@@ -304,7 +304,7 @@ test("the Ask screen, before and after asking, has at most one way to a person, 
   await openAsk(page, headline(page), true);
   const see = async (where: string): Promise<string[]> => problems(where, await look(page));
   const found = await see("Ask");
-  await say(page, "add a section about our team");
+  await say(page, "let people book online");
   await expect(page.locator("dialog[open]").getByRole("button", { name: PEOPLE, exact: true })).toHaveCount(1);
   found.push(...(await see("Ask, asked")));
   await say(page, "");
