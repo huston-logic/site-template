@@ -3,7 +3,8 @@
 import { dayAfter } from "../../src/settings/special-hours.ts";
 import { DEFAULT_UPLOADS } from "../config.ts";
 import { resetAccessKeyCache } from "./access.ts";
-import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
+import { refusalOf } from "./anthropic-rules.ts";
+import { DEFAULT_ASK_SETTINGS, type AskModel } from "./edit-mode/ask/contract.ts";
 import type { BigBuildRunner, MockRunner } from "./edit-mode/ask/big-build.ts";
 import { createAsk } from "./edit-mode/ask/service.ts";
 import { FakeGitHub } from "./fake-github.ts";
@@ -212,7 +213,8 @@ function buttonCall(body: unknown, ask: string): readonly [string, unknown] {
   return callOf.button({ section: Number(named?.section ?? 1), words: demo ? "See the demo" : "Get in touch", goes_to: demo ? "demo" : "/contact" });
 }
 
-const forced = (body: unknown, name: string): boolean => isRecord(body) && isRecord(body.tool_choice) && body.tool_choice.name === name;
+/** Whether a request offers this one tool: not every model lets a request name it as the choice. */
+const onlyTool = (body: unknown, name: string): boolean => isRecord(body) && Array.isArray(body.tools) && body.tools.length === 1 && (body.tools[0] as { name?: unknown }).name === name;
 export const tagOf = (body: unknown, tag: string): unknown => JSON.parse(new RegExp(`<${tag}>(.*?)</${tag}>`, "s").exec(userMessageOf(body))?.[1] ?? "null");
 
 /** The fake answer to a describe call (build 12): one sentence for each photo, by its place. */
@@ -239,8 +241,8 @@ function tidyReply(body: unknown): Response {
 export function scripted(body: unknown): Response {
   if (suggestTools(body)) return suggestionReply(body);
   if (planTools(body)) return planReply(body);
-  if (forced(body, "describe_photos")) return describeReply(body);
-  if (forced(body, "write_post")) return tidyReply(body);
+  if (onlyTool(body, "describe_photos")) return describeReply(body);
+  if (onlyTool(body, "write_post")) return tidyReply(body);
   const ask = askTextOf(body).toLowerCase();
   // The demo's own ask keeps its small set of tools (worker/try-it/ask.ts).
   const demo = isRecord(body) && Array.isArray(body.tools) && body.tools.length === 3;
@@ -289,8 +291,8 @@ export function scripted(body: unknown): Response {
 type Replier = (body: unknown) => Response | Promise<Response>;
 
 export interface RigOptions {
-  /** Turns the ask box on with a fake AI and these credits (defaults 100 a month, 30 a day). */
-  ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
+  /** Turns the ask box on with a fake AI, these credits (defaults 100 a month, 30 a day) and these models. The fake refuses what the real API refuses (anthropic-rules.ts). */
+  ai?: { monthlyCredits?: number; dailyCredits?: number; model?: AskModel; planModel?: AskModel; bigAsks?: { perMonth: number; selfServe?: boolean } };
   /** Wires a scripted mock big build runner (only with `ai.bigAsks.perMonth` above 0); the rig exposes it as `big`. A function makes another runner, such as the real one, from the rig's own editor. */
   bigRunner?: MockRunner | ((made: UploadsEditor) => BigBuildRunner);
   /** This site's own settings that change what the editor may do (site.config.ts); the browser specs pass them so the rig is the site's editor. Default: both off. */
@@ -334,7 +336,7 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
   resetAccessKeyCache();
   const files = Object.fromEntries(Object.entries(seedFiles()).filter(([path]) => !path.startsWith("src/content/pages/") && !(options.bare === true && path.startsWith("src/content/collections/"))));
   const ai = options.ai;
-  const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}), ...(ai?.bigAsks ? { bigAsks: { perMonth: ai.bigAsks.perMonth, selfServe: ai.bigAsks.selfServe === true } } : {}) };
+  const ask = { ...DEFAULT_ASK_SETTINGS, enabled: ai !== undefined, ...(ai?.monthlyCredits !== undefined ? { monthlyCredits: ai.monthlyCredits } : {}), ...(ai?.dailyCredits !== undefined ? { dailyCredits: ai.dailyCredits } : {}), ...(ai?.model ? { model: ai.model } : {}), ...(ai?.planModel ? { planModel: ai.planModel } : {}), ...(ai?.bigAsks ? { bigAsks: { perMonth: ai.bigAsks.perMonth, selfServe: ai.bigAsks.selfServe === true } } : {}) };
   const t = makeUploadsEditor({
     github: new FakeGitHub({ ...files, ...pages }),
     ...(options.timedAuto === true ? { timedAuto: true } : {}),
@@ -352,6 +354,8 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     const body: unknown = JSON.parse(String(init?.body ?? "null"));
     requests.push(body);
     apiKeys.push(new Headers(init?.headers).get("x-api-key"));
+    const refused = refusalOf(body);
+    if (refused) return refused;
     const next = queue.shift();
     return next ? next(body) : scripted(body);
   }) as typeof fetch;

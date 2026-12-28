@@ -5,6 +5,8 @@ import type { BodyPart } from "../../../../src/blocks/schema.ts";
 /** The models a site may choose (`editor.editMode.ai.model`). */
 export const ASK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"] as const;
 export type AskModel = (typeof ASK_MODELS)[number];
+/** The models that take a request forcing a tool (`tool_choice` "any" or "tool"). Every other one answers it with a 400, so a model not listed here is asked in words instead (provider.ts). */
+export const FORCED_TOOL_MODELS: readonly string[] = ["claude-haiku-5-5"];
 
 /** `editor.editMode.ai` in site.config.ts. */
 export interface AskSettings {

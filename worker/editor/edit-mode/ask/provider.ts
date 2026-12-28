@@ -1,7 +1,7 @@
 // The one call to the AI (design A3): a plain `fetch` to the Messages API, no SDK. No tool results go back and nothing loops, so
 // one ask is one billed request, however many tool calls its reply holds. The key, the request body and every word in it are never logged.
 import { isObject } from "../../json.ts";
-import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_TOOLS, type AskModel } from "./contract.ts";
+import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_TOOLS, FORCED_TOOL_MODELS, type AskModel } from "./contract.ts";
 import type { TokenCounts } from "./meter.ts";
 import { thrownReason } from "../../fail-reason.ts";
 
@@ -15,13 +15,13 @@ export interface ProviderInput {
   tools: unknown[];
   /** The reply may hold several tool calls, read in order (an owner's ask and its plan). Otherwise it holds exactly one. */
   several?: boolean;
-  /** The reply must be tool calls (the plan). */
+  /** The reply must be tool calls (the plan). Forced where the model takes that; see `askBody`. */
   mustCall?: boolean;
   /** Pictures sent after the text: base64 WebP. */
   images?: string[];
   /** The most the answer may write; the plan call needs more than an ask. */
   maxTokens?: number;
-  /** Makes this tool the only answer. */
+  /** Makes this tool the only answer, forced in the same way. */
   forceTool?: string;
   /** How long to wait for the answer; a small ask's `ASK_LIMITS.timeoutMs` when absent. */
   timeoutMs?: number;
@@ -80,16 +80,24 @@ export function demoTools(fieldIds: string[]): unknown[] {
   ];
 }
 
-/** The request body: no sampling parameters and no thinking setting (the API version refuses the first, and the model's default is fine). */
+/**
+ * The request body, right for its model. A call that must be answered with a tool forces it only where the model takes that
+ * (`FORCED_TOOL_MODELS`); on any other the message ends by saying so in words, and an answer in words is still one that cannot be used.
+ * No sampling parameters and no thinking setting (the API version refuses the first, and the model's default is fine). What the API refuses is
+ * written down in anthropic-rules.ts, and the tests hold every request to it.
+ */
 export function askBody(input: Omit<ProviderInput, "apiKey" | "fetch" | "timeoutMs">): Record<string, unknown> {
-  const content = input.images && input.images.length > 0 ? [{ type: "text", text: input.user }, ...input.images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/webp", data } }))] : input.user;
-  const one = input.several === true ? {} : { disable_parallel_tool_use: true };
+  const forced = input.forceTool ? { type: "tool", name: input.forceTool } : input.mustCall === true ? { type: "any" } : null;
+  const takes = FORCED_TOOL_MODELS.includes(input.model);
+  const inWords = input.forceTool ? `Answer only by calling the tool ${input.forceTool}, once, and write no text.` : "Answer only with calls to your tools, and write no text.";
+  const text = forced === null || takes ? input.user : `${input.user}\n${inWords}`;
+  const content = input.images && input.images.length > 0 ? [{ type: "text", text }, ...input.images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/webp", data } }))] : text;
   return {
     model: input.model,
     max_tokens: input.maxTokens ?? ASK_LIMITS.maxOutputTokens,
     system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
     tools: input.tools,
-    tool_choice: input.forceTool ? { type: "tool", name: input.forceTool, ...one } : { type: input.mustCall === true ? "any" : "auto", ...one },
+    tool_choice: { ...(forced !== null && takes ? forced : { type: "auto" }), ...(input.several === true ? {} : { disable_parallel_tool_use: true }) },
     output_config: { effort: "low" },
     messages: [{ role: "user", content }],
   };

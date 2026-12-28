@@ -13,6 +13,7 @@ import { DEFAULT_UPLOADS } from "../config.ts";
 import type { EditorEnv } from "../env.ts";
 import { createFakeImages } from "../uploads/fake-images.ts";
 import { createFakeR2 } from "../uploads/fake-r2.ts";
+import { refusalOf } from "./anthropic-rules.ts";
 import { DEFAULT_ASK_SETTINGS } from "./edit-mode/ask/contract.ts";
 import type { AskService } from "./edit-mode/ask/service.ts";
 import { accessToken, RIG_AUD, RIG_SITE, RIG_TEAM, rigAccessJwk, scripted } from "./edit-mode-rig.ts";
@@ -540,7 +541,8 @@ export class World {
       }
       if (url.host === "api.anthropic.com") {
         this.counter.fetched(url.host, "messages");
-        return scripted(JSON.parse(text) as unknown);
+        const body: unknown = JSON.parse(text);
+        return refusalOf(body) ?? scripted(body);
       }
       if (url.host === RIG_TEAM) {
         this.counter.fetched("cloudflare access", "certs");

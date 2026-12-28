@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { buildWorkerConfig, type WorkerSiteConfig } from "./config.ts";
 import { createWorker } from "./contact.ts";
 import type { ContactEnv } from "./env.ts";
+import { refusalOf } from "./editor/anthropic-rules.ts";
 import { demoSystem } from "./editor/edit-mode/ask/prompt.ts";
 import { ASK_LIMITS } from "./editor/edit-mode/ask/contract.ts";
 import { TRY_IT_LIMITS, type TryItAskAnswer, type TryItAskStatus, type TryItPage } from "./editor/edit-mode/try-it/contract.ts";
@@ -112,7 +113,7 @@ function worker(tryIt = ON, withMeter = true) {
     tryIt: {
       fetch: (async (url: string, init: RequestInit) => {
         aiCalls.push({ url, body: String(init.body) });
-        return aiReply();
+        return refusalOf(JSON.parse(String(init.body))) ?? aiReply();
       }) as unknown as typeof fetch,
       verifyTurnstile: async (_secret, token) => {
         turnstileCalls.push(token);
