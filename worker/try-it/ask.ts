@@ -25,6 +25,7 @@ import {
   type TryItOutcome,
   type TryItPage,
 } from "../editor/edit-mode/try-it/contract.ts";
+import { STRAY_LINK, strayLinks } from "../editor/edit-mode/ask/given-links.ts";
 import { markProblems, visibleLength } from "../../src/lib/marks.ts";
 import { jsonResponse } from "../http.ts";
 import { readBody } from "../read-body.ts";
@@ -532,7 +533,9 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
     const { changes } = parsed;
     const pageFields = new Map<string, TryItField>();
     for (const block of page.blocks) for (const field of block.fields) pageFields.set(fullPointer(block.index, field), field);
-    const problems = [...parsed.problems, ...problemsOf(changes, pageFields)];
+    const stray = strayLinks({ words: prompt.fields.flatMap((field) => (typeof field.current === "string" ? [field.current] : [])), said: `${body.earlier?.ask ?? ""}\n${body.ask}`, facts: body.context.facts });
+    const linked = changes.some(({ field, text: words }) => field.kind === "text" && stray(words) !== null) ? [STRAY_LINK] : [];
+    const problems = [...parsed.problems, ...problemsOf(changes, pageFields), ...linked];
     if (problems.length > 0) return reply(200, "refused", WORDS.refused, { status, problems });
     return reply(200, "done", WORDS.done, { status, changes: changes.map(({ field, text: words }) => ({ pointer: field.pointer, text: words })) });
   } catch {

@@ -52,6 +52,7 @@ import { createMeter, monthStamp, type Taken } from "./meter.ts";
 import { RequestKv } from "./request-kv.ts";
 import { buildPlanContext, buildPlanPrompt, filesBlock, planTools, readPlan, runPlan } from "./plan.ts";
 import { buildPrompt, type AskField, type PageSection } from "./prompt.ts";
+import { STRAY_LINK, strayLinks } from "./given-links.ts";
 import { callAsk, type ProviderInput, type ProviderResult } from "./provider.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
@@ -267,6 +268,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const catalogIds = await editor.catalogAskContext(owner);
     const catalog = !catalogIds.isError && catalogIds.data ? catalogIds.data : undefined;
     const files = data.uploads === null || data.uploads === undefined ? null : filesBlock({ pages: [], draftEdits: [], uploads: data.uploads });
+    const context = await editor.aiContext(owner);
     const prompt = buildPrompt({
       hours: { today: today() },
       sizes: { files },
@@ -278,7 +280,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       block: body.block,
       ...(body.tapped !== undefined ? { tapped: body.tapped } : {}),
       voice: await voiceGuide(),
-      context: await editor.aiContext(owner),
+      context,
       ...(structure ? { structure: { sections: structure.sections.map(({ number, type, title }) => ({ number, type, title })), choices: structure.choices } } : {}),
       ...(earlier ? { earlier } : {}),
     });
@@ -314,7 +316,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         log("ask_unusable");
         return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
       }
-      return await outcome(owner, key, body, earlier, prompt.fields, result, structure, data, catalog);
+      return await outcome(owner, key, body, earlier, prompt.fields, result, structure, data, catalog, context.facts);
     } catch {
       if (!answered) await meter.refund(taken.charged);
       log("ask_failed");
@@ -515,6 +517,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     structure: Structure | null,
     data: EditStateData,
     catalog: AskCatalog | undefined,
+    facts: Record<string, unknown> | null,
   ): Promise<{ status: number; body: AskAnswer }> {
     const unusable = async () => {
       log("ask_unusable");
@@ -543,6 +546,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (result.name !== ASK_TOOLS.change) return unusable();
     const changes = parseChanges(result.input, new Map(fields.map((field) => [field.id, field])));
     if (changes === null) return unusable();
+    const stray = strayLinks({ words: fields.flatMap((field) => (typeof field.current === "string" ? [field.current] : [])), said: earlier ? `${earlier.ask}\n${body.ask}` : body.ask, facts });
+    if (changes.some(({ field, text }) => field.kind === "text" && stray(text) !== null)) return reply(200, { ok: false, outcome: "refused", message: "That change can't be made as asked, so nothing changed.", problems: [STRAY_LINK] });
     const items = changes.map(({ field, text }) => ({
       pointer: field.pointer,
       value: field.kind === "image" ? (isObject(field.current) ? { ...field.current, alt: text } : null) : text,
@@ -851,7 +856,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
           sent.push(id);
         }
       }
-      const prompt = buildPlanPrompt({ ask: asked, understood, ctx, voice: await voiceGuide(), files: filesBlock(outline.data), reach, context: await editor.aiContext(owner), photoIds: sent });
+      const context = await editor.aiContext(owner);
+      const prompt = buildPlanPrompt({ ask: asked, understood, ctx, voice: await voiceGuide(), files: filesBlock(outline.data), reach, context, photoIds: sent });
       const result = await callAsk({ apiKey: askKey(deps.env), model: settings.planModel, system: prompt.system, user: prompt.user, fieldIds: [], tools: planTools(ctx), forceTool: PLAN_TOOL, maxTokens: ASK_LIMITS.maxPlanOutputTokens, timeoutMs: ASK_LIMITS.planTimeoutMs, images, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await giveBack();
@@ -861,7 +867,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         return reply(502, { ok: false, outcome: "unavailable", message: `${UNAVAILABLE_BUILD}${retry}` });
       }
       await meter.addUsage(settings.planModel, result.usage);
-      const plan = result.kind === "tool" && result.name === PLAN_TOOL ? readPlan(result.input, ctx) : null;
+      const plan = result.kind === "tool" && result.name === PLAN_TOOL ? readPlan(result.input, ctx, { said: asked, facts: context.facts }) : null;
       if (plan === null) {
         await failed(true);
         log("plan_unusable");

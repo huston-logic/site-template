@@ -102,6 +102,11 @@ test("quiet words warn of nothing", () => {
 
 const fixOf = (text: string, keep: string[] = []): string | undefined => wordsWarnings(text, "Headline", keep).find((warning) => warning.id === "caps")?.fix?.value;
 
+test("each line of a long text, a list's too, starts with a capital", () => {
+  assert.equal(fixOf("- FREE QUOTES\n- FAST WORK\n\nCALL TODAY"), "- Free quotes\n- Fast work\n\nCall today");
+  assert.equal(fixOf("OPEN DAILY.\n**COME IN** TODAY"), "Open daily.\n**Come in** today");
+});
+
 test("the fix keeps I as I, and leaves i.e. alone", () => {
   const table: [string, string][] = [
     ["WHAT I DO AND HOW I HELP", "What I do and how I help"],

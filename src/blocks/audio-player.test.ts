@@ -44,5 +44,6 @@ test("dates and initials", () => {
   assert.equal(initials("Ada Lovelace"), "AL");
   assert.equal(initials("Mary Ann Smith"), "MS");
   assert.equal(initials("[[Team member name]]"), "TN");
+  assert.equal(initials("**Ada** Lovelace"), "AL");
   assert.equal(initials("Cher"), "C");
 });

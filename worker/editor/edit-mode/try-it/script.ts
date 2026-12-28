@@ -1452,7 +1452,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryLower(text) { return text.charAt(0).toLowerCase() + text.slice(1); }
   function tryUpper(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
   function tryQuote(v) {
-    var one = String(v).replace(/\s+/g, " ").trim();
+    var one = HLMarks.plainText(String(v)).replace(/\s+/g, " ").trim();
     return one.length > 50 ? one.slice(0, 49).replace(/\s+$/, "") + "…" : one;
   }
   function tryWhere(target) {
@@ -1507,7 +1507,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var old = photo ? e.before.alt : e.before;
     if (typeof old !== "string" || old === (photo ? e.value.alt : e.value)) return undefined;
     if (tryIsDay(e, old) || HLWords.isEnding(String(e.label))) return HLWhen.whenWords(old, tryToday());
-    var one = old.replace(/\s+/g, " ").trim();
+    var one = HLMarks.plainText(old).replace(/\s+/g, " ").trim();
     return one === "" ? undefined : one.length > 120 ? one.slice(0, 119).trimEnd() + "…" : one;
   }
   function tryRows() {
@@ -1630,7 +1630,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var was = JSON.parse(before);
     var edit = function (ptr) { var k = tryEditKey(ptr, page); return T.edits[k] || (was.edits && was.edits[k]) || null; };
     if (name === "draft" && Array.isArray(b.targets)) {
-      var cutEvery = function (t) { var one = String(t).replace(/\s+/g, " ").trim(); return one.length > 24 ? one.slice(0, 23).trimEnd() + "\u2026" : one; };
+      var cutEvery = function (t) { var one = HLMarks.plainText(String(t)).replace(/\s+/g, " ").trim(); return one.length > 24 ? one.slice(0, 23).trimEnd() + "\u2026" : one; };
       return "everywhere: " + cutEvery(b.was) + " \u2192 " + cutEvery(b.value);
     }
     if (name === "catalog/save" && typeof b.ask === "string" && b.ask) return HLSteps.askStepLabel(changes, res && res.label ? res.label : "prices");

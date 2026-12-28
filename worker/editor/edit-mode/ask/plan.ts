@@ -12,6 +12,7 @@ import { aThing, changeName } from "../../../../src/edit-mode/owner-words.ts";
 import { ITEM_ADD } from "../../../../src/edit-mode/item-forms.ts";
 import { ASK_LIMITS, PLAN_DOC_KINDS, type AskTarget, PLAN_STEPS, PLAN_TOOL, type PlanStepName } from "./contract.ts";
 import { AGENCY_NAME } from "../../words.ts";
+import { STRAY_LINK_STEP, strayLinks, type GivenLinks } from "./given-links.ts";
 import { CONTEXT_RULE, MARKS_RULE, contextParts, safe, voiceBlock, type AskContext } from "./prompt.ts";
 
 export interface PlanField {
@@ -266,7 +267,7 @@ const int = (value: unknown): number | null => (typeof value === "number" && Num
 const oneLine = (text: string, max: number): string => text.replace(/\s+/g, " ").trim().slice(0, max);
 
 /** Reads make_plan's input; null when it is not the tool's shape or has more steps than the cap. A step that cannot be read is left out and named. */
-export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
+export function readPlan(input: unknown, ctx: PlanContext, given: Omit<GivenLinks, "words"> = { said: "" }): ReadPlan | null {
   if (!isObject(input) || Object.keys(input).sort().join(",") !== "left_out,steps" || !Array.isArray(input.steps) || !Array.isArray(input.left_out)) return null;
   if (input.steps.length > ASK_LIMITS.maxPlanSteps) return null;
   const notDone = input.left_out.filter((item): item is string => typeof item === "string").map((item) => oneLine(item, 200)).filter((item) => item !== "").slice(0, 8);
@@ -274,6 +275,7 @@ export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
   const pages = new Set<string>();
   let newPages = 0;
   let tooMany = 0;
+  const stray = strayLinks({ ...given, words: [...ctx.fields.values()].flatMap((field) => (typeof field.current === "string" ? [field.current] : [])) });
   for (const raw of input.steps) {
     if (!isObject(raw) || Object.keys(raw).some((key) => !KEYS.has(key)) || typeof raw.action !== "string" || !(PLAN_STEPS as readonly string[]).includes(raw.action)) {
       notDone.push("a step I did not understand");
@@ -300,6 +302,7 @@ export function readPlan(input: unknown, ctx: PlanContext): ReadPlan | null {
       case "change_text": {
         const text = typeof raw.text === "string" ? raw.text.trim() : null;
         if (!field || field.page !== page || text === null) notDone.push(`a change to words on ${where} that I could not find`);
+        else if (field.kind === "text" && stray(text) !== null) notDone.push(`${field.name} on ${where} (${STRAY_LINK_STEP})`);
         else steps.push({ action, page: field.page, field, text });
         break;
       }

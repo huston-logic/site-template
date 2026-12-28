@@ -684,7 +684,8 @@ function checkString(data: Record<string, unknown>, key: string, min: number, ma
 
 export type SeoEntry = { file: string; title: unknown; description: unknown };
 
-const seoKey = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+/** Compared as they are published: without marks (metadata.ts). */
+const seoKey = (text: string) => plainText(text).trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
  * Titles and descriptions that repeat one from `earlier` or from an earlier entry in `entries`. The problem lands on the

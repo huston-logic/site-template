@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { resolveFacts, speakerFor } from "../../src/handoff/facts.ts";
+import { plainText } from "../../src/lib/marks.ts";
 
 const PLACEHOLDER = /\[\[[^\]]*\]\]/;
 const readJson = (file, fallback = null) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : fallback);
@@ -20,7 +21,7 @@ export function pageName(file) {
 export function homeHeadline(home) {
   const blocks = Array.isArray(home?.blocks) ? home.blocks : [];
   for (const block of blocks) {
-    const title = clean(block?.content?.title);
+    const title = plainText(clean(block?.content?.title)).trim();
     if (title !== "") return title;
   }
   return "";

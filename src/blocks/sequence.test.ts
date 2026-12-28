@@ -65,6 +65,8 @@ describe("the sections a page is built from", () => {
   it("marks a section whose heading a section above it already has, as a screen reader hears them", () => {
     const heading = (words: unknown, more: Partial<BlockInstance> = {}) => block("faq", { content: { heading: words }, ...more });
     assert.deepEqual(repeats([block("hero", { content: { title: "Our work" } }), heading("What we do"), heading("our  **Work**"), heading("What we do")]), [false, false, true, true]);
+    // An accent, like bold, is no part of a name: two regions with one name fail the page scan, and with it the owner's publish.
+    assert.deepEqual(repeats([heading("What ==we== do"), heading("What we do"), heading("==What we do==")]), [false, true, true]);
     assert.deepEqual(repeats([heading("What we do", { hidden: true }), heading("What we do")]), [false], "a hidden one is not on the page");
     assert.deepEqual(repeats([block("faq", { content: {} }), block("faq", { content: {} })]), [false, false], "no heading, no name to repeat");
     assert.deepEqual(repeats([heading({ line1: "Two", line2: "parts" }), heading("Two parts")]), [false, true]);

@@ -498,6 +498,18 @@ describe("what the AI can answer", () => {
     assert.equal((await ask(GOOD)).answer.outcome, "unusable");
   });
 
+  test("a link to an address the visitor never gave is refused, and one from the ask is kept", async () => {
+    const page: TryItPage = JSON.parse(JSON.stringify(PAGE));
+    Object.assign(page.blocks[0].fields[0], { max: 200, format: ["bold", "italic", "link"] });
+    aiReply = () => changeText(["f1", "Follow me on [Instagram](https://www.instagram.com/guess)"]);
+    const guessed = await ask({ ...GOOD, ask: "Link Instagram to my page" }, {}, env({ ASSETS: assets(page) }));
+    assert.equal(guessed.answer.outcome, "refused");
+    assert.match(guessed.answer.problems?.join(" ") ?? "", /^The assistant linked to an address you didn't give\./);
+    storage.clear();
+    const given = await ask({ ...GOOD, ask: "Link Instagram to instagram.com/guess" }, {}, env({ ASSETS: assets(page) }));
+    assert.equal(given.answer.outcome, "done");
+  });
+
   test("only the aimed block's fields are offered", async () => {
     aiReply = () => changeText(["f1", "A photo of the front window"]);
     const { answer } = await ask({ ...GOOD, block: 2 });

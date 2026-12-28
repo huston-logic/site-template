@@ -1,5 +1,6 @@
 // Edit mode's draft history (build 9, F1): the steps behind Undo and Redo, and the shape of one row in the change list (F2).
 // A step is the draft as it was before the change (a snapshot), so no change needs reverse code of its own. Pure: no I/O.
+import { plainText } from "../../../src/lib/marks.ts";
 import { isObject } from "../json.ts";
 
 export const HISTORY_CAP = 40;
@@ -100,10 +101,10 @@ export function nextLabels(top: HistoryTop | undefined): HistoryLabels {
 export const lowerFirst = (text: string): string => (text.length > 1 && text[1] === text[1].toUpperCase() && text[1] !== text[1].toLowerCase() ? text : text.charAt(0).toLowerCase() + text.slice(1));
 export const upperFirst = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** A short quote of a value for a label: words cut at 50 characters; "" when there are none. */
+/** A short quote of a value for a label: the words a visitor reads, without their marks, cut at 50 characters; "" when there are none. */
 export function quote(value: unknown): string {
   if (typeof value !== "string") return "";
-  const one = value.replace(/\s+/g, " ").trim();
+  const one = plainText(value).replace(/\s+/g, " ").trim();
   return one.length > 50 ? `${one.slice(0, 49).trimEnd()}…` : one;
 }
 
@@ -133,12 +134,12 @@ export interface ChangeRow {
 
 const WAS_MAX = 120;
 
-/** The old words of a change from `before` to `value`: a text's, or a photo's description when only that changed. Undefined when no words changed. */
+/** The old words, as a visitor read them, of a change from `before` to `value`: a text's, or a photo's description when only that changed. Undefined when no words changed. */
 export function wasWords(before: unknown, value: unknown): string | undefined {
   const photo = isObject(before) && isObject(value) && before.src === value.src;
   const [old, now] = photo ? [before.alt, value.alt] : [before, value];
   if (typeof old !== "string" || old === now) return undefined;
-  const one = old.replace(/\s+/g, " ").trim();
+  const one = plainText(old).replace(/\s+/g, " ").trim();
   if (one === "") return undefined;
   return one.length > WAS_MAX ? `${one.slice(0, WAS_MAX - 1).trimEnd()}\u2026` : one;
 }

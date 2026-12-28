@@ -1096,9 +1096,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "dialog.card .ed{font-size:16px;min-height:4.5rem;padding:8px;border:1px solid " + C.edge + ";border-radius:12px;color:" + C.ink + ";background:" + C.white + ";overflow-wrap:anywhere;outline:none}",
       "dialog.card .ed:focus-visible{outline:3px solid " + A + ";outline-offset:3px}",
       "dialog.card .acts button,.tb button{white-space:nowrap}",
-      ".fmt{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px}",
+      /* Format's marks stay on one line, whatever the screen: closer together on a phone, and swiped sideways where they still do not fit. The room around them is for the focus ring, which a box that scrolls would cut. */
+      ".fmt{flex:1 0 100%;min-width:0;box-sizing:border-box;display:flex;gap:8px}",
+      ".fmt,.selrow{overflow-x:auto;overscroll-behavior-x:contain}",
+      ".fmt{padding:6px;margin:-6px;flex-basis:calc(100% + 12px)}",
+      ".fmt button,.selrow button{flex:none;white-space:nowrap}",
+      "@media (max-width:480px){.fmt{gap:6px}.fmt button{flex:1 0 auto;padding-inline:4px}}",
+      "@media (max-width:359px){.fmt{gap:3px}.fmt button{min-width:40px;font-size:.875rem;padding-inline:2px}}",
       ".fmt[hidden],.selrow[hidden]{display:none}",
-      ".selrow{position:absolute;width:max-content;max-width:calc(100vw - 16px);box-sizing:border-box;z-index:2147483000;display:flex;flex-wrap:wrap;gap:8px;padding:8px;background:" + C.white + ";border:2px solid " + A + ";border-radius:16px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(31,27,45,.25)}",
+      ".selrow{position:absolute;width:max-content;max-width:calc(100vw - 16px);box-sizing:border-box;z-index:2147483000;display:flex;gap:8px;padding:8px;background:" + C.white + ";border:2px solid " + A + ";border-radius:16px;font:16px/1.4 system-ui,sans-serif;box-shadow:0 2px 10px rgba(31,27,45,.25)}",
       ".fmt button[aria-pressed=true],.selrow button[aria-pressed=true]{box-shadow:inset 0 0 0 2px " + A + ";font-weight:700}",
       "dialog.card .ed p,dialog.card .ed ul{margin:0}",
       "dialog.card .ed.hl-rich>*+*{margin-top:.75em}",
@@ -1685,7 +1691,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (read > room(slot)) return TOO_LONG;
     if (!blank && read < field.min) return "Use at least " + plural(field.min, "character") + ".";
     if (session && session.tick && !session.tick.checked) return CONSENT_OFF;
-    return "";
+    return session ? fmLeak(wordsNode()) : "";
   }
   function finishEdit(save, next) {
     if (!session || session.saving) return;

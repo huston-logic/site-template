@@ -35,6 +35,9 @@ describe("buildCatalogData", () => {
   test("production data (visible items only) leaves out a draft and an archived piece's exact prices and slugs", () => {
     const data = buildCatalogData({ items: [piece("live-ring", "live"), piece("draft-ring", "draft"), piece("archived-ring", "archived")].filter((item) => item.status === "live"), settings, pricing, pagePath: "/shop" });
     assert.deepEqual(Object.keys(data.pricing.exact), ["live-ring"]);
+    const bold = piece("live-ring", "live");
+    const named = buildCatalogData({ items: [{ ...bold, data: { ...bold.data, name: "**Oval** ring" } }], settings, pricing, pagePath: "/shop" });
+    assert.equal(named.items["live-ring"]?.name, "Oval ring", "a quote's email names the piece without its marks");
     const text = JSON.stringify(data);
     assert.deepEqual(Object.keys(data.pricing.amounts ?? {}), ["live-ring"]);
     for (const hidden of ["draft-ring", "archived-ring", "3100", "4100", "604", "704"]) assert.ok(!text.includes(hidden), hidden);
