@@ -155,8 +155,8 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const dlg = sheet(page, "Ask");
     await activate(page, tile(await openAt(page, card(page, piece.slug), touch), "Ask"), touch);
-    await expect(dlg.getByRole("group", { name: "Try a sample:" }).getByRole("button", { name: asked, exact: true })).toBeVisible();
-    await activate(page, dlg.getByRole("button", { name: asked, exact: true }), touch);
+    await expect(dlg.getByRole("group", { name: "Try a sample:" }).getByRole("button", { name: new RegExp("^" + asked + " ?Sample$") })).toBeVisible();
+    await activate(page, dlg.getByRole("button", { name: new RegExp("^" + asked + " ?Sample$") }), touch);
 
     const say = sheet(page, "Sample answer");
     await expect(say.getByText("Here is what I think you want:")).toBeVisible();
