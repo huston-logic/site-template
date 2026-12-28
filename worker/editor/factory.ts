@@ -1,4 +1,5 @@
 import { registry } from "../../src/blocks/definitions.ts";
+import type { AnyBlockDefinition } from "../../src/blocks/schema.ts";
 import { thanks } from "../../src/content/contact.ts";
 import { thanksPageLinks } from "../../src/lib/thanks-links.ts";
 import type { WorkerConfig } from "../config.ts";
@@ -108,7 +109,7 @@ export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, d
 }
 
 /** Wires the editor from the config and the bindings. The caller has already checked `missingBindings`; a gap throws. */
-export function buildEditor(config: WorkerConfig, env: EditorEnv, deps: { fetch?: typeof fetch; now?: () => Date } = {}): Editor {
+export function buildEditor(config: WorkerConfig, env: EditorEnv, deps: { fetch?: typeof fetch; now?: () => Date; registry?: readonly AnyBlockDefinition[] } = {}): Editor {
   const { editor } = config;
   if (!env.EDITOR_KV || !env.ASSETS || !env.GITHUB_APP_PRIVATE_KEY) throw new Error("The editor's bindings are missing.");
   const githubClient = githubOf(config, env, deps);
@@ -126,7 +127,7 @@ export function buildEditor(config: WorkerConfig, env: EditorEnv, deps: { fetch?
     github: githubClient,
     kv: env.EDITOR_KV,
     assets: env.ASSETS,
-    registry,
+    registry: deps.registry ?? registry,
     thanksLinks: thanksPageLinks(thanks),
     formSettings: config.forms,
     timedAuto: comesDownOnItsOwn(config, env),

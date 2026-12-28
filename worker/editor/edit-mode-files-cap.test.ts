@@ -219,13 +219,16 @@ test("an accepted add and a refused one each write each KV key at most once", as
 });
 
 test("a publish of a full draft fits the call budget", async () => {
-  const scenario = scenarios.find((entry) => entry.name === "POST /owner/edit/publish (12 new photos, the most a draft holds)");
-  assert.ok(scenario);
-  const w = new World(scenario.world);
-  const prepared = await scenario.prep?.(w);
-  assert.ok(scenario.ok(await scenario.run(w, prepared)));
-  const blobs = w.counter.external.filter((call) => call.op === "POST create blob").length;
-  assert.equal(blobs, 12);
-  const fixed = w.counter.externalTotal - blobs;
-  assert.ok(fixed + NEW_FILES_PER_PUBLISH <= BUDGET, `a publish now makes ${fixed} calls besides its files: lower NEW_FILES_PER_PUBLISH to ${BUDGET - fixed}`);
+  // 12 photos, and 6 that bring a phone copy each: 12 files either way.
+  for (const what of ["12 new photos, the most a draft holds", "6 new photos with a phone copy each, the most a draft holds"]) {
+    const scenario = scenarios.find((entry) => entry.name === `POST /owner/edit/publish (${what})`);
+    assert.ok(scenario);
+    const w = new World(scenario.world);
+    const prepared = await scenario.prep?.(w);
+    assert.ok(scenario.ok(await scenario.run(w, prepared)));
+    const blobs = w.counter.external.filter((call) => call.op === "POST create blob").length;
+    assert.equal(blobs, 12, what);
+    const fixed = w.counter.externalTotal - blobs;
+    assert.ok(fixed + NEW_FILES_PER_PUBLISH <= BUDGET, `a publish now makes ${fixed} calls besides its files: lower NEW_FILES_PER_PUBLISH to ${BUDGET - fixed}`);
+  }
 });

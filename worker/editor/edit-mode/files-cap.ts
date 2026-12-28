@@ -1,7 +1,10 @@
 // How many new uploaded files one draft may hold. A publish makes one GitHub call for every binary file it commits (`createCommit`
 // in github.ts: one blob each) on top of about 13 fixed calls, and no editor request may make more than 25 (`BUDGET` in
 // call-budget-support.ts), so 12 files is the most one publish can carry. edit-mode-files-cap.test.ts fails if the fixed part grows.
+import type { AnyBlockDefinition, Field } from "../../../src/blocks/schema.ts";
 import { isObject } from "../json.ts";
+import { applyOperations, type Documents } from "../operations.ts";
+import { asksForPhoneCopies, phonePhotosIn, phonePhotosOn } from "../uploads.ts";
 
 export const NEW_FILES_PER_PUBLISH = 12;
 
@@ -27,12 +30,31 @@ export function uploadRefs(value: unknown, key = "", found: Set<string> = new Se
   return found;
 }
 
+/** The upload a photo's address stands for: one waiting in the inbox, or one already on the site that the draft also places anew. */
+const uploadOf = (src: string): string | undefined => /^(?:upload:|\/images\/uploads\/)([a-z0-9]{8})(?:\.webp)?$/.exec(src)?.[1];
+
+/** The site a draft is counted against: its pages, and its documents for the operations that touch them. */
+export type CountedSite = Documents & { pages: ReadonlyMap<string, unknown> };
+
 /**
- * The files a publish of these operations reads from the inbox and commits: each upload once, and once more for the card of one a
- * catalog piece shows (`markCardUploads`). `items` is the site's collection items, for a touched piece whose own photo the draft also
- * uses elsewhere; without it, only the operations are read.
+ * Of these files, the photos whose phone copy a publish commits too. The operations are applied and the pages read as the publish does
+ * (`markSmallUploads`), so the count is the publish's own.
  */
-export function newFiles(operations: readonly unknown[], items?: ReadonlyMap<string, unknown>): Set<string> {
+function phoneCopies(operations: readonly unknown[], files: ReadonlySet<string>, site: CountedSite | null, registry: readonly AnyBlockDefinition[]): string[] {
+  if (files.size === 0 || !asksForPhoneCopies(registry)) return [];
+  const applied = site === null ? null : applyOperations(site.pages, operations, site);
+  // With no site to read (dropping an ask, the state of no page), or operations that do not apply, every upload counts as two: high is safe, low is not.
+  if (!applied?.ok) return [...files];
+  return [...phonePhotosOn(applied.after, applied.touched, registry)].map(uploadOf).filter((id): id is string => id !== undefined && files.has(id));
+}
+
+/**
+ * The files a publish of these operations reads from the inbox and commits: each upload once, once more for the card of one a
+ * catalog piece shows (`markCardUploads`), and once more for the phone copy of one in a field that asks for it. The count may be high (a
+ * photo with no phone copy to send still counts two), never low. `site` is what the draft was made on, for the sections the
+ * operations land in and for a touched piece whose own photo the draft also uses elsewhere; null when the caller has not read it.
+ */
+export function newFiles(operations: readonly unknown[], site: CountedSite | null, registry: readonly AnyBlockDefinition[]): Set<string> {
   const files = new Set<string>();
   const cards = new Set<string>();
   const pieces = new Set<string>();
@@ -47,25 +69,28 @@ export function newFiles(operations: readonly unknown[], items?: ReadonlyMap<str
     if (piece !== null || op.collection === "catalog") for (const id of refs) cards.add(id);
   }
   for (const key of pieces) {
-    const item = items?.get(key);
+    const item = site?.items.get(key);
     const photos = isObject(item) && Array.isArray(item.photos) ? item.photos : [];
     for (const photo of photos) {
       const id = isObject(photo) && typeof photo.src === "string" ? /^\/images\/uploads\/([a-z0-9]{8})\.webp$/.exec(photo.src)?.[1] : undefined;
       if (id !== undefined && files.has(id)) cards.add(id);
     }
   }
+  const small = phoneCopies(operations, files, site, registry);
   for (const id of cards) files.add(`${id}-card`);
+  for (const id of small) files.add(`${id}-small`);
   return files;
 }
 
 /** Whether going from `before` to `after` adds a file to a publish that would then carry too many. */
 export const overFiles = (before: ReadonlySet<string>, after: ReadonlySet<string>): boolean => after.size > NEW_FILES_PER_PUBLISH && [...after].some((file) => !before.has(file));
 
-/** How many of these new list items, from the first, a draft that holds `held` has room for. */
-export function itemsThatFit(held: ReadonlySet<string>, items: readonly unknown[]): number {
+/** How many of these new list items, from the first, a draft that holds `held` has room for. `item` is what the list holds: a photo of it may bring a phone copy. */
+export function itemsThatFit(held: ReadonlySet<string>, items: readonly unknown[], item: Field): number {
   let now = new Set(held);
-  for (const [at, item] of items.entries()) {
-    const next = uploadRefs(item, "", new Set(now));
+  for (const [at, value] of items.entries()) {
+    const next = uploadRefs(value, "", new Set(now));
+    for (const id of [...phonePhotosIn(item, value)].map(uploadOf)) if (id !== undefined && next.has(id)) next.add(`${id}-small`);
     if (overFiles(now, next)) return at;
     now = next;
   }

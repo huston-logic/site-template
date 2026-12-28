@@ -322,7 +322,9 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
 
   function photoRoom(list) {
     var most = st && st.files ? st.files.max : 12;
-    return { list: list.max - list.refs.length, files: st && st.files ? Math.max(0, most - st.files.held) : most, most: most };
+    /* A photo that brings a phone copy is two of the files one publish carries. */
+    var each = list.filesEach || 1;
+    return { list: list.max - list.refs.length, files: Math.floor((st && st.files ? Math.max(0, most - st.files.held) : most) / each), most: Math.floor(most / each) };
   }
   function choosePhotos(ctx) {
     chooseFile("image/*", function (input) {

@@ -23,7 +23,7 @@ import { filesFor, formFilesFor, formKeyOf, isCommittablePath, isPageFile, itemF
 import { BRANCH_PREFIX, changePulls, changeTitle, createStatusReader, deployedReader, editorPulls, isEditorPull, isMergedBuild, statusLine, withdrawnKey, type ChangeStatus } from "./status.ts";
 import { createStoppedWatch, FLIGHT_KEY, WATCH_TTL } from "./stopped-watch.ts";
 import { GITHUB_DOWN, type ChangeView, type Editor, type EditorDeps, type Owner, type ProposalView, type ToolResult, type UploadView } from "./types.ts";
-import { cardRepoPath, hasUploadRef, markCardUploads, MISSING_CARD, resolveUploads, type ProposalUpload } from "./uploads.ts";
+import { cardRepoPath, hasUploadRef, markCardUploads, markSmallUploads, MISSING_CARD, resolveUploads, smallRepoPath, type ProposalUpload } from "./uploads.ts";
 import { AGENCY_NAME, LOOK_AGAIN, WAITING_LINE } from "./words.ts";
 
 /**
@@ -119,7 +119,8 @@ function isProposalUpload(value: unknown): value is ProposalUpload {
     typeof value.bytes === "number" &&
     (value.width === undefined || typeof value.width === "number") &&
     (value.height === undefined || typeof value.height === "number") &&
-    (value.card === undefined || typeof value.card === "boolean")
+    (value.card === undefined || typeof value.card === "boolean") &&
+    (value.small === undefined || typeof value.small === "boolean")
   );
 }
 
@@ -196,7 +197,7 @@ export function createEditor(deps: EditorDeps): Editor {
     const files: CommitFile[] = [...proposal.files];
     if (
       files.some((file) => !isCommittablePath(file.path, config.fixedBrand)) ||
-      proposal.uploads.some((upload) => !isCommittablePath(upload.path) || (upload.card === true && !isCommittablePath(cardRepoPath(upload))))
+      proposal.uploads.some((upload) => !isCommittablePath(upload.path) || (upload.card === true && !isCommittablePath(cardRepoPath(upload))) || (upload.small === true && !isCommittablePath(smallRepoPath(upload))))
     ) {
       log("editor_path_refused");
       return error("This proposal would change a file the editor is not allowed to change, so nothing was written. Propose it again. " + AGENCY_NAME + " can help if it happens again.");
@@ -216,6 +217,9 @@ export function createEditor(deps: EditorDeps): Editor {
         }
         files.push({ path: cardRepoPath(upload), bytes: card });
       }
+      // A photo without a phone copy is published as it is: phones get the one big file, as they did before there were copies.
+      const small = upload.small === true && inbox ? await inbox.small(upload.id) : null;
+      if (small) files.push({ path: smallRepoPath(upload), bytes: small });
     }
     return files;
   }
@@ -539,7 +543,7 @@ export function createEditor(deps: EditorDeps): Editor {
       if (logo.problems.length > 0) return refused(refusal(logo.problems));
       docs = { items: docs.items, settings: logo.settings, forms: docs.forms };
       const marked = markCardUploads(docs.items, touched.items, uploads);
-      uploads = marked.uploads;
+      uploads = markSmallUploads(after, touched.pages, registry, marked.uploads);
       for (const upload of uploads) {
         if (upload.card === true && !((cardReader ? await cardReader(upload.id) : null) instanceof Uint8Array)) return refused(refusal([MISSING_CARD]));
       }

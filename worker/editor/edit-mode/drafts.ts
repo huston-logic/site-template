@@ -2401,7 +2401,7 @@ function build(deps: DraftDeps): Built {
       return [`One publish can change at most ${MAX_ITEMS} items, such as posts, events and people. Publish these first, then make this change.`];
     }
     if (operations.length === 0) return null;
-    const files = newFiles(operations, snapshot.items);
+    const files = newFiles(operations, snapshot, registry);
     // The stored draft is read again only when the total is past the limit, to see whether this change is what adds a file.
     if (files.size > NEW_FILES_PER_PUBLISH && overFiles(draftFiles(snapshot, await load(owner)), files)) return [FILES_FULL];
     const outcome = await deps.build(summaryFor(content), operations, owner, snapshot);
@@ -2458,7 +2458,7 @@ function build(deps: DraftDeps): Built {
     return null;
   }
 
-  const draftFiles = (snapshot: Snapshot | null, content: Content): Set<string> => newFiles(operationsFor(content), snapshot?.items);
+  const draftFiles = (snapshot: Snapshot | null, content: Content): Set<string> => newFiles(operationsFor(content), snapshot, registry);
   const filesState = (snapshot: Snapshot | null, content: Content): { held: number; max: number } => ({ held: draftFiles(snapshot, content).size, max: NEW_FILES_PER_PUBLISH });
 
   async function dropReview(draft: Draft): Promise<void> {
@@ -2739,7 +2739,7 @@ function build(deps: DraftDeps): Built {
       let left = result.left ?? 0;
       if (result.added !== undefined && action.action === "add-item" && Array.isArray(action.items)) {
         const batch = result.draft?.added.slice(-result.added).map((item) => item.content) ?? [];
-        const fit = itemsThatFit(draftFiles(snapshot, draft), batch);
+        const fit = itemsThatFit(draftFiles(snapshot, draft), batch, spec.item);
         if (left > 0) why = "list";
         if (fit === 0 && batch.length > 0) return problemsOf([FILES_FULL_MANY]);
         if (fit < batch.length) {
@@ -3750,7 +3750,8 @@ function build(deps: DraftDeps): Built {
         if (layout.base === null) delete draft.base[layout.page];
         else draft.base[layout.page] = layout.base;
       }
-      // Bringing back what the ask replaced may bring back a file the owner has since used the room of.
+      // Bringing back what the ask replaced may bring back a file the owner has since used the room of. The site is not read here, so where
+      // sections ask for phone copies every photo counts as two (files-cap.ts).
       if (overFiles(draftFiles(null, stored), draftFiles(null, { ...draft, edits }))) return fail(FILES_FULL, null);
       await dropReview(draft);
       delete draft.lastAsk;
