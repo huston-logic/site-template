@@ -289,7 +289,7 @@ The catalog in Edit mode has its own 5-step phone check. See "Phone check, 5 ste
 
 1. The ask line, with the placeholder "Say it in a sentence…" (also the box's name, without the dots) and the microphone. On a touch screen the box is not focused for you, so the keyboard stays down.
 2. The jobs this site can do, in the owner's words, at most eight, then **More things you can do**, which shows the rest on the same screen: what can be added first (a post or some news, an event, a question and answer, a service, a team member, a video, a review, a before and after pair), then social media links, towns and areas, the look, Google, the menu, a new page, the story, hide and show, then the others.
-3. **Everything else**: the tiles (**Switch page**, **New**, **Files**, **Style**, **Business**, **Catalog** where there is one) and **Send to a person**.
+3. **Everything else**: the tiles (**Switch page**, **New**, **Files**, **Style**, **Business**, **Catalog** where there is one) and **Send to a person**, with its line under it. It takes along what is typed in the ask line.
 
 Choosing a job is free; it never calls AI.
 
@@ -842,11 +842,11 @@ Edit mode must be on first (`editor.editMode.enabled` is `true`). The ask box is
 
 ### Send to a person
 
-Build 13. One name for each thing: **Ask AI** sends an ask to the AI; **Send to a person** reaches Huston Logic; what an ask costs is counted in **asks**. The request screen is one box and one button, the same from every way in (a fixed thing, More, Quick changes, Style, a refused review, a "can't" answer, a big ask and the choices after a build). No screen holds two buttons that reach a person.
+Build 13. One name for each thing: **Ask AI** sends an ask to the AI; **Send to a person** reaches Huston Logic; what an ask costs is counted in **asks**. The request screen is one box and one button, the same from every way in (a fixed thing, More, Quick changes, Style, a refused review, a "can't" answer, a big ask and the choices after a build). No screen holds two buttons that reach a person, and where **Ask AI** is on the same screen each has its line. `lineBoth` and `linePerson` in `script.ts` see to both on every screen that keeps the ask line (Ask, its answer, Quick changes), and `tests/a11y/taps/words-sweep.spec.ts` checks them, in the owner's editor and the demo, with the ask box off and on.
 
 - A send opens a labelled issue (`owner-request`), then two plain-text emails: one to Huston Logic (`editor.agencyEmail`, else the site's own address), with the owner's words, the page, what was tapped, what the AI said was missing and the issue's link, and a short copy to the signed-in owner. Subjects are fixed ("A request from <site>", "Your request reached Huston Logic"), and everything typed stands on quoted lines only. The words are in `src/content/request-emails.ts`; the sender is `worker/editor/request-email.ts` (production only, idempotency keys `<worker name>-request-<issue number>-agency` and `-owner`).
 - A failed email never fails the request: the log has `edit_request_email_failed`, and the sent line leaves out "by email".
-- The same words (trimmed, ignoring capitals) sent again within ten minutes answer the same sent screen: no second issue, no email, and nothing off the day's five.
+- The same words (trimmed, ignoring capitals) about the same thing on the same page, sent again within ten minutes, answer the same sent screen: no second issue, no email, and nothing off the day's five. The same words about another picture are another request. The guard is kept as soon as the issue is open, before the emails, so pressing again on a slow connection sends nothing twice.
 
 ### Try-it mode
 

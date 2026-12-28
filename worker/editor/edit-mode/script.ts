@@ -2572,6 +2572,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.sub.textContent = spec.sub || "";
     sh.sub.hidden = !spec.sub;
     spec.nodes.forEach(function (n) { sh.body.appendChild(n); });
+    lineBoth();
     /* A form with its own Save ends there: Ask or More under it would leave with nothing saved. */
     if (main && !spec.form) sh.body.appendChild(quietRow(function () { return sh.ctx; }));
     /* A form that is itself longer than the screen (a piece, the hours) scrolls either way, so it stays half the screen tall and the page shows what it changes. */
@@ -3250,6 +3251,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ctx.kind === "photo" && FILES_ON) row(body, "Pick from your files", "pick", function () { filesView(ctx, slot); }, filesOn() ? "" : NO_UPLOADS);
     addRows(ctx).forEach(function (a) { row(body, a.label, a.key, a.run, a.why); });
     moreTiles(ctx, body);
+    sendRow(body, ctx);
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     var key = sh.keepFocus;
@@ -3257,7 +3259,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     showView({ id: "more", title: "More", nodes: [body, err], focus: key ? body.querySelector('[data-act="' + key + '"]') : null });
     sh.err = err;
   }
-  /* The tiles and the way to Huston Logic: the foot of More, and of Quick changes (build 12). */
+  /* The tiles: the foot of More, and of Quick changes (build 12). Each ends with its own way to a person. */
   function moreTiles(ctx, body) {
     var grid = el("div", "tiles");
     if (BOOT.catalog && !CAT.data && !CAT.loading) loadCatalog().catch(function () {});
@@ -3271,7 +3273,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     if (BOOT.catalog) addTile(grid, "Catalog", "catalog", "catalog", function () { catalogView(ctx); });
     body.appendChild(grid);
-    sendRow(body, ctx);
   }
   /* What the tapped section can take one more of, straight from More: a team member, a question. A refused one is under New, with its reason. */
   function addRows(ctx) {
@@ -3414,11 +3415,22 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function personButton(cls, run) {
     var b = button(PERSON, cls, run);
     b.setAttribute("data-act", "person");
+    b.setAttribute("data-person", "");
     return b;
   }
-  /* Ask AI says what it does only while a way to a person is on the same screen. */
-  function lineBoth(on) {
-    if (line.aiNote) line.aiNote.hidden = !on;
+  /* Ask AI says what it does while, and only while, a way to a person is on the same screen. Read off the screen itself, so no screen
+     and no new line of the status can forget it. */
+  function lineBoth() {
+    if (!line.aiNote || !sh.dlg) return;
+    line.aiNote.hidden = !lineHere() || !Array.prototype.some.call(sh.dlg.querySelectorAll("[data-person]"), function (b) { return !b.closest("[hidden]"); });
+  }
+  /* The line's own way to a person, under a "can't" it has just said. A screen that ends with one of its own (.personfoot: Quick
+     changes) puts that away meanwhile, so there is never a second. */
+  function linePerson(on) {
+    line.usWrap.hidden = !on;
+    var foot = sh.body ? sh.body.querySelector(".personfoot") : null;
+    if (foot) foot.hidden = !!on;
+    lineBoth();
   }
   /* The line is on two screens only: Ask, and what came back from it. */
   function lineHere() {
@@ -3438,8 +3450,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function lineSay(text, good) {
     if (!line.status) return;
     line.status.textContent = text || "";
-    line.usWrap.hidden = true;
-    lineBoth(false);
+    linePerson(false);
     line.status.setAttribute("data-good", good ? "1" : "");
     if (text && !line.status.hasAttribute("role")) announce(text);
   }
@@ -3662,8 +3673,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (EXTRA.noAsk) lineSay(EXTRA.noAsk);
       else if (!ASKHOOK) {
         lineSay(NO_ASKBOX);
-        line.usWrap.hidden = false;
-        lineBoth(true);
+        linePerson(true);
       } else if (askOn() && !askLeft()) {
         var c = askCredits();
         lineSay(c ? "Asks are back " + c.renews + "." : "Asking isn't available right now.");

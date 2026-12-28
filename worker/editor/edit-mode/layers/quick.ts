@@ -82,6 +82,16 @@ export const QUICK_SCRIPT = `
     head.id = "hl-else-label";
     other.appendChild(head);
     moreTiles(ctx, other);
+    /* The ask line is on this screen too, so the way to a person has its line, and takes along what is typed there. */
+    var foot = el("div", "personfoot");
+    var us = personButton("act askrow", function () { sh.lastAct = "send"; sh.tile = "send"; sendView(ctx, "", line.box.value.trim()); });
+    us.setAttribute("data-act", "send");
+    us.setAttribute("aria-describedby", "hl-quick-person");
+    var says = el("p", "help", PERSON_LINE);
+    says.id = "hl-quick-person";
+    foot.appendChild(us);
+    foot.appendChild(says);
+    other.appendChild(foot);
     body.appendChild(other);
     if (!chosen && quick.tile) chosen = other.querySelector('[data-act="' + quick.tile + '"]');
     var err = el("p", "err");

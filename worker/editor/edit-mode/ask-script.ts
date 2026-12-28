@@ -161,6 +161,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       lock(false);
       sayUp = false;
       sayBox.hidden = true;
+      lineBoth();
       box.focus({ preventScroll: true });
     }
     /* A medium ask: said back with its price; nothing more is spent until Build. */
@@ -283,13 +284,11 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
       sayBox.hidden = false;
       sayUp = true;
       lock(true);
-      /* After the lock: the line's own words take the note away. */
-      lineBoth(true);
       head.focus();
     }
     function removePerson() {
       personBox.hidden = true;
-      lineBoth(false);
+      lineBoth();
     }
     /* current: this answer is for the newest request of this screen. An older one still lands a change that was made (the draft has it), but never touches the screen or the question back of a newer ask. */
     function onAnswer(res, current) {
@@ -328,7 +327,7 @@ export const ASK_SCRIPT = String.raw`  /* ---------- the ask box ---------- */
         show(["That needs something Edit mode can't do yet.", res.reason || res.message]);
         askedWords = res.words || box.value.trim();
         personBox.hidden = false;
-        lineBoth(true);
+        lineBoth();
         focusOn = personBtn;
       } else if (res.outcome === "refused") {
         show([res.message], res.problems);
