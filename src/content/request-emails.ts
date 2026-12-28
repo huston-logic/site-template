@@ -14,6 +14,8 @@ export interface RequestEmailValues {
   page: string;
   /** What was tapped, as the editor names it; "" when nothing was. */
   what: string;
+  /** Which one it was, where two things go by the same name: its place on the page; "" when there is none. */
+  at: string;
   /** What the AI said was missing; "" when the AI was not asked. */
   missing: string;
   /** The issue's address. */
@@ -42,6 +44,7 @@ export function teamRequestEmail(values: RequestEmailValues): { subject: string;
       "Page:",
       ...quoted(values.page),
       ...(values.what === "" ? [] : ["", "What was tapped:", ...quoted(values.what)]),
+      ...(values.at === "" ? [] : ["", "Its place on the page:", ...quoted(values.at)]),
       ...(values.missing === "" ? [] : ["", "What the AI said was missing:", ...quoted(values.missing)]),
       "",
       "Replying to this email writes to the owner.",

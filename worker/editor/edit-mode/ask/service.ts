@@ -14,7 +14,7 @@ import { GITHUB_DOWN } from "../../types.ts";
 import { CATALOG_WARN_PIECES, type ClosureSaveData, type EditApplyData, type EditStateData, type LayoutInput, type LayoutSaveData, type SectionChoice } from "../drafts.ts";
 import { BASE_PIECES_MAX, parsePriceChange, possessive, sayBackLines, type AskCatalog, type PriceChange } from "../price-change.ts";
 import type { RequestNotify } from "../../request-email.ts";
-import { cleanNote, noteLine, REQUEST_NOTE_MAX, REQUEST_WHAT_MAX, REQUEST_WORDS_MAX, sendRequest } from "../request.ts";
+import { cleanAt, cleanNote, noteLine, placeLine, REQUEST_NOTE_MAX, REQUEST_WHAT_MAX, REQUEST_WORDS_MAX, sendRequest } from "../request.ts";
 import {
   ASK_COSTS,
   REACHES,
@@ -958,11 +958,13 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
             `What would need building: ${needs === "" ? "(not given)" : needs}`,
           ].join("\n")
         : `${words}\nPage: ${page}\nTapped: ${tapped === "" ? "(nothing named)" : tapped}`;
-      const extra = noteLine(note);
+      const at = cleanAt(body?.at);
+      // A write-up names the thing only when it has a place of its own: which picture, of several that go by one name.
+      const extra = `${held && at !== "" ? `\nTapped: ${tapped === "" ? "(nothing named)" : tapped}` : ""}${placeLine(at)}${noteLine(note)}`;
       const laneReason = (held ? `Asked in Edit mode's ask box. ${needs === "" ? "" : `The AI said: ${needs}`}` : "Sent from Edit mode's sheet.").trim().slice(0, 500);
-      const from = { page: typeof body?.page === "string" ? body.page : page, what: tapped };
+      const from = { page: typeof body?.page === "string" ? body.page : page, what: tapped, at };
       // KV itself, not the request's buffer: a second press while the emails go must find the count and the repeat guard.
-      const sent = await sendRequest(editor, real, owner, now(), { words: `${words}${extra}`, text: `${writeUp.slice(0, 2000 - extra.length)}${extra}`, laneReason, page, what: tapped === "" && held ? where : tapped, from, missing: needs }, deps.notify);
+      const sent = await sendRequest(editor, real, owner, now(), { words: `${words}${noteLine(note)}`, text: `${writeUp.slice(0, 2000 - extra.length)}${extra}`, laneReason, page, what: tapped === "" && held ? where : tapped, from, missing: needs }, deps.notify);
       if (!sent.ok) return { status: sent.status, body: { ok: false, message: sent.message } };
       if (held) await kv.delete(`askout:${key}`);
       if (!sent.repeat) await meter.recordEnd("sent");

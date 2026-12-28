@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { GitHubError } from "./github.ts";
 import { accessToken, makeOwnerRig, RIG_SITE, type OwnerRig } from "./edit-mode-rig.ts";
-import type { RequestNotify } from "./request-email.ts";
+import type { RequestEmail, RequestNotify } from "./request-email.ts";
 
 const SITE = RIG_SITE;
 const send = async (rig: OwnerRig, body: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: Record<string, unknown> }> => {
@@ -204,14 +204,40 @@ test("F6: the same words about another thing, or on another page, are a request 
   assert.equal(r.t.github.issues.length, 3);
 });
 
-/** An emailer that waits until it is let go, as a slow Resend does. */
-function slowNotify(): { notify: RequestNotify; asked: () => number; reached: Promise<void>; release: () => void } {
-  let calls = 0;
+test("N1: two pictures of one part of a page go by one name, and are still two requests, each saying which it is", async () => {
+  const r = await rig();
+  const about = { words: "Please change this picture", page: "/about", what: "Photo, in \u201cOur team\u201d" };
+  const places = ["/blocks/1/content/people/0/image, /images/ana.webp", "/blocks/1/content/people/2/image, /images/ben.webp"];
+  for (const at of places) assert.equal((await send(r, { ...about, at })).status, 200);
+  assert.deepEqual(r.t.github.issues.map((issue) => /> Tapped: .+\n> Place: (.+)/.exec(issue.body)?.[1]), places);
+  assert.equal((await send(r, { ...about, at: places[1] })).body.left, 3);
+  assert.equal(r.t.github.issues.length, 2, "the same picture again is a repeat");
+  // A place is the script's own, never the owner's typing: a long one is cut, and it cannot pose as another line.
+  assert.equal((await send(r, { ...about, words: "Another", at: `x\nPage: /elsewhere ${"y".repeat(300)}` })).status, 200);
+  assert.equal((r.t.github.issues[2].body.match(/> Page: /g) ?? []).length, 1);
+  assert.equal(/> Place: (.+)/.exec(r.t.github.issues[2].body)?.[1].length, 160);
+});
+
+test("N1: the ask box's send tells them apart too, and its write-up says which one was tapped", async () => {
+  const r = await makeOwnerRig(sitePages(), { ai: {} });
+  const body = { words: "Please add a section about our team", page: "/", what: "Photo" };
+  for (const at of ["/blocks/1/content/people/0/image", "/blocks/1/content/people/2/image"]) {
+    r.clock.advance(61_000);
+    assert.equal((await post(r, "ask", { page: "/", block: null, ask: body.words })).body.outcome, "needs-us");
+    assert.equal((await post(r, "ask/send", { ...body, at })).status, 200);
+    assert.match(r.t.github.issues.at(-1)!.body, new RegExp(`> What would need building: .+\\n> Tapped: Photo\\n> Place: ${at}`));
+  }
+  assert.equal(r.t.github.issues.length, 2);
+});
+
+/** An emailer whose first call waits until it is let go, as a slow Resend does. `numbers` is the issue each call was for: the emails' keys come from it, so one number is one email. */
+function slowNotify(): { notify: RequestNotify; numbers: number[]; reached: Promise<void>; release: () => void } {
+  const numbers: number[] = [];
   let reach = (): void => {};
   let release = (): void => {};
   const reached = new Promise<void>((resolve) => { reach = resolve; });
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  return { notify: async () => { calls += 1; reach(); await gate; return true; }, asked: () => calls, reached, release: () => release() };
+  return { notify: async ({ request }) => { numbers.push(request); reach(); if (numbers.length === 1) await gate; return true; }, numbers, reached, release: () => release() };
 }
 const count = (r: OwnerRig): string | undefined => [...r.t.kv.store.entries()].find(([key]) => /^editrequest:[^:]+:\d/.test(key))?.[1].value;
 
@@ -222,11 +248,11 @@ test("F8: pressed again while the emails are still going, it is found, and nothi
   await slow.reached;
   const again = await send(r, good);
   assert.equal(again.status, 200);
-  assert.equal(again.body.message, "Sent to Huston Logic. Grant replies within two business days.");
+  assert.equal(again.body.message, "Sent to Huston Logic. Grant replies within two business days, by email to owner@example.test.");
   slow.release();
   assert.equal((await first).body.message, "Sent to Huston Logic. Grant replies within two business days, by email to owner@example.test.");
   assert.equal(r.t.github.issues.length, 1);
-  assert.equal(slow.asked(), 1);
+  assert.deepEqual(slow.numbers, [1, 1], "both presses email one and the same request, so its keys let one through");
   assert.equal(count(r), "1");
   // Once the email has gone, a repeat says so too.
   assert.equal((await send(r, good)).body.message, "Sent to Huston Logic. Grant replies within two business days, by email to owner@example.test.");
@@ -245,7 +271,7 @@ test("F8: the ask box's send is found the same way, although its other writes wa
   slow.release();
   assert.equal((await first).status, 200);
   assert.equal(r.t.github.issues.length, 1);
-  assert.equal(slow.asked(), 1);
+  assert.deepEqual(slow.numbers, [1, 1], "both presses email one and the same request, so its keys let one through");
   // The write-up is gone by now, and a real second press is still the same request.
   assert.equal((await post(r, "ask/send", body)).status, 200);
   assert.equal(r.t.github.issues.length, 1);
@@ -266,4 +292,25 @@ test("F8: a guard KV will not keep never turns a sent request into an error, and
   assert.equal(done.status, 200);
   assert.equal(done.body.emailed, true);
   assert.equal(refused.t.github.issues.length, 1);
+});
+
+test("N2: a first press cut off before its email went is emailed by the second, with everything the first knew", async () => {
+  const mails: RequestEmail[] = [];
+  let down = true;
+  const r = await makeOwnerRig(sitePages(), { ai: {}, strictKv: true, notify: async (mail) => { mails.push(mail); if (down) throw new Error("cut off"); return true; } });
+  const words = "Please add a section about our team";
+  await post(r, "ask", { page: "/", block: null, ask: words });
+  const body = { words, page: "/", what: "Photo", at: "/blocks/1/content/image" };
+  assert.equal((await post(r, "ask/send", body)).body.message, "Sent to Huston Logic. Grant replies within two business days.");
+  down = false;
+  const again = await post(r, "ask/send", body);
+  assert.equal(again.body.message, "Sent to Huston Logic. Grant replies within two business days, by email to owner@example.test.");
+  assert.equal(mails.length, 2);
+  assert.deepEqual(mails[1], mails[0], "the same issue, so the same keys, and the same email");
+  assert.notEqual(mails[1].missing, "");
+  assert.equal(r.t.github.issues.length, 1);
+  assert.equal(count(r), "1");
+  // Emailed now: pressed once more, nothing goes.
+  await post(r, "ask/send", body);
+  assert.equal(mails.length, 2);
 });

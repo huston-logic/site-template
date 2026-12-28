@@ -2979,6 +2979,23 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ctx.kind === "section") return PART + (ctx.sectionName ? ": " + ctx.sectionName : "");
     return (ctx.kind === "fixed" ? ctx.heading : headWord(ctx)) + (ctx.sectionName ? ", in " + ctx.sectionName : "");
   }
+  /* Which one it was, for a request: the thing's own pointer, or its place among the same tags of its part of the page, and its picture's
+     file. Two pictures of one part go by the same name (whatOf), and only this tells them apart. "" when nothing was tapped. */
+  function atOf(ctx) {
+    var m = ctx.mark;
+    if (!m || !m.closest) return "";
+    var at = "";
+    if (ctx.slot) at = String(ctx.slot.full);
+    else {
+      var wrap = m.closest("[data-hl-b]");
+      at = wrap ? "/blocks/" + wrap.getAttribute("data-hl-b") : "";
+      if (m !== wrap) at += (at ? ", " : "") + m.tagName.toLowerCase() + " " + (Array.prototype.indexOf.call((wrap || document).querySelectorAll(m.tagName), m) + 1);
+    }
+    var img = m.tagName === "IMG" ? m : ctx.kind === "photo" ? m.querySelector("img") : null;
+    var src = img ? img.getAttribute("src") || "" : "";
+    if (src && !/^(data|blob):/.test(src)) at += ", " + src;
+    return at.slice(0, 160);
+  }
   /* A thing that cannot change here: no hero tile, one plain line, and a way to ask Huston Logic. */
   function unchangeable(ctx) {
     return ctx.kind === "fixed" || ctx.kind === "page";
@@ -5866,13 +5883,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   var SEND_HELP = "Goes to Grant at Huston Logic. He replies by email within two business days.";
   var SEND_MAX = 1000;
-  function sendRequest(text, what) {
-    return api("POST", "/owner/edit/request", { words: text, page: pagePath, what: what });
+  function sendRequest(text, what, at) {
+    return api("POST", "/owner/edit/request", { words: text, page: pagePath, what: what, at: at });
   }
   /* The one request screen, from every way in: a box with the words (the ask, or the part that was left) and one button. Once sent,
      the box and the button give way to what the answer says. send(words, what) replaces the sheet's own request route for an ask. */
   function sendView(ctx, whatOverride, prefill, send) {
     var what = whatOverride || whatOf(ctx);
+    var at = atOf(ctx);
     var box = el("textarea", "");
     box.id = "hl-send-text";
     box.setAttribute("maxlength", String(SEND_MAX));
@@ -5916,7 +5934,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       go.setAttribute("aria-disabled", "true");
       status.textContent = "Sending";
       var done = function () { busy = false; go.removeAttribute("aria-disabled"); };
-      (send ? send(text, what) : sendRequest(text, what)).then(function (res) {
+      (send ? send(text, what) : sendRequest(text, what, at)).then(function (res) {
         done();
         if (res && res.ok) { sent(res.message); return; }
         status.textContent = "";
