@@ -158,6 +158,36 @@ pull request and his yes.
   ports of build 13 to the three sites, the one real build with Grant, the film, STATUS in all four repos, the final summary.
 - The machine has 4 cores: at most two heavy jobs at once, or browser tests hit their 30-second limits.
 
+## Grant's order from 07:15 UTC, 28 December (this replaces every earlier order in this note)
+
+About 12% of the weekly usage was left; the weekly limit resets Monday 28 December, 2 PM Pacific (22:00 UTC).
+
+1. Paused at each task's next clean point until 10:55 UTC (2:55 AM Pacific), when a check-in wakes the run. After that: no more pauses,
+   work until a limit stops it. A second check-in is set for 22:15 UTC (Monday 2:15 PM Pacific), after the weekly reset.
+2. **Finish #156, port only that to hustonlogic.com, tell Grant when it is live, and give him the Build it for me setup list in the same
+   message** (this replaces "send the list the moment #156 merges").
+3. Then, in this order: ask for anything (PR 5); its port to hustonlogic.com; the proof round (PR 7); the film; Dylan's site and the
+   jewelry site last. The phone copy (`claude/b13-phone-copy` 6855a7a) is not named in his order: its pull request goes just before the
+   client sites, because Dylan's #46 needs it.
+4. Push after every finished task, and keep this note current.
+5. Saving usage: one builder at a time unless two jobs share no files; Sonnet for ports and docs; one first-time-owner persona a round
+   (three only in the final proof round); no second review of work that has passed one.
+
+**#156 at the pause.** Joined head 63bdc5c, pushed. On GitHub there: CodeQL, `check`, Lighthouse and accessibility job 2 green; jobs 1 and 3 red
+on `format-row.spec.ts:102` (opens /blocks, the rows moved to /blocks/rows) and, desktop only, `edit-mode-big-asks.spec.ts:120` (after Drop,
+the question did not appear within 5 s: find out whether a redraw can swallow the press). Verification of the 43 fixes: scratchpad
+`reports/taps-verify.md` (40 hold, 8 partly, 21 new small items N1 to N21). Round 2 is `briefs/taps-fixes-round2.md`, on the same five
+branches `claude/b13-taps-fx-{a,b,c,d1,d2}`; each builder was told to finish its current item, push, and write "Where I stopped" in its report:
+- A a46076d789082f507: N5 to N8, the rest of F12, a test for F21's wiring, and the Drop failure above
+- B a8eceed63cbb306b4: N1, N2, N3, N17. C abf25a6b3836c34fe: N9 to N12
+- D1 a88dddf61a447d3d4: N13 (first), N14, a page test for F43. D2 af367fdd6765e9ccf: N15, N16, N18 to N21
+- Integrator a68992c045640ae6d: when all five have pushed, merge a, c, d1, b, d2, `sync:config`, `blocks:catalog`, full check once, the named
+  specs, push. Then rewrite the pull request's text (owner words: scratchpad `briefs/tpl-pr-taps-words.md` plus each fix report), queue it.
+
+**The port of #156 to hustonlogic.com** (Sonnet): from its main (part A and the questionnaire are in). Set `bigAsks.perMonth` to 2; take the
+template's specs named in `reports/taps-fx-d2.md` and keep that site's two-line headline edits; bring #155 (Mac Chrome) with it. Refresh
+`claude/big-ask-setup` from the merged proposal files before sending Grant the list below, and re-check its SHAs and values.
+
 ### Kept here in case the scratchpad is lost: Grant's setup list (send when the taps pull request merges)
 
 # Build it for me: your setup for hustonlogic.com (about 10 minutes)
