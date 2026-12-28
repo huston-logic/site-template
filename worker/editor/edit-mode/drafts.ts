@@ -2264,7 +2264,9 @@ function build(deps: DraftDeps): Built {
     if (open && (held.state === "unknown" || (seen.published.stuck === true) === stuck)) return { draft: seen, done: null };
     const closed = held?.state === "stopped";
     const stored = closed ? await kv.get(await pendingKeyFor(owner), "json") : null;
-    const pending = isObject(stored) && stored.change === change ? stored : null;
+    // A change published before `editpending` was written has only the edits the draft holds: they come back like any others.
+    const heldEdits = seen.published.edits;
+    const pending = isObject(stored) && stored.change === change ? stored : closed && heldEdits.length > 0 ? { change, draft: { edits: heldEdits } } : null;
     const kept = pending ? parseDraft(pending.draft) : null;
 
     let draft = await load(owner);
@@ -2281,7 +2283,8 @@ function build(deps: DraftDeps): Built {
       return { draft, done: null };
     }
     const now = (deps.now?.() ?? new Date()).getTime();
-    if (typeof pending?.restored === "string" && now - Date.parse(pending.restored) < RESTORE_SETTLES_MS) return { draft, done: null, waits: true };
+    const restoredAt: unknown = pending !== null && "restored" in pending ? pending.restored : undefined;
+    if (typeof restoredAt === "string" && now - Date.parse(restoredAt) < RESTORE_SETTLES_MS) return { draft, done: null, waits: true };
     delete draft.published;
     if (!closed) {
       await write(owner, draft);

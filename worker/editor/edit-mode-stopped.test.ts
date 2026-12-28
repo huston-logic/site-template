@@ -563,10 +563,31 @@ test("a change published from chat and closed: the bar's line claims nothing abo
   assert.deepEqual([s.change?.state, s.change?.line, s.change?.restored], ["stopped", TAKEN_BACK_NEUTRAL, undefined]);
 });
 
-test("nothing was kept for a closed change: the line says only that it was taken back", async () => {
+test("a change published before anything was kept, then closed: the edits its draft still holds come back like any others", async () => {
+  const t = rig();
+  await edit(t, "/", TITLE, "A headline I typed");
+  await edit(t, "/services", TITLE, "Words of my own.");
+  const { edits } = (await state(t)).draft;
+  await publish(t);
+  // The draft as the code before build 13 left it: the change and its edits, and no record beside it.
+  t.kv.store.delete(key(t, "editpending:"));
+  assert.deepEqual(Object.keys(stored(t, "editdraft:").published as object), ["change", "edits"]);
+  await edit(t, "/help", "/blocks/1/content/heading", "Typed since");
+  t.github.close(1);
+  const s = await state(t);
+  assert.deepEqual(s.publishedDone, { change: 1, state: "stopped", line: TAKEN_BACK, restored: true });
+  assert.deepEqual(s.draft.edits.slice(0, 2), edits);
+  assert.deepEqual(s.draft.edits.map((e) => e.value), ["A headline I typed", "Words of my own.", "Typed since"]);
+  assert.equal((await state(t)).draft.count, 3, "put back once");
+  await publish(t);
+});
+
+test("a closed change that left nothing to put back: the line says only that it was taken back", async () => {
   const t = rig();
   await publishAll(t);
   t.kv.store.delete(key(t, "editpending:"));
+  const draft = stored(t, "editdraft:");
+  await request(t, () => t.kv.put(key(t, "editdraft:"), JSON.stringify({ ...draft, published: { change: 1, edits: [] } })));
   await edit(t, "/", TITLE, "One more headline");
   t.github.close(1);
   const s = await state(t);
