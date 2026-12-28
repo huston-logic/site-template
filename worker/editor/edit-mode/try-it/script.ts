@@ -2616,6 +2616,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var SAMPLE_CONNECT = /\s+(?:a|an|the|and|or|of|to|for|with|in|on|at|by|your|our|my|that|is|are)$/i;
     var SAMPLE_SHORT = "Short and clear";
     var SAMPLE_CREDITS = 5;
+    var SAMPLE_WORDS = {
+      heading: ["Welcome. Glad you're here.", "Glad you're here"],
+      text: ["I'm glad you're here. Tell me what you need and I'll help you find the next step.", "I'm glad you're here. Tell me what you need.", "Tell me what you need."],
+      button: ["Say hello"]
+    };
     /* Only a field of this page's own sections that one tap can change: one level under a block's content, never inside a list item. */
     function sampleSlots() {
       return slots.filter(function (s) {
@@ -2624,6 +2629,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     function sampleFits(s, text) {
       return text.length >= (s.field.min || 0) && text.length <= s.field.max;
+    }
+    function sampleWords(s, list) {
+      for (var i = 0; i < list.length; i++) if (sampleFits(s, list[i])) return list[i];
+      return null;
     }
     function sampleHeading() {
       var found = null;
@@ -2656,6 +2665,28 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var value = sampleShorter(shown(h));
       if (!value || !sampleFits(h, value)) return null;
       return { ask: "Make this headline shorter", edits: [{ pointer: h.full, value: value }] };
+    }
+    function sampleMedium() {
+      var edits = [];
+      var lines = [];
+      var used = {};
+      var take = function (s, list, line) {
+        var w = s ? sampleWords(s, list) : null;
+        if (!w || used[s.full]) return;
+        used[s.full] = 1;
+        edits.push({ pointer: s.full, value: w });
+        lines.push(line);
+      };
+      take(sampleHeading(), SAMPLE_WORDS.heading, "You want the main heading to sound warmer.");
+      var para = null;
+      var button = null;
+      sampleSlots().forEach(function (s) {
+        if (!para && s.node.tagName === "P" && !/\/label$/.test(String(s.full)) && /^\/blocks\/\d+\/content\/(intro|body|text|description|subheading|summary|note)$/.test(String(s.full))) para = s;
+        if (!button && /\/label$/.test(String(s.full))) button = s;
+      });
+      take(para, SAMPLE_WORDS.text, "You want the opening words to sound like a person talking to a person.");
+      take(button, SAMPLE_WORDS.button, "You want the button to read more like an invitation.");
+      return edits.length >= 2 ? { ask: "Make the whole page friendlier", edits: edits, lines: lines } : null;
     }
     /* The catalog sample (catalog editing spec, B4 and Q8): one choice of the example catalog, raised by a percent, with the Worker's own lines worked out in this tab. */
     var SAMPLE_PRICE = { ask: "Raise every small size price by 5%", group: "size", choice: "small", percent: 5 };
@@ -2800,6 +2831,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var slot = ctx && ctx.slot;
       var isA = ctx && ctx.piece ? "piece" : slot && ctx.kind === "text" ? fieldName(slot).kind : ctx ? ctx.kind : "";
       var small = isA === "headline" ? sampleSmall(slot) : null;
+      var medium = sampleMedium();
       var named = tryNamedSample();
       var hide = tryHideSample();
       var clock = tryLeftSample();
@@ -2808,6 +2840,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var all = [
         { sample: small, key: "sample-small", fits: ["headline"], run: function () { samplePlay(small, true); } },
         { sample: prices, key: "sample-prices", fits: ["piece"], run: function () { samplePriceSay(prices); } },
+        { sample: medium, key: "sample-medium", fits: ["whole"], run: function () { sampleSayBack(medium); } },
         { sample: named, key: "sample-named", fits: ["whole"], run: function () { trySayHeld(named); } },
         { sample: hide, key: "sample-hide", fits: ["whole"], run: function () { trySayHeld(hide); } },
         { sample: clock, key: "sample-left", fits: ["whole"], run: function () { trySayLeft(clock); } },

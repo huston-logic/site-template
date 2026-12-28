@@ -82,12 +82,12 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, headline(page), touch);
-    await activate(page, ask.getByRole("button", { name: /^Add online booking with payments/ }), touch);
+    await activate(page, ask.getByRole("button", { name: /^add a countdown clock to the holiday/ }), touch);
     const say = sheet(page, "Sample answer");
     await activate(page, say.getByRole("button", { name: "Send to a person", exact: true }), touch);
     const view = sheet(page, "Send to a person");
     const box = view.getByLabel("What do you need? Say it in your own words.");
-    await expect(box).toHaveValue("Add online booking with payments");
+    await expect(box).toHaveValue("A countdown clock is something new, so it needs to be built.");
     expect((await view.getByRole("button", { name: "Send to a person", exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await page.locator("dialog.sheet").boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);
     await axeClean(page);
