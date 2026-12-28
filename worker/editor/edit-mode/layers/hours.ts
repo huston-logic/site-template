@@ -1050,6 +1050,8 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   };
   var hrLineSay = lineSay;
   lineSay = function (text, good) {
+    /* The two dates go when the line has its answer, whatever it is, so focus moves off them first. */
+    if (hr.which && hr.which.contains(ui.root.activeElement)) (useCard() ? line.send : line.box).focus({ preventScroll: true });
     hrLineSay(text, good);
     if (hr.undo) hr.undo.remove();
     hr.undo = null;
@@ -1092,6 +1094,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       return refresh().then(function () {
         lineBusy(false);
         if (!sh.open) return;
+        var picked = !!hr.which;
         lineClear();
         if (Array.isArray(res.changed) && res.changed.length === 0) { lineSay("Your site already says that, so nothing changed."); return; }
         lineSay("Done: " + res.closure + "." + freeNote() + (res.showsHours === false ? " " + NO_HOURS_SHOWN : "") + (res.announced ? (" " + HLSteps.replacedLine(was, res.text, hrToday())).trimEnd() : ""), true);
@@ -1106,6 +1109,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
         hr.undo.setAttribute("data-act", "line-undo");
         hrUnderLine(hr.undo);
         if (!useCard()) line.box.focus({ preventScroll: true });
+        else if (picked) hr.undo.focus({ preventScroll: true });
       });
     }).catch(function (e) { lineBusy(false); if (isSignin(e)) { closeSheet({}); signedOut(); } else lineSay(NETWORK); });
     return true;

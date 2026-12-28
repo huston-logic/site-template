@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
 import { holdBack, activate, axeClean, headline, isTouch, openAsk, openMore, openScreen, ownerSession, pageFiles, press, sheet, typingBox, type OwnerRig, type RigOptions } from "./edit-sheet-support";
-import { askWhichDay, openClosure, announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openHours, SAMPLE, save, says, special, weekly } from "./hours-support";
+import { askWhichDay, openClosure, announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openHours, SAMPLE, save, says, special, weekdayName, weekly } from "./hours-support";
 
 // Edit mode build 12, PR 4 as the signed-in owner sees it, over the real Worker routes and the editor's fakes. The sample page stands in
 // for a page with hours and an announcement (the template's own site has neither): its words are the rig's business and notice files.
@@ -205,6 +205,21 @@ test("next Friday is asked about, free, with the two dates to tap", async ({ pag
   await expect(ask.getByText("This was free. It didn't use one of your asks.")).toBeVisible();
   expect(sent.map((s) => s.name)).toEqual(["closure", "closure"]);
   expect(sent[1].body).toEqual({ entry: closed(from) });
+  // A date that changes nothing, and one that could not be sent: the dates go, and the keyboard is on the line.
+  const day = weekdayName(from);
+  const next = touch ? ask.getByRole("button", { name: "Ask AI", exact: true }) : ask.getByLabel("Ask for a change");
+  const again = async (): Promise<void> => {
+    await ask.getByLabel("Ask for a change").fill(`We are closed next ${day}`);
+    await press(ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
+    await press(ask.getByRole("group", { name: `Which ${day} do you mean?` }).getByRole("button").last(), touch);
+  };
+  await again();
+  await expect(says(ask, "Your site already says that, so nothing changed.")).toBeVisible();
+  await expect(next).toBeFocused();
+  await page.route("**/owner/edit/closure", (route) => route.abort());
+  await again();
+  await expect(ask.getByRole("group", { name: `Which ${day} do you mean?` })).toHaveCount(0);
+  await expect(next).toBeFocused();
 });
 
 /** Puts a date box in the state a half-typed date leaves it in: words in it, no value. */

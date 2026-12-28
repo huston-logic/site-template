@@ -10,7 +10,7 @@ export const special = (page: Page): Locator => page.locator('[data-block="busin
 export const announcement = (page: Page): Locator => page.locator('[data-hl-doc="settings:notice"] [data-hl-f="/text"]');
 export const closed = (from: string, to = from): SpecialHours => ({ from, to, closed: true });
 export const days = (from: string, to: string, today: string): string => formatDates(from, to, today);
-export { closureNotice, dayAfter };
+export { closureNotice, dayAfter, weekdayName };
 
 /** The saved line's own words (this part of the editor says when a last day takes effect; the sample site has no rebuild). */
 export const laterLine = (date: string, today: string): string => `It shows through ${formatDates(date, date, today).replace(/^[A-Z][a-z]+, /, "")}. After that it comes down the next time you publish a change.`;
@@ -89,6 +89,8 @@ export async function askWhichDay(page: Page, ask: Locator, touch: boolean, toda
   await press(which.getByRole("button").first(), touch);
   await expect(says(ask, `Done: open ${days(first, first, today)}, 10 am to 2 pm.`)).toBeVisible();
   await expect(which).toHaveCount(0);
+  // The date that was tapped is gone, so the keyboard is on what comes next, never nowhere.
+  await expect(touch ? ask.getByRole("button", { name: "Undo", exact: true }) : ask.getByLabel("Ask for a change")).toBeFocused();
   await send(`We are closed next ${day}`);
   await press(which.getByRole("button").last(), touch);
   return { from: second, note: says(ask, `Done: closed ${days(second, second, today)}.`) };
