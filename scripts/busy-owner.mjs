@@ -60,9 +60,10 @@ export function parseArgs(args) {
   return out;
 }
 
-/** The bytes a visitor would get for an upload: a card, or a picture as big as the converter makes them; every third is a small one. The logo's size is in its file, so it keeps the size it was recorded with. */
-function pictureFor(path, logo) {
+/** The bytes a visitor would get for an upload: a card, a phone copy, or a picture as big as the converter makes them; every third is a small one. The logo's size is in its file, so it keeps the size it was recorded with. */
+export function pictureFor(path, logo) {
   if (path.endsWith("-card.webp")) return "photo-card.webp";
+  if (path.endsWith("-small.webp")) return "photo-small.webp";
   const number = Number(/(\d+)\.webp$/.exec(path)?.[1] ?? 0);
   return number % 3 === 2 && !logo.includes(path.replace(/^public/, "")) ? "small.webp" : "photo.webp";
 }
