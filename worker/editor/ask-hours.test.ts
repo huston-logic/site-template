@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { dayAfter } from "../../src/settings/special-hours.ts";
 import type { AskAnswer } from "./edit-mode/ask/contract.ts";
 import type { EditStateData } from "./edit-mode/drafts.ts";
-import { accessToken, makeOwnerRig, RIG_SITE, toolReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
+import { accessToken, makeOwnerRig, RIG_SITE, callOf, toolReply, toolsReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
 import { TEST_NOW } from "./test-support.ts";
 
 const TODAY = TEST_NOW.slice(0, 10);
@@ -146,12 +146,94 @@ test("days the rules refuse are named in plain words, and an input that is not t
   assert.equal((await stateOf(rig)).draft.count, 0);
 });
 
-test("days off can be taken back by asking", async () => {
+test("a day taken back out of a longer closure splits it: the days before and after stay closed", async () => {
+  const at = (days: number) => dayAfter(TODAY, days);
+  const special = async (from: number, to: number) => {
+    const rig = await make();
+    await ask(rig, "we're closed the week of the 4th");
+    rig.queue.push(tool({ do: "remove", from: at(from), to: at(to) }));
+    const done = await ask(rig, "we're open after all");
+    assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+    return (await stateOf(rig)).business?.facts.specialHours ?? [];
+  };
+  assert.deepEqual(await special(7, 7), [{ from: at(8), to: at(13), closed: true }]);
+  assert.deepEqual(await special(9, 10), [{ from: at(7), to: at(8), closed: true }, { from: at(11), to: at(13), closed: true }]);
+  assert.deepEqual(await special(13, 20), [{ from: at(7), to: at(12), closed: true }]);
+  assert.deepEqual(await special(7, 13), []);
+});
+
+test("new hours for two sets of days are one change that keeps both", async () => {
   const rig = await make();
-  await ask(rig, "we're closed");
-  rig.queue.push(tool({ do: "remove", from: dayAfter(TODAY, 7), to: dayAfter(TODAY, 7) }));
-  assert.equal((await ask(rig, "we're open after all")).body.outcome, "done");
-  assert.equal((await stateOf(rig)).draft.count, 0);
+  const hours = (days: string[], opens: string, closes: string) => ["set_hours", { days, closed: false, opens, closes }] as const;
+  rig.queue.push(() => toolsReply([hours(["monday", "tuesday", "wednesday", "thursday", "friday"], "09:00", "18:00"), hours(["saturday"], "10:00", "14:00")]));
+  const said = await ask(rig, "we're open 9 to 6 on weekdays now, and 10 to 2 on Saturdays");
+  assert.equal(said.body.outcome, "done", JSON.stringify(said.body));
+  const day = { opens: "09:00", closes: "18:00" };
+  assert.deepEqual((await stateOf(rig)).business?.facts.hours, { monday: day, tuesday: day, wednesday: day, thursday: day, friday: day, saturday: { opens: "10:00", closes: "14:00" }, sunday: "closed" });
+  assert.equal((await stateOf(rig)).draft.count, 1);
+});
+
+const notice = async (rig: OwnerRig) => {
+  const { edits } = (await stateOf(rig)).draft;
+  const at = (pointer: string) => edits.filter((edit) => edit.page === "settings:notice" && edit.pointer === pointer).map((edit) => edit.value);
+  return { text: at("/text"), endsOn: at("/endsOn") };
+};
+
+test("the owner's own notice stays beside a closure, in either order, on a site that shows no hours", async () => {
+  const day = dayAfter(TODAY, 2);
+  const own = ["set_announcement", { do: "put_up", text: "Closed for our daughter's wedding.", last_day: day }] as const;
+  for (const calls of [[own, callOf.closure({ from: day, to: day })], [callOf.closure({ from: day, to: day }), own]]) {
+    const rig = await make(null);
+    rig.queue.push(() => toolsReply(calls));
+    assert.equal((await ask(rig, "put up a notice that says Closed for our daughter's wedding, and we're closed Saturday")).body.outcome, "say-back");
+    assert.equal((await send(rig, "POST", "/owner/edit/ask/do", {})).body.outcome, "done");
+    assert.deepEqual(await notice(rig), { text: ["Closed for our daughter's wedding."], endsOn: [day] });
+    assert.deepEqual((await stateOf(rig)).business?.facts.specialHours, [{ from: day, to: day, closed: true }]);
+  }
+});
+
+test("several days said at the top are one announcement that names them all, up to the last", async () => {
+  const [first, second] = [dayAfter(TODAY, 1), dayAfter(TODAY, 4)];
+  const short = (day: string, closes: string) => callOf.closure({ from: day, to: day, closed: false, opens: "usual", closes, announce: true });
+  const rig = await make();
+  rig.queue.push(() => toolsReply([short(second, "15:00"), short(first, "14:00")]));
+  const said = await ask(rig, "we close at 2 on Friday and at 3 on Monday, tell people");
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  const done = await send(rig, "POST", "/owner/edit/ask/do", {});
+  assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+  assert.deepEqual(await notice(rig), { text: ["Open Friday, January 2, 9 am to 2 pm. Open Monday, January 5, 9 am to 3 pm."], endsOn: [second] });
+  // More days than the line holds in full are named by their dates, and more than that by the first and the last.
+  const many = async (days: number[]) => {
+    const r = await make(null);
+    r.queue.push(() => toolsReply(days.map((at) => callOf.closure({ from: dayAfter(TODAY, at), to: dayAfter(TODAY, at) }))));
+    await ask(r, "we're closed those days");
+    await send(r, "POST", "/owner/edit/ask/do", {});
+    return notice(r);
+  };
+  assert.deepEqual(await many([14, 21, 28, 35, 42]), { text: ["Closed January 15. Closed January 22. Closed January 29. Closed February 5. Closed February 12."], endsOn: [dayAfter(TODAY, 42)] });
+  assert.deepEqual(await many([14, 21, 28, 35, 42, 49, 56]), { text: ["Different hours on some days from Thursday, January 15 to Thursday, February 26."], endsOn: [dayAfter(TODAY, 56)] });
+});
+
+test("two days that each miss a time are asked about one after the other, and each answer fills only its own", async () => {
+  const [saturday, monday] = [dayAfter(TODAY, 9), dayAfter(TODAY, 11)];
+  const both = async () => {
+    const rig = await make({ ...week, saturday: open });
+    rig.queue.push(() => toolsReply([callOf.closure({ from: saturday, to: saturday, closed: false, opens: "usual" }), callOf.closure({ from: monday, to: monday, closed: false, closes: "usual" })]));
+    return { rig, said: await ask(rig, "we're closing early on Saturday and opening late on Monday") };
+  };
+  const { rig, said } = await both();
+  assert.equal(said.body.blank?.question, "What time do you close on Saturday, January 10?");
+  assert.deepEqual(said.body.blank?.choices, ["13:00", "14:00", "15:00", "16:00"]);
+  const next = await send(rig, "POST", "/owner/edit/ask/do", { answer: "14:00" });
+  assert.equal(next.body.outcome, "say-back", JSON.stringify(next.body));
+  assert.equal(next.body.blank?.question, "What time do you open on Monday, January 12?");
+  assert.deepEqual(next.body.blank?.choices, ["10:00", "11:00", "12:00", "13:00"]);
+  assert.match(next.body.lines?.[0] ?? "", /: open 9 am to 2 pm$/);
+  assert.equal((await stateOf(rig)).draft.count, 0, "nothing lands before both are known");
+  const done = await send(rig, "POST", "/owner/edit/ask/do", { answer: "11:00" });
+  assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+  assert.deepEqual((await stateOf(rig)).business?.facts.specialHours, [{ from: saturday, to: saturday, opens: "09:00", closes: "14:00" }, { from: monday, to: monday, opens: "11:00", closes: "17:00" }]);
+  assert.equal(done.body.credits?.left, 99, "one ask in all");
 });
 
 test("asking for the same closure twice changes nothing the second time", async () => {

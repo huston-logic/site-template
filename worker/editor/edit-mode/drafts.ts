@@ -517,8 +517,8 @@ export interface EditSaveData {
 /** One closure or day with different hours (build 12, 6.3). `entry` is a SpecialHours, still unchecked. */
 export interface ClosureInput {
   entry: unknown;
-  /** Present: also say so at the top of the site, in these words, or in the standard ones when `text` is missing or empty. */
-  announce?: { text?: unknown } | null;
+  /** Present: also say so at the top of the site, in these words, or in the standard ones when `text` is missing or empty, until `endsOn` or the closure's last day. `false`: the announcement is left as it is, even where no page shows the hours. */
+  announce?: { text?: unknown; endsOn?: string } | false | null;
   /** The days of the entry this one takes the place of, when the owner changes one's dates. */
   replaces?: unknown;
   /** The announcement already says so in the owner's words: it is left as it is, and gets the closure's last day when it has none. */
@@ -3744,11 +3744,11 @@ function build(deps: DraftDeps): Built {
         let edits = onItsOwn(withEdit(draft.edits, held, BUSINESS_KEY, SPECIAL_POINTER, hours));
 
         const shows = showsHours(snapshot, draft);
-        const announced = isObject(input.announce) || !shows;
+        const announced = input.announce !== false && (isObject(input.announce) || !shows);
         const given = isObject(input.announce) && typeof input.announce.text === "string" ? input.announce.text.trim() : "";
         const words = given === "" ? closureNotice(entry, today) : given;
         if (announced) {
-          for (const [pointer, value] of [["/text", words], ["/endsOn", entry.to]] as const) {
+          for (const [pointer, value] of [["/text", words], ["/endsOn", (isObject(input.announce) ? input.announce.endsOn : undefined) ?? entry.to]] as const) {
             const located = locate(registry, snapshot, NOTICE_KEY, pointer, value, {}, {}, [], today);
             if (!located.ok) return problemsOf([located.problem]);
             edits = withNoticeEdit(snapshot, held, edits, pointer, located, today);

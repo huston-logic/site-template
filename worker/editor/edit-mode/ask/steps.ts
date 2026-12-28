@@ -8,7 +8,8 @@ import { ITEM_WORD } from "../../../../src/edit-mode/item-forms.ts";
 import { lookColorWord } from "../../../../src/edit-mode/looks.ts";
 import { aThing } from "../../../../src/edit-mode/owner-words.ts";
 import { SOCIAL_NETWORKS, WEEKDAYS, clockWords, formatHours, isEmail, type Hours, type Weekday } from "../../../../src/settings/business-facts.ts";
-import { closureNotice, currentSpecialHours, dayAfter, formatDates, isDay, weekdayName, type SpecialHours } from "../../../../src/settings/special-hours.ts";
+import { closuresNotice, currentSpecialHours, dayAfter, formatDates, isDay, weekdayName, withRegularDays, type SpecialHours } from "../../../../src/settings/special-hours.ts";
+import { NOTICE_MAX } from "../../../../src/settings/notice.ts";
 import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { tidyAddress } from "../../../../src/settings/tidy-address.ts";
 import { ALT_MAX } from "../../../../src/edit-mode/fields.ts";
@@ -50,8 +51,8 @@ export type Step =
   | { do: "doc"; doc: DocRef; act: "take_out" | "put_back" }
   | { do: "announce"; text: string | null; lastDay: string | null }
   | { do: "announce-down" }
-  /** A time that is null is the blank the say-back asks for. `added`: the Worker put the announcement there, not the owner. */
-  | { do: "closure"; from: string; to: string; closed: boolean; opens: string | null; closes: string | null; announce: boolean; added: boolean }
+  /** A time that is null is the blank the say-back asks for. `added`: the Worker put the announcement there, not the owner. `quiet`: the ask has an announcement of its own, which stays. */
+  | { do: "closure"; from: string; to: string; closed: boolean; opens: string | null; closes: string | null; announce: boolean; added: boolean; quiet?: true }
   | { do: "closure-out"; from: string; to: string }
   | { do: "hours"; hours: Hours; days: Weekday[] }
   | { do: "social"; network: string; label: string; url: string }
@@ -192,7 +193,6 @@ function closureOf(input: Record<string, unknown>, map: AskMap, asked: string): 
   return { do: "closure", from, to, closed: false, opens: opens === "" ? null : opens, closes: closes === "" ? null : closes, announce: input.announce === true || soon, added: input.announce !== true && soon };
 }
 
-/** One call as a step, or why it is not one, in plain words that go after "I couldn't do". */
 /**
  * Whether a call holds nothing to do: the thing it is about, or the one value it brings, is empty. A model fills a tool in that way beside the
  * change it means, so it is dropped and never told to the owner. A call that does say something, and gets it wrong, is still named.
@@ -219,6 +219,7 @@ function givesNothing(name: string, input: Record<string, unknown>, map: AskMap)
   }
 }
 
+/** One call as a step, or why it is not one, in plain words that go after "I couldn't do". */
 function readStep(name: string, input: Record<string, unknown>, map: AskMap, asked: string): Got<Step[]> | { question: string } {
   const s = (key: string): string => String(input[key]).trim();
   const n = (key: string): number => Number(input[key]);
@@ -428,6 +429,8 @@ function writesStray(map: AskMap, asked: string): (step: Step) => boolean {
 export function readCalls(calls: readonly Call[], tools: readonly unknown[], map: AskMap, asked: string): ReadCalls {
   const out: ReadCalls = { steps: [], left: [] };
   const stray = writesStray(map, asked);
+  /** Two calls for the regular hours are one change: the second starts from the week the first left. */
+  let week: Extract<Step, { do: "hours" }> | null = null;
   for (const call of calls) {
     const schema = schemaOf(tools, call.name);
     if (schema === undefined || !fits(schema, call.input) || !isObject(call.input)) {
@@ -441,7 +444,7 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     }
     if (!(STEP_TOOLS as readonly string[]).includes(call.name)) continue;
     if (givesNothing(call.name, call.input, map)) continue;
-    const read = readStep(call.name, call.input, map, asked);
+    const read = readStep(call.name, call.input, week === null ? map : { ...map, site: { ...map.site, business: { ...map.site.business, hours: week.hours } } }, asked);
     if (typeof read === "string") out.left.push(person(upper(read)));
     else if ("question" in read) out.question = read.question;
     else for (const step of read) {
@@ -449,12 +452,13 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
       if (stray(step)) { out.left.push({ what: `${stepLine(step, map.site.today)} (${STRAY_LINK_STEP}).` }); continue; }
       // A photo cannot be asked for in words: what it needs is said, and it is the owner's to add.
       const photos = missingOf(step).filter((line) => line.kind === "photo").length;
-      if (photos === 0) out.steps.push(step);
+      if (photos === 0 && step.do === "hours" && week !== null) out.steps[out.steps.indexOf(week)] = week = { ...step, days: [...new Set([...week.days, ...step.days])] };
+      else if (photos === 0) out.steps.push(step.do === "hours" ? (week = step) : step);
       else out.left.push({ what: `${upper(newThing(step))} needs ${photos === 1 ? "one of your photos" : `${photos} of your photos`}. Add ${photos === 1 ? "it" : "them"} to your files, then ask again.` });
     }
   }
   // The owner's own notice is the one that shows: a closure beside it writes no standard line over it.
-  if (out.steps.some((step) => step.do === "announce")) out.steps = out.steps.map((step) => (step.do === "closure" ? { ...step, announce: false, added: false } : step));
+  if (out.steps.some((step) => step.do === "announce")) out.steps = out.steps.map((step) => (step.do === "closure" ? { ...step, announce: false, added: false, quiet: true } : step));
   return out;
 }
 
@@ -561,9 +565,12 @@ export const withAnswer = (steps: readonly Step[], gap: Gap, said: string): Step
 
 const photoQuestion = (file: string): string => `What does your photo ${quote(file)} show? A few words, for people who can't see it.`;
 
+type Closure = Extract<Step, { do: "closure" }>;
+const isOpen = (step: Step): step is Closure => step.do === "closure" && !step.closed && (step.opens === null || step.closes === null);
+
 /** The one time a say-back asks for, with four times made from the day's regular hours. */
 export function blankOf(steps: readonly Step[], map: Pick<AskMap, "site">, asked: string): AskBlank | null {
-  const step = steps.find((entry): entry is Extract<Step, { do: "closure" }> => entry.do === "closure" && !entry.closed && (entry.opens === null || entry.closes === null));
+  const step = steps.find(isOpen);
   if (!step) return null;
   const closing = step.closes === null;
   const usual = usualOn(regularHours(map.site), step.from) ?? { opens: "09:00", closes: "17:00" };
@@ -573,7 +580,8 @@ export function blankOf(steps: readonly Step[], map: Pick<AskMap, "site">, asked
   const high = minutes(step.closes ?? usual.closes);
   const at = closing ? minutes(usual.closes) : minutes(usual.opens);
   // Closing early or opening late looks inside the usual day; closing late or opening early looks outside it.
-  const outside = closing ? /\blate\b|\blater\b/i.test(asked) : /\bearly\b|\bearlier\b/i.test(asked);
+  const beside = (closing ? /\bclos\w*\b[^.,;]*?\b(late|early)/i : /\bopen\w*\b[^.,;]*?\b(late|early)/i).exec(asked)?.[1]?.toLowerCase();
+  const outside = closing ? (beside ? beside === "late" : /\blate\b|\blater\b/i.test(asked)) : beside ? beside === "early" : /\bearly\b|\bearlier\b/i.test(asked);
   const step1 = closing === outside ? 1 : -1;
   const from = step1 === 1 ? Math.floor(at / 60) * 60 : Math.ceil(at / 60) * 60;
   const inDay = (time: number): boolean => time > 0 && time < 24 * 60 && time !== at && (closing ? time > low : time < high);
@@ -583,9 +591,11 @@ export function blankOf(steps: readonly Step[], map: Pick<AskMap, "site">, asked
   return { kind: "time", day: step.from, question: `What time do you ${closing ? "close" : "open"} ${step.from === step.to ? "on" : "from"} ${formatDates(step.from, step.to, map.site.today)}?`, choices };
 }
 
-/** The steps with the blank filled in. */
-export const filled = (steps: readonly Step[], time: string): Step[] =>
-  steps.map((step) => (step.do === "closure" && !step.closed ? { ...step, opens: step.opens ?? time, closes: step.closes ?? time } : step));
+/** The steps with the first blank filled in, the one that was asked about: another day's time is asked for next. */
+export const filled = (steps: readonly Step[], time: string): Step[] => {
+  const at = steps.findIndex(isOpen);
+  return steps.map((step, index) => (index === at && step.do === "closure" ? { ...step, opens: step.opens ?? time, closes: step.closes ?? time } : step));
+};
 
 /** The page a step changes; null for a setting of the site, a document or the menu. A new page is one of its own. */
 export function pageOfStep(step: Step): string | null {
@@ -674,6 +684,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
   const bodies = new Map<string, unknown[]>(outline.docs.flatMap((doc) => (doc.body ? [[`item:${doc.key}`, [...doc.body]] as const] : [])));
   let social: Record<string, unknown>[] = Array.isArray(site.business.social) ? site.business.social.filter(isObject) : [];
   let special: SpecialHours[] = currentSpecialHours(site.business.specialHours, site.today);
+  /** The closures this ask says at the top of the site: there is one announcement, so the last to be saved names them all. */
+  const told: SpecialHours[] = [];
   let fresh: { path: string; name: string; keys: string[] } | null = null;
 
   const why = (saved: Saved): string => {
@@ -883,8 +895,11 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
       }
       case "closure": {
         const entry = step.closed ? { from: step.from, to: step.to, closed: true } : { from: step.from, to: step.to, opens: step.opens, closes: step.closes };
-        const saved = await ops.saveClosure(owner, { entry, ...(step.announce ? { announce: { text: closureNotice(entry as SpecialHours, site.today) } } : {}) });
+        const all = step.quiet || !(step.announce || !site.showsHours) ? [] : [...told, entry as SpecialHours];
+        const announce = step.quiet ? false : all.length === 0 ? null : { text: closuresNotice(all, site.today, NOTICE_MAX), endsOn: all.reduce((day, one) => (one.to > day ? one.to : day), "") };
+        const saved = await ops.saveClosure(owner, { entry, announce });
         if (saved.isError) { refuse(step, why(saved)); break; }
+        if (all.length > 0) told.splice(0, told.length, ...all);
         special = [...special.filter((old) => old.from !== step.from || old.to !== step.to), entry as SpecialHours];
         const said = saved.data !== null && "changed" in saved.data ? saved.data.changed : [];
         run.changed.push(...said.filter((item) => item.pointer !== "/endsOn").map((item) => ({ pointer: `${item.page}${item.pointer}`, label: item.label })));
@@ -894,8 +909,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         break;
       }
       case "closure-out": {
-        const rest = special.filter((entry) => entry.to < step.from || entry.from > step.to);
-        if (rest.length === special.length) { refuse(step, "nothing different is set for then"); break; }
+        const rest = withRegularDays(special, step.from, step.to, site.today);
+        if (JSON.stringify(rest) === JSON.stringify(special)) { refuse(step, "nothing different is set for then"); break; }
         const saved = await ops.editSave(owner, { page: "settings:business", pointer: "/specialHours", value: rest });
         if (saved.isError) { refuse(step, why(saved)); break; }
         special = rest;

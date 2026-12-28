@@ -535,7 +535,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
     // Said back: every step is tried on a copy first, so the lines promise only what will land.
     const blank = blankOf(steps, outline, asked.ask);
-    const whole = blank ? filled(steps, blank.choices[0] ?? "12:00") : steps;
+    let whole = steps;
+    for (let next = blank; next; next = blankOf(whole, outline, asked.ask)) whole = filled(whole, next.choices[0] ?? "12:00");
     const tried = await editor.planTry(owner, (ops) => runSteps(ops, owner, whole, outline));
     if (tried.isError || !tried.data) return reply(502, { ok: false, outcome: "unavailable", message: tried.isError ? tried.text : GITHUB_DOWN });
     const dry = tried.data;
@@ -543,7 +544,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const kept = steps.filter((_, at) => !dry.refused.includes(at));
     if (dry.landed === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
     const { today } = outline.site;
-    const open = blank !== null && kept.some((step) => step.do === "closure") ? blank : null;
+    const open = blankOf(kept, outline, asked.ask);
     await kv.put(`askheld:${key}`, JSON.stringify({ ...asked, steps: kept, left, blank: open, site: fingerprint(outline) }), { expirationTtl: ASK_LIMITS.holdSeconds });
     return reply(200, { ok: true, outcome: "say-back", message: "Here is what will change:", lines: kept.map((step) => stepLine(step, today)), ...(open ? { blank: open } : {}), left, ...(await offerFor(left)) });
   }
@@ -643,6 +644,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return refuse(HELD_MOVED);
     }
     const steps = blank === null ? (held.steps as Step[]) : filled(held.steps as Step[], String(answer));
+    // Another day still misses its time: that one is asked for next, and nothing lands before every time is known.
+    if (blank !== null && blankOf(steps, outline, held.ask) !== null) return decide(owner, key, { page: held.page, ask: held.ask, block: typeof held.block === "number" || typeof held.block === "string" ? held.block : null }, outline, steps, held.left as LeftPart[], true);
     const applied = await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.landed, value: run }; });
     if (!applied.isError && applied.data) await kv.delete(`askheld:${key}`);
     return landed(key, { page: held.page, ask: held.ask, block: typeof held.block === "number" || typeof held.block === "string" ? held.block : null }, outline, held.left as LeftPart[], applied);
