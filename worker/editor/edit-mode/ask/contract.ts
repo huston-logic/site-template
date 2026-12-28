@@ -186,6 +186,8 @@ export interface AskAnswer {
   question?: string;
   /** question: up to four short answers the owner can tap. */
   choices?: string[];
+  /** question: it asks what a photo shows, so the screen gives it a box of its own for the description, and the answer makes no AI call. */
+  photoWords?: true;
   /** say-back of a held ask (build 13): what will change, one line per step, in the editor's words. A medium ask's say-back has `understood` in its place. */
   lines?: string[];
   /** say-back of a held ask: the one detail missing, asked in place of Do it. */

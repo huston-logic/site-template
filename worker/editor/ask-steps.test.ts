@@ -172,6 +172,7 @@ test("a photo named only by its file is asked about in one line, and the answer 
     const { r, file } = await photoRig();
     r.queue.push((body) => toolsReply([swapIn(file, description)(body)])) ;
     const asked = await ask(r, "use the photo of the new oven instead", { block: 1 });
+    assert.equal(asked.body.photoWords, true);
     assert.deepEqual([asked.body.outcome, asked.body.question, asked.body.choices, asked.body.left], ["question", "What does your photo “New oven” show? A few words, for people who can't see it.", [], undefined]);
     assert.equal((await state(r)).draft.count, 0);
     // The file's name again is no answer: the same question.

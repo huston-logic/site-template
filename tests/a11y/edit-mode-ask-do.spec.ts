@@ -186,7 +186,7 @@ const answered = (page: Page, path: string, body: Record<string, unknown>) => pa
 test("a photo with no description is asked about, and the words go with no new ask", async ({ page, context, browserName }, testInfo) => {
   const touch = touchOf(testInfo);
   await start(page, context, browserName);
-  await answered(page, "ask", { ok: true, outcome: "question", message: "I have one question before I change anything.", question: PHOTO, choices: [] });
+  await answered(page, "ask", { ok: true, outcome: "question", message: "I have one question before I change anything.", question: PHOTO, choices: [], photoWords: true });
   await answered(page, "ask/do", { ok: true, outcome: "done", message: "Changed: photo on Home, not yet published.", count: 1, changed: [] });
   const view = await ask(page, "use the photo of the new oven here", touch);
   await expect(view.locator("#hl-ask-question")).toHaveText(PHOTO);

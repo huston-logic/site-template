@@ -525,7 +525,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (gap) {
       await kv.put(`askheld:${key}`, JSON.stringify({ ...asked, steps, left: before, blank: null, gap, back, site: fingerprint(outline) }), { expirationTtl: ASK_LIMITS.holdSeconds });
       await meter.recordEnd("question");
-      return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question: gap.question, choices: [] });
+      return reply(200, { ok: true, outcome: "question", message: "I have one question before I change anything.", question: gap.question, choices: [], ...(gap.photo ? { photoWords: true as const } : {}) });
     }
     if (!back) {
       const applied = await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.landed, value: run }; });

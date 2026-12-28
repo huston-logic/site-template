@@ -453,8 +453,8 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         return;
       }
       if (res.outcome === "big") { show([]); showBig(res); return; }
-      /* A photo's description (the Worker's fixed question): a box for the words, and no AI call to answer it. */
-      if (res.outcome === "question" && /^What does your photo .+ who can't see it\.$/.test(res.question || "")) { show([]); showWords(res); return; }
+      /* A photo's description: a box for the words, and no AI call to answer it. */
+      if (res.outcome === "question" && res.photoWords) { show([]); showWords(res); return; }
       ask.spent = res.outcome === "no-credits";
       lineSpent(ask.spent);
       var focusOn = box;
