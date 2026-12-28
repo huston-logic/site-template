@@ -44,7 +44,9 @@ test.describe("the events page ask, signed in, at 390 wide", () => {
       await expect(changed.getByRole("button", { name, exact: true })).toBeVisible();
       expect((await changed.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
-    await expect(page.getByRole("heading", { name: "A short heading that introduces the events" })).toBeVisible();
+    // The section holds the words the ask gave it, never its design's example words.
+    await expect(page.getByRole("heading", { name: "What is coming up" })).toBeVisible();
+    await expect(page.getByText("A short heading that introduces the events")).toHaveCount(0);
     await expect(bar.getByText("4 changes", { exact: true })).toBeVisible();
     await axeClean(page);
 
