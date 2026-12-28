@@ -189,7 +189,7 @@ test("a photo's words can come through Do it too, and what has to be said back s
   const { r, file } = await photoRig();
   r.queue.push((body) => toolsReply([swapIn(file, "New oven")(body), callOf.words([fieldId(body, "Things done"), "Done well"])]));
   assert.equal((await ask(r, "use the new oven photo and shorten the headline")).body.outcome, "question");
-  assert.equal((await send(r, "ask/do", {})).body.message, "Say what the photo shows first.");
+  assert.equal((await send(r, "ask/do", {})).body.message, "Answer the question first.");
   const said = await send(r, "ask/do", { answer: "A steel oven full of loaves" });
   assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
   assert.equal(said.body.lines?.length, 2);
@@ -244,4 +244,72 @@ test("the room a publish has left is told, and what does not fit is one line wit
   assert.deepEqual(built.body.left, [{ what: "6 more changes did not fit: one publish holds 40. Publish these, then ask again." }]);
   assert.equal(built.body.bigBuild, undefined);
   assert.equal((await send(r, "ask/send", {})).status, 400, "there is nothing to send to a person");
+});
+
+const addSection = (design: string, after: number, ...words: [string, string][]) => ["add_section", { design, after, words: words.map(([name, text]) => ({ name, text, target: "" })) }] as const;
+const EXAMPLE = /describes itself|continues the thought|A short heading|plain text/;
+
+test("a new part with only its heading asks what goes under it, and never shows its design's example words", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([addSection("prose/default", 2, ["heading", "We cater office breakfasts"])]));
+  const asked = await ask(r, "add a section with a heading that says We cater office breakfasts");
+  assert.deepEqual([asked.body.outcome, asked.body.question], ["question", "What should it say under “We cater office breakfasts”?"]);
+  assert.equal((await state(r)).draft.count, 0);
+  const done = await ask(r, "Pastries for the team, ready by eight.", { answering: true });
+  assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+  assert.deepEqual([done.body.credits?.left, r.requests.length], [99, 1]);
+  const review = await send<{ changeList: string }>(r, "review", {});
+  assert.match(review.body.changeList, /We cater office breakfasts/);
+  const held = JSON.stringify([...r.t.kv.store.entries()].filter(([key]) => key.startsWith("editdraft:")));
+  assert.match(held, /ready by eight/);
+  assert.doesNotMatch(held, EXAMPLE);
+});
+
+test("each line that is missing is asked for in turn, by what stands above it; an example's own sentence counts as missing", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([addSection("faq/default", 2, ["heading", "Questions"], ["items/1/question", "Do you deliver?"]), addSection("prose/default", 2, ["heading", "Our flour"], ["paragraphs/1/text", "A paragraph of plain text that describes itself."])]));
+  const first = await ask(r, "add a question part and a part about our flour");
+  assert.equal(first.body.question, "What should the answer under “Do you deliver?” say?");
+  const second = await ask(r, "Yes, in town.", { answering: true });
+  assert.equal(second.body.outcome, "question", JSON.stringify(second.body));
+  assert.equal(second.body.question, "What should it say under “Our flour”?");
+  const said = await ask(r, "Milled near by.", { answering: true });
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  assert.equal((await send(r, "ask/do", {})).body.outcome, "done");
+  assert.equal((await state(r)).draft.count, 2);
+});
+
+test("a list below its smallest size, a button and a photo that were left out: asked for, or said to need a photo of the owner's", async () => {
+  const steps = await rig();
+  steps.queue.push(() => toolsReply([addSection("steps/default", 2, ["heading", "How it works"], ["steps/1/lead", "Say hello."], ["steps/1/body", "I listen."])]));
+  assert.match((await ask(steps, "add how it works")).body.question ?? "", /^What should the next .+ under “How it works” say\?$/);
+  const photo = await rig();
+  photo.queue.push(() => toolsReply([addSection("photo-text/photo-start", 2, ["heading", "Our oven"], ["paragraphs/1/text", "It is big."])]));
+  const none = await ask(photo, "add a part with a photo of our oven");
+  assert.equal(none.body.outcome, "nothing", JSON.stringify(none.body));
+  assert.deepEqual(none.body.left, [{ what: "The new part “Our oven” needs one of your photos. Add it to your files, then ask again." }]);
+});
+
+test("a new item without a line it needs is asked about too", async () => {
+  const r = await rig();
+  const list = (body: unknown): string => String((pageOf(body).sections[1].lists as { list: string }[])[0].list);
+  r.queue.push((body) => toolsReply([["add_item", { list: list(body), words: [] }]]));
+  const asked = await ask(r, "add a paragraph", { block: 1 });
+  assert.equal(asked.body.question, "What should the new paragraph say?");
+  assert.equal((await ask(r, "We open early.", { answering: true })).body.outcome, "done");
+});
+
+test("in a plan, the rest lands and what a part was not given is left as its one question", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([callOf.size({ understood: ["You want a catering page."], pages: ["/"] })]));
+  await ask(r, "make a catering page");
+  r.queue.push(() => toolsReply([
+    ["new_page", { name: "Catering", title: "Catering at the shop", description: "Pastries and bread for an office or a party, ready to pick up in the morning from the shop.", menu: true, words: [] }],
+    ["add_section", { ...addSection("prose/default", 1, ["heading", "For the office"])[1], page: "@new" }],
+  ]));
+  r.clock.advance(61_000);
+  const built = await send(r, "ask/build", {});
+  assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
+  assert.deepEqual(built.body.left, [{ what: "What should it say under “For the office”?" }]);
+  assert.doesNotMatch(JSON.stringify([...r.t.kv.store.values()]), EXAMPLE);
 });

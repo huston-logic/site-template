@@ -23,7 +23,7 @@ import { ALL_MARKS, markProblems, tokenize, visibleLength } from "../../../src/l
 import { byItsWords, AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
-import { sectionTakes, type Resolved, type Take } from "./ask/new-words.ts";
+import { exampleSentences, sectionNeeds, sectionTakes, type Need, type Resolved, type Take } from "./ask/new-words.ts";
 import { uploadUsage } from "./upload-usage.ts";
 import { FILES_FULL, FILES_FULL_MANY, itemsThatFit, NEW_FILES_PER_PUBLISH, newFiles, overFiles } from "./files-cap.ts";
 import { CONSENT_WHY, END_TOO_SOON, ITEM_LINK, ITEM_WORD, PICK_DAY, TESTIMONIAL_WHY, addFormFor, changedItem, formValuesOf, isDayAndTime, linkProblem, newItemFor, type AddField, type NewItem } from "../../../src/edit-mode/item-forms.ts";
@@ -790,6 +790,9 @@ export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave" 
 /** One section the owner may pick, one design of it: what the ask box is offered. `takes` are the lines a new one may be given. */
 export interface SectionChoice {
   takes: Take[];
+  /** The Worker's own, never sent: what a new one cannot do without, and its example's sentences, which are never an owner's. */
+  needs: Need[];
+  examples: string[];
   type: string;
   variant: string;
   title: string;
@@ -3905,6 +3908,8 @@ function build(deps: DraftDeps): Built {
         const made = pathFromName(name.trim(), taken);
         if (!made.ok) return problemsOf([made.problem]);
         const hero = heroFor(name.trim(), input.words);
+        // An ask never puts a design's example words on a page: a top section that takes no title is the owner's to write.
+        if (input.words !== undefined && hero && "content" in hero && !("title" in (hero.content as Record<string, unknown>))) return problemsOf(["On this site a new page starts with a part that needs words of its own. Start the page from New, then ask for the rest"]);
         if (!hero) return problemsOf(["This site has no top section to start a page with."]);
         const pages = { ...draft.pages, [made.path]: { name: name.trim(), title: title.trim(), description: description.trim(), menu } };
         const layouts = { ...draft.layouts, [made.path]: [hero] };
@@ -4167,7 +4172,7 @@ function build(deps: DraftDeps): Built {
     async editSections() {
       return guarded<SectionChoice[] | null>(async () => {
         const kinds = liveKindsOf(await deps.readSite());
-        const choices = registry.filter((def) => pickable(def, kinds)).flatMap((def) => def.variants.map((variant) => ({ type: def.type, variant: variant.name, title: def.title, description: `${def.description} ${variant.description}`.trim(), takes: sectionTakes(def) })));
+        const choices = registry.filter((def) => pickable(def, kinds)).flatMap((def) => def.variants.map((variant) => ({ type: def.type, variant: variant.name, title: def.title, description: `${def.description} ${variant.description}`.trim(), takes: sectionTakes(def), needs: sectionNeeds(def), examples: exampleSentences(def.example) })));
         return { text: "The sections that can be added.", data: choices };
       }, null);
     },

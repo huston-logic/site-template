@@ -167,7 +167,7 @@ function planReply(body: unknown): Response {
     const event = (name: string, start: string) => callOf.doc({ name, start, place: "At the shop", description: "Come and see what I have been making." });
     return toolsReply([
       ["new_page", { name: "Events", title: "Events at the shop", description: "Upcoming events at the shop: open evenings, workshops and the spring showcase, with the day, time and place of each.", menu: true, words: [] }],
-      ["add_section", { page: "@new", after: 1, design: "event-list/list", words: [] }],
+      ["add_section", { page: "@new", after: 1, design: "event-list/list", words: [{ name: "heading", text: "What is coming up", target: "" }, { name: "emptyText", text: "Nothing planned right now.", target: "" }] }],
       event("Open evening", "2099-03-27T18:30"),
       event("Saturday workshop", "2099-04-10T10:00"),
       event("Spring showcase", "2099-05-02T17:00"),

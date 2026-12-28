@@ -6,6 +6,8 @@ import type { AskAnswer } from "../../worker/editor/edit-mode/ask/contract.ts";
 import type { EditReviewData } from "../../worker/editor/edit-mode/drafts.ts";
 import { fits, schemaOf } from "../../worker/editor/edit-mode/ask/tools.ts";
 import { ownerKey } from "../../worker/editor/owner-id.ts";
+import { registry } from "../../src/blocks/definitions.ts";
+import { exampleSentences } from "../../worker/editor/edit-mode/ask/new-words.ts";
 import { makeBakery } from "./bakery.ts";
 import type { AskCase } from "./corpus.ts";
 import { CHECKS } from "./checks.ts";
@@ -120,6 +122,9 @@ export async function judge(entry: AskCase, calls: readonly ToolCall[]): Promise
     const stray = numbers(text).filter((number) => !known.has(number) && !spelled(number, entry.ask) && !SHOWN.test(text));
     if (stray.length > 0) problems.push(`"${text}" holds ${stray.join(", ")}, which is nowhere in the ask or the site`);
   }
+  // No design's example words reach a page, whatever a model leaves out: in a new section, a new item, a new page, a plan.
+  const examples = new Set(registry.flatMap((definition) => exampleSentences(definition.example)));
+  for (const text of Object.values(after).flatMap(texts)) if (!was.has(text) && examples.has(text.trim())) problems.push(`it put a design's example words on the site: "${text}"`);
   const credits = answer.credits;
   const judged: Judged = { before, after, answer, done, calls, asked: rig.requests.length, spent: credits ? credits.monthly - (done?.credits ?? credits).left : 0, undone };
   const check = CHECKS[entry.check];

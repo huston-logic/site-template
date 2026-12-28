@@ -24,7 +24,7 @@ const build = (r: OwnerRig) => {
 const WORDS = "Make me an events page tied to my calendar.";
 const eventStep = (name: string, start: string) => callOf.doc({ name, start, place: "At the shop", description: "Come and see what I have been making." });
 const pageStep = ["new_page", { name: "Events", title: "Events at the shop", description: "Upcoming events at the shop: open evenings, workshops and the spring showcase, with the day, time and place of each.", menu: true, words: [] }] as const;
-const listStep = ["add_section", { page: "@new", after: 1, design: "event-list/list", words: [] }] as const;
+const listStep = ["add_section", { page: "@new", after: 1, design: "event-list/list", words: [{ name: "heading", text: "What is coming up", target: "" }, { name: "emptyText", text: "Nothing planned right now.", target: "" }] }] as const;
 const sizeUp = (extra: Record<string, unknown> = {}) =>
   toolReply(SIZE_TOOL, { size: "medium", understood: ["You want a new Events page."], needs: "", pages: [], photos: [], huston_part: "Connecting your calendar.", ...extra });
 const eventsPlan = () => toolsReply([pageStep, listStep, eventStep("Open evening", "2099-03-27T18:30"), eventStep("Saturday workshop", "2099-04-10T10:00"), eventStep("Spring showcase", "2099-05-02T17:00")]);

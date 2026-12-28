@@ -385,7 +385,7 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
       if (found === -1) return no(NOT_THERE);
       at = found + 1;
     }
-    const made = sectionContent(def, input.words ?? []);
+    const made = input.words === undefined ? { ok: true as const, content: structuredClone(def.example) as Record<string, unknown> } : sectionContent(def, input.words);
     if (!made.ok) return no(`${made.problem.charAt(0).toUpperCase()}${made.problem.slice(1)}.`);
     const entry: NewEntry = { id: newId(), type: def.type, variant, content: made.content };
     list.splice(at, 0, entry);

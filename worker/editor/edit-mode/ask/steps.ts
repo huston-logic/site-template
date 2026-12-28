@@ -11,6 +11,7 @@ import { SOCIAL_NETWORKS, WEEKDAYS, clockWords, formatHours, isEmail, type Hours
 import { closureNotice, currentSpecialHours, dayAfter, formatDates, isDay, weekdayName, type SpecialHours } from "../../../../src/settings/special-hours.ts";
 import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { tidyAddress } from "../../../../src/settings/tidy-address.ts";
+import { ALT_MAX } from "../../../../src/edit-mode/fields.ts";
 import { isObject } from "../../json.ts";
 import type { Owner } from "../../types.ts";
 import { MAX_OPERATIONS, MAX_PAGES } from "../../operations.ts";
@@ -18,7 +19,7 @@ import { FULL_CHANGES, FULL_PAGES, type PlanOps, type PlanOutline } from "../dra
 import { saysTooLittle } from "../own-rules.ts";
 import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftPart } from "./contract.ts";
 import { regularHours, type AskMap, type ButtonRef, type DocRef, type FieldRef, type ListRef, type PhotoRef, type Place, type SectionRef } from "./context.ts";
-import { itemContent, type NewWord, type Resolved, type Take } from "./new-words.ts";
+import { itemContent, missingLines, withLine, type MissingLine, type Need, type NewWord, type Resolved, type Take } from "./new-words.ts";
 import { LEAVE_TOOL, NEW_PAGE, STEP_TOOLS, USUAL, fits, schemaOf } from "./tools.ts";
 
 export interface Call {
@@ -34,9 +35,9 @@ type Going = Place & { says: string };
 export type Step =
   | { do: "words"; ref: FieldRef; text: string }
   | { do: "photo"; ref: PhotoRef; file: { id: string; name: string } | null; alt: string; shows: string }
-  | { do: "section-add"; page: string; where: string; after: { key: string; says: string }; type: string; variant: string; title: string; words: Resolved[]; spots: { name: string; spot: { page: string; block: number } }[] }
+  | { do: "section-add"; page: string; where: string; after: { key: string; says: string }; type: string; variant: string; title: string; words: Resolved[]; needs: Need[]; spots: { name: string; spot: { page: string; block: number } }[] }
   | { do: "section"; page: string; where: string; key: string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "design"; next?: Beside<string>; design?: string }
-  | { do: "item-add"; list: ListTarget; words: Resolved[] }
+  | { do: "item-add"; list: ListTarget; words: Resolved[]; needs: Need[] }
   | { do: "item"; list: ListTarget; ref: number | string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back"; next?: Beside<number | string> }
   | { do: "button-add"; page: string; where: string; section: string; says: string; words: string; goes: Going; look: string }
   | { do: "button"; ref: ButtonRef; words: string; goes: Going | null; look: string }
@@ -195,9 +196,10 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       const after = sectionAt(n("after"));
       if (!choice) return "a new part of a kind this site does not have";
       if (!after || after.out) return `a new part on ${where} that did not say where it goes`;
-      const made = wordsFor(input.words as NewWord[], choice.takes, map);
+      // A sentence of the design's example is nobody's words: it counts as not written.
+      const made = wordsFor((input.words as NewWord[]).map((word) => (choice.examples.includes(word.text.trim()) ? { ...word, text: "" } : word)), choice.takes, map);
       if (failed(made)) return `a new part on ${where}: ${made}`;
-      return [{ do: "section-add", page: pagePath, where, after: { key: after.key, says: after.says }, type, variant, title: choice.title, ...made }];
+      return [{ do: "section-add", page: pagePath, where, after: { key: after.key, says: after.says }, type, variant, title: choice.title, needs: choice.needs, ...made }];
     }
     case "section": {
       const section = sectionAt(n("section"));
@@ -217,7 +219,7 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       const target: ListTarget = { page: list.page, where: list.where, section: list.section, block: list.block, pointer: list.pointer, word: list.word };
       if (name === "add_item") {
         const made = wordsFor(input.words as NewWord[], list.takes, map);
-        return failed(made) ? `${aThing(list.word)} on ${list.where}: ${made}` : [{ do: "item-add", list: target, words: made.words }];
+        return failed(made) ? `${aThing(list.word)} on ${list.where}: ${made}` : [{ do: "item-add", list: target, words: made.words, needs: list.needs }];
       }
       const item = list.items[n("item") - 1];
       if (!item) return `${aThing(list.word)} on ${list.where} I could not find`;
@@ -344,7 +346,12 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     const read = readStep(call.name, call.input, map, asked);
     if (typeof read === "string") out.left.push(person(upper(read)));
     else if ("question" in read) out.question = read.question;
-    else out.steps.push(...read);
+    else for (const step of read) {
+      // A photo cannot be asked for in words: what it needs is said, and it is the owner's to add.
+      const photos = missingOf(step).filter((line) => line.kind === "photo").length;
+      if (photos === 0) out.steps.push(step);
+      else out.left.push({ what: `${upper(newThing(step))} needs ${photos === 1 ? "one of your photos" : `${photos} of your photos`}. Add ${photos === 1 ? "it" : "them"} to your files, then ask again.` });
+    }
   }
   // The owner's own notice is the one that shows: a closure beside it writes no standard line over it.
   if (out.steps.some((step) => step.do === "announce")) out.steps = out.steps.map((step) => (step.do === "closure" ? { ...step, announce: false, added: false } : step));
@@ -408,34 +415,48 @@ export function stepLine(step: Step, today: string): string {
   }
 }
 
-// ---- A photo with no words of its own ----
+// ---- Words only the owner has ----
 
-/** Which photo a step still needs words for: the step's place, the line of a new part or item it is on, and the file's name. */
-export interface PhotoGap {
+const missingOf = (step: Step): MissingLine[] => (step.do === "section-add" ? missingLines(step.needs, step.words, "part") : step.do === "item-add" ? missingLines(step.needs, step.words, inList(step)) : []);
+const newThing = (step: Step): string => {
+  if (step.do !== "section-add" && step.do !== "item-add") return "this";
+  const named = step.words.find((word) => word.src === undefined && word.href === undefined && word.text.trim() !== "");
+  return `the new ${step.do === "section-add" ? "part" : inList(step)}${named ? ` ${quote(named.text)}` : ""}`;
+};
+
+/** One thing a step still needs in the owner's own words: a photo's description (`word` is its line in a new part or item, null for the photo itself), or a line that was left out. */
+export interface Gap {
   step: number;
-  word: number | null;
-  file: string;
+  question: string;
+  max?: number;
+  photo?: { word: number | null };
+  line?: Pick<MissingLine, "name" | "kind" | "marks">;
 }
 
-/** The first photo whose description the site would refuse, such as only its file's name. */
-export function photoGap(steps: readonly Step[]): PhotoGap | null {
+/** The first of them: a line a new part or item cannot do without, or a photo whose description the site would refuse, such as only its file's name. */
+export function firstGap(steps: readonly Step[]): Gap | null {
   for (const [at, step] of steps.entries()) {
-    if (step.do === "photo" && step.file !== null && saysTooLittle(step.alt, step.file.name)) return { step: at, word: null, file: step.file.name };
+    if (step.do === "photo" && step.file !== null && saysTooLittle(step.alt, step.file.name)) return { step: at, question: photoQuestion(step.file.name), max: ALT_MAX, photo: { word: null } };
     if (step.do !== "section-add" && step.do !== "item-add") continue;
+    const [line] = missingOf(step);
+    if (line) return { step: at, question: line.question, ...(line.max === undefined ? {} : { max: line.max }), line: { name: line.name, kind: line.kind, ...(line.marks === undefined ? {} : { marks: line.marks }) } };
     const word = step.words.findIndex((entry) => entry.src !== undefined && saysTooLittle(entry.text, entry.file));
-    if (word !== -1) return { step: at, word, file: step.words[word].file ?? "" };
+    if (word !== -1) return { step: at, question: photoQuestion(step.words[word].file ?? ""), max: ALT_MAX, photo: { word } };
   }
   return null;
 }
 
-export const withPhotoWords = (steps: readonly Step[], gap: PhotoGap, said: string): Step[] =>
+/** The steps with the owner's answer in its place. */
+export const withAnswer = (steps: readonly Step[], gap: Gap, said: string): Step[] =>
   steps.map((step, at) => {
     if (at !== gap.step) return step;
     if (step.do === "photo") return { ...step, alt: said };
-    return step.do === "section-add" || step.do === "item-add" ? { ...step, words: step.words.map((word, line) => (line === gap.word ? { ...word, text: said } : word)) } : step;
+    if (step.do !== "section-add" && step.do !== "item-add") return step;
+    const { line, photo } = gap;
+    return { ...step, words: line ? withLine(step.words, line, fitting(said, line.marks)) : step.words.map((word, place) => (place === photo?.word ? { ...word, text: said } : word)) };
   });
 
-export const photoQuestion = (file: string): string => `What does your photo ${quote(file)} show? A few words, for people who can't see it.`;
+const photoQuestion = (file: string): string => `What does your photo ${quote(file)} show? A few words, for people who can't see it.`;
 
 /** The one time a say-back asks for, with four times made from the day's regular hours. */
 export function blankOf(steps: readonly Step[], map: Pick<AskMap, "site">, asked: string): AskBlank | null {

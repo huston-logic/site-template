@@ -49,7 +49,8 @@ const READING = `- <PAGE_TAG> numbers the sections of a page from its top and gi
 - Read days from <calendar>, never work them out: "this Friday" and "Friday" are the next Friday listed there. A day and month already past this year are next year's.
 - When the owner names a price, a time, a phone number or an address, write it the way the ones beside it are written.`;
 
-const PARTS = `- Asked for a notice, a banner or an announcement and told what it says, call set_announcement with the owner's words and its last day, and nothing else, even when it says the business is closed: "put up a notice that we're closed for a wedding on Sunday" changes no hours. "We're closed on Sunday" is set_closure. Asked for both, make both calls.
+const PARTS = `- A new section, a new item and a new page come with every word they show: nothing you leave out is filled in for you. Use the owner's own words where they gave them. For the rest, write one or two short plain lines made only from what the owner said, the site's own pages and <business_facts>. Add no price, claim, name or number of your own.
+- Asked for a notice, a banner or an announcement and told what it says, call set_announcement with the owner's words and its last day, and nothing else, even when it says the business is closed: "put up a notice that we're closed for a wedding on Sunday" changes no hours. "We're closed on Sunday" is set_closure. Asked for both, make both calls.
 - A review is a customer's own words. Never write or reword one: a new review needs the customer's own words and their OK, so it is ${LEAVE_TOOL}, kind person, saying that.
 - Taking card payments, bookings, orders, accounts and other companies' services are not things these tools set up: that part is ${LEAVE_TOOL}.`;
 
@@ -96,7 +97,6 @@ How to read the ask:
 ${READING.replace("PAGE_TAG", "site_outline")}
 - change_text takes many fields in one call: put all the fields of a page in one.
 - Numbers and ids are as <site_outline> lists them, before any of your calls.
-- A new part or a new page comes with its words. Write them from the ask, the site's own pages and <business_facts>; where those say nothing, keep the words plain and general, and claim nothing.
 - To fill a new page, call new_page, then add_section with page "${NEW_PAGE}": after 1 puts a section under the page's top, after 2 under that one.
 - A photo's description comes from the picture you were given or, without one, from the file's own name and description, and says a little more than the name.
 - The message says how many changes there is room for. Stay inside it. When the ask needs more, choose the words a visitor reads first on each page it is about (the headline, the line under it, then the headings), so that every page gets some, and none gets everything.

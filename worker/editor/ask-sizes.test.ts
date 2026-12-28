@@ -238,7 +238,7 @@ test("sections and new pages land through the tap's own methods", async () => {
   r.queue.push(() => medium({ pages: ["/guide"] }));
   await ask(r, "add steps and a pricing page");
   r.queue.push(() =>
-    toolsReply([["add_section", { page: "/guide", after: 2, design: "steps/default", words: [] }], callOf.section({ page: "/guide", section: 2, do: "move", to: 3, side: "after" }), newPage("Prices", "What things cost.")]),
+    toolsReply([["add_section", { page: "/guide", after: 2, design: "steps/default", words: [["heading", "How it works"], ["steps/1/lead", "Say hello."], ["steps/1/body", "I listen."], ["steps/2/lead", "I plan."], ["steps/2/body", "You read it."]].map(([name, text]) => ({ name, text, target: "" })) }], callOf.section({ page: "/guide", section: 2, do: "move", to: 3, side: "after" }), newPage("Prices", "What things cost.")]),
   );
   const built = await build(r);
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));

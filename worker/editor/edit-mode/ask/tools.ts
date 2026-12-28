@@ -53,15 +53,15 @@ const ITEM_WORDS = list(
     text: text("The words. For a photo, what it shows, saying a little more than the file's name. For a day, YYYY-MM-DD."),
     target: text("For a photo, the id of a file in <files>. Otherwise \"\"."),
   }),
-  "The new item's words: every line the list's \"takes\" marks required, and the others only when you have something true to say.",
+  "The new item's words: every line the list's \"takes\" marks required, always, and the others only when you have something true to say.",
 );
 const WORDS = list(
   object({
     name: text("The line, by its name in \"takes\". In a list, n is the item's number: items/1/question, items/2/question."),
-    text: text("The words. For a photo, what it shows, saying a little more than the file's name. For a button, what it says. For a day, YYYY-MM-DD."),
+    text: text("The words. For a photo, what it shows, saying a little more than the file's name. For a button, what it says. For a day, YYYY-MM-DD. For a video, its YouTube or Vimeo address."),
     target: text("For a photo, the id of a file in <files>. For a button, where it goes, as button's goes_to. Otherwise \"\"."),
   }),
-  "The words of the new thing: every line its \"takes\" marks required, and the others only when you have something true to say.",
+  "The words of the new part: every line its \"takes\" marks required, always, with at least \"at_least\" items in a list, and the others only when you have something true to say. A heading alone is not enough where paragraphs are required.",
 );
 const GOES = "Where it goes: a \"to\" from <places> (a page like /contact, a spot like spot2, demo, booking, a file's id), a phone number, an email address, or a web address.";
 
@@ -81,7 +81,7 @@ export function askTools(offer: Offer, plan = false): unknown[] {
           shows: one(SHOWS, "Which part of the photo shows when it is cropped; same leaves it."),
         })]
       : [tool("set_photo", "Choose which part of a photo that is there shows.", { photo: text("The photo's id (p1, p2, ...)."), file: text("Always \"\"."), description: text("Always \"\"."), shows: one(SHOWS, "Which part of the photo shows when it is cropped.") })]),
-    tool("add_section", "Add a new part to a page, with its words.", {
+    tool("add_section", "Add a new part to a page, with every word it shows. A line you leave out is not filled in for you.", {
       ...page,
       design: text("A design from <section_choices>, exactly as written there."),
       after: number(at("The number of the section it goes under")),

@@ -8,7 +8,7 @@ import { currentSpecialHours, dayAfter, weekdayName, type SpecialHours } from ".
 import { isObject } from "../../json.ts";
 import type { Edit, EditorField, OutlineSite, PlanOutline, PlanOutlinePage, SectionChoice } from "../drafts.ts";
 import { ASK_LIMITS } from "./contract.ts";
-import type { Take } from "./new-words.ts";
+import type { Need, Take } from "./new-words.ts";
 import { safe } from "./prompt.ts";
 import type { Offer } from "./tools.ts";
 
@@ -57,6 +57,7 @@ export interface ListRef {
   /** Item n is items[n - 1]: the ones shown, in order, then the ones taken out. */
   items: { ref: number | string; says: string; out?: true }[];
   takes: Take[];
+  needs: Need[];
 }
 export interface DocRef {
   /** "<kind>/<slug>", or a new page's path. */
@@ -234,7 +235,7 @@ export function buildContext(input: ContextInput): BuiltContext {
     if (lists.length > 0) json.lists = lists.map((list) => {
       const id = next("l");
       const takes = list.fields.map((field): Take => ({ name: field.name, kind: field.kind === "image" ? "photo" : field.kind === "date" ? "day" : "text", ...(field.max === undefined ? {} : { max: field.max }), ...(field.required || (field.kind === "image" && list.needsPhoto) ? { required: true as const } : {}) }));
-      const ref: ListRef = { page: page.path, where: page.name, section: key, block: list.block, pointer: list.pointer, word: list.itemWord, items: [], takes };
+      const ref: ListRef = { page: page.path, where: page.name, section: key, block: list.block, pointer: list.pointer, word: list.itemWord, items: [], takes, needs: list.fields.filter((field) => field.required || (field.kind === "image" && list.needsPhoto)).map((field): Need => ({ name: field.name, label: field.box ?? field.word, kind: field.kind === "image" ? "photo" : field.kind === "date" ? "day" : "text", ...(field.max === undefined ? {} : { max: field.max }) })) };
       map.lists.set(id, ref);
       const items = list.refs.map((item, at) => {
         const prefix = `${list.pointer}/${item}/`;
