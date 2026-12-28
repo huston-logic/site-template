@@ -101,7 +101,6 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
     var host = el("div", "");
     var err = el("p", "err");
     err.setAttribute("role", "alert");
-    var tell = function (text) { err.textContent = text; };
     var pages = st && st.menuPages;
     var focus = null;
     if (!pages) host.appendChild(el("p", "snote", MENU_FIXED));
@@ -114,6 +113,8 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
         var name = el("h3", "part", p.name);
         name.id = "hl-menu-" + at;
         group.appendChild(name);
+        /* What stops a tap is said under the page it was about, where the owner is looking. */
+        var tell = function (text) { group.appendChild(err); err.textContent = text; showNear(err); };
         var act = function (label, key, run, why) {
           var b = addAct(group, label, run, why || "", key + p.path);
           b.setAttribute("aria-label", label + ": " + p.name);
