@@ -103,6 +103,17 @@ check each pull request below, resume each builder from its report, then schedul
   builder found: the count (R4) needs the section type, which `newFiles()` does not get today; R6 must also cover three places that
   clone or draw items, which hustonlogic.com's version does not handle.
 
+- hustonlogic.com #141 MERGED at 02:03 UTC (all required checks green, Lighthouse on the busy copy too). Deploy not checked from here.
+  Next there: pull request 140 (brief at the end of this note).
+- Taps (integrator, stopped): `claude/b13-taps` clean and pushed at 961680b, with big-on 9cf4e25, main through #154 and the three
+  template faults joined. `npm run check` exit 0 there (3,450 Worker and 1,171 script tests; both busy copies pass). NOT yet: a clean
+  pass of the browser suite (shard 1: 8 failures, all the 30 s limit in the catalog spec under load 25 to 33; shard 2: 13, 9 of them
+  from a second Playwright in the same folder; shard 3 stopped at 267 passed), `report:taps`, the production build comparison, main's
+  #155. Next, with no other Playwright in that folder and a quiet machine: `bash /tmp/claude-0/s/762986086811/scratchpad/taps/final.sh`
+  (if the scratchpad is gone: the browser suite shard by shard, then `npm run report:taps`, then the build comparison with main).
+  To weigh: shard 1 took 1,161 s here under load, and the job's limit is 15 minutes; a site that hides a section a link goes to
+  now fails its content check (none of the three sites does today).
+
 **The phone copy (new template work)**: design at `docs/superpowers/specs/2026-12-28-phone-copy-for-uploads-design.md` on
 `claude/b13-phone-copy` (built on taps 961680b). An image field may say `phoneCopy: true`; an upload published there also gets
 `<id>-small.webp` (800 wide), made at upload; `photoFile()` returns it as `small`. Builder a01616e4d11128745 (Opus) had just started.
