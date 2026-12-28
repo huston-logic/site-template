@@ -2259,6 +2259,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (!res.ok || !res.newPage) { say("That page can't be shown here."); return; }
       ingest(res);
       if (!showNewPage(res.newPage)) return;
+      /* Changes are matched to the page on the screen, which is this one only now: read before it, the words changed here would not show. */
+      ingest(res);
       noAskHere = true;
       ui.slot.hidden = true;
       return loadPieces().then(function () {
@@ -2579,6 +2581,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     { name: "Saturday workshop", at: 14, time: "10:00", place: "At the shop", description: "A hands-on morning for beginners. Everything is provided." },
     { name: "Spring showcase", at: 28, time: "17:00", place: "Main Street", description: "A look at what I have been working on this season." }
   ];
+  /* The words of the sample's list. A design's example words never reach a page, here as in the real editor. */
+  var SAMPLE_EVENTS_WORDS = { "/heading": "What is coming up", "/intro": "Open evenings and workshops at the shop.", "/emptyText": "Nothing planned right now." };
   function trySampleEvents() {
     var H = window.HLItems;
     if (!H || !H.forms.events) return Promise.resolve(tryRefuse("That can't be played in the demo."));
@@ -2586,10 +2590,16 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (!made.ok) return made;
       var path = made.path;
       var list = T.lay[path];
-      return trySections().then(function () {
+      var file = null;
+      return trySections().then(function (got) {
+        file = got;
         return tryAdd(path, list, list.filter(function (e) { return !e.removed; }), { after: list[0].key, type: "event-list", variant: "list" });
       }).then(function (added) {
         if (!added.ok) return added;
+        file.sections.forEach(function (x) {
+          if (x.type !== "event-list" || x.variant !== "list") return;
+          (x.fields || []).forEach(function (f) { if (SAMPLE_EVENTS_WORDS[f.pointer]) tryKeep("/blocks/" + added.id + "/content" + f.pointer, f, SAMPLE_EVENTS_WORDS[f.pointer], path); });
+        });
         var taken = new Set();
         var day = tryToday();
         SAMPLE_EVENTS.forEach(function (s) {
