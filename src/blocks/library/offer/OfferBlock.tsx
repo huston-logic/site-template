@@ -42,8 +42,8 @@ export function OfferBlock({ content, variant, anchor, headingId, labelId }: Blo
           {content.action || content.buttons?.length ? (
             <div className={panel ? "shrink-0" : "mt-8"}>
               {buttonsBeside(content.action ? <ActionLink action={content.action} fallback="button" mark={field("/action/label")} /> : null, content.buttons,
-                // Beside the words of a narrow panel two buttons stack, so the words keep their room.
-                panel ? "split:flex-col split:items-start lg:flex-row lg:items-center" : "")}
+                // Beside the words of a panel two buttons stack until the page is wide, so the words keep their room.
+                panel ? "split:flex-col split:items-start xl:flex-row xl:items-center" : "")}
             </div>
           ) : null}
         </div>
