@@ -703,3 +703,22 @@ test("a suggestion and a plan that hit the platform's call limit log a fixed rea
   assert.match(planned, /"event":"platform_call_limit","where":"assistant"/);
   assert.doesNotMatch(planned, /sk-secret|subrequests/);
 });
+
+test("a plan's link to an address nobody gave is left out and named; the rest of the plan lands", async () => {
+  const r = await rig();
+  r.queue.push(() => medium());
+  await ask(r, "make the guide friendlier and link the parking page");
+  r.queue.push((body) =>
+    toolReply(PLAN_TOOL, {
+      steps: [
+        step("change_text", "/guide", { field: idOf(body, "/guide", "Bring your questions."), text: "Bring your [parking questions](https://parking.example.com/guess)." }),
+        step("change_text", "/guide", { field: idOf(body, "/guide", "The guide"), text: "A friendly guide" }),
+      ],
+      left_out: [],
+    }),
+  );
+  const built = await build(r);
+  assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
+  assert.equal(built.body.changed?.length, 1);
+  assert.match(built.body.notDone?.join("|") ?? "", /^Paragraph 1 on .+ \(the link went to an address you didn't give\. Tap the words and use Link\)$/);
+});

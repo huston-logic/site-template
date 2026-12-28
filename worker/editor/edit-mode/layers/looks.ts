@@ -683,17 +683,20 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     var kept = {};
     lgEdits().forEach(function (e) { kept["e:" + e.page + "|" + e.pointer] = e; });
     var dl = el("dl", "");
-    var add = function (name, text) {
+    /* The words a visitor reads, then where each link in them goes: two sides that read the same can still go to two places. */
+    var add = function (name, text, raw) {
       dl.appendChild(el("dt", "", name));
       dl.appendChild(el("dd", "", text));
+      if (typeof raw !== "string") return;
+      HLMarks.linksInWords(raw).forEach(function (href) { dl.appendChild(el("dd", "", "Link: " + (/^https:/i.test(href) ? href : placeOf(href)))); });
     };
     rows.forEach(function (row) {
       if (typeof row.was !== "string" || row.was === "") return;
       var e = kept[row.id];
       var now = !e ? "" : typeof e.value === "string" ? e.value : e.value && typeof e.value.alt === "string" ? e.value.alt : "";
       var name = e ? e.label : row.text.split(": ")[0];
-      add(name + ", old", HLMarks.plainText(row.was));
-      add(name + ", new", now.trim() === "" ? (e ? "Removed" : row.text) : HLMarks.plainText(now));
+      add(name + ", old", HLMarks.plainText(row.was), e && e.before);
+      add(name + ", new", now.trim() === "" ? (e ? "Removed" : row.text) : HLMarks.plainText(now), now);
     });
     if (!dl.firstChild) return null;
     var fold = el("details", "lfold");

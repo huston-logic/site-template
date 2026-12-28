@@ -14,7 +14,7 @@ export const SHARED_FILE = "worker/editor/edit-mode/shared.generated.ts";
 export const SHARED_RULES = [
   { global: "HLWords", entry: "src/edit-mode/owner-words.ts", exports: ["AREAS", "PART", "PAST_DAY", "aThing", "byItsWords", "comesDownLine", "endsNote", "endsRow", "isEnding", "itemWords", "partHeading", "partOfPage", "placeName", "thisThing", "whyShort"] },
   { global: "HLPristine", entry: "src/pristine/browser.ts", exports: ["checkable", "exampleWarnings", "fitWarning", "isEmail", "isPhone", "nameOnlyWarning", "tidyWords", "wordsWarnings"] },
-  { global: "HLMarks", entry: "src/lib/marks.ts", exports: ["markProblems", "plainText", "tokenize", "visibleLength"] },
+  { global: "HLMarks", entry: "src/lib/marks.ts", exports: ["linksInWords", "markProblems", "plainText", "tokenize", "visibleLength"] },
   { global: "HLPrice", entry: "src/pristine/price.ts", exports: ["bigChange", "formatPrice", "newPrice", "parsePrice", "readTyped", "withCents"] },
   { global: "HLWhen", entry: "src/blocks/event-time.ts", exports: ["formatEventWhen", "movedEnd", "whenWords"] },
   { global: "HLEnds", entry: "src/blocks/ends.ts", exports: ["endLine"] },
