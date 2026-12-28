@@ -158,7 +158,14 @@ pull request and his yes.
   ports of build 13 to the three sites, the one real build with Grant, the film, STATUS in all four repos, the final summary.
 - The machine has 4 cores: at most two heavy jobs at once, or browser tests hit their 30-second limits.
 
-## State at 12:25 UTC, 28 December (the newest; the parts below are history where they differ)
+## State at 13:40 UTC, 28 December (the newest)
+
+- **hustonlogic.com #142 (the taps): open, queued to merge.** When it is live: tell Grant, with the setup list (`briefs/grant-setup-list.md`; also that site's `docs/STATUS.md`, Needs Grant F).
+- **Template #157 (ask for anything): open, queued to merge**, `claude/b13-pr5` ddf1c576. Reviewed, fixed, 62 of 63 real-model asks right.
+- **The port of #157 to hustonlogic.com:** `claude/b13-asks` there, worktree `wt/hl-taps`, Sonnet af57b0b556c07af18.
+- Then: the proof round (tap budgets, three personas, one design critique, one accessibility review), the film, the phone copy, Dylan's site, the jewelry site.
+
+## State at 12:25 UTC, 28 December (older; the parts below are history where they differ)
 
 - **Template #156 MERGED 12:07 UTC.** Main is exactly the checked commit 6d1e029.
 - **hustonlogic.com port** (`claude/b13-taps` there, worktree `wt/hl-taps`, Sonnet af57b0b556c07af18): merged through 6d1e029; full check passed but for one page scan (a 20 px
