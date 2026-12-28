@@ -642,11 +642,12 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
 
 type Readable = { file: string; data: Record<string, unknown>; path: string };
 
+/** The spots a visitor can be sent to: a hidden section is not on the page, so a link to it leads nowhere. */
 function anchorsOf(page: Record<string, unknown>, defs: Map<string, AnyBlockDefinition>): Set<string> {
   const anchors = new Set<string>();
   if (!Array.isArray(page["blocks"])) return anchors;
   for (const block of page["blocks"]) {
-    if (!isRecord(block)) continue;
+    if (!isRecord(block) || block["hidden"] === true) continue;
     if (typeof block["anchor"] === "string") anchors.add(block["anchor"]);
     const def = typeof block["type"] === "string" ? defs.get(block["type"]) : undefined;
     if (def?.fixedAnchor !== undefined) anchors.add(def.fixedAnchor);
