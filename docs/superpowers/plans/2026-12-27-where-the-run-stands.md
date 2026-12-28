@@ -158,22 +158,23 @@ pull request and his yes.
   ports of build 13 to the three sites, the one real build with Grant, the film, STATUS in all four repos, the final summary.
 - The machine has 4 cores: at most two heavy jobs at once, or browser tests hit their 30-second limits.
 
-## State at 14:55 UTC, 28 December (the newest; it replaces what stands above)
+## State at 22:35 UTC, 28 December (the newest; it replaces what stands above)
 
-Grant's order: ask for anything, its port, the proof round, the film, then Dylan's site and the jewelry site last. No pauses.
+The weekly limit stopped the run from about 17:50 to 22:00 UTC; nothing was lost.
 
-- **Live on hustonlogic.com:** the tap features (deploy checked, 14:29 UTC). Grant has the Build it for me setup list; he has not
-  yet said "pushed", so the one real build waits for him.
-- **Template:** pull requests 156 (taps), 157 (ask for anything) and 158 (launch gate) are merged.
-- **hustonlogic.com pull request 144** (the port of ask for anything): merged as 7b179d55; its deploy result is in the check "Workers Builds" on that commit.
-  The busy owner's page scan has little time to spare on a slow GitHub machine: if it goes red for time again, share it between two jobs
-  (`SIX_SHARDS` in `scripts/test-a11y.mjs`).
-- **Proof round:** round 1 is done (three first-time owners, ten jobs each; one accessibility review; the design looked at at
-  390 and 1440 wide). A builder is fixing what it found on `claude/b13-proof` in the template. Then: the jobs that failed again, the
-  full check, one pull request, its port, the tap report on Home and the six samples, one owner on the live demo's jobs.
-- **The film:** a builder is making the first cut on `claude/b13-film` in huston-tech-website (plan:
-  `docs/superpowers/plans/2026-12-27-showcase-film.md` there). The main session is the critic, at least three rounds; then the
-  section on Home and one pull request.
-- **After those:** the phone copy for uploads (`claude/b13-phone-copy`, built; merge main, full check, pull request), then
-  structural-integrity-engineering 46 (red only on Lighthouse until the phone copy is in it), then jewelry-creation-studios 30 on
-  top of 29 (never queued; Grant merges 29 first), then STATUS in all four repos and the summary.
+Grant's order: the proof round, the film, then Dylan's site and the jewelry site last. No pauses.
+
+- **Live on hustonlogic.com:** the tap features and ask for anything (pull request 144, deploy checked). Grant has the Build it for me
+  setup list; he has not yet said "pushed", so the one real build waits for him.
+- **jewelry-creation-studios:** Grant merged 29 and 30 himself (live, deploy checked). Its `check` and `lighthouse` on main were red only
+  for time and for Lighthouse's own recording fault; re-run once.
+- **Proof round (template, `claude/b13-proof`):** every fault of round 1 is fixed, the full check passed at 3422f6c, the code is read. One
+  owner is doing the failed jobs again; then its pull request, then its port to hustonlogic.com.
+- **Phone copy (template, `claude/b13-phone-copy-main`, replaces `claude/b13-phone-copy`):** on today's main, with the lasting fix for the
+  page scans that run out of time (each page is loaded once for all its scans). Its full check is running; then a pull request after the
+  proof one.
+- **The film (huston-tech-website, `claude/b13-film`):** three rounds of critique done; the player on Home is built and checked. Left: the
+  port of the proof fixes, then the final shoot (`npm run film -- --place`, before 2 January), one commit of the films, the three
+  reviews, the pull request. The film files are not in git yet, so that branch must not be merged before.
+- **After those:** structural-integrity-engineering 46 (one port with everything above, everything off), then jewelry-creation-studios
+  (a new pull request, never queued), then STATUS in all four repos and the summary.
