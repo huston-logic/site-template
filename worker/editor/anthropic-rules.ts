@@ -1,7 +1,6 @@
 // What the Messages API refuses in a request, as its documentation says it (API version 2026-10-21; read on 2026-12-28), for the tests: every
 // request the Worker can build is held to it, and the fake AIs answer 400 where the real one does. It is written from the documentation and
 // not from the request's own code (provider.ts), so the two cannot be wrong together. A new rule goes here, and every request is then checked.
-// It cannot say when a set of tools is too large to compile: the API gives no number for that.
 import { TOOL_LIMITS, countTools } from "./edit-mode/ask/tools.ts";
 
 interface ModelRules {
@@ -23,6 +22,13 @@ const PICTURES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 /** JSON Schema words a strict tool may not use. */
 const NOT_STRICT = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "minItems", "maxItems", "uniqueItems", "nullable"];
 
+/**
+ * Our own cap on the strict tools of one request, and on their keys, counted at every depth. The API also refuses a set of strict tools whose shapes come
+ * out too large when it compiles them, and does not say at what size: 18 tools with 79 keys were refused on a live site on 2026-12-28, inside
+ * every limit it publishes, and about half as many had worked. A request that needs more than this sends its tools without `strict` (ask/tools.ts).
+ */
+export const STRICT_CAP = { tools: 9, keys: 40 } as const;
+
 type Json = Record<string, unknown>;
 const isJson = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -38,6 +44,9 @@ function schemaProblems(schema: unknown, at: string): string[] {
   return problems;
 }
 
+const keysIn = (schema: unknown): number =>
+  !isJson(schema) ? 0 : schema.type === "array" ? keysIn(schema.items) : Object.values(isJson(schema.properties) ? schema.properties : {}).reduce<number>((sum, inner) => sum + 1 + keysIn(inner), 0);
+
 function toolProblems(tools: readonly unknown[]): string[] {
   const problems: string[] = [];
   const names = new Set<unknown>();
@@ -52,8 +61,11 @@ function toolProblems(tools: readonly unknown[]): string[] {
     if (!isJson(tool.input_schema) || tool.input_schema.type !== "object") problems.push(`tools.${tool.name}: input_schema must be an object`);
     else if (tool.strict === true) problems.push(...schemaProblems(tool.input_schema, `tools.${tool.name}`));
   }
-  const count = countTools(tools.filter((tool) => isJson(tool) && tool.strict === true));
+  const strict = tools.filter((tool): tool is Json => isJson(tool) && tool.strict === true);
+  const count = countTools(strict);
   for (const what of ["strict", "optional", "unions"] as const) if (count[what] > TOOL_LIMITS[what]) problems.push(`tools: ${count[what]} ${what}, and at most ${TOOL_LIMITS[what]} are allowed`);
+  const keys = strict.reduce((sum, tool) => sum + keysIn(tool.input_schema), 0);
+  if (strict.length > STRICT_CAP.tools || keys > STRICT_CAP.keys) problems.push(`Schema is too complex for compilation. (${strict.length} strict tools with ${keys} keys; our own cap is ${STRICT_CAP.tools} and ${STRICT_CAP.keys})`);
   return problems;
 }
 

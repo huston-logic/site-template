@@ -31,8 +31,8 @@ export interface ProviderInput {
 /**
  * No answer at all (network, timeout, a non-200 reply): the credit is given back. `reason` is one fixed word for the log:
  * "timeout", "limit" (the platform's call limit), "request" (the request could not be built or sent as written, such as a
- * key that cannot be a header), "network", the API's own error type ("authentication_error", "invalid_request_error", ...)
- * or "http".
+ * key that cannot be a header), "network", one of the words of `refusedReason`, the API's own error type
+ * ("authentication_error", "invalid_request_error", ...) or "http".
  */
 export type ProviderResult =
   | { kind: "no-answer"; status: number; reason: string }
@@ -126,15 +126,28 @@ export function parseAnswer(body: unknown, several = false): Exclude<ProviderRes
   return { kind: "tool", name: call.name, input: call.input, usage };
 }
 
-/** The API's own error type when it is a short word, else "http". The message is never read. */
+/** The refusals somebody has to act on, by the documented opening of the API's message. The message is matched here and goes nowhere else. */
+const REFUSALS: readonly (readonly [opens: string, reason: string])[] = [
+  ["You have reached your specified workspace API usage limits", "spend_limit_workspace"],
+  ["You have reached your specified API usage limits", "spend_limit_organization"],
+  ["Schema is too complex", "schema_too_complex"],
+  ['tool_choice: type "tool" and "any" are not supported', "tool_choice_refused"],
+];
+
+/** Why the API refused, as one fixed word: ours for a refusal it documents, else its own error type when that is a short word, else "http". */
 async function refusedReason(response: Response): Promise<string> {
+  let error: Record<string, unknown> = {};
   try {
     const body: unknown = await response.json();
-    const type = isObject(body) && isObject(body.error) ? body.error.type : null;
-    return typeof type === "string" && /^[a-z_]{1,40}$/.test(type) ? type : "http";
+    if (isObject(body) && isObject(body.error)) error = body.error;
   } catch {
-    return "http";
+    // Not JSON: the status is all there is.
   }
+  const { type, message, details } = error;
+  if (response.status === 402 || type === "billing_error") return "billing";
+  if (isObject(details) && details.error_code === "enforced_spend_limit_reached") return "spend_limit_tier";
+  const known = typeof message === "string" ? REFUSALS.find(([opens]) => message.startsWith(opens)) : undefined;
+  return known?.[1] ?? (typeof type === "string" && /^[a-z_]{1,40}$/.test(type) ? type : "http");
 }
 
 export async function callAsk(input: ProviderInput): Promise<ProviderResult> {

@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { refusalOf, requestProblems } from "./anthropic-rules.ts";
 import { ASK_MODELS, type AskModel } from "./edit-mode/ask/contract.ts";
 import { askBody, demoTools, type ProviderInput } from "./edit-mode/ask/provider.ts";
+import { askTools } from "./edit-mode/ask/tools.ts";
 import { accessToken, callOf, makeOwnerRig, RIG_SITE, toolsReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
 import { seedFiles } from "./test-support.ts";
 import { JPEG } from "./uploads-test-support.ts";
@@ -53,6 +54,8 @@ for (const model of ASK_MODELS) {
   });
 }
 
+const ALL = { menu: true, style: true, files: true, catalog: false };
+const strictly = (tools: unknown[]): unknown[] => tools.map((tool) => ({ ...(tool as object), strict: true }));
 const input = { system: "SYSTEM", user: "USER", tools: demoTools(["f1"]) };
 const bodyFor = (model: string, more: Partial<ProviderInput> = {}): { tool_choice: unknown; user: string } => {
   const body = askBody({ ...input, model: model as AskModel, ...more });
@@ -97,6 +100,8 @@ test("the rules see what they are for, one broken request each", async () => {
     ["an open object, inside a list", strict({ a: { type: "array", items: { type: "object", properties: {} } } }), /tools\.t\.a\[\]: additionalProperties must be false/],
     ["two tools of one name", { tools: [...(good.tools as unknown[]), ...(good.tools as unknown[])] }, /must be unique/],
     ["too many strict tools", { tools: Array.from({ length: 21 }, (_, at) => ({ ...strict({}).tools[0], name: `t${at}` })) }, /21 strict, and at most 20/],
+    ["the tools of an ask, strict: the set a live site was refused", { tools: strictly(askTools(ALL)) }, /^Schema is too complex for compilation\. \(18 strict tools with 79 keys;/],
+    ["more keys than our cap, in few tools", { tools: strictly(askTools(ALL)).slice(0, 8) }, /too complex .*8 strict tools with 4[1-9] keys/],
   ];
   for (const [what, change, says] of broken) {
     const problems = requestProblems({ ...good, ...change });

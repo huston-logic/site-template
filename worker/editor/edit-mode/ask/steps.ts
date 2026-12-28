@@ -24,7 +24,7 @@ import { MENU_WORDS } from "../places.ts";
 import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftPart } from "./contract.ts";
 import { regularHours, type AskMap, type ButtonRef, type DocRef, type FieldRef, type ListRef, type PhotoRef, type Place, type SectionRef } from "./context.ts";
 import { itemContent, missingLines, withLine, type MissingLine, type Need, type NewWord, type Resolved, type Take } from "./new-words.ts";
-import { LEAVE_TOOL, NEW_PAGE, STEP_TOOLS, USUAL, fits, schemaOf } from "./tools.ts";
+import { LEAVE_TOOL, NEW_PAGE, STEP_TOOLS, USUAL, inputOf } from "./tools.ts";
 
 export interface Call {
   name: string;
@@ -442,19 +442,19 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
   /** Two calls for the regular hours are one change: the second starts from the week the first left. */
   let week: Extract<Step, { do: "hours" }> | null = null;
   for (const call of calls) {
-    const schema = schemaOf(tools, call.name);
-    if (schema === undefined || !fits(schema, call.input) || !isObject(call.input)) {
+    const input = inputOf(tools, call.name, call.input);
+    if (input === undefined) {
       out.left.push(person("A change I did not understand"));
       continue;
     }
     if (call.name === LEAVE_TOOL) {
-      const what = oneLine(String(call.input.what), ASK_LIMITS.maxReasonChars);
-      if (what !== "") out.left.push({ what, kind: call.input.kind === "build" ? "build" : "person" });
+      const what = oneLine(String(input.what), ASK_LIMITS.maxReasonChars);
+      if (what !== "") out.left.push({ what, kind: input.kind === "build" ? "build" : "person" });
       continue;
     }
     if (!(STEP_TOOLS as readonly string[]).includes(call.name)) continue;
-    if (givesNothing(call.name, call.input, map)) continue;
-    const read = readStep(call.name, call.input, week === null ? map : { ...map, site: { ...map.site, business: { ...map.site.business, hours: week.hours } } }, asked);
+    if (givesNothing(call.name, input, map)) continue;
+    const read = readStep(call.name, input, week === null ? map : { ...map, site: { ...map.site, business: { ...map.site.business, hours: week.hours } } }, asked);
     if (typeof read === "string") out.left.push(person(upper(read)));
     else if ("question" in read) out.question = read.question;
     else for (const step of read) {
