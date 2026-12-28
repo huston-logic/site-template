@@ -103,7 +103,7 @@ test("a tap, then an ask about it: the fake AI sees which field was tapped, and 
   expect(String(posted[0]!.tapped)).toMatch(/^\/blocks\/0\/content\//);
   const first = rig.requests[0]!;
   expect(first.messages[0]!.content).toContain('"tapped":true');
-  expect(first.system[0]!.text).toContain('"tapped": true');
+  expect(first.system[0]!.text).toContain('What is marked "tapped"');
 
   // The whole page instead: no block, no tapped field, nothing marked in the page data.
   const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);

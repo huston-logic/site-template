@@ -133,8 +133,10 @@ test("a question back keeps the view open and the answer finishes the job", asyn
   const touch = isTouch(testInfo);
   const bar = await start(page, context, browserName);
   const view = await ask(page, "which days should it say?", touch);
-  await expect(view.getByRole("status")).toContainText("Which days are you closed?");
-  await expect(view.getByLabel("Your answer")).toBeFocused();
+  // The question's own heading is read first (build 13): its answers are chips under it, and the box still takes a typed one.
+  await expect(view.locator("#hl-ask-question")).toHaveText("Which days are you closed?");
+  await expect(view.locator("#hl-ask-question")).toBeFocused();
+  await expect(view.getByRole("group", { name: "Which days are you closed?" }).getByRole("button")).toHaveCount(2);
   await expect(view.getByLabel("Your answer")).toHaveValue("");
   await expect(view.getByLabel("Your answer")).toHaveAccessibleDescription(/Which days are you closed\?/);
   await axeClean(page);
