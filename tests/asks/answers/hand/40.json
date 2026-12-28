@@ -1,0 +1,9 @@
+[
+  {
+    "name": "set_style",
+    "input": {
+      "what": "main_color",
+      "value": "#1e3a8a"
+    }
+  }
+]

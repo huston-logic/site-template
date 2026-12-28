@@ -1,0 +1,9 @@
+[
+  {
+    "name": "leave_out",
+    "input": {
+      "what": "A new review needs Dana's own words and her OK before it goes on the site.",
+      "kind": "person"
+    }
+  }
+]

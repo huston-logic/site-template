@@ -23,7 +23,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const ask = await openAsk(page, headline(page), touch);
-    const sample = ask.getByRole("button", { name: new RegExp("^" + EVENTS + "$") });
+    const sample = ask.getByRole("button", { name: new RegExp("^" + EVENTS + " ?Sample$") });
     await expect(sample).toBeVisible();
     expect((await sample.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await activate(page, sample, touch);

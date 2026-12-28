@@ -54,7 +54,7 @@ const NOT_FOUND = "There is nothing at this address.";
 /** Exported for the list of taps (tap-keys.ts). */
 export const POSTS: ReadonlySet<string> = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "looks", "closure", "nudge", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
-export const ASK_POSTS: ReadonlySet<string> = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/cancel", "ask/describe", "ask/tidy"]);
+export const ASK_POSTS: ReadonlySet<string> = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/do", "ask/cancel", "ask/describe", "ask/tidy"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
 export function sameSitePath(value: string | null): string | null {
@@ -154,13 +154,14 @@ async function postAsk(name: string, body: Record<string, unknown>, ask: AskServ
     "ask/describe": () => ask.describe(owner, body),
     "ask/tidy": () => ask.tidy(owner, body),
     "ask/build": () => ask.build(owner, body),
-    "ask/cancel": () => ask.cancel(owner),
+    "ask/do": () => ask.apply(owner, body),
+    "ask/cancel": () => ask.cancel(owner, body),
     "ask/drop": () => ask.drop(owner),
     "ask/send": () => ask.send(owner, { ...body, page: typeof body.page === "string" ? sameSitePath(body.page) : null }),
   };
   const done = await routes[name]();
   // An ask, a build or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
-  if (done.status === 200 && (name === "ask" || name === "ask/build" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
+  if (done.status === 200 && (name === "ask" || name === "ask/build" || name === "ask/do" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
   return jsonResponse(done.status, done.body);
 }
 

@@ -144,6 +144,23 @@ export function closureNotice(entry: SpecialHours, today: string): string {
   return `${name.charAt(0).toUpperCase()}${name.slice(1)}.`;
 }
 
+/** One announcement for several closures, in the order of their days: each by its own words, by its dates alone when those are too long, and at last by the first and the last day. */
+export function closuresNotice(entries: readonly SpecialHours[], today: string, max: number): string {
+  const sorted = [...entries].sort((a, b) => a.from.localeCompare(b.from));
+  const dates = (entry: SpecialHours): string => (entry.from === entry.to ? shortDate(entry.from, today) : `${shortDate(entry.from, today)} to ${shortDate(entry.to, today)}`);
+  const long = sorted.map((entry) => closureNotice(entry, today)).join(" ");
+  const short = sorted.map((entry) => ("closed" in entry ? `Closed ${dates(entry)}.` : `Open ${dates(entry)}, ${formatSpecialHours(entry).time}.`)).join(" ");
+  const last = sorted.reduce((day, entry) => (entry.to > day ? entry.to : day), "");
+  return long.length <= max ? long : short.length <= max ? short : `Different hours on some days from ${formatDates(sorted[0].from, last, today)}.`;
+}
+
+/** The list with the regular hours back on the days from `from` to `to`: an entry that is longer keeps its days before and after. */
+export const withRegularDays = (list: readonly SpecialHours[], from: string, to: string, today: string): SpecialHours[] =>
+  currentSpecialHours(
+    list.flatMap((entry) => (entry.to < from || entry.from > to ? [entry] : [...(entry.from < from ? [{ ...entry, to: dayAfter(from, -1) }] : []), ...(entry.to > to ? [{ ...entry, from: dayAfter(to, 1) }] : [])])),
+    today,
+  );
+
 /** An entry's own name after its words, where the owner approves it; no page shows it. */
 export const specialName = (entry: SpecialHours): string => (entry.label === undefined || entry.label.trim() === "" ? "" : ` (${entry.label.trim()})`);
 

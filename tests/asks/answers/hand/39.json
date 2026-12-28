@@ -1,0 +1,9 @@
+[
+  {
+    "name": "set_style",
+    "input": {
+      "what": "look",
+      "value": "look1"
+    }
+  }
+]

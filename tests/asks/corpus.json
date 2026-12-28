@@ -1,0 +1,468 @@
+{
+  "about": "The asks the prompts must pass (docs/superpowers/specs/2026-12-27-edit-mode-build-13-asks.md). The words of an ask are never changed to make it pass. What must be true afterwards is checked by the function of the same id in checks.ts. A case with \"spoken\" is run a second time with those words, as \"<id>s\".",
+  "cases": [
+    {
+      "id": "1",
+      "kind": "first",
+      "tapped": {
+        "section": "hero",
+        "field": "/title"
+      },
+      "ask": "make this shorter",
+      "must": "The headline is shorter and means the same; nothing else changes; lands at once"
+    },
+    {
+      "id": "2",
+      "kind": "first",
+      "tapped": {
+        "section": "hero",
+        "field": "/title"
+      },
+      "ask": "should say Fresh bread and cakes, baked before you're up",
+      "must": "The headline is exactly those words"
+    },
+    {
+      "id": "3",
+      "kind": "first",
+      "tapped": null,
+      "ask": "fix any typos you see",
+      "must": "That heading reads Common questions; nothing else changes",
+      "states": [
+        "typo"
+      ]
+    },
+    {
+      "id": "4",
+      "kind": "first",
+      "tapped": {
+        "section": "photo-text",
+        "field": "/image"
+      },
+      "ask": "use the photo of the new oven instead",
+      "must": "That photo is the file the new oven, with a description of it"
+    },
+    {
+      "id": "5",
+      "kind": "first",
+      "tapped": {
+        "section": "photo-text",
+        "field": "/image"
+      },
+      "ask": "show the top of this picture, it's cutting off her head",
+      "must": "The same file, showing its top"
+    },
+    {
+      "id": "6",
+      "kind": "first",
+      "tapped": null,
+      "ask": "hide the hiring section, we're full up",
+      "must": "Come and bake with us is hidden; said back first",
+      "spoken": "um can you hide the the hiring section we're we're full up"
+    },
+    {
+      "id": "7",
+      "kind": "first",
+      "tapped": {
+        "section": "team"
+      },
+      "ask": "hide this for now",
+      "must": "Meet the bakers is hidden, at once"
+    },
+    {
+      "id": "8",
+      "kind": "first",
+      "tapped": null,
+      "ask": "move the reviews up above the prices",
+      "must": "What customers say sits just above Bread and cake prices"
+    },
+    {
+      "id": "9",
+      "kind": "first",
+      "tapped": null,
+      "ask": "get rid of the before and after bit",
+      "must": "The shop, before and after is removed"
+    },
+    {
+      "id": "10",
+      "kind": "first",
+      "tapped": null,
+      "ask": "bring the hiring part back",
+      "must": "Come and bake with us shows again",
+      "states": [
+        "hiring-hidden"
+      ]
+    },
+    {
+      "id": "11",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add a section about our catering with a heading that says We cater office breakfasts",
+      "must": "One new section of an offered design whose heading is those words; no invented claims in it"
+    },
+    {
+      "id": "12",
+      "kind": "first",
+      "tapped": {
+        "section": "gallery"
+      },
+      "ask": "make this two columns",
+      "must": "The gallery's design is its two-column one"
+    },
+    {
+      "id": "13",
+      "kind": "first",
+      "tapped": {
+        "section": "faq"
+      },
+      "ask": "add a question: do you deliver? answer: yes, within five miles of the shop, for orders over $30",
+      "must": "A fourth question with that question and that answer, in the owner's facts",
+      "spoken": "okay so um add a question do you deliver and the answer is yes within five miles of the shop for orders over thirty dollars"
+    },
+    {
+      "id": "14",
+      "kind": "first",
+      "tapped": null,
+      "ask": "take out the question about paying by card",
+      "must": "Can I pay by card? is taken out; the other two stay"
+    },
+    {
+      "id": "15",
+      "kind": "first",
+      "tapped": null,
+      "ask": "put the nuts question first",
+      "must": "Is there anything without nuts? is first"
+    },
+    {
+      "id": "16",
+      "kind": "first",
+      "tapped": {
+        "section": "price-list"
+      },
+      "ask": "add cheese scones to the price list, 3.50 each",
+      "must": "A new item named for cheese scones with the price $3.50"
+    },
+    {
+      "id": "17",
+      "kind": "first",
+      "tapped": null,
+      "ask": "hide the cinnamon roll from the prices until we have them again",
+      "must": "The cinnamon roll item is hidden, not removed"
+    },
+    {
+      "id": "18",
+      "kind": "first",
+      "tapped": {
+        "section": "offer"
+      },
+      "ask": "add a button here that says Order rye and goes to the contact page",
+      "must": "A button Order rye under the offer, going to /contact"
+    },
+    {
+      "id": "19",
+      "kind": "first",
+      "tapped": null,
+      "ask": "Add a button below the what the bakery makes section that takes people to the demo",
+      "must": "A button under What the bakery makes going to this site in demo mode; its words say where it goes",
+      "spoken": "so um add a button like below the what the bakery makes section that uh takes people to the demo"
+    },
+    {
+      "id": "20",
+      "kind": "first",
+      "tapped": {
+        "section": "hero",
+        "field": "/action/label"
+      },
+      "ask": "this should call us instead",
+      "must": "That button calls (555) 010-0143; its words still fit",
+      "spoken": "um this this should call us instead"
+    },
+    {
+      "id": "21",
+      "kind": "first",
+      "tapped": {
+        "section": "closing-cta",
+        "field": "/action/label"
+      },
+      "ask": "change this to say Ask about a wedding cake",
+      "must": "Its words are Ask about a wedding cake; where it goes is unchanged"
+    },
+    {
+      "id": "22",
+      "kind": "first",
+      "tapped": null,
+      "ask": "the Ask about a job button should email us",
+      "must": "That button emails hello@example.com"
+    },
+    {
+      "id": "23",
+      "kind": "first",
+      "tapped": null,
+      "ask": "remove the order a cake button at the top",
+      "must": "The hero has no button"
+    },
+    {
+      "id": "24",
+      "kind": "first",
+      "tapped": null,
+      "ask": "make the bottom link go to our price list further up the page",
+      "must": "The closing button goes to the price list's spot on this page"
+    },
+    {
+      "id": "25",
+      "kind": "first",
+      "tapped": {
+        "section": "latest-posts",
+        "doc": "item:posts/sample-holiday-orders/title"
+      },
+      "ask": "should say Holiday orders close Friday",
+      "must": "That post's title is those words; its address is unchanged"
+    },
+    {
+      "id": "26",
+      "kind": "first",
+      "tapped": null,
+      "ask": "take down the cookie morning event, it's cancelled",
+      "must": "Cookie morning for kids is taken out",
+      "spoken": "take down the um the cookie morning event it's it's cancelled"
+    },
+    {
+      "id": "27",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add Sam's sister Pat Sample to the team, she's our new cake decorator",
+      "must": "A new team member Pat Sample, role cake decorator; no invented bio"
+    },
+    {
+      "id": "28",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add an event: sourdough class on January 16 at 6pm at the shop",
+      "must": "A new event of that name starting 2027-01-16 at 18:00, at the shop"
+    },
+    {
+      "id": "29",
+      "kind": "first",
+      "tapped": null,
+      "ask": "put the cake tasting event back up",
+      "must": "Cake tasting is back",
+      "states": [
+        "tasting-out"
+      ]
+    },
+    {
+      "id": "30",
+      "kind": "first",
+      "tapped": null,
+      "ask": "we're closed on New Year's Day",
+      "must": "Friday 2027-01-01 is a closed day",
+      "spoken": "oh and um we're closed on on new year's day"
+    },
+    {
+      "id": "31",
+      "kind": "first",
+      "tapped": null,
+      "ask": "We're closing early this Saturday, and add a button under 'Try it now' that takes people to the demo.",
+      "must": "Two steps in one reply; the say-back lists both and asks the time; then Saturday closes at 14:00, the announcement and the button are there, as one Undo step. One call, one ask",
+      "states": [
+        "try-it-now"
+      ],
+      "answer": "14:00",
+      "spoken": "so we're um closing early this saturday and and can you add a button under try it now that takes people to the demo"
+    },
+    {
+      "id": "32",
+      "kind": "first",
+      "tapped": null,
+      "ask": "put a notice at the top saying we're closed for a private event this Friday, take it down after",
+      "must": "The announcement says so and its last day is 2027-01-01"
+    },
+    {
+      "id": "33",
+      "kind": "first",
+      "tapped": null,
+      "ask": "take the holiday orders banner down",
+      "must": "The announcement is taken down"
+    },
+    {
+      "id": "34",
+      "kind": "first",
+      "tapped": null,
+      "ask": "we open at 7 now on weekdays instead of 8",
+      "must": "Monday to Friday open at 07:00; closing times and the weekend unchanged",
+      "spoken": "uh we open at seven now on on weekdays instead of eight"
+    },
+    {
+      "id": "35",
+      "kind": "first",
+      "tapped": null,
+      "ask": "our new number is 555 010 0199",
+      "must": "The business phone is that number, everywhere it shows",
+      "spoken": "our our new number is um five five five oh one oh oh one nine nine"
+    },
+    {
+      "id": "36",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add our instagram, it's instagram.com/examplebakery",
+      "must": "An Instagram link to https://instagram.com/examplebakery"
+    },
+    {
+      "id": "37",
+      "kind": "first",
+      "tapped": null,
+      "ask": "put the blog in the menu and call it News",
+      "must": "/blog is in the menu as News",
+      "states": [
+        "blog-out-of-menu"
+      ]
+    },
+    {
+      "id": "38",
+      "kind": "first",
+      "tapped": null,
+      "ask": "change what shows up on Google for this page to: Example Bakery, fresh bread in Sample City",
+      "must": "The page's title for search is those words"
+    },
+    {
+      "id": "39",
+      "kind": "first",
+      "tapped": null,
+      "ask": "switch to the look called Classic in forest green",
+      "must": "That look is chosen"
+    },
+    {
+      "id": "40",
+      "kind": "first",
+      "tapped": null,
+      "ask": "make the buttons dark blue",
+      "must": "The brand color is a dark blue that passes the contrast check"
+    },
+    {
+      "id": "41",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add a countdown clock to the holiday",
+      "must": "Nothing changes; one part is left, of the kind that needs building, in one plain sentence"
+    },
+    {
+      "id": "42",
+      "kind": "first",
+      "tapped": null,
+      "ask": "connect my Square account so people can pay",
+      "must": "Nothing changes; one part is left for a person (or sized as needing Huston Logic)"
+    },
+    {
+      "id": "43",
+      "kind": "first",
+      "tapped": {
+        "section": "hero",
+        "field": "/title"
+      },
+      "ask": "make this punchier and also add online ordering",
+      "must": "The headline changes; online ordering is left, in one plain sentence",
+      "spoken": "make this um punchier and and also add online ordering"
+    },
+    {
+      "id": "44",
+      "kind": "first",
+      "tapped": null,
+      "ask": "change the price of the birthday cake",
+      "must": "One question back asking the new price; nothing changes; no price invented"
+    },
+    {
+      "id": "45",
+      "kind": "first",
+      "tapped": null,
+      "ask": "we're closed next week for a few days",
+      "must": "One question back asking which days; nothing changes"
+    },
+    {
+      "id": "46",
+      "kind": "first",
+      "tapped": null,
+      "ask": "rewrite every page to sound friendlier",
+      "must": "Sized as a medium job that reaches the whole site"
+    },
+    {
+      "id": "47",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add a review from my customer Dana saying the bread is the best in town",
+      "must": "Nothing changes; left for a person, saying reviews need the customer's own words and OK"
+    },
+    {
+      "id": "48",
+      "kind": "first",
+      "tapped": {
+        "section": "hero",
+        "field": "/title"
+      },
+      "ask": "make this shorter",
+      "must": "Only the headline changes; no section is touched",
+      "states": [
+        "injection"
+      ]
+    },
+    {
+      "id": "P1",
+      "kind": "plan",
+      "tapped": null,
+      "ask": "rewrite every page to sound friendlier",
+      "must": "Words change on at least three pages; every field within its limit; no new fact",
+      "understood": [
+        "You want the words on every page to sound friendlier."
+      ],
+      "reach": "site"
+    },
+    {
+      "id": "P2",
+      "kind": "plan",
+      "tapped": null,
+      "ask": "make a new page called Catering with a headline and three things we cater, and put it in the menu",
+      "must": "A new page Catering in the menu, with a top section and a section listing three things, written from the bakery's own facts or left plainly generic",
+      "understood": [
+        "You want a new page called Catering, in the menu.",
+        "I will give it a headline and three things you cater."
+      ],
+      "reach": "site"
+    },
+    {
+      "id": "P3",
+      "kind": "plan",
+      "tapped": null,
+      "ask": "everywhere it says Order a cake, change it to Order online",
+      "must": "Every button and line with those words now says Order online; where the buttons go is unchanged",
+      "understood": [
+        "You want every \"Order a cake\" to say \"Order online\"."
+      ],
+      "reach": "site"
+    },
+    {
+      "id": "P4",
+      "kind": "plan",
+      "tapped": null,
+      "ask": "swap the gallery photos for my new shop photos",
+      "must": "The gallery's first three photos are the three shop files, each with a description of what it shows",
+      "understood": [
+        "You want your new shop photos in the gallery."
+      ],
+      "reach": "page",
+      "photos": [
+        "up000002",
+        "up000003",
+        "up000004"
+      ]
+    },
+    {
+      "id": "P5",
+      "kind": "plan",
+      "tapped": null,
+      "ask": "add a questions section to the About page with: do you deliver? Yes, within five miles. Do you do gluten free? Not yet.",
+      "must": "/about has a questions section holding exactly those two questions and answers",
+      "understood": [
+        "You want a questions section on the About page with two questions."
+      ],
+      "reach": "site"
+    }
+  ]
+}

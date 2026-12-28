@@ -1,0 +1,10 @@
+[
+  {
+    "name": "set_announcement",
+    "input": {
+      "do": "put_up",
+      "text": "Closed for a private event this Friday.",
+      "last_day": "2027-01-01"
+    }
+  }
+]

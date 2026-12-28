@@ -5,7 +5,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ABILITIES, abilitiesFor } from "../../src/edit-mode/abilities.ts";
 import { NEW_SPOT } from "../../src/edit-mode/spots.ts";
+import { STEP_TOOLS, askTools } from "./edit-mode/ask/tools.ts";
 import { POINTER_FAMILIES } from "./edit-mode/drafts.ts";
+import { FREE_SCRIPT } from "./edit-mode/free-commands.ts";
 import { ASK_POSTS, POSTS } from "./edit-mode/routes.ts";
 import { PLACE_KINDS } from "./edit-mode/own-rules.ts";
 import { DRAFT_BODY, FAMILY_TAPS, NOT_TAPS, TAP_KEYS, TAP_ROUTES, carriedBy, tapKeyOf } from "./edit-mode/tap-keys.ts";
@@ -30,6 +32,25 @@ test("every ability has a recipe that exists, or a reason of at least 20 letters
     assert.deepEqual(recipesAsked(session).filter((name) => !played.includes(name)), [], `the ${session} session has no recipe of this name (recipes.ts, SESSIONS)`);
     assert.deepEqual(played.filter((name) => name !== BY_CHAT && !recipesAsked(session).includes(name)), [], `no ability asks the ${session} session for this recipe`);
   }
+});
+
+test("whatever an owner can tap, they can ask for: a tool that exists, words that need no AI, or a reason of at least 20 letters", () => {
+  const offered = [...askTools({ menu: true, style: true, files: true, catalog: true }), ...askTools({ menu: true, style: true, files: true, catalog: true }, true)] as { name: string; input_schema: { properties: { do?: { enum: string[] } } } }[];
+  const freeMatch = new Function(`${FREE_SCRIPT}\nreturn freeMatch;`)() as (words: string, pages: unknown[]) => unknown;
+  for (const { id, ask } of ABILITIES) {
+    if ("never" in ask) assert.ok(ask.never.length >= 20, `${id}: say why the AI never does it.`);
+    else if ("free" in ask) assert.ok(freeMatch(ask.free, []), `${id}: "${ask.free}" is not a plain command (free-commands.ts)`);
+    else {
+      const found = offered.find((entry) => entry.name === ask.tool);
+      assert.ok(found, `${id}: no tool is called ${ask.tool} (ask/tools.ts)`);
+      const does = found.input_schema.properties.do?.enum;
+      assert.equal(ask.does !== undefined, does !== undefined, `${id}: say which of ${ask.tool}'s own words it is`);
+      if (ask.does !== undefined) assert.ok(does?.includes(ask.does), `${id}: ${ask.tool} has no "${ask.does}"`);
+    }
+  }
+  // And every tool that changes something is on the list, so a tool with no tap behind it is seen.
+  const used = ABILITIES.flatMap(({ ask }) => ("tool" in ask ? [ask.tool] : []));
+  assert.deepEqual(STEP_TOOLS.filter((name) => !used.includes(name)), []);
 });
 
 test("every route that takes a post is a tap, or says why it is not", () => {
@@ -67,19 +88,6 @@ test("a pointer that is not on the list is never given a name", () => {
   assert.equal(tapKeyOf("/", "/blocks/2/content/items/0/hidden"), "set listed hidden");
   assert.equal(tapKeyOf("settings:pricing", "/exact/a-ring"), "set pricing /exact/<piece>");
   assert.throws(() => tapKeyOf("settings:business", "/founder"), /not on the list of taps/);
-});
-
-/** The entries whose AI step pull request 5 writes. It takes each off this list as it does. */
-const ASKED_LATER = [
-  "add-button", "move-button", "remove-button",
-  ...PLACE_KINDS.map((kind) => `button-to-${kind}`),
-  "format-bold", "format-italic", "format-accent", ...PLACE_KINDS.map((kind) => `format-link-${kind}`), "format-list", "format-new-line",
-  "menu-in", "menu-out", "menu-move", "put-back-item", "title-in-list",
-];
-
-test("asking: a reason is a real one, and only the entries listed here wait for pull request 5", () => {
-  assert.deepEqual(ABILITIES.filter((ability) => ability.ask && "later" in ability.ask).map((ability) => ability.id).sort(), [...ASKED_LATER].sort());
-  for (const { id, ask } of ABILITIES) if (ask && "never" in ask) assert.ok(ask.never.length >= 20, `${id}: say why asking never does it.`);
 });
 
 test("every kind of place is a row of the Where it goes screen, and every row is a kind of place", () => {

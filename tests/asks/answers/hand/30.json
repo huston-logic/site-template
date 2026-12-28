@@ -1,0 +1,14 @@
+[
+  {
+    "name": "set_closure",
+    "input": {
+      "do": "set",
+      "from": "2027-01-01",
+      "to": "2027-01-01",
+      "closed": true,
+      "opens": "",
+      "closes": "",
+      "announce": false
+    }
+  }
+]

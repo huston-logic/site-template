@@ -1,0 +1,17 @@
+[
+  {
+    "name": "set_hours",
+    "input": {
+      "days": [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday"
+      ],
+      "closed": false,
+      "opens": "07:00",
+      "closes": "usual"
+    }
+  }
+]

@@ -84,6 +84,9 @@ export function linkRefusal(href: string, site: RuleSite): string | null {
   return shape === null ? null : RULE_WORDS.notHttps;
 }
 
+/** Whether a photo's description says too little: nothing, a bare "photo", or only the file's own name. */
+export const saysTooLittle = (alt: string, fileName: string | undefined): boolean => altProblem(alt) !== null || fileName?.trim().toLowerCase() === alt.trim().toLowerCase();
+
 /** Why the owner's value cannot be kept, or null. `target` is the page or document, `pointer` the edit's own, `current` the value there now. */
 export function ruleRefusal(edit: { target: string; pointer: string; field: EditableField; value: unknown; current?: unknown }, site: RuleSite): string | null {
   const { target, pointer, field, value } = edit;
@@ -91,7 +94,7 @@ export function ruleRefusal(edit: { target: string; pointer: string; field: Edit
     if (!isObject(value) || typeof value.alt !== "string") return null;
     if (value.alt.length > ALT_MAX) return `This photo's description is ${value.alt.length} letters. It fits ${ALT_MAX}.`;
     const name = typeof value.src === "string" ? site.uploadName(value.src) : undefined;
-    return altProblem(value.alt) !== null || name?.trim().toLowerCase() === value.alt.trim().toLowerCase() ? RULE_WORDS.photo : null;
+    return saysTooLittle(value.alt, name) ? RULE_WORDS.photo : null;
   }
   if (typeof value !== "string" || value.trim() === "") return null;
   if (target === "settings:business") {

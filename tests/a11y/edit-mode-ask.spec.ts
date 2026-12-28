@@ -133,8 +133,10 @@ test("a question back keeps the view open and the answer finishes the job", asyn
   const touch = isTouch(testInfo);
   const bar = await start(page, context, browserName);
   const view = await ask(page, "which days should it say?", touch);
-  await expect(view.getByRole("status")).toContainText("Which days are you closed?");
-  await expect(view.getByLabel("Your answer")).toBeFocused();
+  // The question's own heading is read first (build 13): its answers are chips under it, and the box still takes a typed one.
+  await expect(view.locator("#hl-ask-question")).toHaveText("Which days are you closed?");
+  await expect(view.locator("#hl-ask-question")).toBeFocused();
+  await expect(view.getByRole("group", { name: "Which days are you closed?" }).getByRole("button")).toHaveCount(2);
   await expect(view.getByLabel("Your answer")).toHaveValue("");
   await expect(view.getByLabel("Your answer")).toHaveAccessibleDescription(/Which days are you closed\?/);
   await axeClean(page);
@@ -149,26 +151,22 @@ test("a question back keeps the view open and the answer finishes the job", asyn
 test("something Edit mode cannot do can be sent to Huston Logic", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await start(page, context, browserName);
-  const view = await ask(page, "add a section about our team", touch);
-  const status = view.locator("#hl-ask-status");
-  await expect(status).toContainText("That needs something Edit mode can't do yet.");
-  await expect(status).toContainText("Adding a section is not something Edit mode can do yet.");
+  const view = await ask(page, "let people book online", touch);
+  const head = view.locator(".sayhead");
+  await expect(head).toHaveText("I couldn't do 1 part:");
+  await expect(head).toBeFocused();
+  await expect(view.getByText("Booking online needs to be set up by a person.")).toBeVisible();
   const sendUs = view.getByRole("button", { name: "Send to a person" });
   await expect(sendUs).toBeVisible();
-  // Never two ways to a person on one screen (build 13, F3): the ask's button and this one, each with its line.
+  // Never two ways to a person on one screen (build 13, F3): this one, with its line.
   await expect(view.getByRole("button", { name: /person|Huston Logic/ })).toHaveCount(1);
   await expect(view.getByText("The AI changes your draft. Nothing is live until you publish.")).toBeVisible();
-  await expect(view.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.").filter({ visible: true })).toBeVisible();
-  // Focus lands on the button that acts on the reason, which describes it, and the button sits right under the reason.
-  await expect(sendUs).toBeFocused();
-  await expect(sendUs).toHaveAccessibleDescription(/not something Edit mode can do yet/);
-  const under = await sendUs.evaluate((node) => node.parentElement?.previousElementSibling?.id === "hl-ask-status");
-  expect(under).toBe(true);
+  await expect(sendUs).toHaveAccessibleDescription("Goes to Grant at Huston Logic. He replies by email within two business days.");
   await axeClean(page);
 
   await activate(page, sendUs, touch);
   const person = sheet(page, "Send to a person");
-  await expect(person.getByLabel("What do you need? Say it in your own words.")).toHaveValue("add a section about our team");
+  await expect(person.getByLabel("What do you need? Say it in your own words.")).toHaveValue("Booking online needs to be set up by a person.");
   await activate(page, person.getByRole("button", { name: "Send to a person", exact: true }), touch);
   await expect(person.getByRole("status")).toContainText("Sent to Huston Logic. Grant replies within two business days.");
   await expect(person.getByRole("status")).toBeFocused();

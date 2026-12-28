@@ -32,7 +32,17 @@ export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claud
 export const ASK_LIMITS = {
   minAskChars: 2,
   maxAskChars: 500,
+  /** The demo's page data; an owner's ask is shortened to `maxPageChars` instead. */
   maxPageDataChars: 20_000,
+  /** The page an ask is about, as JSON: past this its far sections are shortened, never the tapped one (build 13). */
+  maxPageChars: 24_000,
+  /** The posts, events and people the page shows, as JSON. */
+  maxDocsChars: 8000,
+  /** The steps one reply may hold: the first call's, and the plan's (`maxPlanSteps`). */
+  maxSteps: 8,
+  /** The answers a question back may offer. */
+  maxChoices: 4,
+  maxChoiceChars: 60,
   /** The site's voice guide is cut to this many characters in the system text. */
   maxVoiceChars: 6000,
   maxOutputTokens: 3000,
@@ -85,12 +95,26 @@ export type Reach = (typeof REACHES)[number];
 export const SIZES = ["medium", "big", "huston"] as const;
 export type AskSize = (typeof SIZES)[number];
 
-/** The one tool the plan call may use (A3). Its steps are only the operations below. */
-export const PLAN_TOOL = "make_plan";
-export const PLAN_STEPS = ["change_text", "set_photo", "add_section", "move_section", "remove_section", "add_item", "remove_item", "new_page", "add_doc"] as const;
-/** The kinds of item a plan may add (never a testimonial: it needs the client's written OK). */
-export const PLAN_DOC_KINDS = ["events", "posts", "team", "videos", "episodes"] as const;
-export type PlanStepName = (typeof PLAN_STEPS)[number];
+/** The kinds of item an ask may add (never a testimonial: it needs the client's written OK). */
+export const ASK_DOC_KINDS = ["events", "posts", "team", "videos", "episodes"] as const;
+
+/**
+ * One part of an ask that was not done, as one plain sentence. `kind` says who can do it: something new has to be built, or a person. With no
+ * `kind` the owner does it here (a photo's words, or publishing first), so nothing is offered beside it.
+ */
+export interface LeftPart {
+  what: string;
+  kind?: "build" | "person";
+}
+
+/** The one detail a say-back asks for in place of Do it: a time. `choices` are written HH:MM, as the answer is. */
+export interface AskBlank {
+  kind: "time";
+  /** The day it is about, YYYY-MM-DD. */
+  day: string;
+  question: string;
+  choices: string[];
+}
 
 /** One thing an ask changed, for the "show what changed" tour (build 10, A1): the page, and the field (`pointer`, as on the page file) or the section (`section`, its key) it is in. */
 export interface AskTarget {
@@ -100,14 +124,8 @@ export interface AskTarget {
   label: string;
 }
 
-/** The three tools the AI may call (A3). Nothing else is ever offered. */
+/** The demo's three tools (worker/try-it/ask.ts). An owner's ask has the ones in tools.ts. */
 export const ASK_TOOLS = { change: "change_text", question: "ask_owner", cannot: "cannot_do_here" } as const;
-
-/** The three more tools of Edit mode's build 4 (design S10): add, move or remove a section. Offered with the three above, never alone. */
-export const ASK_SECTION_TOOLS = { add: "add_section", move: "move_section", remove: "remove_section" } as const;
-
-/** One more tool of the first call (build 12, 6.3): a day off or different hours. The Worker checks its days and saves it the way the closure screen does. */
-export const HOURS_TOOL = "special_hours";
 
 /** Dollars per million tokens (A11). Cache writes cost 1.25 times the input price, cache reads 0.1 times. */
 export const ASK_PRICES: Record<AskModel, { input: number; output: number }> = {
@@ -140,15 +158,18 @@ export interface AskRequest {
   ask: string;
   /** True when this answers the question the last ask got back. */
   answering?: boolean;
-  /** Build 11: the full pointer of the field the owner tapped (`/blocks/<n>/content<field>`); the Worker uses it only when it is a field offered for this ask. */
+  /**
+   * The full pointer of the field the owner tapped: `/blocks/<n>/content<field>` on the page, or a document's key and pointer
+   * ("item:posts/<slug>/title", "settings:business/phone"). Used only when it is a field offered for this ask.
+   */
   tapped?: string;
 }
 
-export type AskOutcome = "done" | "question" | "needs-us" | "say-back" | "big" | "partial" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";
+export type AskOutcome = "done" | "question" | "nothing" | "say-back" | "big" | "partial" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";
 
 /**
- * The answer to POST /owner/edit/ask. HTTP 200 for done, question, needs-us, unusable and refused (the ask reached the
- * AI, or the edits it proposed failed the site's checks); 400 for a bad ask (refused before the AI, no credit used);
+ * The answer to POST /owner/edit/ask. HTTP 200 for done, question, say-back, partial, nothing and unusable (the ask reached the
+ * AI); 400 for a bad ask (refused before the AI, no credit used);
  * 429 for no-credits and too-fast; 502 for unavailable (the credit was given back). `message` is always plain words
  * for the owner, shown as text.
  */
@@ -161,13 +182,21 @@ export interface AskAnswer {
   /** done: the draft's new count and what changed. */
   count?: number;
   changed?: { pointer: string; label: string; page?: string }[];
-  /** done, for a section tool: what was done (the section's key for an add, its new place for an add or a move). */
-  layout?: { action: "add" | "move" | "remove"; id?: string; position?: number; total?: number };
   /** question: the question back, as text. */
   question?: string;
-  /** needs-us: the AI's reason, as text. */
-  reason?: string;
-  /** needs-us and big: the owner's words the held write-up carries, for the request screen's box. */
+  /** question: up to four short answers the owner can tap. */
+  choices?: string[];
+  /** question: it asks what a photo shows, so the screen gives it a box of its own for the description, and the answer makes no AI call. */
+  photoWords?: true;
+  /** say-back of a held ask (build 13): what will change, one line per step, in the editor's words. A medium ask's say-back has `understood` in its place. */
+  lines?: string[];
+  /** say-back of a held ask: the one detail missing, asked in place of Do it. */
+  blank?: AskBlank;
+  /** say-back of a held ask, and question: the id it is held under, which Do it, an answer and Cancel send back. On a refusal: that ask is still held, so its question stays up. */
+  held?: string;
+  /** say-back, partial and nothing: the parts no step can do. */
+  left?: LeftPart[];
+  /** nothing, partial and big: the owner's words the held write-up carries, for the request screen's box. */
   words?: string;
   /** refused: the site's checks, in plain words. */
   problems?: string[];
@@ -183,17 +212,23 @@ export interface AskAnswer {
   cost?: number;
   /** big: what would need building, as text. */
   needs?: string;
-  /** big, only while a build could start (a runner is wired and GitHub's setup is proved): the month's allowance, for the Build it for me offer. */
+  /** big, and an answer with a part left to build, only while a build could start (a runner is wired and GitHub's setup is proved): the month's allowance, for the Build it for me offer. */
   bigBuild?: BigAllowance;
   /** done and partial after a plan: where each change is, in order, for the tour that shows them one by one. */
   tour?: AskTarget[];
   /** done and partial after a plan: what its steps did that is not one field (a section added, moved or removed, a list item, a new page), one plain line each. */
   did?: string[];
-  /** partial: the parts that could not be done, in plain words (the landed ones are in `changed`). */
-  notDone?: string[];
 }
 
-/** POST /owner/edit/ask/build and /owner/edit/ask/cancel take no body; both answer an AskAnswer. */
+/** POST /owner/edit/ask/do, after a say-back with `lines`: applies the held steps with no AI call and no charge, and answers an AskAnswer. */
+export interface AskDoRequest {
+  /** The say-back's own id: another one is held when the owner asked for something else after it. */
+  held: string;
+  /** The blank's time, HH:MM. */
+  answer?: string;
+}
+
+/** POST /owner/edit/ask/build takes no body and answers an AskAnswer; POST /owner/edit/ask/cancel takes the say-back's `held`, when it has one. */
 
 /** POST /owner/edit/ask/drop answers { ok, count, message }; POST /owner/edit/ask/send answers { ok, message, request? }. */
 export interface AskDropAnswer {

@@ -6,7 +6,7 @@ import type { EditorConfig, TryItConfig } from "../config.ts";
 import { log, resolveMode, type ContactEnv } from "../env.ts";
 import { ASK_LIMITS, ASK_TOOLS, SUGGEST_STYLES, SUGGEST_TOOLS, type SuggestStyle } from "../editor/edit-mode/ask/contract.ts";
 import { buildPrompt, type AskContext, type AskField } from "../editor/edit-mode/ask/prompt.ts";
-import { callAsk } from "../editor/edit-mode/ask/provider.ts";
+import { demoTools, callAsk } from "../editor/edit-mode/ask/provider.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "../editor/edit-mode/ask/suggest.ts";
 import type { Edit } from "../editor/edit-mode/drafts.ts";
 import { aiVoice, cutFacts } from "../../src/edit-mode/ai-context.ts";
@@ -400,7 +400,7 @@ async function suggestion(raw: Record<string, unknown>, env: ContactEnv, url: UR
   let answered = false;
   let refunded = false;
   try {
-    const result = await callAsk({ apiKey: env.TRY_IT_ANTHROPIC_API_KEY ?? "", model: tryIt.ai.model, system: prompt.system, user: prompt.user, fieldIds: [], tools: suggestTools(), ...(options.fetch ? { fetch: options.fetch } : {}) });
+    const result = await callAsk({ apiKey: env.TRY_IT_ANTHROPIC_API_KEY ?? "", model: tryIt.ai.model, system: prompt.system, user: prompt.user, tools: suggestTools(), ...(options.fetch ? { fetch: options.fetch } : {}) });
     if (result.kind === "no-answer") {
       log("try_it_no_answer", { status: result.status, reason: result.reason });
       if (result.reason === "limit") log("platform_call_limit", { where: "assistant" });
@@ -414,7 +414,7 @@ async function suggestion(raw: Record<string, unknown>, env: ContactEnv, url: UR
     }
     answered = true;
     const status = taken.status;
-    if (result.kind === "unusable") return reply(200, "unusable", WORDS.suggestUnusable, { status });
+    if (result.kind !== "tool") return reply(200, "unusable", WORDS.suggestUnusable, { status });
     if (result.name === SUGGEST_TOOLS.cannot) {
       const reason = oneLine(stringField(result.input, "reason"), ASK_LIMITS.maxReasonChars);
       return reason === null ? reply(200, "unusable", WORDS.suggestUnusable, { status }) : reply(200, "cannot", WORDS.cannot, { status, reason });
@@ -500,7 +500,7 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
       model: tryIt.ai.model,
       system: prompt.system,
       user: prompt.user,
-      fieldIds: prompt.fields.map((field) => field.id),
+      tools: demoTools(prompt.fields.map((field) => field.id)),
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
     if (result.kind === "no-answer") {
@@ -518,7 +518,7 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
     answered = true;
     // The counts after this ask were worked out by the take itself.
     const status = taken.status;
-    if (result.kind === "unusable") return reply(200, "unusable", WORDS.unusable, { status });
+    if (result.kind !== "tool") return reply(200, "unusable", WORDS.unusable, { status });
     if (result.name === ASK_TOOLS.question) {
       const question = oneLine(stringField(result.input, "question"), ASK_LIMITS.maxQuestionChars);
       return question === null ? reply(200, "unusable", WORDS.unusable, { status }) : reply(200, "question", WORDS.question, { status, question });

@@ -220,10 +220,10 @@ test("N1: two pictures of one part of a page go by one name, and are still two r
 
 test("N1: the ask box's send tells them apart too, and its write-up says which one was tapped", async () => {
   const r = await makeOwnerRig(sitePages(), { ai: {} });
-  const body = { words: "Please add a section about our team", page: "/", what: "Photo" };
+  const body = { words: "Please let people book online", page: "/", what: "Photo" };
   for (const at of ["/blocks/1/content/people/0/image", "/blocks/1/content/people/2/image"]) {
     r.clock.advance(61_000);
-    assert.equal((await post(r, "ask", { page: "/", block: null, ask: body.words })).body.outcome, "needs-us");
+    assert.equal((await post(r, "ask", { page: "/", block: null, ask: body.words })).body.outcome, "nothing");
     assert.equal((await post(r, "ask/send", { ...body, at })).status, 200);
     assert.match(r.t.github.issues.at(-1)!.body, new RegExp(`> What would need building: .+\\n> Tapped: Photo\\n> Place: ${at}`));
   }
@@ -261,9 +261,9 @@ test("F8: pressed again while the emails are still going, it is found, and nothi
 test("F8: the ask box's send is found the same way, although its other writes wait until the end", async () => {
   const slow = slowNotify();
   const r = await makeOwnerRig(sitePages(), { ai: {}, notify: slow.notify });
-  const asked = await post(r, "ask", { page: "/", block: null, ask: "Please add a section about our team" });
-  assert.equal(asked.body.outcome, "needs-us", JSON.stringify(asked.body));
-  const body = { words: "Please add a section about our team", page: "/", what: "This page" };
+  const asked = await post(r, "ask", { page: "/", block: null, ask: "Please let people book online" });
+  assert.equal(asked.body.outcome, "nothing", JSON.stringify(asked.body));
+  const body = { words: "Please let people book online", page: "/", what: "This page" };
   const first = post(r, "ask/send", body);
   await slow.reached;
   assert.equal(count(r), "1", "the count is in KV before the emails, so a second tab reads it");
@@ -298,7 +298,7 @@ test("N2: a first press cut off before its email went is emailed by the second, 
   const mails: RequestEmail[] = [];
   let down = true;
   const r = await makeOwnerRig(sitePages(), { ai: {}, strictKv: true, notify: async (mail) => { mails.push(mail); if (down) throw new Error("cut off"); return true; } });
-  const words = "Please add a section about our team";
+  const words = "Please let people book online";
   await post(r, "ask", { page: "/", block: null, ask: words });
   const body = { words, page: "/", what: "Photo", at: "/blocks/1/content/image" };
   assert.equal((await post(r, "ask/send", body)).body.message, "Sent to Huston Logic. Grant replies within two business days.");
