@@ -1,7 +1,7 @@
 // `npm run snapshot:site`: writes tests/site-snapshot/, a copy of the files the site's owner can change as they are now. The editor's
 // browser specs run on it (scripts/test-a11y.mjs), so an owner's change cannot break them. A client site has one; run this again after a
 // port or any change to the content by a developer, never after an owner's. The template has none: its content is the developer's own.
-import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { siteConfig } from "../site.config.ts";
@@ -19,8 +19,14 @@ export const SNAPSHOT_DIR = "tests/site-snapshot";
  */
 export const SNAPSHOT_PLACES = [...OWNER_WRITABLE_DIRS.filter((dir) => dir.startsWith("src/content/")).map((dir) => dir.slice(0, -1)), ...OWNER_WRITABLE_FILES.filter((path) => !GENERATED_BRAND_FILES.includes(path) && path !== REGISTRY_PATH)];
 
+/** Whether a path from the root is a file a snapshot holds. */
+export const inSnapshot = (path) => path.endsWith(".json") && SNAPSHOT_PLACES.some((place) => path === place || path.startsWith(`${place}/`));
+
 /** The files a snapshot of `root` holds. */
-export const snapshotFiles = (root) => siteFilesOf(root).filter((path) => path.endsWith(".json") && SNAPSHOT_PLACES.some((place) => path === place || path.startsWith(`${place}/`)));
+export const snapshotFiles = (root) => siteFilesOf(root).filter(inSnapshot);
+
+/** Whether the site at `root` keeps a snapshot. */
+export const hasSnapshot = (root) => existsSync(join(root, SNAPSHOT_DIR)) && readdirSync(join(root, SNAPSHOT_DIR)).length > 0;
 
 /** Writes the snapshot of `root` into `target`, over an older one. Answers how many files. */
 export function writeSnapshot(root, target = join(root, SNAPSHOT_DIR)) {
