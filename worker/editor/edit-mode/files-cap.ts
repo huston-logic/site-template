@@ -8,10 +8,23 @@ import { asksForPhoneCopies, phonePhotosIn, phonePhotosOn } from "../uploads.ts"
 
 export const NEW_FILES_PER_PUBLISH = 12;
 
-export const FILES_FULL = `One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Publish what you have, then add this one.`;
+/** Why a photo can take two of those places, in the owner's words. */
+export const PHONE_TWICE = "A photo at the top of a page takes two places, because a smaller copy is made for phones.";
+const CARD_TWICE = "A catalog photo takes two places, because a smaller copy is made for the catalog.";
+
+/** The reasons that hold for these files; "" when each photo is one. */
+export const twiceWhy = (files: ReadonlySet<string>): string =>
+  [[PHONE_TWICE, "-small"], [CARD_TWICE, "-card"]].filter(([, end]) => [...files].some((file) => file.endsWith(end))).map(([why]) => why).join(" ");
+
+/** What a refusal for room says: the number, why these photos fill it sooner when they do, and what to do next. `files` is what the draft would then hold. */
+export const filesFull = (files: ReadonlySet<string>, next = "Publish what you have, then add this one."): string =>
+  [`One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files.`, twiceWhy(files), next].filter((part) => part !== "").join(" ");
 
 /** What an add of several at once says when not even the first has room. */
-export const FILES_FULL_MANY = `One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Publish what you have, then add more.`;
+export const ADD_MORE = "Publish what you have, then add more.";
+
+/** The same when the draft already holds more than one publish carries (something taken away gave its photos back): publishing is not the way on. */
+export const TAKE_BACK_FIRST = "Your changes hold more than that now. Open Your changes and tap Take back on a few first.";
 
 const REF = /^upload:([a-z0-9]{8})$/;
 const REF_IN_WORDS = /\]\(upload:([a-z0-9]{8})\)/g;
@@ -43,7 +56,7 @@ export type CountedSite = Documents & { pages: ReadonlyMap<string, unknown> };
 function phoneCopies(operations: readonly unknown[], files: ReadonlySet<string>, site: CountedSite | null, registry: readonly AnyBlockDefinition[]): string[] {
   if (files.size === 0 || !asksForPhoneCopies(registry)) return [];
   const applied = site === null ? null : applyOperations(site.pages, operations, site);
-  // With no site to read (dropping an ask, the state of no page), or operations that do not apply, every upload counts as two: high is safe, low is not.
+  // With no site to read (the state of no page), or operations that do not apply, every upload counts as two: high is safe, low is not.
   if (!applied?.ok) return [...files];
   return [...phonePhotosOn(applied.after, applied.touched, registry)].map(uploadOf).filter((id): id is string => id !== undefined && files.has(id));
 }
@@ -85,14 +98,14 @@ export function newFiles(operations: readonly unknown[], site: CountedSite | nul
 /** Whether going from `before` to `after` adds a file to a publish that would then carry too many. */
 export const overFiles = (before: ReadonlySet<string>, after: ReadonlySet<string>): boolean => after.size > NEW_FILES_PER_PUBLISH && [...after].some((file) => !before.has(file));
 
-/** How many of these new list items, from the first, a draft that holds `held` has room for. `item` is what the list holds: a photo of it may bring a phone copy. */
-export function itemsThatFit(held: ReadonlySet<string>, items: readonly unknown[], item: Field): number {
+/** How many of these new list items, from the first, a draft that holds `held` has room for, and what it would hold with the first that has none. `item` is what the list holds: a photo of it may bring a phone copy. */
+export function itemsThatFit(held: ReadonlySet<string>, items: readonly unknown[], item: Field): { fit: number; over: ReadonlySet<string> } {
   let now = new Set(held);
   for (const [at, value] of items.entries()) {
     const next = uploadRefs(value, "", new Set(now));
     for (const id of [...phonePhotosIn(item, value)].map(uploadOf)) if (id !== undefined && next.has(id)) next.add(`${id}-small`);
-    if (overFiles(now, next)) return at;
+    if (overFiles(now, next)) return { fit: at, over: next };
     now = next;
   }
-  return items.length;
+  return { fit: items.length, over: now };
 }

@@ -58,6 +58,9 @@ refuses a change and never takes a publish past 12 files. A copy that cannot be 
 two files. The count may be high (a marked upload with no copy still counts two) and never low. The call-budget test gains a publish
 full of such photos.
 
+Where a photo counts as two, every line that says the number says why. Taking something away is never refused for room: what it gives
+back can leave a draft past 12, and the review then says what to take back.
+
 **R5. The site.** `photoFile(src)`: when the site's own list gives no `small` for `src`, and `src` is an uploaded photo
 (`/images/uploads/<8 chars>.webp`), and `<id>-small.webp` is in `public/`, it returns `small` with that file's real size. The site's
 own list wins. A missing copy is never an error.

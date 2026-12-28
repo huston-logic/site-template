@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { validateRegistry } from "../../src/blocks/validate.ts";
 import { DEFAULT_UPLOADS } from "../config.ts";
 import { smallKey } from "../uploads/store.ts";
-import { FILES_FULL, newFiles, NEW_FILES_PER_PUBLISH } from "./edit-mode/files-cap.ts";
+import { ADD_MORE, newFiles, NEW_FILES_PER_PUBLISH } from "./edit-mode/files-cap.ts";
 import type { LayoutInput, LayoutSaveData } from "./edit-mode/drafts.ts";
 import { isCommittablePath } from "./site-reader.ts";
 import { registry, seedSite } from "./test-support.ts";
@@ -14,6 +14,8 @@ import { aiApp, JPEG, makeUploadsEditor, OWNER, phoneSections, type UploadsEdito
 
 const owner = { email: OWNER };
 const sections = [...registry, ...phoneSections];
+const TWICE = "A photo at the top of a page takes two places, because a smaller copy is made for phones.";
+const FULL = `One publish can carry 12 new photos and files. ${TWICE}`;
 const ALT = "The shop front in the morning";
 const own = { src: "/images/team.png", alt: "The whole team outside the shop" };
 const opening = (photo: unknown = own, inset?: unknown) => ({ type: "test-opening", content: { title: "Welcome", photo, ...(inset ? { inset } : {}) } });
@@ -206,16 +208,56 @@ test("a photo with its copy is two of the 12 files: six slides fill a publish, a
   const t = make();
   const ids = await upload(t, 8);
   const slidesOf = async () => (await t.editor.editState(owner, "/help", [])).data?.lists?.find((list) => list.pointer === "/slides");
-  assert.equal((await slidesOf())?.filesEach, 2);
+  assert.deepEqual([(await slidesOf())?.filesEach, (await slidesOf())?.filesWhy], [2, TWICE]);
   assert.equal("filesEach" in ((await t.editor.editState(owner, "/help", [])).data?.lists?.find((list) => list.pointer === "/photos") ?? {}), false);
   const add = (input: Partial<LayoutInput>) => t.editor.layoutSave(owner, { page: "/help", action: "add-item", block: 2, list: "/slides", ...input });
   const batch = await add({ items: ids.slice(0, 7).map((id) => ({ image: picture(id) })) });
   saved(batch);
   const { added, left, why, files } = batch.data as LayoutSaveData;
-  assert.deepEqual({ added, left, why, files }, { added: 6, left: 1, why: "files", files: { held: 12, max: NEW_FILES_PER_PUBLISH } });
+  assert.deepEqual({ added, left, why, files }, { added: 6, left: 1, why: "files", files: { held: 12, max: NEW_FILES_PER_PUBLISH, why: TWICE } });
   const over = await add({ content: { image: picture(ids[7]) } });
-  assert.deepEqual((over.data as unknown as { problems: string[] }).problems, [FILES_FULL]);
+  assert.deepEqual((over.data as unknown as { problems: string[] }).problems, [`${FULL} Publish what you have, then add this one.`]);
+  // The same words for one more photo anywhere, and for several: the draft's photos are what fills it.
+  const inGallery = await t.editor.editSave(owner, { page: "/help", pointer: "/blocks/3/content/photos/0/image", value: picture(ids[7]) });
+  assert.deepEqual((inGallery.data as { problems: string[] }).problems, [`${FULL} Publish what you have, then add this one.`]);
+  const many = await t.editor.layoutSave(owner, { page: "/help", action: "add-item", block: 3, list: "/photos", items: [{ image: picture(ids[7]) }] });
+  assert.deepEqual((many.data as unknown as { problems: string[] }).problems, [`${FULL} ${ADD_MORE}`]);
   assert.equal((await publish(t)).length, 12);
+});
+
+/** The refusals of a result, or none. */
+const problems = (result: { data: unknown }): string[] => (result.data as { problems?: string[] } | null)?.problems ?? [];
+
+test("dropping an ask is never refused for room: photos that count once count once", async () => {
+  const t = make([gallery, { ...gallery, content: { ...gallery.content, heading: "Around the town", photos: Array.from({ length: 8 }, (_, n) => ({ image: { ...own, alt: `The town square, view ${n + 1}` } })) } }]);
+  const ids = await upload(t, 7);
+  await choose(t, "/blocks/1/content/photos/0/image", ids[0]);
+  saved(await t.editor.layoutSave(owner, { page: "/help", action: "remove", block: "1" }, { fromAsk: true }));
+  for (let at = 0; at < 6; at++) await choose(t, `/blocks/2/content/photos/${at}/image`, ids[at + 1]);
+  saved(await t.editor.editDropAsk(owner));
+  assert.equal(await held(t), 7);
+  assert.equal((await publish(t)).length, 7);
+});
+
+test("taking a change away is never refused for room, even when what it covered comes back over it: Publish says what to do, and it works", async () => {
+  // The two ways to take the same removal away: dropping the ask, and taking the section back.
+  for (const way of ["drop", "restore"] as const) {
+    const t = make();
+    const ids = await upload(t, 7);
+    await choose(t, "/blocks/1/content/photo", ids[0]);
+    saved(await t.editor.layoutSave(owner, { page: "/help", action: "remove", block: "1" }, { fromAsk: true }));
+    saved(await t.editor.layoutSave(owner, { page: "/help", action: "add-item", block: 2, list: "/slides", items: ids.slice(1).map((id) => ({ image: picture(id) })) }));
+    assert.equal(await held(t), 12);
+    saved(way === "drop" ? await t.editor.editDropAsk(owner) : await t.editor.layoutSave(owner, { page: "/help", action: "restore", block: "1" }));
+    assert.equal(await held(t), 14, way);
+    const over = await t.editor.editReview(owner);
+    assert.deepEqual(problems(over), [`${FULL} Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
+    // Nothing more goes in, words still do, and taking one photo back is enough.
+    assert.deepEqual(problems(await t.editor.editSave(owner, { page: "/help", pointer: "/blocks/3/content/photos/0/image", value: picture((await upload(t))[0]) })), [`${FULL} Your changes hold more than that now. Open Your changes and tap Take back on a few first.`]);
+    saved(await t.editor.editSave(owner, { page: "/help", pointer: "/blocks/0/content/title", value: "Questions" }));
+    saved(await t.editor.editRevert(owner, { page: "/help", pointer: "/blocks/1/content/photo" }));
+    assert.equal((await publish(t)).length, 12);
+  }
 });
 
 test("the count: exact where the site is known, two for every photo where it is not, and nothing more on a site that asks for none", () => {

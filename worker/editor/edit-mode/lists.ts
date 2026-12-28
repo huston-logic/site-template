@@ -11,6 +11,7 @@ import { checkNewItem, needsPhoto, newItemFields, type NewItemField } from "../.
 import { UNFIT, itemWord, itemWords, distinctNames, ownerNames, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { isObject } from "../json.ts";
 import { asksForPhoneCopy } from "../uploads.ts";
+import { PHONE_TWICE } from "./files-cap.ts";
 import { has, isNewEntry, own, setPointer, type EditLike, type Layouts } from "./layout.ts";
 import { RULE_WORDS } from "./own-rules.ts";
 
@@ -95,6 +96,8 @@ export interface ListView {
   row?: true;
   /** How many files a publish carries for each new photo here, when that is more than one: these photos bring a phone copy (files-cap.ts). */
   filesEach?: 2;
+  /** Why, in the owner's words; with `filesEach`. */
+  filesWhy?: string;
 }
 
 /** The row of buttons a library section has (`buttons: "row"`): a list `defineBlock` adds, absent in a page file until used. */
@@ -364,7 +367,7 @@ export function listViews(
         needsPhoto: needsPhoto(spec.field, shown.map((item) => item.content)),
         fields: newItemFields(spec.type, spec.field, isObject(definition.example) ? definition.example[spec.name] : undefined),
         ...(row ? { row: true as const } : {}),
-        ...(asksForPhoneCopy(spec.item) ? { filesEach: 2 as const } : {}),
+        ...(asksForPhoneCopy(spec.item) ? { filesEach: 2 as const, filesWhy: PHONE_TWICE } : {}),
       });
     }
   });
