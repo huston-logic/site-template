@@ -624,18 +624,28 @@ function requiredChecksProblems(c) {
   return ["site.config.ts  editor.requiredChecks must be a list of check names, such as [\"check\", \"a11y\"], or left out for the usual ones"];
 }
 
-/** Build it for me has a setting missing: its routes answer 404 and the owner is offered a person only. One line, however many are missing. */
-function bigBuildWarnings(c) {
+/**
+ * Build it for me does not show, or could not finish, though the ask box is on: it is turned off here (a site made before it was on by default
+ * keeps its 0), a setting is missing, or `selfServe` waits for a job ci.yml does not have. One line. `ciWorkflow` is the text of
+ * .github/workflows/ci.yml, null when there is none; left out, that part is not judged.
+ */
+function bigBuildWarnings(c, { ciWorkflow } = {}) {
   const { editor } = c;
   const ai = editor?.editMode?.ai;
-  if (editor?.enabled !== true || ai?.enabled !== true || !(ai.bigAsks?.perMonth > 0)) return [];
+  if (editor?.enabled !== true || ai?.enabled !== true) return [];
+  // Left out, the Worker's own default is on.
+  if ((ai.bigAsks?.perMonth ?? 2) === 0) return ["site.config.ts  Build it for me is off: editor.editMode.ai.bigAsks.perMonth is 0. The usual is 2 (docs/proposals/big-ask-files/README.md, step 0). Leave it at 0 only if this site should not have it"];
   const missing = [...(editor.workersSubdomain ? [] : ["editor.workersSubdomain"]), ...(editor.github?.botLogin ? [] : ["editor.github.botLogin"])];
-  return missing.length === 0 ? [] : [`site.config.ts  Build it for me stays hidden until ${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} set`];
+  if (missing.length > 0) return [`site.config.ts  Build it for me stays hidden until ${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} set`];
+  if (ai.bigAsks?.selfServe === true && ciWorkflow !== undefined && !/^ {2}big-ask-scope:[ \t]*(?:#.*)?\r?$/m.test(ciWorkflow ?? "")) {
+    return ["site.config.ts  Build it for me stays hidden: editor.editMode.ai.bigAsks.selfServe is true, and .github/workflows/ci.yml has no job big-ask-scope (docs/proposals/big-ask-files/README.md, step 7)"];
+  }
+  return [];
 }
 
 /** Worth saying, and no failure. */
-export function configWarnings(c) {
-  return [...agencyEmailWarnings(c), ...bigBuildWarnings(c)];
+export function configWarnings(c, repo) {
+  return [...agencyEmailWarnings(c), ...bigBuildWarnings(c, repo)];
 }
 
 function agencyEmailWarnings(c) {

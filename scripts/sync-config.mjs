@@ -27,11 +27,11 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-for (const warning of configWarnings(c)) console.warn(`Warning: ${warning}`);
+const readText = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null);
+
+for (const warning of configWarnings(c, { ciWorkflow: readText(".github/workflows/ci.yml") })) console.warn(`Warning: ${warning}`);
 
 const wrangler = () => wranglerText(c);
-
-const readText = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null);
 
 // With fixedBrand the palette and the fonts module are the site's own code: nothing is generated or compared, but both
 // must exist and the palette must still define every --hl-* color.

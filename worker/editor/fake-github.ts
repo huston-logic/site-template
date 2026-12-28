@@ -88,9 +88,9 @@ export class FakeGitHub implements GitHub {
     this.checks.set(sha, runs);
   }
 
-  /** Build it for me's GitHub setup, there and proved at the head of main (ask/big-ready.ts): the two workflows, and the check that is green. */
+  /** Build it for me's GitHub setup, there and proved at the head of main (ask/big-ready.ts): the workflows, and the check that is green. */
   proveBuilds(run: Partial<CheckRun> = {}): string {
-    const files = { ".github/workflows/big-ask.yml": "name: big-ask\n", ".github/workflows/design-review.yml": "name: design-review\n" };
+    const files = { ".github/workflows/big-ask.yml": "name: big-ask\n", ".github/workflows/design-review.yml": "name: design-review\n", ".github/workflows/ci.yml": "jobs:\n  check:\n    runs-on: ubuntu-latest\n  big-ask-scope:\n    runs-on: ubuntu-latest\n" };
     if (Object.keys(files).some((path) => this.filesOn("main")[path] === undefined)) this.commitToMain(files);
     const head = this.mainSha();
     const before = this.checks.get(head) ?? [];
