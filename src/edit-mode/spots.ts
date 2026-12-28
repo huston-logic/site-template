@@ -1,6 +1,7 @@
 // The sections of a page a button can go to, and the address a section gets when it has none (build 13, pull request 2). The Worker's
-// draft and the demo build share it. Import-free apart from the block schema's types.
+// draft and the demo build share it. It imports only the marks' reader (lib/marks.ts), which imports nothing, and the block schema's types.
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
+import { plainText } from "../lib/marks.ts";
 
 /** The pieces of a draft edit this file reads. */
 export interface SpotChange {
@@ -44,7 +45,7 @@ export function spotsOf(page: PageLike, registry: readonly AnyBlockDefinition[],
     if (!definition || definition.placement.position === "first") return [];
     const name = "heading" in block.content ? "heading" : "title";
     const typed = editAt(edits, page.path, `/blocks/${index}/content/${name}`)?.value;
-    const heading = (typeof typed === "string" ? typed : typeof block.content[name] === "string" ? block.content[name] : "").replaceAll("**", "").trim();
+    const heading = plainText(typeof typed === "string" ? typed : typeof block.content[name] === "string" ? block.content[name] : "").replace(/\s+/g, " ").trim();
     return heading === "" ? [] : [{ page: page.path, block: index, heading, anchor: anchorOf(page.path, index, block, definition, edits) }];
   });
 }
@@ -61,14 +62,17 @@ export function anchorsOn(page: PageLike, registry: readonly AnyBlockDefinition[
   );
 }
 
-/** An address made from a section's heading: letters, digits and hyphens, starting with a letter, at most 40, not one already taken. */
+/** The addresses every page's frame has: `main` (SiteChrome.tsx) and the phone menu (HeaderNav.tsx). A link goes to the first of a name. */
+const FRAME_IDS: ReadonlySet<string> = new Set(["main", "mobile-menu"]);
+
+/** An address made from a section's heading: letters, digits and hyphens, starting with a letter, at most 40, not one already taken or the frame's own. */
 export function newAnchor(heading: string, taken: ReadonlySet<string>): string {
   const plain = heading.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^[^a-z]+/, "");
   const base = plain.slice(0, 40).replace(/-+$/, "") || "part";
   for (let n = 1; ; n++) {
     const tail = n === 1 ? "" : `-${n}`;
     const name = `${base.slice(0, 40 - tail.length).replace(/-+$/, "")}${tail}`;
-    if (!taken.has(name)) return name;
+    if (!taken.has(name) && !FRAME_IDS.has(name)) return name;
   }
 }
 
