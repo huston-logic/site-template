@@ -111,7 +111,10 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     /* Where it goes now is always in the list: a place none of the rows below stands for gets one of its own, beside the pages. */
     var spotNow = spots.some(function (s) { return s.anchor !== null && now === s.page + "#" + s.anchor; }) || pages.concat(PLACES).some(function (p) { return now.indexOf(p.path + "#") === 0; });
     var known = now === "" || spotNow || now === links.demo || now === "@booking" || /^(?:tel:|mailto:|https?:|upload:|\/files\/)/i.test(now) || pages.some(function (p) { return p.path === now; });
-    var rows1 = known ? pages : pages.concat({ path: now, name: placeOf(now) });
+    /* The demo's sample page is a site of one page: a page its own buttons go to is a place for a new button too. */
+    var linked = Array.prototype.map.call(document.querySelectorAll("main a[href^='/']"), function (a) { return a.getAttribute("href"); });
+    var rows1 = pages.concat(PLACES.filter(function (p) { return linked.indexOf(p.path) >= 0 && !pages.some(function (q) { return q.path === p.path; }); }));
+    if (!known && !rows1.some(function (p) { return p.path === now; })) rows1 = rows1.concat({ path: now, name: placeOf(now) });
     if (rows1.length > 0) {
       var group = el("div", "grp");
       group.setAttribute("role", "group");

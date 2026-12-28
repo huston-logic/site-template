@@ -152,6 +152,15 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   await activate(page, send, touch);
   await expect(list(page).locator("#hl-line-status")).toHaveText("On your own site, this asks the AI.");
   await expect(list(page).locator('[data-act="own-job"]')).toHaveCount(0);
+  await expect(list(page).getByRole("button", { name: "See sample asks", exact: true })).toBeVisible();
+  // Nothing typed: the samples are one tap away, and Back comes to the list.
+  await box.fill("");
+  await activate(page, send, touch);
+  await expect(list(page).locator("#hl-line-status")).toHaveText("Type what you would like to change first.");
+  await activate(page, list(page).getByRole("button", { name: "See sample asks", exact: true }), touch);
+  await expect(sheet(page, "Ask").locator("[data-sample]").first()).toBeVisible();
+  await activate(page, sheet(page, "Ask").getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(list(page)).toBeVisible();
   // The bare word "page" asks for nothing new.
   await box.fill("make the whole page friendlier");
   await activate(page, send, touch);

@@ -46,6 +46,21 @@ test("the sample's top button is on the list of places, and its number and email
   expectNoWrites(sent);
 });
 
+test("a new button on the sample can go to the page its own buttons go to", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  const sent = watch(page);
+  const more = await openMore(page, page.locator('[data-block="highlights"] [data-hl-f="/heading"]').first(), touch);
+  await activate(page, more.getByRole("button", { name: "Add a button", exact: true }), touch);
+  const form = sheet(page, "New button");
+  await form.getByRole("textbox", { name: "What the button says" }).fill("How to order");
+  await activate(page, form.getByRole("button", { name: "Where it goes", exact: true }), touch);
+  await activate(page, sheet(page, "Where it goes").getByRole("group", { name: "One of your pages", exact: true }).getByRole("button", { name: "Contact", exact: true }), touch);
+  await activate(page, form.getByRole("button", { name: "Save", exact: true }), touch);
+  await expect(page.getByRole("button", { name: "New button, not published: How to order" })).toBeVisible();
+  expectNoWrites(sent);
+});
+
 test("the sample's menu of one page has no dead Move buttons, and offers a new page", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await openSample(page, browserName);
