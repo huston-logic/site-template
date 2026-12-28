@@ -162,7 +162,7 @@ pull request and his yes.
 
 - **hustonlogic.com has not deployed since 27 December, 09:55 UTC.** #141, #140 and #142 merged, but each production deploy failed at the launch gate (`build:launch`), which read `[["x", ...]]` in a test file as a placeholder. Fix: `claude/launch-gate` in both repos (worktrees `wt/hl-prod`, `wt/tpl-gate`).
 - **After every merge to a live site, look at the "Workers Builds" check on the merge commit.** Merged is not live. Grant's "it is live" message and the setup list wait for a green one.
-- **Template #157:** one outdated test fixed, 8cfc97d4, queued.
+- **Template #157 (ask for anything) merged.** The gate fix is template #158 and hustonlogic.com #143, both queued to merge.
 
 ## State at 13:40 UTC, 28 December
 
