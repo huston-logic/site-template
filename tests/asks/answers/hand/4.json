@@ -1,0 +1,11 @@
+[
+  {
+    "name": "set_photo",
+    "input": {
+      "photo": "p1",
+      "file": "up000001",
+      "description": "The bakery's new oven",
+      "shows": "same"
+    }
+  }
+]

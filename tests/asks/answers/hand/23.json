@@ -1,0 +1,13 @@
+[
+  {
+    "name": "button",
+    "input": {
+      "do": "remove",
+      "section": 0,
+      "button": "b1",
+      "words": "",
+      "goes_to": "",
+      "look": "same"
+    }
+  }
+]

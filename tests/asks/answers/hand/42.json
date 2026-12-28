@@ -1,0 +1,9 @@
+[
+  {
+    "name": "leave_out",
+    "input": {
+      "what": "Taking payments through Square needs your account connected by a person.",
+      "kind": "person"
+    }
+  }
+]

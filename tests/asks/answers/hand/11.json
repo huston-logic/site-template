@@ -1,0 +1,21 @@
+[
+  {
+    "name": "add_section",
+    "input": {
+      "design": "prose/default",
+      "after": 4,
+      "words": [
+        {
+          "name": "heading",
+          "text": "We cater office breakfasts",
+          "target": ""
+        },
+        {
+          "name": "paragraphs/1/text",
+          "text": "Pastries for the team, ready to pick up in the morning.",
+          "target": ""
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "name": "add_doc",
+    "input": {
+      "kind": "events",
+      "name": "Sourdough class",
+      "start": "2027-01-16T18:00",
+      "end": "",
+      "place": "At the shop",
+      "role": "",
+      "url": "",
+      "description": "",
+      "body": ""
+    }
+  }
+]

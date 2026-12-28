@@ -1,0 +1,10 @@
+[
+  {
+    "name": "set_announcement",
+    "input": {
+      "do": "take_down",
+      "text": "",
+      "last_day": ""
+    }
+  }
+]

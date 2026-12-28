@@ -1,0 +1,12 @@
+[
+  {
+    "name": "set_menu",
+    "input": {
+      "page": "/blog",
+      "do": "add",
+      "name": "News",
+      "next_to": "",
+      "side": "none"
+    }
+  }
+]

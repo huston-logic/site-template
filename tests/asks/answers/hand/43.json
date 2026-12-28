@@ -1,0 +1,20 @@
+[
+  {
+    "name": "change_text",
+    "input": {
+      "changes": [
+        {
+          "field": "f2",
+          "text": "Bread. Fresh. Every morning."
+        }
+      ]
+    }
+  },
+  {
+    "name": "leave_out",
+    "input": {
+      "what": "Online ordering needs to be set up by a person.",
+      "kind": "person"
+    }
+  }
+]

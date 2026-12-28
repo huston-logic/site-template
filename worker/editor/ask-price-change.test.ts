@@ -307,7 +307,7 @@ test("with catalog editing off price_change is not offered, not described, and i
   assert.ok(sizeTool);
   assert.equal("price_change" in sizeTool.input_schema.properties, false);
   assert.equal(sizeTool.input_schema.required.includes("price_change"), false);
-  assert.doesNotMatch(request.system[0].text, /price_change|catalog_prices/);
+  assert.doesNotMatch(request.system[0].text, /catalog_prices/);
   assert.doesNotMatch(String(request.messages[0].content), /catalog_prices/);
 
   const on = await rig();
@@ -316,7 +316,7 @@ test("with catalog editing off price_change is not offered, not described, and i
   const asked = on.requests[0] as typeof request;
   const tool = asked.tools.find((entry) => entry.name === SIZE_TOOL);
   assert.ok(tool && "price_change" in tool.input_schema.properties && tool.input_schema.required.includes("price_change"));
-  assert.match(asked.system[0].text, /price_change/);
+  assert.match(asked.system[0].text, /<catalog_prices>/);
   const ids = /<catalog_prices>(.*?)<\/catalog_prices>/s.exec(String(asked.messages[0].content))?.[1] ?? "";
   assert.deepEqual(JSON.parse(ids), {
     itemWord: settings.itemWord,

@@ -1,0 +1,315 @@
+// What stands between the AI's calls and the site (build 13, 5.2 and 5.3): ids only from this request, words by the field's own rules,
+// addresses only from the list or safe, a change of several parts said back and held, done once, and never published.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { AskAnswer } from "./edit-mode/ask/contract.ts";
+import { ASK_LIMITS } from "./edit-mode/ask/contract.ts";
+import { accessToken, callOf, makeOwnerRig, pageOf, RIG_SITE, toolsReply, userMessageOf, type OwnerRig } from "./edit-mode-rig.ts";
+import { seedFiles } from "./test-support.ts";
+import { JPEG } from "./uploads-test-support.ts";
+
+const home = JSON.stringify({
+  path: "/",
+  title: "Example Co",
+  description: "A small shop that does things well.",
+  status: "live",
+  blocks: [
+    { type: "hero", content: { title: "Things done well", intro: "A short line about the shop." } },
+    { type: "prose", content: { heading: "Who we are", paragraphs: [{ text: "We have been here a while." }] } },
+    { type: "closing-cta", content: { heading: "Say hello", action: { label: "Get in touch", href: "/contact" } } },
+  ],
+});
+const rig = () => makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": home }, { ai: {}, strictKv: true });
+async function send<T = AskAnswer>(r: OwnerRig, path: string, body: unknown): Promise<{ status: number; body: T }> {
+  r.t.kv.resetRequest();
+  const headers = { "Cf-Access-Jwt-Assertion": await accessToken(), origin: RIG_SITE, "content-type": "application/json" };
+  const response = await r.handle(new Request(`${RIG_SITE}/owner/edit/${path}`, { method: "POST", headers, body: JSON.stringify(body) }));
+  return { status: response.status, body: (await response.json()) as T };
+}
+const ask = (r: OwnerRig, words: string, more: Record<string, unknown> = {}) => (r.clock.advance(20_000), send(r, "ask", { page: "/", block: null, ask: words, ...more }));
+interface State { draft: { count: number; edits: { page: string; pointer: string; value: unknown }[] }; history: { undo: string | null }; sections?: unknown }
+const state = async (r: OwnerRig): Promise<State> => (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2F`, { headers: { "Cf-Access-Jwt-Assertion": await accessToken() } }))).json()) as State;
+const fieldId = (body: unknown, words: string): string => {
+  const found = new RegExp(`"id":"(f\\d+)"[^{}]*"words":"${words}`).exec(userMessageOf(body))?.[1];
+  assert.ok(found, words);
+  return found;
+};
+const buttonId = (body: unknown): string => String((pageOf(body).sections[2].buttons as { button: string }[])[0].button);
+
+test("two changes are said back, land together on Do it as one step, and nothing is ever published", async () => {
+  const r = await rig();
+  r.queue.push((body) => toolsReply([callOf.words([fieldId(body, "Things done"), "Done well"]), callOf.section({ section: 2, do: "hide" })]));
+  const said = await ask(r, "shorten the headline and hide who we are");
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  assert.equal(said.body.message, "Here is what will change:");
+  assert.deepEqual(said.body.lines, ["Headline on Home: “Done well”", "Hide “Who we are”"]);
+  assert.equal(said.body.blank, undefined);
+  assert.equal((await state(r)).draft.count, 0);
+  const done = await send(r, "ask/do", {});
+  assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+  assert.equal(done.body.credits?.left, 99);
+  assert.equal(r.requests.length, 1);
+  assert.equal((await state(r)).draft.count, 2);
+  assert.match((await state(r)).history.undo ?? "", /^2 changes you asked for$/);
+  await send(r, "history", { action: "undo" });
+  assert.equal((await state(r)).draft.count, 0, "one Undo");
+  assert.equal(r.t.github.pulls.length + r.t.github.issues.length, 0);
+});
+
+test("a held ask is gone after fifteen minutes, after Cancel, and when the site changed under it", async () => {
+  const hold = async () => {
+    const r = await rig();
+    r.queue.push(() => toolsReply([callOf.section({ section: 2, do: "hide" })]));
+    assert.equal((await ask(r, "hide who we are, please, for now")).body.outcome, "say-back");
+    return r;
+  };
+  const late = await hold();
+  // The store drops it by itself (the fake has no clock, so the time it was given is read, then the drop is played).
+  const held = late.t.kv.puts.filter((put) => put.key.startsWith("askheld:"));
+  assert.deepEqual(held.map((put) => put.ttl), [900]);
+  late.t.kv.store.delete(held[0].key);
+  assert.equal((await send(late, "ask/do", {})).body.message, "That timed out, so nothing changed. Say the whole thing again.");
+  const cancelled = await hold();
+  assert.equal((await send(cancelled, "ask/cancel", {})).status, 200);
+  assert.equal((await send(cancelled, "ask/do", {})).status, 400);
+  const moved = await hold();
+  // Published another way while the ask waited, such as by chat: the numbers it holds may mean other things now.
+  const changed = JSON.parse(home) as { blocks: unknown[] };
+  changed.blocks.splice(1, 1);
+  moved.t.github.commitToMain({ "src/content/pages/home.json": JSON.stringify(changed) });
+  const refused = await send(moved, "ask/do", {});
+  assert.deepEqual([refused.status, refused.body.message], [400, "Your site changed since you asked, so nothing was done. Say the whole thing again."]);
+  assert.equal((await send(moved, "ask/do", {})).body.message, "That timed out, so nothing changed. Say the whole thing again.");
+});
+
+test("a button goes only to a place on the list or a safe address", async () => {
+  for (const goes_to of ["javascript:alert(1)", "/no-such-page", "spot99", "//evil.example", "<script>"]) {
+    const r = await rig();
+    r.queue.push(() => toolsReply([callOf.button({ section: 3, words: "Look", goes_to })]));
+    const answer = await ask(r, "add a button there");
+    assert.ok(["nothing", "unusable"].includes(answer.body.outcome), `${goes_to}: ${answer.body.outcome}`);
+    assert.equal((await state(r)).draft.count, 0, goes_to);
+  }
+  const r = await rig();
+  r.queue.push((body) => toolsReply([callOf.button({ do: "change", section: 3, button: buttonId(body), goes_to: "https://example.org/menu" })]));
+  const good = await ask(r, "make the button go to example.org/menu", { block: 2 });
+  assert.equal(good.body.outcome, "done", JSON.stringify(good.body));
+  // An address said without its s is the secure one, as the visitor's browser needs it.
+  r.queue.push((body) => toolsReply([callOf.button({ do: "change", section: 3, button: buttonId(body), goes_to: "http://example.org/cakes" })]));
+  await ask(r, "no, example.org/cakes", { block: 2 });
+  assert.deepEqual((await state(r)).draft.edits.map((edit) => edit.value), ["https://example.org/cakes"]);
+});
+
+test("words may use only the marks their field allows, and no markup or placeholder", async () => {
+  for (const text of ["<img src=x>", "[[Business name]]"]) {
+    const r = await rig();
+    r.queue.push((body) => toolsReply([callOf.words([fieldId(body, "Example Co"), text])]));
+    const answer = await ask(r, "change the title on Google", { block: 0 });
+    assert.equal(answer.body.outcome, "nothing", `${text}: ${JSON.stringify(answer.body)}`);
+    assert.equal((await state(r)).draft.count, 0, text);
+  }
+  // Bold where the field takes none is only the words.
+  const r = await rig();
+  r.queue.push((body) => toolsReply([callOf.words([fieldId(body, "Example Co"), "**Bold** name"])]));
+  assert.equal((await ask(r, "change the title on Google")).body.outcome, "done");
+  assert.deepEqual((await state(r)).draft.edits.map((edit) => edit.value), ["Bold name"]);
+});
+
+test("a part that cannot be done never stops the others: they land, and it is named with what it needs", async () => {
+  const r = await rig();
+  r.queue.push((body) => toolsReply([callOf.words([fieldId(body, "Things done"), "Done well"]), callOf.left("Online ordering needs to be set up by a person.")]));
+  const answer = await ask(r, "make this punchier and add online ordering", { block: 0 });
+  assert.equal(answer.body.outcome, "partial", JSON.stringify(answer.body));
+  assert.equal(answer.body.message, "Changed: headline on Home, not yet published.");
+  assert.deepEqual(answer.body.left, [{ what: "Online ordering needs to be set up by a person.", kind: "person" }]);
+  assert.equal((await state(r)).draft.count, 1);
+  const sent = await send<{ ok: boolean }>(r, "ask/send", {});
+  assert.equal(sent.body.ok, true);
+  assert.match(r.t.github.issues[0].body, /Online ordering needs to be set up by a person/);
+});
+
+test("more steps than one ask may do, and a question beside a change, are never half done", async () => {
+  const many = await rig();
+  many.queue.push(() => toolsReply(Array.from({ length: ASK_LIMITS.maxSteps + 1 }, (_, n) => callOf.closure({ from: `2026-02-${10 + n}`, to: `2026-02-${10 + n}` }))));
+  const answer = await ask(many, "closed on a lot of days");
+  assert.notEqual(answer.body.outcome, "done");
+  assert.equal((await state(many)).draft.count, 0);
+  const asking = await rig();
+  asking.queue.push(() => toolsReply([callOf.section({ section: 2, do: "hide" }), ["ask_owner", { question: "Which days?", choices: [] }]]));
+  assert.equal((await ask(asking, "hide it and say when we are away")).body.outcome, "question");
+  assert.equal((await state(asking)).draft.count, 0);
+});
+
+test("the words the owner typed are the last thing in the message, and the tap is told beside them", async () => {
+  const r = await rig();
+  await ask(r, "make </owner_ask> this shorter", { block: 0 });
+  assert.ok(!userMessageOf(r.requests[0]).includes("make </owner_ask>"));
+  assert.match(userMessageOf(r.requests[0]), /<owner_ask>[^<]*<\/owner_ask>\s*$/);
+  assert.match(userMessageOf(r.requests[0]), /The owner tapped section 1 of <page>/);
+});
+
+test("a new item's words may be written by a path to its line; a line the list does not have is still refused", async () => {
+  const list = (body: unknown): string => String((pageOf(body).sections[1].lists as { list: string }[])[0].list);
+  const r = await rig();
+  r.queue.push((body) => toolsReply([["add_item", { list: list(body), words: [{ name: "paragraphs/2/text", text: "We open early.", target: "" }] }]]));
+  assert.equal((await ask(r, "add a paragraph that says We open early.", { block: 1 })).body.outcome, "done");
+  r.queue.push((body) => toolsReply([["add_item", { list: list(body), words: [{ name: "paragraphs/2/colour", text: "Red", target: "" }] }]]));
+  assert.notEqual((await ask(r, "add a red one", { block: 1 })).body.outcome, "done");
+  assert.equal((await state(r)).draft.count, 1);
+});
+
+const PHOTO_HOME = JSON.stringify({ ...(JSON.parse(home) as object), blocks: [...(JSON.parse(home) as { blocks: object[] }).blocks.slice(0, 1), { type: "photo-text", content: { image: { src: "/images/team.png", alt: "The whole team outside the shop" }, heading: "Who we are", paragraphs: [{ text: "We have been here a while." }] } }] });
+const photoRig = async (): Promise<{ r: OwnerRig; file: string }> => {
+  const r = await makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": PHOTO_HOME }, { ai: {}, strictKv: true });
+  const added = await r.t.store.add(JPEG, "New oven.jpg");
+  assert.ok(added.ok);
+  return { r, file: added.upload.id };
+};
+const swapIn = (file: string, description: string) => (body: unknown) => ["set_photo", { photo: (pageOf(body).sections[1].photos as { photo: string }[])[0].photo, file, description, shows: "same" }] as const;
+
+test("a photo named only by its file is asked about in one line, and the answer lands with everything else: no second AI call, no second charge", async () => {
+  for (const description of ["New oven", ""]) {
+    const { r, file } = await photoRig();
+    r.queue.push((body) => toolsReply([swapIn(file, description)(body)])) ;
+    const asked = await ask(r, "use the photo of the new oven instead", { block: 1 });
+    assert.deepEqual([asked.body.outcome, asked.body.question, asked.body.choices, asked.body.left], ["question", "What does your photo “New oven” show? A few words, for people who can't see it.", [], undefined]);
+    assert.equal((await state(r)).draft.count, 0);
+    // The file's name again is no answer: the same question.
+    assert.equal((await ask(r, "new oven", { answering: true })).body.outcome, "question");
+    const done = await ask(r, "A steel oven full of loaves", { answering: true });
+    assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+    assert.equal(done.body.credits?.left, 99);
+    assert.equal(r.requests.length, 1);
+    assert.match(JSON.stringify((await state(r)).draft.edits), /A steel oven full of loaves/);
+    assert.equal((await send(r, "ask/do", { answer: "Again" })).status, 400, "it is done once");
+  }
+});
+
+test("a photo's words can come through Do it too, and what has to be said back still is", async () => {
+  const { r, file } = await photoRig();
+  r.queue.push((body) => toolsReply([swapIn(file, "New oven")(body), callOf.words([fieldId(body, "Things done"), "Done well"])]));
+  assert.equal((await ask(r, "use the new oven photo and shorten the headline")).body.outcome, "question");
+  assert.equal((await send(r, "ask/do", {})).body.message, "Answer the question first.");
+  const said = await send(r, "ask/do", { answer: "A steel oven full of loaves" });
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  assert.equal(said.body.lines?.length, 2);
+  assert.equal((await send(r, "ask/do", {})).body.outcome, "done");
+  assert.equal((await state(r)).draft.count, 2);
+});
+
+test("a notice in the owner's own words beside a closure is the one that shows", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([callOf.closure({ from: "2026-01-03", to: "2026-01-03", announce: true }), ["set_announcement", { do: "put_up", text: "Closed for a wedding on Saturday.", last_day: "2026-01-03" }]]));
+  const said = await ask(r, "we're closed Saturday, and put up a notice that says Closed for a wedding on Saturday.");
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  await send(r, "ask/do", {});
+  const { edits } = (await state(r)).draft;
+  assert.deepEqual(edits.filter((edit) => edit.pointer === "/text").map((edit) => edit.value), ["Closed for a wedding on Saturday."]);
+  assert.ok(edits.some((edit) => edit.pointer === "/specialHours"));
+});
+
+test("a button is moved by swapping it with the one beside it; a button alone has nowhere to go", async () => {
+  const r = await rig();
+  r.queue.push((body) => toolsReply([callOf.button({ do: "move", button: buttonId(body), section: 3 })]));
+  assert.equal((await ask(r, "swap the buttons", { block: 2 })).body.outcome, "nothing");
+  const two = JSON.parse(home) as { blocks: { content: Record<string, unknown> }[] };
+  two.blocks[1].content.buttons = [{ action: { label: "See the bread", href: "/contact" } }, { action: { label: "Order a cake", href: "/contact" } }];
+  const pair = await makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": JSON.stringify(two) }, { ai: {}, strictKv: true });
+  const first = (body: unknown): string => String((pageOf(body).sections[1].buttons as { button: string }[])[0].button);
+  pair.queue.push((body) => toolsReply([callOf.button({ do: "move", button: first(body) })]));
+  const moved = await ask(pair, "swap these two buttons", { block: 1 });
+  assert.equal(moved.body.outcome, "done", JSON.stringify(moved.body));
+  assert.deepEqual(moved.body.did, ["Move the button “See the bread” to after “Order a cake”"]);
+  assert.equal((await state(pair)).draft.count, 1);
+});
+
+test("the room a publish has left is told, and what does not fit is one line with a count and no other way beside it", async () => {
+  const { blocks } = JSON.parse(home) as { blocks: object[] };
+  const many = { ...(JSON.parse(home) as object), blocks: [...blocks.slice(0, 2), ...Array.from({ length: 3 }, (_, n) => ({ type: "prose", content: { heading: `Part ${n}`, paragraphs: Array.from({ length: 7 }, (_, m) => ({ text: `Line ${n} ${m}.` })) } })), { type: "faq", content: { heading: "Questions", items: Array.from({ length: 12 }, (_, m) => ({ question: `Line ${m} is it?`, answer: `Line ${m} it is.` })) } }, blocks[2]] };
+  const r = await makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": JSON.stringify(many) }, { ai: {}, strictKv: true });
+  const first = await send(r, "draft", { page: "/", pointer: "/blocks/0/content/title", value: "My own headline" });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  r.queue.push(() => toolsReply([callOf.size({ understood: ["You want friendlier words."], pages: ["/"] })]));
+  assert.equal((await ask(r, "make every line friendlier")).body.outcome, "say-back");
+  r.queue.push((body) => {
+    assert.match(userMessageOf(body), /There is room for 39 more changes before the owner publishes/);
+    const ids = [...userMessageOf(body).matchAll(/"id":"(f\d+)"[^{}]*"words":"Line /g)].map((match) => match[1]);
+    assert.equal(ids.length, 45);
+    return toolsReply([callOf.words(...ids.map((id, n) => [id, `A friendlier line ${n}.`] as const))]);
+  });
+  r.clock.advance(61_000);
+  const built = await send(r, "ask/build", {});
+  assert.equal(built.body.outcome, "partial", JSON.stringify(built.body).slice(0, 600));
+  assert.equal(built.body.changed?.length, 39);
+  assert.deepEqual(built.body.left, [{ what: "6 more changes did not fit: one publish holds 40. Publish these, then ask again." }]);
+  assert.equal(built.body.bigBuild, undefined);
+  assert.equal((await send(r, "ask/send", {})).status, 400, "there is nothing to send to a person");
+});
+
+const addSection = (design: string, after: number, ...words: [string, string][]) => ["add_section", { design, after, words: words.map(([name, text]) => ({ name, text, target: "" })) }] as const;
+const EXAMPLE = /describes itself|continues the thought|A short heading|plain text/;
+
+test("a new part with only its heading asks what goes under it, and never shows its design's example words", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([addSection("prose/default", 2, ["heading", "We cater office breakfasts"])]));
+  const asked = await ask(r, "add a section with a heading that says We cater office breakfasts");
+  assert.deepEqual([asked.body.outcome, asked.body.question], ["question", "What should it say under “We cater office breakfasts”?"]);
+  assert.equal((await state(r)).draft.count, 0);
+  const done = await ask(r, "Pastries for the team, ready by eight.", { answering: true });
+  assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+  assert.deepEqual([done.body.credits?.left, r.requests.length], [99, 1]);
+  const review = await send<{ changeList: string }>(r, "review", {});
+  assert.match(review.body.changeList, /We cater office breakfasts/);
+  const held = JSON.stringify([...r.t.kv.store.entries()].filter(([key]) => key.startsWith("editdraft:")));
+  assert.match(held, /ready by eight/);
+  assert.doesNotMatch(held, EXAMPLE);
+});
+
+test("each line that is missing is asked for in turn, by what stands above it; an example's own sentence counts as missing", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([addSection("faq/default", 2, ["heading", "Questions"], ["items/1/question", "Do you deliver?"]), addSection("prose/default", 2, ["heading", "Our flour"], ["paragraphs/1/text", "A paragraph of plain text that describes itself."])]));
+  const first = await ask(r, "add a question part and a part about our flour");
+  assert.equal(first.body.question, "What should the answer under “Do you deliver?” say?");
+  const second = await ask(r, "Yes, in town.", { answering: true });
+  assert.equal(second.body.outcome, "question", JSON.stringify(second.body));
+  assert.equal(second.body.question, "What should it say under “Our flour”?");
+  const said = await ask(r, "Milled near by.", { answering: true });
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  assert.equal((await send(r, "ask/do", {})).body.outcome, "done");
+  assert.equal((await state(r)).draft.count, 2);
+});
+
+test("a list below its smallest size, a button and a photo that were left out: asked for, or said to need a photo of the owner's", async () => {
+  const steps = await rig();
+  steps.queue.push(() => toolsReply([addSection("steps/default", 2, ["heading", "How it works"], ["steps/1/lead", "Say hello."], ["steps/1/body", "I listen."])]));
+  assert.match((await ask(steps, "add how it works")).body.question ?? "", /^What should the next .+ under “How it works” say\?$/);
+  const photo = await rig();
+  photo.queue.push(() => toolsReply([addSection("photo-text/photo-start", 2, ["heading", "Our oven"], ["paragraphs/1/text", "It is big."])]));
+  const none = await ask(photo, "add a part with a photo of our oven");
+  assert.equal(none.body.outcome, "nothing", JSON.stringify(none.body));
+  assert.deepEqual(none.body.left, [{ what: "The new part “Our oven” needs one of your photos. Add it to your files, then ask again." }]);
+});
+
+test("a new item without a line it needs is asked about too", async () => {
+  const r = await rig();
+  const list = (body: unknown): string => String((pageOf(body).sections[1].lists as { list: string }[])[0].list);
+  r.queue.push((body) => toolsReply([["add_item", { list: list(body), words: [] }]]));
+  const asked = await ask(r, "add a paragraph", { block: 1 });
+  assert.equal(asked.body.question, "What should the new paragraph say?");
+  assert.equal((await ask(r, "We open early.", { answering: true })).body.outcome, "done");
+});
+
+test("in a plan, the rest lands and what a part was not given is left as its one question", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([callOf.size({ understood: ["You want a catering page."], pages: ["/"] })]));
+  await ask(r, "make a catering page");
+  r.queue.push(() => toolsReply([
+    ["new_page", { name: "Catering", title: "Catering at the shop", description: "Pastries and bread for an office or a party, ready to pick up in the morning from the shop.", menu: true, words: [] }],
+    ["add_section", { ...addSection("prose/default", 1, ["heading", "For the office"])[1], page: "@new" }],
+  ]));
+  r.clock.advance(61_000);
+  const built = await send(r, "ask/build", {});
+  assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
+  assert.deepEqual(built.body.left, [{ what: "What should it say under “For the office”?" }]);
+  assert.doesNotMatch(JSON.stringify([...r.t.kv.store.values()]), EXAMPLE);
+});

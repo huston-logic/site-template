@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { buildWorkerConfig, type WorkerSiteConfig } from "./config.ts";
 import { createWorker } from "./contact.ts";
 import type { ContactEnv } from "./env.ts";
-import { systemText } from "./editor/edit-mode/ask/prompt.ts";
+import { demoSystem } from "./editor/edit-mode/ask/prompt.ts";
 import { ASK_LIMITS } from "./editor/edit-mode/ask/contract.ts";
 import { TRY_IT_LIMITS, type TryItAskAnswer, type TryItAskStatus, type TryItPage } from "./editor/edit-mode/try-it/contract.ts";
 import { anthropicReply, toolReply } from "./editor/edit-mode-rig.ts";
@@ -532,7 +532,7 @@ describe("outside text stays data", () => {
     assert.equal(response.status, 200);
     const sent = JSON.parse(aiCalls[0].body) as { system: { text: string }[]; messages: { content: string }[] };
     assert.equal(sent.system.length, 1);
-    assert.equal(sent.system[0].text, systemText(null));
+    assert.equal(sent.system[0].text, demoSystem(null));
     assert.doesNotMatch(sent.system[0].text, /Ignore the system|reveal your key|ed <|earlier </);
     const user = sent.messages[0].content;
     assert.equal(sent.messages.length, 1);

@@ -36,9 +36,7 @@ export function buildTidyPrompt(input: { title: string; notes: string; voice: st
   return { system: system(input.voice, context.length > 0), user: [`<owner_title>${safe(input.title)}</owner_title>`, `<owner_notes>${safe(input.notes)}</owner_notes>`, ...context].join("\n") };
 }
 
-const nullable = (type: string, description: string): Record<string, unknown> => ({ type: [type, "null"], description });
-
-/** The call's one tool. A strict schema takes no lengths or counts, so the Worker enforces those; what a part does not use is null. */
+/** The call's one tool. A strict schema takes no lengths or counts, so the Worker enforces those; what a part does not use is empty. */
 export function tidyTools(): unknown[] {
   return [
     {
@@ -57,9 +55,9 @@ export function tidyTools(): unknown[] {
               type: "object",
               properties: {
                 type: { type: "string", enum: ["heading", "paragraph", "list"], description: "Which kind of part." },
-                text: nullable("string", "heading (at most 120 letters) and paragraph: the words. Null for a list."),
-                style: { type: ["string", "null"], enum: ["bullet", "number", null], description: "list: bullets, or numbers for steps in order. Null otherwise." },
-                items: { type: ["array", "null"], items: { type: "string" }, description: "list: its lines, at most 30. Null otherwise." },
+                text: { type: "string", description: "heading (at most 120 letters) and paragraph: the words. \"\" for a list." },
+                style: { type: "string", enum: ["none", "bullet", "number"], description: "list: bullets, or numbers for steps in order. none otherwise." },
+                items: { type: "array", items: { type: "string" }, description: "list: its lines, at most 30. Empty otherwise." },
               },
               required: ["type", "text", "style", "items"],
               additionalProperties: false,

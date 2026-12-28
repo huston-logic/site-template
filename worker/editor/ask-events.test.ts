@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskAnswer } from "./edit-mode/ask/contract.ts";
-import { PLAN_TOOL, SIZE_TOOL } from "./edit-mode/ask/contract.ts";
-import { accessToken, makeOwnerRig, RIG_SITE, toolReply, type OwnerRig } from "./edit-mode-rig.ts";
+import { SIZE_TOOL } from "./edit-mode/ask/contract.ts";
+import { accessToken, callOf, makeOwnerRig, RIG_SITE, toolReply, toolsReply, type OwnerRig } from "./edit-mode-rig.ts";
 import { seedFiles } from "./test-support.ts";
 
 const headers = async (extra: Record<string, string> = {}) => ({ "Cf-Access-Jwt-Assertion": await accessToken(), ...extra });
@@ -21,23 +21,13 @@ const build = (r: OwnerRig) => {
   r.clock.advance(61_000);
   return post<AskAnswer>(r, "/owner/edit/ask/build", {});
 };
-const empty = { field: null, text: null, upload: null, section: null, after: null, to: null, type: null, variant: null, list: null, item: null, name: null, title: null, description: null, menu: null, kind: null, start: null, place: null, role: null, url: null, body: null };
-const step = (action: string, page: string | null, fields: Record<string, unknown>) => ({ action, page, ...empty, ...fields });
 const WORDS = "Make me an events page tied to my calendar.";
-const eventStep = (name: string, start: string) => step("add_doc", null, { kind: "events", name, start, place: "At the shop", description: "Come and see what I have been making." });
+const eventStep = (name: string, start: string) => callOf.doc({ name, start, place: "At the shop", description: "Come and see what I have been making." });
+const pageStep = ["new_page", { name: "Events", title: "Events at the shop", description: "Upcoming events at the shop: open evenings, workshops and the spring showcase, with the day, time and place of each.", menu: true, words: [] }] as const;
+const listStep = ["add_section", { page: "@new", after: 1, design: "event-list/list", words: [{ name: "heading", text: "What is coming up", target: "" }, { name: "emptyText", text: "Nothing planned right now.", target: "" }] }] as const;
 const sizeUp = (extra: Record<string, unknown> = {}) =>
   toolReply(SIZE_TOOL, { size: "medium", understood: ["You want a new Events page."], needs: "", pages: [], photos: [], huston_part: "Connecting your calendar.", ...extra });
-const eventsPlan = () =>
-  toolReply(PLAN_TOOL, {
-    steps: [
-      step("new_page", null, { name: "Events", title: "Events at the shop", description: "Upcoming events at the shop: open evenings, workshops and the spring showcase, with the day, time and place of each.", menu: true }),
-      step("add_section", "@new", { after: 1, type: "event-list", variant: "list" }),
-      eventStep("Open evening", "2099-03-27T18:30"),
-      eventStep("Saturday workshop", "2099-04-10T10:00"),
-      eventStep("Spring showcase", "2099-05-02T17:00"),
-    ],
-    left_out: [],
-  });
+const eventsPlan = () => toolsReply([pageStep, listStep, eventStep("Open evening", "2099-03-27T18:30"), eventStep("Saturday workshop", "2099-04-10T10:00"), eventStep("Spring showcase", "2099-05-02T17:00")]);
 
 test("a medium ask with a Huston Logic part is said back with the part, and Build makes the page, three events and one Undo step", async () => {
   const r = await rig();
@@ -81,7 +71,7 @@ test("a Build without a Huston Logic part says nothing about one, and an events 
   r.queue.push(() => sizeUp({ huston_part: "" }));
   const said = await ask(r, "Add an events page.");
   assert.equal(said.body.hustonPart, undefined);
-  r.queue.push(() => toolReply(PLAN_TOOL, { steps: [step("new_page", null, { name: "Events", title: "Events at the shop", description: "Upcoming events at the shop: open evenings, workshops and the spring showcase, with the day, time and place of each.", menu: true }), step("add_section", "@new", { after: 1, type: "event-list", variant: "list" })], left_out: [] }));
+  r.queue.push(() => toolsReply([pageStep, listStep]));
   const built = await build(r);
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
   assert.equal(built.body.hustonPart, undefined);
@@ -98,12 +88,7 @@ test("add_doc never adds a testimonial, and a step with a missing field is named
   const r = await rig();
   r.queue.push(() => sizeUp({ huston_part: "" }));
   await ask(r, WORDS);
-  r.queue.push(() =>
-    toolReply(PLAN_TOOL, {
-      steps: [step("add_doc", null, { kind: "testimonials", name: "A fan", text: "Great" }), step("add_doc", null, { kind: "events", name: "No date" })],
-      left_out: [],
-    }),
-  );
+  r.queue.push(() => toolsReply([callOf.doc({ kind: "testimonials", name: "A fan", description: "Great" }), callOf.doc({ name: "No date" })]));
   const built = await build(r);
   assert.equal(built.body.outcome, "refused", JSON.stringify(built.body));
   assert.equal(built.body.problems?.length, 2);

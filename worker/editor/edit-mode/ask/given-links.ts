@@ -4,10 +4,10 @@ import { linksInWords, plainText } from "../../../../src/lib/marks.ts";
 
 /** Said when a small ask's words hold an address nobody gave; nothing is changed. */
 export const STRAY_LINK = "The assistant linked to an address you didn't give. Put the whole address in your ask, like example.com/menu, or tap the words and use Link.";
-/** The same for one step of a plan, after the name of what was left as it was. */
-export const STRAY_LINK_STEP = "the link went to an address you didn't give. Tap the words and use Link";
+/** The same for one step of an ask, after the name of what was left as it was. */
+export const STRAY_LINK_STEP = "it went to an address you didn't give. Put the whole address in your ask, like example.com/menu";
 
-const OUTSIDE = /^(https|mailto|tel):/i;
+const OUTSIDE = /^(https?|mailto|tel):/i;
 /** An address without what people leave out when they write one. The path keeps its case: two of them can be two pages. */
 const bare = (address: string): string => {
   const rest = address.replace(/^(?:https?:\/\/|mailto:)/i, "").replace(/^www\./i, "").replace(/\/$/, "");
@@ -33,13 +33,26 @@ export interface GivenLinks {
   facts?: { phone?: unknown; email?: unknown } | null | undefined;
 }
 
-/** A check over one ask: the first outside address in `text` that nobody gave, or null. */
-export function strayLinks(given: GivenLinks): (text: string) => string | null {
+/** A check over one ask: whether an outside address is one that nobody gave. A place on the site is never one. */
+export function strayAddress(given: GivenLinks): (href: string) => boolean {
   const links = given.words.flatMap(linksInWords);
   const facts = [given.facts?.phone, given.facts?.email].filter((fact): fact is string => typeof fact === "string");
   // An address or a number written out in the words is there already too: making it a link adds nothing new.
   const typed = [given.said, ...facts, ...given.words.map((words) => plainText(words))].join("\n");
   const known = new Set([...links, ...pieces(typed)].map(bare));
   const numbers = new Set([...links.filter((href) => /^tel:/i.test(href)), ...(typed.match(NUMBER) ?? [])].map(digits));
-  return (text) => linksInWords(text).find((href) => OUTSIDE.test(href) && !(/^tel:/i.test(href) ? numbers.has(digits(href)) : known.has(bare(href)))) ?? null;
+  return (href) => OUTSIDE.test(href) && !(/^tel:/i.test(href) ? numbers.has(digits(href)) : known.has(bare(href)));
 }
+
+/** The first such address in a text's links, or null. */
+export function strayLinks(given: GivenLinks): (text: string) => string | null {
+  const stray = strayAddress(given);
+  return (text) => linksInWords(text).find(stray) ?? null;
+}
+
+/** Whether what the owner said names the page an address ends in ("we're on Instagram as mill bakery"). Only for a network or a player whose own host the site checks. */
+export const namesPage = (said: string, address: string): boolean => {
+  const name = address.match(/[A-Za-z0-9_.-]{4,}/g)?.pop() ?? "";
+  const letters = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return letters(name) !== "" && letters(said).includes(letters(name));
+};

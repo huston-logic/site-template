@@ -1,0 +1,29 @@
+[
+  {
+    "name": "set_photo",
+    "input": {
+      "photo": "p2",
+      "file": "up000002",
+      "description": "The front of the shop",
+      "shows": "same"
+    }
+  },
+  {
+    "name": "set_photo",
+    "input": {
+      "photo": "p3",
+      "file": "up000003",
+      "description": "The shop's counter",
+      "shows": "same"
+    }
+  },
+  {
+    "name": "set_photo",
+    "input": {
+      "photo": "p4",
+      "file": "up000004",
+      "description": "The bread shelf",
+      "shows": "same"
+    }
+  }
+]

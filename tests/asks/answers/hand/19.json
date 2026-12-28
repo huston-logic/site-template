@@ -1,0 +1,13 @@
+[
+  {
+    "name": "button",
+    "input": {
+      "do": "add",
+      "section": 4,
+      "button": "",
+      "words": "Try the demo",
+      "goes_to": "demo",
+      "look": "same"
+    }
+  }
+]

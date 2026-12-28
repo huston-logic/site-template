@@ -66,6 +66,7 @@ export const FAMILY_TAPS: Readonly<Record<keyof typeof POINTER_FAMILIES, readonl
   docField: [...itemKeys, ...businessKeys],
   pageMeta: META_FIELDS.map((field) => `set page ${field.pointer}`),
   sectionDesign: ["set section variant"],
+  ownButton: ["set section button"],
   buttonLook: ["set section style"],
   hidden: ["set section hidden", "set listed hidden"],
   buttonLink: ["set section href"],
@@ -125,6 +126,7 @@ function named(page: string, pointer: string, kind?: string): string {
   if (/^\/blocks\/\d+\/hidden$/.test(pointer)) return "set section hidden";
   if (/^\/blocks\/\d+\/content\/[^/]+\/\d+\/hidden$/.test(pointer)) return "set listed hidden";
   if (/^\/blocks\/\d+\/variant$/.test(pointer)) return "set section variant";
+  if (kind === "button") return "set section button";
   if (pointer.endsWith("/href")) return "set section href";
   if (pointer.endsWith("/style")) return "set section style";
   return `set section ${kind === undefined ? "text" : (SECTION_KINDS as Record<string, string>)[kind]}`;

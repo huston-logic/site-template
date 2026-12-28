@@ -1,0 +1,68 @@
+[
+  {
+    "name": "new_page",
+    "input": {
+      "name": "Catering",
+      "title": "Catering by Example Bakery",
+      "description": "Pastries, bread and cakes from Example Bakery for your office or your party in Sample City.",
+      "menu": true,
+      "words": [
+        {
+          "name": "title",
+          "text": "Catering from the bakery",
+          "target": ""
+        },
+        {
+          "name": "intro",
+          "text": "Bread, pastries and cakes for a group.",
+          "target": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "add_section",
+    "input": {
+      "page": "@new",
+      "design": "highlights/three-column",
+      "after": 1,
+      "words": [
+        {
+          "name": "heading",
+          "text": "What I cater",
+          "target": ""
+        },
+        {
+          "name": "items/1/title",
+          "text": "Office breakfasts",
+          "target": ""
+        },
+        {
+          "name": "items/1/body",
+          "text": "A box of pastries for the team.",
+          "target": ""
+        },
+        {
+          "name": "items/2/title",
+          "text": "Birthday cakes",
+          "target": ""
+        },
+        {
+          "name": "items/2/body",
+          "text": "Pick a flavor and a name for the top.",
+          "target": ""
+        },
+        {
+          "name": "items/3/title",
+          "text": "Bread for a table",
+          "target": ""
+        },
+        {
+          "name": "items/3/body",
+          "text": "Sourdough, rye and soft white loaves.",
+          "target": ""
+        }
+      ]
+    }
+  }
+]

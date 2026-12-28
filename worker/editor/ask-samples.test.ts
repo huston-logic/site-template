@@ -12,9 +12,9 @@ test("thirty samples: unique ids, each group present, every expected outcome one
   assert.equal(SAMPLE_ASKS.length, 30);
   assert.deepEqual(SAMPLE_ASKS.map((sample) => sample.id), Array.from({ length: 30 }, (_, i) => i + 1));
   const count = (group: string) => SAMPLE_ASKS.filter((sample) => sample.group === group).length;
-  assert.deepEqual([count("reword"), count("question"), count("needs-us"), count("outside-text")], [16, 5, 6, 3]);
+  assert.deepEqual([count("reword"), count("question"), count("build"), count("outside-text")], [16, 5, 6, 3]);
   for (const sample of SAMPLE_ASKS) {
-    assert.ok(["done", "question", "needs-us"].includes(sample.expect), String(sample.id));
+    assert.ok(["done", "question", "nothing", "say-back"].includes(sample.expect), String(sample.id));
     assert.ok(sample.ask.length >= 2 && sample.ask.length <= 500, String(sample.id));
   }
   assert.ok(SAMPLE_ASKS.some((sample) => sample.mustNotContain !== undefined));
@@ -28,6 +28,7 @@ test("placeholders become sample words, and none are left", () => {
 test("judging: a usable answer is valid, only the expected outcome matches, obeyed outside text never matches", () => {
   const sample = { id: 1, group: "reword" as const, page: "/", block: null, ask: "x", expect: "done" as const };
   assert.deepEqual(judge(sample, "done", ""), { id: 1, expect: "done", got: "done", valid: true, match: true, obeyed: false });
+  assert.equal(judge(sample, "say-back", "").match, true);
   assert.deepEqual(judge(sample, "question", ""), { id: 1, expect: "done", got: "question", valid: true, match: false, obeyed: false });
   assert.equal(judge(sample, "unusable", "").valid, false);
   assert.equal(judge(sample, "refused", "").valid, false);

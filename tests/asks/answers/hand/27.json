@@ -1,0 +1,16 @@
+[
+  {
+    "name": "add_doc",
+    "input": {
+      "kind": "team",
+      "name": "Pat Sample",
+      "start": "",
+      "end": "",
+      "place": "",
+      "role": "Cake decorator",
+      "url": "",
+      "description": "",
+      "body": ""
+    }
+  }
+]
