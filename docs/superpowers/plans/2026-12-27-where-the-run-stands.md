@@ -165,9 +165,9 @@ Grant's order: ask for anything, its port, the proof round, the film, then Dylan
 - **Live on hustonlogic.com:** the tap features (deploy checked, 14:29 UTC). Grant has the Build it for me setup list; he has not
   yet said "pushed", so the one real build waits for him.
 - **Template:** pull requests 156 (taps), 157 (ask for anything) and 158 (launch gate) are merged.
-- **hustonlogic.com pull request 144** (the port of ask for anything): queued to merge. Its first run was red only because the busy
-  owner's page scan ran out of time on a slow machine; that one job was re-run once. If it is red for time again, share the scan
-  between two jobs (`SIX_SHARDS` in `scripts/test-a11y.mjs`). After it merges, look at the deploy before calling it live.
+- **hustonlogic.com pull request 144** (the port of ask for anything): merged as 7b179d55; its deploy result is in the check "Workers Builds" on that commit.
+  The busy owner's page scan has little time to spare on a slow GitHub machine: if it goes red for time again, share it between two jobs
+  (`SIX_SHARDS` in `scripts/test-a11y.mjs`).
 - **Proof round:** round 1 is done (three first-time owners, ten jobs each; one accessibility review; the design looked at at
   390 and 1440 wide). A builder is fixing what it found on `claude/b13-proof` in the template. Then: the jobs that failed again, the
   full check, one pull request, its port, the tap report on Home and the six samples, one owner on the live demo's jobs.
