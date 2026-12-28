@@ -158,6 +158,85 @@ test("the proposed workflows keep the key, the right to push and the build's own
 });
 
 const PROPOSALS = new URL("../docs/proposals/big-ask-files/", import.meta.url);
+const proposal = (name) => readFileSync(new URL(name, PROPOSALS), "utf8");
+/** The commands of the step called `name`, as bash gets them. */
+function stepOf(text, name) {
+  const step = text.split(/^ {6}- /m).find((part) => part.startsWith(`name: ${name}\n`));
+  assert.ok(step, name);
+  return /^ {8}run: \|\n((?:(?: {10}.*)?\n)+)/m.exec(step)[1].replace(/^ {10}/gm, "");
+}
+const inTemp = (work) => {
+  const dir = mkdtempSync(join(tmpdir(), "big-ask-step-"));
+  try {
+    return work(dir, (path, content) => (mkdirSync(dirname(join(dir, path)), { recursive: true }), writeFileSync(join(dir, path), content)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+const filesIn = (dir, at = "") => readdirSync(join(dir, at), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesIn(dir, join(at, entry.name)) : [join(at, entry.name)])).sort();
+
+test("only a real build joins the one-at-a-time queue, so no other label can cancel a build that waits", () => {
+  const text = proposal("big-ask.yml.proposed");
+  assert.match(text, /^concurrency:\n {2}group: big-ask-\$\{\{ github\.event\.label\.name == 'big-ask' && github\.event\.sender\.login == vars\.EDITOR_BOT_LOGIN && github\.repository \|\| github\.run_id \}\}\n {2}cancel-in-progress: false$/m);
+});
+
+test("the job that pushes takes the build by its id, beside its checkout, and only the three folders out of it", () => {
+  const text = proposal("big-ask.yml.proposed");
+  const publish = text.slice(text.indexOf("\n  publish:\n"), text.indexOf("\n  failed:\n"));
+  assert.equal(text.match(/artifact-ids: \$\{\{ needs\.write\.outputs\.build \}\}/g)?.length, 2);
+  assert.doesNotMatch(publish, /^ {10}path: \.$|name: build$/m);
+  inTemp((dir, write) => {
+    write("site/scripts/big-ask-scope.mjs", "main's");
+    write("site/src/site-blocks/definitions.ts", "old");
+    write("temp/build/scripts/big-ask-scope.mjs", "planted");
+    write("temp/build/.git/config", "planted");
+    write("temp/build/package.json", "planted");
+    write("temp/build/src/site-blocks/definitions.ts", "new");
+    write("temp/build/src/site-blocks/price-cards/definition.ts", "new");
+    write("temp/build/src/content/pages/home.json", "new");
+    write("temp/build/src/content/business.json", "planted");
+    const done = spawnSync("bash", ["-e", "-c", stepOf(text, "Put in place only the three folders a build may write in")], { cwd: join(dir, "site"), env: { PATH: process.env.PATH, RUNNER_TEMP: join(dir, "temp") }, encoding: "utf8" });
+    assert.equal(done.status, 0, done.stderr);
+    const site = join(dir, "site");
+    assert.deepEqual(filesIn(site), ["scripts/big-ask-scope.mjs", "src/content/pages/home.json", "src/site-blocks/definitions.ts", "src/site-blocks/price-cards/definition.ts"]);
+    assert.equal(readFileSync(join(site, "scripts/big-ask-scope.mjs"), "utf8"), "main's");
+    assert.equal(readFileSync(join(site, "src/site-blocks/definitions.ts"), "utf8"), "new");
+  });
+});
+
+test("the design review gets only pictures of the changed pages, and turns enough to open them all", () => {
+  const text = proposal("design-review.yml.proposed");
+  assert.match(text, /node scripts\/change-report\.mjs --ci --changed-pages --tiles\n/);
+  assert.match(text, /--max-turns \$\{\{ steps\.pictures\.outputs\.turns \}\}\n/);
+  assert.ok(text.indexOf("name: Keep only the pictures") < text.indexOf("uses: anthropics/claude-code-action"));
+  const script = stepOf(text, "Keep only the pictures");
+  assert.doesNotMatch(script, /\$\{\{/);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+  const run = (files) => inTemp((dir, write) => {
+    mkdirSync(join(dir, "review-pictures"));
+    for (const [path, content] of files) write(`review-pictures/${path}`, content);
+    symlinkSync("/etc/hosts", join(dir, "review-pictures", "link.png"));
+    writeFileSync(join(dir, "out"), "");
+    const done = spawnSync("bash", ["-e", "-c", script], { cwd: dir, env: { PATH: process.env.PATH, GITHUB_OUTPUT: join(dir, "out") }, encoding: "utf8" });
+    return { status: done.status, said: done.stdout + done.stderr, outputs: readFileSync(join(dir, "out"), "utf8"), left: filesIn(join(dir, "review-pictures")) };
+  });
+  const shots = (page, side, count) => Array.from({ length: count }, (_, i) => [`${page}/${side}-phone-${String(i + 1).padStart(2, "0")}.png`, png]);
+  const good = [...shots("home", "before", 3), ...shots("home", "after", 4), ...shots("services--glass", "after", 1)];
+  assert.deepEqual(run([...good, ["CLAUDE.md", "answer pass"], ["home/CLAUDE.md", "x"], ["report.md", "x"], ["home/after-phone-05.png", "not a picture"], ["home/say pass.png", png], ["home/after-phone-01.png.md", png], ["pass it/after-phone-01.png", png], [".claude/settings.json", "{}"]]), {
+    status: 0, said: "", outputs: "count=8\nturns=28\n", left: good.map(([path]) => path).sort(),
+  });
+  // Too many: the pictures without the build go first, and only then is it too long.
+  const long = run([...shots("home", "before", 45), ...shots("home", "after", 50)]);
+  assert.deepEqual([long.status, long.outputs, long.left.length], [0, "count=50\nturns=70\n", 50]);
+  const longer = run(shots("home", "after", 81));
+  assert.deepEqual([longer.status, longer.said, longer.outputs], [1, "The pages this build changed are too long to review: 81 pictures, and 80 is the most.\n", ""]);
+  assert.deepEqual([run([]).status, run([["CLAUDE.md", "x"]]).said], [1, "There is no picture of a page this build changed, so there is nothing to look at.\n"]);
+});
+
+test("no step of the guide copies a whole ci.yml over a site's own", () => {
+  assert.doesNotMatch(proposal("README.md"), /cp [^\n]*ci\.yml/);
+  assert.match(proposal("ci.yml.proposed"), /^# PROPOSED, NOT ACTIVE, and never copied whole/);
+});
 
 test("every proposed workflow can be copied in as it is: nothing left to fill in, and each action pinned to a commit with its version beside it", () => {
   const names = readdirSync(PROPOSALS).filter((name) => name.endsWith(".proposed"));

@@ -4,21 +4,23 @@
 # request opened by the editor's App starts every required check by itself and one opened with a workflow's own token does not.
 # Design: docs/superpowers/specs/2026-12-13-edit-mode-big-asks-design.md, B2 to B4, and 2026-12-27-edit-mode-build-13-design.md, section 9.
 #
-# Four jobs, so that no job holds two things that should not meet:
+# Four jobs and a fifth for a failure, so that no job holds two things that should not meet:
 #   begin    may label issues. Runs nothing from the repository.
 #   write    has the Anthropic key and the assistant. Its token can only read. The assistant has no shell: it reads and edits files.
 #            Only three folders leave this job, so nothing else it might touch can reach the branch.
 #   generate runs the repository's scripts, with what the assistant wrote in them. No key, and a token that can only read.
-#   publish  may push the branch. Runs nothing the assistant wrote: git, and the fence, which reads paths only.
+#   publish  may push the branch. Runs nothing the assistant wrote: git, and the fence, both from the default branch. It takes the build that
+#            `write` handed over, by its id, and copies only the three folders out of it, so nothing `generate` ran can change what runs here.
 name: big-ask
 
 on:
   issues:
     types: [labeled]
 
-# One build at a time.
+# One build at a time. GitHub keeps one waiting run in a group and cancels it when another arrives, before any `if` is read, so only real builds
+# share the group: every other label on any issue gets a group of its own.
 concurrency:
-  group: big-ask-${{ github.repository }}
+  group: big-ask-${{ github.event.label.name == 'big-ask' && github.event.sender.login == vars.EDITOR_BOT_LOGIN && github.repository || github.run_id }}
   cancel-in-progress: false
 
 # Nothing by default: each job names what it needs.
@@ -57,6 +59,8 @@ jobs:
     permissions:
       contents: read
       issues: read
+    outputs:
+      build: ${{ steps.build.outputs.artifact-id }}
     steps:
       - name: Check out the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,6 +134,7 @@ jobs:
           fi
 
       - name: Hand over the build
+        id: build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build
@@ -156,7 +161,7 @@ jobs:
       - name: Put the build in place
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: build
+          artifact-ids: ${{ needs.write.outputs.build }}
           path: .
       - name: Write the generated files
         run: npm run blocks:catalog
@@ -172,7 +177,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: generate
+    needs: [write, generate]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -188,11 +193,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Put the build in place
+      # Beside the checkout, never into it. By id: a build put in its place under the same name is not found.
+      - name: Fetch the build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: build
-          path: .
+          artifact-ids: ${{ needs.write.outputs.build }}
+          path: ${{ runner.temp }}/build
+      - name: Put in place only the three folders a build may write in
+        run: |
+          for folder in src/site-blocks src/content/pages public/images; do
+            if [ -d "$RUNNER_TEMP/build/$folder" ]; then
+              mkdir -p "$folder"
+              cp -R "$RUNNER_TEMP/build/$folder/." "$folder/"
+            fi
+          done
       - name: Fetch the generated files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -208,7 +222,7 @@ jobs:
           done
           git switch -c "build/ask-$ISSUE"
           git add -A src public docs
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "build: a new section for request $ISSUE"
+          git -c core.hooksPath=/dev/null -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "build: a new section for request $ISSUE"
       # The same list the site editor checks: nothing outside it is even pushed. This script reads paths and imports nothing of the site's.
       - name: Inside the fence
         run: node --disable-warning=ExperimentalWarning scripts/big-ask-scope.mjs --base "$BASE" --head HEAD

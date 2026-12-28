@@ -1,5 +1,6 @@
-# PROPOSED, NOT ACTIVE. This is .github/workflows/ci.yml as it was on 2026-12-27 with one job added at the end, big-ask-scope. If ci.yml has
-# changed since, add only that job to it (README.md in this folder has the steps; the path is owner-only).
+# PROPOSED, NOT ACTIVE, and never copied whole: a site's own ci.yml differs (how many a11y shards it has, for one), and those checks are required.
+# Copy only the last job here, big-ask-scope, to the end of the site's own .github/workflows/ci.yml (README.md in this folder, step 7; the path is
+# owner-only). The rest is the template's ci.yml as it was on 2026-12-27, to show where the job goes.
 name: CI
 
 on:
