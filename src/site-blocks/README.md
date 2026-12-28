@@ -38,7 +38,7 @@ photo with no entry has none, so use the photo itself.
 a phone copy. Without one, a phone downloads the whole upload (up to 450 KB) before it shows, and the `lighthouse` check can stop the
 owner's publish. Two steps:
 
-1. In `definition.ts`, set `phoneCopy: true` on that image field. An upload published into it then brings a copy 800 pixels wide
+1. In `definition.ts`, set `phoneCopy: true` on that image field. An upload published into it then brings a copy at most 800 pixels wide
    (`/images/uploads/<id>-small.webp`), and `photoFile` returns it as `small`. Only an image field takes the flag, and only where it is
    needed: each such photo counts as two of the 12 files one publish carries.
 2. Serve it to phones:
@@ -52,7 +52,7 @@ const { width, height, small } = photoFile(content.photo.src);
 </picture>;
 ```
 
-`small` may be missing (a narrow photo, or one published before there were copies), so always keep the `{small && ...}`. Put the edit
+`small` may be missing (a photo that is small already, or one published before there were copies), so always keep the `{small && ...}`. Put the edit
 mark on the element around the `<picture>`: when the owner swaps the photo, the editor sets every `<source>` in it aside. A client
 component cannot call `photoFile`; its server parent passes `small` down.
 

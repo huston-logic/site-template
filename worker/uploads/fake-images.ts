@@ -34,7 +34,7 @@ export interface FakeImagesOptions {
   webpSizes?: number[];
   /** The size of each card WebP attempt (the 720 by 900 cover crop), in order; the last one repeats. Default: one attempt of 50 KB. */
   cardSizes?: number[];
-  /** The size of each phone copy attempt (800 wide), in order; the last one repeats. Default: one attempt of 40 KB. */
+  /** The size of each phone copy attempt (at most 800 wide), in order; the last one repeats. Default: one attempt of 40 KB. */
   smallSizes?: number[];
   /** Throw this from the phone copy's transform only, or answer it with bytes that are no WebP. */
   smallError?: Error;
@@ -83,8 +83,8 @@ export function createFakeImages(options: FakeImagesOptions = {}): FakeImages {
           let bytes: Uint8Array;
           if (output.format === "image/webp") {
             const isCard = transform.fit === "cover";
-            // The phone copy is the one rendition 800 wide.
-            const isSmall = !isCard && transform.width === 800;
+            // The phone copy is the one rendition asked for in a box that is not square.
+            const isSmall = !isCard && transform.width !== transform.height;
             if (isSmall && options.smallError) throw options.smallError;
             const size = isCard ? cardSizes[Math.min(cardAttempts, cardSizes.length - 1)] : isSmall ? smallSizes[Math.min(smallAttempts, smallSizes.length - 1)] : sizes[Math.min(webpAttempts, sizes.length - 1)];
             if (isCard) cardAttempts += 1;

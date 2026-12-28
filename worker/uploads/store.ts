@@ -30,7 +30,7 @@ export interface UploadStore {
   preview(id: string): Promise<Uint8Array | null>;
   /** The 720 by 900 WebP card the catalog grid loads (photos only). */
   card(id: string): Promise<Uint8Array | null>;
-  /** The phone copy, at most 800 wide (photos only); null when the photo has none: it is narrow already, it could not be made, or it was uploaded before there were any. */
+  /** The phone copy, at most 800 wide (photos only); null when the photo has none: it is small already, it could not be made, or it was uploaded before there were any. */
   small(id: string): Promise<Uint8Array | null>;
   /** A photo's stored web file downsized to at most `side` pixels on its long side, as WebP (the AI plan's pictures); null for a missing upload or anything but a photo, or when the binding cannot. */
   resized(id: string, side: number): Promise<Uint8Array | null>;

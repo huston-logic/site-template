@@ -39,10 +39,11 @@ everything works as before with the one big file.
 be the largest thing on a phone's first screen. The registry check refuses it on a field that is not an image. No library block sets
 it in this change.
 
-**R2. The copy is made at upload**, in `convertPhoto`, after the card: from the original, at most 800 wide and 1600 high, never enlarged,
-WebP at quality 78, then 68, then 58, the first at or under 150 KB, cleaned like the web file. It is stored as `inbox/<id>/small`. It is
-never a reason to refuse an upload: on any failure, or if all three are over the cap, the upload is saved without one. No copy is made
-when the web file is already 800 wide or less. The expiry sweep, the failed-save cleanup, `remove()` and the inbox-full sum know the
+**R2. The copy is made at upload**, in `convertPhoto`, after the card: from the original, at most 800 wide and never larger than the web
+file, WebP at quality 78, then 68, then 58, then one last try at most 640 wide at quality 58; the first at or under 150 KB, cleaned like
+the web file. It is stored as `inbox/<id>/small`. It is never a reason to refuse an upload: on any failure, or if every try is over the
+cap, the upload is saved without one, and so it is when only the copy has no room in the inbox. No copy is made when the web file is at
+most 800 wide and at most 150 KB: a tall photo can be narrow and still weigh 450 KB, so width alone does not say it is small. The expiry sweep, the failed-save cleanup, `remove()` and the inbox-full sum know the
 fourth object.
 
 **R3. Publishing.** After the operations are applied, the editor walks the pages they changed: an upload that now sits in a `phoneCopy`

@@ -45,7 +45,7 @@ test("a card that never fits makes the photo too_detailed", async () => {
   assert.deepEqual(result, { ok: false, reason: "too_detailed" });
 });
 
-const smallCalls = (fake: ReturnType<typeof createFakeImages>) => fake.calls.filter((call) => call.width === 800).map((call) => [call.height, call.fit, call.quality]);
+const smallCalls = (fake: ReturnType<typeof createFakeImages>) => fake.calls.filter((call) => call.fit === "scale-down" && call.width !== call.height).map((call) => [call.width, call.height, call.fit, call.quality]);
 
 test("a phone copy at most 800 wide is made after the card, clean, at the first quality within 150 KB", async () => {
   const fake = createFakeImages({ smallSizes: [200 * KB, 160 * KB, 90 * KB], exif: true });
@@ -53,7 +53,7 @@ test("a phone copy at most 800 wide is made after the card, clean, at the first 
   assert.ok(result.ok);
   assert.ok(result.small && isCleanWebp(result.small));
   assert.ok(result.small.length <= 90 * KB);
-  assert.deepEqual(smallCalls(fake), [[1600, "scale-down", 78], [1600, "scale-down", 68], [1600, "scale-down", 58]]);
+  assert.deepEqual(smallCalls(fake), [[800, 1600, "scale-down", 78], [800, 1600, "scale-down", 68], [800, 1600, "scale-down", 58]]);
   const first = createFakeImages({ smallSizes: [150 * KB] });
   const fits = await convertPhoto(first.images, input);
   assert.equal(fits.ok && fits.small?.length, 150 * KB);
@@ -64,7 +64,7 @@ test("no phone copy is a reason to refuse a photo: over the cap, refused, over t
   const whole = await convertPhoto(createFakeImages().images, input);
   assert.ok(whole.ok && whole.small);
   for (const [why, options] of Object.entries({
-    "all three over the cap": { smallSizes: [151 * KB] },
+    "every try over the cap": { smallSizes: [151 * KB] },
     "the transform throws": { smallError: imagesError(9412) },
     "the month's allowance ran out on this step": { smallError: imagesError(9422) },
     "the answer is no WebP": { smallBroken: true },
@@ -74,13 +74,36 @@ test("no phone copy is a reason to refuse a photo: over the cap, refused, over t
   }
 });
 
-test("a photo whose web file is 800 wide or less gets no phone copy, however tall it is", async () => {
-  for (const [width, height, made] of [[800, 600, false], [801, 600, true], [2000, 4000, false], [2100, 4000, true], [400, 300, false]] as const) {
-    const fake = createFakeImages({ info: { format: "image/jpeg", width, height } });
+test("the most detailed photo gets one last, smaller try", async () => {
+  const fake = createFakeImages({ smallSizes: [300 * KB, 200 * KB, 160 * KB, 120 * KB] });
+  const result = await convertPhoto(fake.images, input);
+  assert.equal(result.ok && result.small?.length, 120 * KB);
+  assert.deepEqual(smallCalls(fake)[3], [640, 1600, "scale-down", 58]);
+  const narrow = createFakeImages({ info: { format: "image/jpeg", width: 1200, height: 4000 }, webpSizes: [300 * KB], smallSizes: [200 * KB] });
+  const without = await convertPhoto(narrow.images, input);
+  assert.ok(without.ok && without.small === null);
+  assert.deepEqual(smallCalls(narrow).map((call) => [call[0], call[3]]), [[480, 78], [480, 68], [480, 58]], "never the same try twice");
+});
+
+test("a web file at most 800 wide and 150 KB is small enough for a phone; a wider or a heavier one gets its copy, never larger than itself", async () => {
+  const LIGHT = [150 * KB];
+  const HEAVY = [151 * KB];
+  // A detailed 9:16 photo falls to the 1280 rung: 720 wide, and up to 450 KB.
+  const FALLS = [500 * KB, 500 * KB, 400 * KB];
+  for (const [width, height, webpSizes, asked] of [
+    [800, 600, LIGHT, null],
+    [400, 300, LIGHT, null],
+    [2000, 4000, LIGHT, null],
+    [801, 600, LIGHT, [800, 1600]],
+    [2000, 4000, HEAVY, [800, 1600]],
+    [1848, 4000, HEAVY, [739, 1600]],
+    [2160, 3840, FALLS, [720, 1280]],
+  ] as const) {
+    const fake = createFakeImages({ info: { format: "image/jpeg", width, height }, webpSizes: [...webpSizes] });
     const result = await convertPhoto(fake.images, input);
     assert.ok(result.ok);
-    assert.equal(result.small !== null, made, `${width} by ${height}`);
-    assert.equal(smallCalls(fake).length, made ? 1 : 0);
+    assert.equal(result.small !== null, asked !== null, `${width} by ${height}`);
+    assert.deepEqual(smallCalls(fake).map((call) => call.slice(0, 2)), asked === null ? [] : [asked], `${width} by ${height}`);
   }
 });
 
