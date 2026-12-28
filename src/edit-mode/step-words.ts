@@ -20,3 +20,36 @@ export function changedLine(labels: string[], where: string): string {
   const what = named.length > 3 ? `${named.length} things` : named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}` : (named[0] ?? "");
   return `Changed: ${what}${where === "" ? "" : ` on ${where}`}, not yet published.`;
 }
+
+/** One part of an ask that was not made, in the Worker's plain sentence. With no kind, the owner does that part here themselves. */
+export interface LeftPart {
+  what: string;
+  kind?: "build" | "person";
+}
+
+/**
+ * The screen for the parts that were not made, and the one place that decides its buttons. A part with no kind is a plain line
+ * (`notes`): no heading of its own and no button. Parts that no step could do are counted under "I couldn't do", with
+ * **Send to a person** (`person`, with those parts' `words`) and, only where one needs building and the site has builds on,
+ * the offer to build it before that.
+ */
+export function leftView(left: LeftPart[], buildsOn: boolean): { head: string; parts: string[]; notes: string[]; person: boolean; build: boolean; words: string } {
+  const lines = (list: LeftPart[]): string[] => list.map((part) => part.what.trim()).filter((what) => what !== "").map((what) => (/[.!?…]$/.test(what) ? what : `${what}.`));
+  const parts = lines(left.filter((part) => part.kind !== undefined));
+  return {
+    head: parts.length === 0 ? "" : `I couldn't do ${parts.length} ${parts.length === 1 ? "part" : "parts"}:`,
+    parts,
+    notes: lines(left.filter((part) => part.kind === undefined)),
+    person: parts.length > 0,
+    build: buildsOn && left.some((part) => part.kind === "build"),
+    words: parts.join(" "),
+  };
+}
+
+/** "17:00" as a chip says it: "5:00 pm". Anything else is shown as it came. */
+export function chipTime(time: string): string {
+  const found = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!found) return time;
+  const hour = Number(found[1]);
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${found[2]} ${hour < 12 ? "am" : "pm"}`;
+}

@@ -113,9 +113,8 @@ test.describe("asks in three sizes, signed in, at 390 wide", () => {
     const bar = await start(page, context, browserName);
     const view = await send(page, "make over the home page, partial please", touch);
     await activate(page, view.getByRole("button", { name: "Build", exact: true }), touch);
-    await expect(view.getByText("I couldn't do 2 parts:")).toBeVisible();
+    await expect(view.getByText("I couldn't do 1 part:")).toBeVisible();
     await expect(view.getByRole("listitem").filter({ hasText: "a link to Instagram" })).toBeVisible();
-    await expect(view.getByRole("listitem").filter({ hasText: "a step I did not understand" })).toBeVisible();
     await expect(headline(page)).toHaveText("A fresh second line");
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     await axeClean(page);

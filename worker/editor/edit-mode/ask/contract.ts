@@ -208,7 +208,7 @@ export interface AskAnswer {
   cost?: number;
   /** big: what would need building, as text. */
   needs?: string;
-  /** big, only while a build could start (a runner is wired and GitHub's setup is proved): the month's allowance, for the Build it for me offer. */
+  /** big, and an answer with a part left to build, only while a build could start (a runner is wired and GitHub's setup is proved): the month's allowance, for the Build it for me offer. */
   bigBuild?: BigAllowance;
   /** done and partial after a plan: where each change is, in order, for the tour that shows them one by one. */
   tour?: AskTarget[];

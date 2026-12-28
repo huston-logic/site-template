@@ -19,9 +19,12 @@ test.describe("the demo's ask line", () => {
     await expect(box).toBeEditable();
     await expect(box).toHaveAttribute("placeholder", "Ask for a change…");
     const fits = dlg.getByRole("group", { name: "Try a sample:" });
-    await expect(fits.getByRole("button")).toHaveText(["Make this headline shorter"]);
+    await expect(fits.getByRole("button")).toHaveText(["Make this headline shorterSample"]);
     const whole = dlg.getByRole("group", { name: "For the whole page:" });
-    await expect(whole.getByRole("button")).toHaveText(["Make the whole page friendlier", "Add online booking with payments", "Make me an events page tied to my calendar"]);
+    // Which of the two-job and hidden-section samples show depends on what this page has.
+    await expect(whole.getByRole("button", { name: /^add a countdown clock to the holiday/ })).toBeVisible();
+    await expect(whole.getByRole("button", { name: /^Make the whole page friendlier/ })).toBeVisible();
+    await expect(whole.getByRole("button", { name: /^Make me an events page tied to my calendar/ })).toBeVisible();
     for (const b of await dlg.locator("[data-sample]").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await fits.boundingBox())!.y).toBeGreaterThanOrEqual((await box.boundingBox())!.y + (await box.boundingBox())!.height);
     expect((await whole.boundingBox())!.y).toBeGreaterThan((await fits.boundingBox())!.y);
