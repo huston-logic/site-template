@@ -137,6 +137,27 @@ round); build 13 ports to Dylan's and the jewelry site, everything off; the film
 (`contact.sendFromEmail`) instead of `siteEmail`? It is one line in `worker/payments/finish.ts` on its live main; it needs its own
 pull request and his yes.
 
+## Resumed 05:47 UTC, 28 December; state at 06:55 UTC
+
+- **hustonlogic.com: #141 and #140 (the questionnaire) both MERGED** (02:03 and 06:46 UTC). Next there: the port of the taps, once the
+  template's #156 merges.
+- **Jewelry site #30: fully green at 1159a1ac**, not queued (Grant merges 29, then 30). The busy owner's scans run in its `check` job. It
+  holds the template through #155, and `docs/proposals/ci.yml.proposed` (five accessibility jobs: the first of three took 13 min 42 s to
+  14 min 27 s of 15). The side branch `claude/port-154-wip` could not be deleted from here; harmless.
+- **Template #156 (the taps): open, not queued.** Reviewed (scratchpad `reports/taps-review.md`, 43 findings, all accepted). Five fix
+  branches from a5d0a48: `claude/b13-taps-fx-a` d62eef4 (Build it for me, proposals, the two CodeQL alerts), `-fx-b` c938d44 (Send to a
+  person, Quick changes), `-fx-c` 60b1732 (buttons, menu, drafts), `-fx-d1` a465457 (marks, Format), `-fx-d2` (showcase page, specs,
+  abilities, docs: still running at 06:55). The integrator merged a, c, d1, b into `claude/b13-taps` (1cc54e6, pushed): CodeQL green
+  there; two tests red on GitHub (build10-tap-cases:165 expects stars in Your changes; try-it-tiles:106, one sentence twice in the
+  demo's Send screen), both with the integrator. Then: merge d2, full check, the named specs, push, replace the pull request's text
+  (words list in scratchpad `briefs/tpl-pr-taps-words.md` plus each fix builder's new words), queue, and on merge refresh
+  hustonlogic's `claude/big-ask-setup` from fx-a's proposal files and send Grant the setup list below.
+- **Phone copy: `claude/b13-phone-copy` at 6855a7a**, built on taps 961680b, reviewed (8 findings fixed). After #156 merges: merge main,
+  full check, pull request. Then it is ported with the rest to the three sites (it unblocks Dylan's #46, which stays red on Lighthouse).
+- **Still to do after that:** PR 5 (5a 4754405 + 5b de8182f on the merged taps; two clean rounds of asks), PR 7 (proof round), the
+  ports of build 13 to the three sites, the one real build with Grant, the film, STATUS in all four repos, the final summary.
+- The machine has 4 cores: at most two heavy jobs at once, or browser tests hit their 30-second limits.
+
 ### Kept here in case the scratchpad is lost: Grant's setup list (send when the taps pull request merges)
 
 # Build it for me: your setup for hustonlogic.com (about 10 minutes)
