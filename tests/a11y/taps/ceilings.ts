@@ -2,6 +2,7 @@
 // ceiling to it. `null`: the job cannot be done today. A ceiling above the job's budget, and every null, says why.
 // `sentence: true` (tier 1 only): the job meets its budget by one sentence in the ask line, so its taps may stay above it.
 import { siteConfig } from "../../../site.config";
+
 export type Ceiling = { ceiling: number | null; reason?: string; sentence?: true };
 
 const within = (ceiling: number): Ceiling => ({ ceiling });
