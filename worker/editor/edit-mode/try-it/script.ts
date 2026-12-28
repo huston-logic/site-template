@@ -52,6 +52,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var WHY_TITLE = "Search results show about 60 characters of a title, so a longer one gets cut off.";
   var WHY_DESCRIPTION = "Search results show about 160 characters of a description, so a longer one gets cut off. Under 50 doesn't tell searchers enough about the page.";
   SEND_HELP = SEND_NOTE;
+  PERSON_LINE = SEND_NOTE;
   /* A move to another of the site's pages keeps the demo's draft and its count: the tab's own storage holds it, never anything sent anywhere. */
   pageHref = function (path) {
     return path + "?" + TRY_PARAM;

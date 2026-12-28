@@ -9,6 +9,7 @@ import { createAsk } from "./edit-mode/ask/service.ts";
 import { FakeGitHub } from "./fake-github.ts";
 import { handleOwner, type OAuthHelpersLike, type OwnerContext } from "./owner-routes.ts";
 import type { ThemeColors } from "./owner-page.ts";
+import type { RequestNotify } from "./request-email.ts";
 import { seedFiles } from "./test-support.ts";
 import type { AssetsLike } from "./types.ts";
 import { makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
@@ -244,6 +245,8 @@ export interface RigOptions {
   strictKv?: boolean;
   /** The Worker's static assets; with none, Edit mode's section pieces are not found. */
   assets?: AssetsLike;
+  /** Stands in for the emails of a request to a person; with none, nothing is emailed. */
+  notify?: RequestNotify;
 }
 
 export interface OwnerRig {
@@ -298,8 +301,9 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
     oauth: {} as OAuthHelpersLike,
     theme: THEME,
     ...(options.assets ? { assets: options.assets } : {}),
+    ...(options.notify ? { notify: options.notify } : {}),
     fetch: (async () => Response.json({ keys: [jwk] })) as typeof fetch,
-    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now, ...(bigRunner ? { bigRunner } : {}) }) } : {}),
+    ...(ai ? { ask: createAsk({ editor: t.editor, kv: t.kv.asNamespace(), settings: ask, timeZone: t.config.timeZone, env: { ANTHROPIC_API_KEY: "test-key" }, fetch: fakeAi, now, ...(options.notify ? { notify: options.notify } : {}), ...(bigRunner ? { bigRunner } : {}) }) } : {}),
   };
   return { t, ctx, handle: async (request) => {
       t.kv.resetRequest();

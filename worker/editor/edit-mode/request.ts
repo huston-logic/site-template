@@ -1,7 +1,8 @@
 // POST /owner/edit/request (build 6, D5; build 13, part C): the sheet's "Send to a person". The words open a labelled issue
 // through the editor's own `requestFeature` (mentions defused), then Huston Logic is emailed and the owner gets a copy
 // (worker/editor/request-email.ts). A daily cap per owner is counted in EDITOR_KV before the issue is opened and given back when
-// GitHub cannot be reached. The same words sent again within ten minutes answer the first send's answer and do nothing else.
+// GitHub cannot be reached. The same words about the same thing, sent again within ten minutes, answer the first send's answer and do
+// nothing else.
 // Logs hold fixed event names only, never the words.
 import { sentLine } from "../../../src/content/request-emails.ts";
 import { jsonResponse } from "../../http.ts";
@@ -16,7 +17,7 @@ export const REQUEST_WORDS_MAX = 1000;
 export const REQUEST_WHAT_MAX = 120;
 /** The note box of an older page (build 10, B1): the screen no longer has one, and its words are still taken for one release. */
 export const REQUEST_NOTE_MAX = 500;
-/** How long the same words are not sent a second time. */
+/** How long the same words about the same thing are not sent a second time. */
 export const REQUEST_REPEAT_SECONDS = 600;
 const COUNT_TTL = 2 * 24 * 60 * 60;
 const LANE_REASON = "Sent from Edit mode's sheet.";
@@ -48,9 +49,13 @@ export function cleanNote(value: unknown): string | false {
 /** The line that carries the note into a request, or nothing when there is none. */
 export const noteLine = (note: string): string => (note === "" ? "" : `\nOwner's note: ${note}`);
 
-/** The words as compared for a repeat: trimmed and lower-cased, kept only as a digest. */
-async function fingerprint(words: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(words.trim().toLowerCase()));
+/**
+ * What a repeat is judged by, kept only as a digest: the page and the thing tapped as the browser sent them, and the words trimmed and
+ * lower-cased. "Please change this picture" about another picture is another request. An ask's held write-up is left out on purpose:
+ * the first send takes it away, so a real second press never has it.
+ */
+async function fingerprint(from: Request["from"], words: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([from.page, from.what, words.trim().toLowerCase()])));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -62,6 +67,8 @@ export interface Request {
   laneReason: string;
   page: string;
   what: string;
+  /** The page and the tapped thing exactly as the browser sent them, the same on every press: a repeat is judged by them and the words. */
+  from: { page: string; what: string };
   /** What the AI said was missing; "" when it was not asked. */
   missing: string;
 }
@@ -86,15 +93,19 @@ function heldAnswer(value: unknown, print: string): SentAnswer | null {
 
 /**
  * Opens one labelled issue for Huston Logic through the editor, under the owner's daily cap (counted before, given back when GitHub
- * cannot be reached), and emails it. Shared by the sheet's own request route and the ask box's write-up. Each key is written once.
+ * cannot be reached), and emails it. Shared by the sheet's own request route and the ask box's write-up. `kv` is KV itself, never a
+ * buffer: the count and the repeat guard must be there for the next press while this one is still emailing. Each key is written once
+ * (the count's give-back aside), and the emailing has a key of its own, because KV may refuse a second write to a key within a second.
  */
 export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner, now: Date, input: Request, notify?: RequestNotify): Promise<SentRequest> {
   const lastKey = `editrequest-last:${await ownerKey(owner.email)}`;
-  const print = await fingerprint(input.words);
+  const mailedKey = `editrequest-mailed:${await ownerKey(owner.email)}`;
+  const print = await fingerprint(input.from, input.words);
   const before = heldAnswer(await kv.get(lastKey, "json"), print);
   if (before) {
     log("edit_request_repeated");
-    return { ok: true, repeat: true, ...before };
+    const emailed = (await kv.get(mailedKey)) === print;
+    return { ok: true, repeat: true, ...before, emailed, message: sentLine(owner.email, emailed) };
   }
   const key = await keyFor(owner, now);
   const used = await read(kv, key);
@@ -114,6 +125,10 @@ export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner,
   log("edit_request_sent");
   const data = isObject(sent.data) ? sent.data : {};
   const request = typeof data.request === "number" ? data.request : undefined;
+  const answered = (emailed: boolean): SentAnswer => ({ message: sentLine(owner.email, emailed), email: owner.email, emailed, left: REQUEST_DAILY_CAP - used - 1, ...(request === undefined ? {} : { request }) });
+  // The request is recorded, so nothing from here on may turn it into an error, and a second press must find it before the emails are done.
+  const keep = (name: string, value: string): Promise<void> => kv.put(name, value, { expirationTtl: REQUEST_REPEAT_SECONDS }).catch(() => log("edit_request_repeat_unkept"));
+  await keep(lastKey, JSON.stringify({ print, answer: answered(false) }));
   let emailed = false;
   if (notify) {
     try {
@@ -122,9 +137,8 @@ export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner,
       log("edit_request_email_failed");
     }
   }
-  const answer: SentAnswer = { message: sentLine(owner.email, emailed), email: owner.email, emailed, left: REQUEST_DAILY_CAP - used - 1, ...(request === undefined ? {} : { request }) };
-  await kv.put(lastKey, JSON.stringify({ print, answer }), { expirationTtl: REQUEST_REPEAT_SECONDS });
-  return { ok: true, repeat: false, ...answer };
+  if (emailed) await keep(mailedKey, print);
+  return { ok: true, repeat: false, ...answered(emailed) };
 }
 
 /** `page` is the body's page after the route's same-site check (null when it failed). */
@@ -139,7 +153,7 @@ export async function postRequest(body: Record<string, unknown>, page: string | 
 
   // KV has no atomic increment, so two sends in the same instant can both pass the last place: the cap is best-effort, and the
   // per-owner rate limit in front of every /owner route bounds what that can cost (a few extra issues).
-  const sent = await sendRequest(editor, kv, owner, now, { words: `${words}${noteLine(note)}`, text: `${words}\nPage: ${page}\nTapped: ${what === "" ? "(nothing named)" : what}${noteLine(note)}`, laneReason: LANE_REASON, page, what, missing: "" }, notify);
+  const sent = await sendRequest(editor, kv, owner, now, { words: `${words}${noteLine(note)}`, text: `${words}\nPage: ${page}\nTapped: ${what === "" ? "(nothing named)" : what}${noteLine(note)}`, laneReason: LANE_REASON, page, what, from: { page, what }, missing: "" }, notify);
   if (!sent.ok) return no(sent.status, sent.message, sent.status === 429 ? { left: 0 } : {});
   const { message, email, emailed, left } = sent;
   return jsonResponse(200, { ok: true, message, email, emailed, left });

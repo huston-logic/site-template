@@ -960,7 +960,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         : `${words}\nPage: ${page}\nTapped: ${tapped === "" ? "(nothing named)" : tapped}`;
       const extra = noteLine(note);
       const laneReason = (held ? `Asked in Edit mode's ask box. ${needs === "" ? "" : `The AI said: ${needs}`}` : "Sent from Edit mode's sheet.").trim().slice(0, 500);
-      const sent = await sendRequest(editor, kv, owner, now(), { words: `${words}${extra}`, text: `${writeUp.slice(0, 2000 - extra.length)}${extra}`, laneReason, page, what: tapped === "" && held ? where : tapped, missing: needs }, deps.notify);
+      const from = { page: typeof body?.page === "string" ? body.page : page, what: tapped };
+      // KV itself, not the request's buffer: a second press while the emails go must find the count and the repeat guard.
+      const sent = await sendRequest(editor, real, owner, now(), { words: `${words}${extra}`, text: `${writeUp.slice(0, 2000 - extra.length)}${extra}`, laneReason, page, what: tapped === "" && held ? where : tapped, from, missing: needs }, deps.notify);
       if (!sent.ok) return { status: sent.status, body: { ok: false, message: sent.message } };
       if (held) await kv.delete(`askout:${key}`);
       if (!sent.repeat) await meter.recordEnd("sent");

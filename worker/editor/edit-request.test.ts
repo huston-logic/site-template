@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { GitHubError } from "./github.ts";
 import { accessToken, makeOwnerRig, RIG_SITE, type OwnerRig } from "./edit-mode-rig.ts";
+import type { RequestNotify } from "./request-email.ts";
 
 const SITE = RIG_SITE;
 const send = async (rig: OwnerRig, body: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: Record<string, unknown> }> => {
@@ -190,4 +191,79 @@ test("F4: the same words sent again within ten minutes open nothing, and the sam
   const last = [...r.t.kv.store.keys()].find((key) => key.startsWith("editrequest-last:"));
   assert.ok(last);
   assert.equal(r.t.kv.ttlOf(last), 600);
+});
+
+test("F6: the same words about another thing, or on another page, are a request of their own", async () => {
+  const r = await rig();
+  const words = "Please change this picture";
+  for (const about of [{ page: "/about", what: "Photo, in Our team" }, { page: "/about", what: "Photo, in Our shop" }, { page: "/", what: "Photo, in Our shop" }]) assert.equal((await send(r, { words, ...about })).status, 200);
+  assert.equal(r.t.github.issues.length, 3, "none of the three is lost");
+  assert.deepEqual(r.t.github.issues.map((issue) => /> Page: (.+)\n> Tapped: (.+)/.exec(issue.body)?.slice(1)), [["/about", "Photo, in Our team"], ["/about", "Photo, in Our shop"], ["/", "Photo, in Our shop"]]);
+  // Pressed again about the same thing, it is still one request.
+  assert.equal((await send(r, { words, page: "/", what: "Photo, in Our shop" })).body.left, 2);
+  assert.equal(r.t.github.issues.length, 3);
+});
+
+/** An emailer that waits until it is let go, as a slow Resend does. */
+function slowNotify(): { notify: RequestNotify; asked: () => number; reached: Promise<void>; release: () => void } {
+  let calls = 0;
+  let reach = (): void => {};
+  let release = (): void => {};
+  const reached = new Promise<void>((resolve) => { reach = resolve; });
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  return { notify: async () => { calls += 1; reach(); await gate; return true; }, asked: () => calls, reached, release: () => release() };
+}
+const count = (r: OwnerRig): string | undefined => [...r.t.kv.store.entries()].find(([key]) => /^editrequest:[^:]+:\d/.test(key))?.[1].value;
+
+test("F8: pressed again while the emails are still going, it is found, and nothing is opened or emailed twice", async () => {
+  const slow = slowNotify();
+  const r = await makeOwnerRig({}, { notify: slow.notify });
+  const first = send(r, good);
+  await slow.reached;
+  const again = await send(r, good);
+  assert.equal(again.status, 200);
+  assert.equal(again.body.message, "Sent to Huston Logic. Grant replies within two business days.");
+  slow.release();
+  assert.equal((await first).body.message, "Sent to Huston Logic. Grant replies within two business days, by email to owner@example.test.");
+  assert.equal(r.t.github.issues.length, 1);
+  assert.equal(slow.asked(), 1);
+  assert.equal(count(r), "1");
+  // Once the email has gone, a repeat says so too.
+  assert.equal((await send(r, good)).body.message, "Sent to Huston Logic. Grant replies within two business days, by email to owner@example.test.");
+});
+
+test("F8: the ask box's send is found the same way, although its other writes wait until the end", async () => {
+  const slow = slowNotify();
+  const r = await makeOwnerRig(sitePages(), { ai: {}, notify: slow.notify });
+  const asked = await post(r, "ask", { page: "/", block: null, ask: "Please add a section about our team" });
+  assert.equal(asked.body.outcome, "needs-us", JSON.stringify(asked.body));
+  const body = { words: "Please add a section about our team", page: "/", what: "This page" };
+  const first = post(r, "ask/send", body);
+  await slow.reached;
+  assert.equal(count(r), "1", "the count is in KV before the emails, so a second tab reads it");
+  assert.equal((await post(r, "ask/send", body)).status, 200);
+  slow.release();
+  assert.equal((await first).status, 200);
+  assert.equal(r.t.github.issues.length, 1);
+  assert.equal(slow.asked(), 1);
+  // The write-up is gone by now, and a real second press is still the same request.
+  assert.equal((await post(r, "ask/send", body)).status, 200);
+  assert.equal(r.t.github.issues.length, 1);
+  assert.equal(count(r), "1");
+});
+
+test("F8: a guard KV will not keep never turns a sent request into an error, and no key is written twice in one request", async () => {
+  const r = await makeOwnerRig({}, { strictKv: true, notify: async () => true });
+  assert.equal((await send(r, good)).body.emailed, true);
+  assert.equal((await send(r, good)).body.emailed, true);
+  const refused = await makeOwnerRig({}, { notify: async () => true });
+  const put = refused.t.kv.put.bind(refused.t.kv);
+  refused.t.kv.put = async (key, value, options) => {
+    if (/^editrequest-/.test(key)) throw new Error("KV PUT failed: 429 Too Many Requests");
+    await put(key, value, options);
+  };
+  const done = await send(refused, good);
+  assert.equal(done.status, 200);
+  assert.equal(done.body.emailed, true);
+  assert.equal(refused.t.github.issues.length, 1);
 });
