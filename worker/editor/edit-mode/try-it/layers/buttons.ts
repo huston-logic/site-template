@@ -79,6 +79,11 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     if (made.problem) return tryRefuse(made.problem);
     var full = String(body.pointer);
     var own = /\/buttons\/@[0-9]+\/action\/href$/.test(full);
+    /* A new button's words, saved with its place: both or neither. */
+    if (own && body.label !== undefined) {
+      var said = tryPageNow ? trySave(tryPageNow, { page: body.page, pointer: full.replace(/href$/, "label"), value: body.label }) : tryRefuse("That could not be saved.");
+      if (!said.ok) return said;
+    }
     var slot = null;
     slots.forEach(function (s2) { if (s2.full === full.replace(/\/href$/, "/label")) slot = s2; });
     if (!own && (!slot || slot.hrefOrig === null)) return tryButtonsSaveHref(site, body);
@@ -141,8 +146,34 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     }
     return { ok: true, count: tryCount() };
   }
+  /* The name of a page this tab put in the menu is part of putting it there. */
+  function tryMenuName(body) {
+    var key = tryEditKey("/menu", String(body.page));
+    var says = String(body.value).trim();
+    if (says.length < 1 || says.length > 24) return tryRefuse("Name in the menu needs 1 to 24 characters. It has " + says.length + ".");
+    T.edits[key] = Object.assign({}, T.edits[key], { value: Object.assign({}, T.edits[key].value, { label: says }) });
+    return { ok: true, count: tryCount() };
+  }
+  /* The menu's changes in the Worker's words, in Your changes and in Undo. */
+  var tryButtonsEditWords = tryEditWords;
+  tryEditWords = function (e) {
+    if (e.pointer === "/menu") return e.value === null ? "Taken out of the menu" : "Put in the menu: " + tryQuote(String(e.value.label));
+    if (e.pointer === MENU_KEY) return "The order of your menu";
+    return tryButtonsEditWords(e);
+  };
+  var tryButtonsLabel = tryLabelFor;
+  tryLabelFor = function (name, body, res, before, changes) {
+    if (name === "draft" && body && (body.pointer === "/menu" || body.pointer === MENU_KEY)) {
+      if (body.pointer === MENU_KEY) return "the order of your menu";
+      return body.value === null ? "took " + tryWhere(body.page) + " out of the menu" : "put " + tryWhere(body.page) + " in the menu";
+    }
+    if (name === "draft" && body && body.label !== undefined) return "button on " + tryWhere(body.page);
+    return tryButtonsLabel(name, body, res, before, changes);
+  };
   var tryButtonsApi = tryApi;
   tryApi = function (method, url, body) {
+    if (method === "POST" && /\/draft$/.test(String(url)) && body && body.pointer === "/menu/label" && (T.edits[tryEditKey("/menu", String(body.page))] || {}).value) return Promise.resolve(tryMenuName(body));
+    if (method === "POST" && /\/draft$/.test(String(url)) && body && body.label !== undefined && !body.spot) return Promise.all([tryPage(), trySite()]).then(function (got) { tryPageNow = got[0]; return trySaveHref(got[1], body); });
     if (method === "POST" && /\/draft$/.test(String(url)) && body && (body.pointer === "/menu" || body.pointer === MENU_KEY)) return Promise.resolve(trySaveMenu(body));
     if (method === "POST" && /\/draft$/.test(String(url)) && body && body.spot) return Promise.all([tryPage(), trySite()]).then(function (got) {
       tryPageNow = got[0];

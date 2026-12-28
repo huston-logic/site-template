@@ -80,6 +80,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var now = opts.now || "";
     var links = linkTo();
     var host = el("div", "");
+    var all = host;
     var again = function () { whereView(opts); };
     var err = null;
     var tell = function (text) { if (err) err.textContent = text; };
@@ -107,6 +108,17 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
         group.appendChild(b);
       });
       host.appendChild(group);
+    }
+    /* The other kinds of place stand under a name of their own, so none of them reads as one more page. */
+    if (pages.length > 0) {
+      var rest = el("div", "grp other");
+      rest.setAttribute("role", "group");
+      rest.setAttribute("aria-labelledby", "hl-goes-other");
+      var restLab = el("p", "cl", "Or somewhere else");
+      restLab.id = "hl-goes-other";
+      rest.appendChild(restLab);
+      host.appendChild(rest);
+      host = rest;
     }
     var spots = links.spots;
     choice(host, "A spot on a page", "spot", function () {
@@ -149,7 +161,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       addressBox(rows, "hl-goes-email", "email", own.href ? "Another email address" : "Email address", "Use this email", mail, pick);
       sub("Send an email", [rows]);
     }, "", /^mailto:/i.test(now));
-    choice(host, "One of your files", "file", function () {
+    var files = function () {
       var rows = el("div", "");
       var seen = 0;
       ((st && st.uploads) || []).forEach(function (u) {
@@ -165,9 +177,15 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
         choice(rows, f.name, "file-pick", function () { pick({ href: f.href }); }, "", now === f.href);
       });
       if (seen === 0) rows.appendChild(el("p", "snote", FILES_ON && filesOn() ? "You have no PDF yet. Add one under Files, then come back here." : "There is no PDF on your site yet. Huston Logic can add one for you."));
-      if (seen === 0 && FILES_ON && filesOn()) choice(rows, "Add a file", "file-add", function () { filesView(sh.ctx); });
+      if (seen === 0 && FILES_ON && filesOn()) choice(rows, "Add a file", "file-add", function () {
+        filesView(sh.ctx);
+        /* Back comes here again, with the new file in the list and nothing typed before it lost. */
+        sh.backTo = files;
+        sh.back.hidden = false;
+      });
       sub("One of your files", [rows]);
-    }, "", /^(\/files\/|upload:)/.test(now));
+    };
+    choice(host, "One of your files", "file", files, "", /^(\/files\/|upload:)/.test(now));
 
     var url = addressBox(host, "hl-goes-url", "url", "Web address", "Use this address", function (value) {
       /* An address typed without its https:// just works, as in the other address boxes. */
@@ -180,7 +198,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
 
     var nodes = [];
     if (now !== "") nodes.push(el("p", "snote", /^(tel|mailto):/i.test(now) ? placeOf(now) + "." : "Goes to: " + placeOf(now)));
-    nodes.push(host);
+    nodes.push(all);
     err = el("p", "err");
     err.setAttribute("role", "alert");
     nodes.push(err);
@@ -283,20 +301,20 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
         layoutCall({ action: "add-item", block: list.block, list: list.pointer, content: { action: action } }, done, tell).then(function () { busy = false; });
         return;
       }
-      /* A button added earlier is changed word by word, as any other. */
+      /* A button added earlier: its words, its place, or both in the one request, so one Save is one change. */
       var pointer = labelPointer(list, "@" + added.id);
-      var steps = [];
-      if (says !== addedLabel(added)) steps.push({ page: pagePath, pointer: pointer, value: says });
-      if (made.changed) steps.push(made.dest.href === undefined ? { page: pagePath, pointer: pointer.replace(/label$/, "href"), value: null, spot: made.dest.spot } : { page: pagePath, pointer: pointer.replace(/label$/, "href"), value: made.dest.href });
-      var next = function (res) {
-        if (steps.length === 0) return kept(res, done);
-        api("POST", "/owner/edit/draft", steps.shift()).then(function (r) {
-          if (!r.ok) { tell(words(r.problems, r.message || "That could not be saved.")); return; }
-          return next(r);
-        }).catch(function (e) { busy = false; if (isSignin(e)) signedOut(); else err.textContent = NETWORK; });
-      };
-      if (steps.length === 0) done();
-      else next(null);
+      var reworded = says !== addedLabel(added);
+      if (!reworded && !made.changed) { done(); return; }
+      var body = { page: pagePath, pointer: pointer, value: says };
+      if (made.changed) {
+        body = { page: pagePath, pointer: pointer.replace(/label$/, "href"), value: made.dest.href === undefined ? null : made.dest.href };
+        if (made.dest.href === undefined) body.spot = made.dest.spot;
+        if (reworded) body.label = says;
+      }
+      api("POST", "/owner/edit/draft", body).then(function (r) {
+        if (!r.ok) { tell(words(r.problems, r.message || "That could not be saved.")); return; }
+        return kept(r, done);
+      }).catch(function (e) { busy = false; if (isSignin(e)) signedOut(); else err.textContent = NETWORK; });
     });
     label.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); save.click(); } });
     var acts = el("div", "acts");
@@ -306,15 +324,15 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     if (added) rowActs(host, list, "@" + added.id, function (run) { run(); });
     showView({ id: "button", title: added ? "This button" : "New button", sub: list.where, nodes: [host], form: true, focus: made.label === "" ? label : goes, backTo: made.back || null });
   }
-  /* Remove, and with two buttons the one move there is. first runs before either (the words being typed are kept). */
-  function rowActs(host, list, ref, first) {
+  /* Remove, and with two buttons the one move there is. first runs before the move (the words being typed are kept), drop before Remove (they are not: the button goes). */
+  function rowActs(host, list, ref, first, drop) {
     var why = lay.frozen ? FROZEN : "";
     var here = list.refs.indexOf(ref);
     if (list.refs.length > 1 && here >= 0) {
       var up = here > 0;
       addAct(host, up ? "Move it first" : "Move it second", function () { first(function () { moveItem(list, ref, up ? "up" : "down"); }); }, why, "button-move");
     }
-    addAct(host, "Remove this button", function () { first(function () { removeItem(list, ref); }); }, why, "button-out");
+    addAct(host, "Remove this button", function () { (drop || first)(function () { removeItem(list, ref); }); }, why, "button-out");
   }
   function openButton(list, added) {
     var wrap = wrapOf(String(list.block));
@@ -371,7 +389,12 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var list = it && it.list.row ? freshList(it.list) : null;
     if (!list) return;
     var row = el("div", "rowacts");
-    rowActs(row, list, it.ref, function (run) { afterWords(run); });
+    rowActs(row, list, it.ref, function (run) { afterWords(run); }, function (run) {
+      if (!session || session.saving) return;
+      if (session.card) cardCancel();
+      else finishEdit(false);
+      run();
+    });
     host.appendChild(row);
   };
 
@@ -438,7 +461,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   };
   var buttonsBaseCss = listsCss;
   listsCss = function () {
-    return buttonsBaseCss().concat([".act.goesrow{margin-top:14px}", ".rowacts{display:flex;flex-basis:100%;flex-wrap:wrap;gap:8px}", ".rowacts .act{flex:1 1 9rem;margin:0}", ".rowacts .why{flex-basis:100%}"]);
+    return buttonsBaseCss().concat([".act.goesrow{margin-top:14px}", ".grp.other{margin-top:20px}", ".rowacts{display:flex;flex-basis:100%;flex-wrap:wrap;gap:8px}", ".rowacts .act{flex:1 1 9rem;margin:0}", ".rowacts .why{flex-basis:100%}"]);
   };
   /* A card links by its title over its whole face: the title's words stand above the link, so a tap on them types them. */
   var buttonsBasePageCss = listsPageCss;
@@ -462,7 +485,12 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     group.appendChild(el("p", "cl", "Taken out"));
     found.forEach(function (f) {
       var b = button("Put back " + f.item.name, "act", function () {
-        layoutCall({ action: "restore-doc", item: f.item.key }, function () {
+        var body = { action: "restore-doc", item: f.item.key };
+        /* A review goes back with the owner's word that it is a real one, from the screen's own tick. */
+        var tick = kind === "testimonials" ? host.querySelector(".tick input") : null;
+        if (tick && !tick.checked) { sheetSay(CONSENT_OFF); tick.focus(); return; }
+        if (tick) body.consent = true;
+        layoutCall(body, function () {
           closeSheet({});
           announce("Put back the " + f.word + ", not published. It shows again when you publish.");
         }, sheetSay);

@@ -127,6 +127,7 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
           else menuSaveChange(p.path, "/menu", { label: p.name }, p.name + " is in the menu, not published.", tell, again("in"));
         });
         on.setAttribute("role", "switch");
+        on.setAttribute("data-act", "in" + p.path);
         on.setAttribute("aria-checked", String(p.inMenu));
         on.setAttribute("aria-label", "In the menu: " + p.name);
         group.appendChild(on);
@@ -136,13 +137,21 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
           act("Move later", "later", function () { menuSaveChange(p.path, "/menu/order", "later", "Moved " + p.name + " later, not published.", tell, again("later")); }, p.later ? "" : "It is already last.");
           act("Change its name", "name", function () {
             var field = { pointer: "/menu/label", label: "Name in the menu", value: p.name };
-            metaView(sh.ctx, field.pointer, { page: p.path, field: field, title: "Name in the menu", done: function () { menuScreen("name" + p.path); } });
+            var back = function () { if (sh.open) menuScreen("name" + p.path); };
+            metaView(sh.ctx, field.pointer, { page: p.path, field: field, title: "Name in the menu", stay: true, done: back });
+            sh.backTo = back;
+            sh.back.hidden = false;
           });
         }
         host.appendChild(group);
       });
     }
+    /* The list stays where the owner left it, with the control they pressed still under their finger. */
+    var pressed = sh.view === "menu" ? Array.prototype.filter.call(sh.body.querySelectorAll("[data-act]"), function (n) { return n.getAttribute("data-act") === focusKey; })[0] : null;
+    var was = pressed ? pressed.getBoundingClientRect().top : null;
     showView({ id: "menu", title: "Your menu", nodes: [host, err], focus: focus, form: true });
+    if (focus && was !== null) sh.body.scrollTop += focus.getBoundingClientRect().top - was;
+    else if (focus) focus.scrollIntoView({ block: "nearest", behavior: "auto" });
   }
   /* A name too long for the menu is shortened first. */
   function menuNameNew(p) {
