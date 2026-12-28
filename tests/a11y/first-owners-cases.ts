@@ -169,6 +169,17 @@ export function firstOwnerCases(mode: FirstOwners): void {
     await button(card, "Bold").tap();
     await expect(box.locator("strong")).toHaveCount(0);
     await expect(line).toHaveText("Tap a word. For more than one, tap the first, then the last.");
+    // A caret put in a word with no tap and no key, as a screen reader's reading keys do, names that word.
+    await box.evaluate((node) => {
+      const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode();
+      if (!text) throw new Error("the box has no words");
+      document.getSelection()?.collapse(text, 3);
+    });
+    await expect(line).toHaveText("Picked: “short”");
+    await button(card, "Bold").tap();
+    await expect(box.locator("strong")).toHaveText("short");
+    await button(card, "Bold").tap();
+    await expect(box.locator("strong")).toHaveCount(0);
     await tapWord(page, box, "short");
     await expect(line).toHaveText("Picked: “short”");
     await expect.poll(() => picked(page)).toBe("short");

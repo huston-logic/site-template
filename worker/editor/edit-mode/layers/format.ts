@@ -321,8 +321,10 @@ export const FORMAT_SCRIPT = String.raw`
 
   /* A finger cannot see where the caret stands, and dragging over words is hard. While Format is open, a tap in the box picks that word
      and a second tap picks everything from the first word to that one. s.pick: { a, b: what is picked (b is 0 for nothing), first: the
-     word the run goes from, many: more than one word }. s.placed: the owner put the caret somewhere before that, by a tap, a key or typing. */
+     word the run goes from, many: more than one word }. s.placed: the owner put the caret somewhere before that, by a tap, a key, typing or their phone's own cursor. */
   var FM_TAP = "Tap a word. For more than one, tap the first, then the last.";
+  /* Said, not shown: a screen reader's reading keys and a phone keyboard's cursor put the caret in a word without a tap. */
+  var FM_TAP_SAID = FM_TAP + " Or move the cursor into a word.";
   function fmPickLine(text, quiet) {
     var s = session;
     if (!s.pickLine) {
@@ -334,7 +336,7 @@ export const FORMAT_SCRIPT = String.raw`
       s.measure = true;
       cardPlace();
     }
-    if (!quiet) announce(text);
+    if (!quiet) announce(text === FM_TAP ? FM_TAP_SAID : text);
   }
   function fmPickedWords(node, a, b) {
     var said = fmFlat(fmRead(node)).slice(a, b).map(function (c) { return c.ch; }).join("").replace(/\s+/g, " ").trim();
@@ -409,6 +411,19 @@ export const FORMAT_SCRIPT = String.raw`
     fmPickLine(fmPickedWords(node, p.a, p.b));
     fmPressed();
   }
+  /* A caret put in a word with no tap and no key. The card itself puts it at the end, and a tap has its own answer (fmTap). */
+  function fmMoved(o) {
+    var s = session;
+    if (!s.card || o.start !== o.end || Date.now() - (s.touched || 0) < 700) return;
+    var node = wordsNode();
+    if (!s.placed && (o.start === 0 || o.start >= fmFlat(fmRead(node)).length)) return;
+    s.placed = true;
+    if (!s.pick) return;
+    var at = fmPick(node, o);
+    s.pick = { a: at.a, b: at.b, first: null, many: false };
+    var said = fmPickedWords(node, at.a, at.b);
+    fmPickLine(at.b > at.a ? said : FM_TAP, true);
+  }
   /* Typing, and moving with the keys, is the owner's own place in the words. */
   function fmPlaced(typed) {
     if (!session || !session.card) return;
@@ -418,6 +433,7 @@ export const FORMAT_SCRIPT = String.raw`
   function fmWatch(card) {
     if (card.hlPicks) return;
     card.hlPicks = true;
+    card.addEventListener("pointerdown", function (e) { if (session && session.card === card && wordsNode().contains(e.target)) session.touched = Date.now(); });
     card.addEventListener("click", fmTap);
     card.addEventListener("input", function (e) { if (session && session.card === card && wordsNode().contains(e.target)) fmPlaced(true); });
     card.addEventListener("keydown", function (e) { if (/^(Arrow|Home$|End$|Page)/.test(String(e.key)) && session && session.card === card && wordsNode().contains(e.target)) fmPlaced(false); });
@@ -740,6 +756,7 @@ export const FORMAT_SCRIPT = String.raw`
     var o = offsets(wordsNode());
     if (o) session.sel = o;
     if (o && session.pick) fmPickFollow(o);
+    if (o) fmMoved(o);
     fmBesidePaint();
     fmPressed();
   });
