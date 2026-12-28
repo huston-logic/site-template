@@ -65,6 +65,28 @@ test("an uploaded photo's phone copy is its small one, with its real size; a mis
   }
 });
 
+test("a copy is served only when it can be this photo's: the same shape within a rounding pixel, and not wider", () => {
+  const root = mkdtempSync(join(tmpdir(), "photo-files-"));
+  mkdirSync(join(root, "public/images/uploads"), { recursive: true });
+  const cases: [photo: [number, number], copy: [number, number], served: boolean][] = [
+    [[1600, 1067], [800, 534], true],
+    [[1600, 1067], [800, 533], true],
+    [[900, 1600], [640, 1138], true],
+    [[720, 1280], [720, 1280], true],
+    [[739, 1600], [591, 1280], true],
+    [[1600, 1067], [800, 600], false],
+    [[1600, 1067], [800, 540], false],
+    [[1067, 1600], [800, 534], false],
+    [[640, 480], [800, 600], false],
+  ];
+  for (const [at, [photo, copy, served]] of cases.entries()) {
+    const name = `/images/uploads/shape00${at}`;
+    writeFileSync(join(root, `public${name}.webp`), webpOf(...photo));
+    writeFileSync(join(root, `public${name}-small.webp`), webpOf(...copy));
+    assert.equal(photoFile(`${name}.webp`, root).small !== undefined, served, `${photo} and ${copy}`);
+  }
+});
+
 test("a missing file stops the build and names it", () => {
   assert.throws(() => photoFile("/images/uploads/not-there.webp", ROOT), /photoFile: there is no file public\/images\/uploads\/not-there\.webp/);
 });

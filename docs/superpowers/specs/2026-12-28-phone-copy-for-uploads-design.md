@@ -63,7 +63,7 @@ back can leave a draft past 12, and the review then says what to take back.
 
 **R5. The site.** `photoFile(src)`: when the site's own list gives no `small` for `src`, and `src` is an uploaded photo
 (`/images/uploads/<8 chars>.webp`), and `<id>-small.webp` is in `public/`, it returns `small` with that file's real size. The site's
-own list wins. A missing copy is never an error.
+own list wins. A missing copy is never an error, and a copy that is wider than the photo or of another shape is not served.
 
 **R6. The owner sees the new photo at once.** In Edit mode and the try-it demo, swapping a photo sets aside every `<source>` in the same
 `<picture>` (and puts them back on undo), so a phone never keeps showing the old small file. hustonlogic.com already carries this; it

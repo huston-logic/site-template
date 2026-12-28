@@ -12,13 +12,21 @@ const cache = new Map<string, PhotoFile>();
 
 const UPLOAD = /^\/images\/uploads\/[a-z0-9]{8}\.webp$/;
 
-/** The phone copy the editor put beside an uploaded photo (`<id>-small.webp`), or undefined: most uploads have none, and that is never an error. */
-function uploadedCopy(src: string, root: string): Copy | undefined {
+type Size = { width: number; height: number };
+/** Whether `copy` can be `photo` made smaller: not wider, and of the same shape when each side may be a pixel off by rounding. */
+const isCopyOf = (copy: Size, photo: Size): boolean =>
+  copy.width <= photo.width + 1 && (copy.width - 1) * (photo.height - 1) <= (photo.width + 1) * (copy.height + 1) && (photo.width - 1) * (copy.height - 1) <= (copy.width + 1) * (photo.height + 1);
+
+/**
+ * The phone copy the editor put beside an uploaded photo (`<id>-small.webp`), or undefined: most uploads have none, and that is never an
+ * error. One of another shape, or wider, is left from an older photo of that name, so none is served.
+ */
+function uploadedCopy(src: string, photo: Size, root: string): Copy | undefined {
   if (!UPLOAD.test(src)) return undefined;
   const copy = src.replace(/\.webp$/, "-small.webp");
   try {
     const size = imageSize(readFileSync(join(root, "public", copy)));
-    return size === null ? undefined : { src: copy, ...size };
+    return size !== null && isCopyOf(size, photo) ? { src: copy, ...size } : undefined;
   } catch {
     return undefined;
   }
@@ -42,7 +50,7 @@ export function photoFile(src: string, root: string = process.cwd()): PhotoFile 
   const size = imageSize(bytes);
   if (size === null) throw new Error(`photoFile: public${src} is not a JPEG, PNG or WebP picture the build can read.`);
   const copies = photoCopies[src];
-  const small = copies?.small ?? uploadedCopy(src, root);
+  const small = copies?.small ?? uploadedCopy(src, size, root);
   const found: PhotoFile = { ...size, ...(small ? { small } : {}), ...(copies?.phone ? { phone: copies.phone } : {}) };
   cache.set(key, found);
   return found;

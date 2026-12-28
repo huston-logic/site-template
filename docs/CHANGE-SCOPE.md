@@ -143,7 +143,8 @@ accepts only these two shapes:
 
 Two kinds of copy are never written in a file themselves, so each counts as used when its photo is, with real alt text: a
 catalog card (`<name>-card.webp`) and an upload's phone copy (`public/images/uploads/<id>-small.webp`, beside `<id>.webp`).
-Every other rule for images (type, 500 KB, no hidden data) holds for them too.
+Every other rule for images (type, 500 KB, no hidden data) holds for them too. If you replace `<id>.webp` by hand, replace
+or delete its `<id>-small.webp` too.
 
 In a page file (`src/content/pages/<name>.json`) the same use is written with JSON keys: `{ "src": "/images/team/sam.jpg", "alt": "Sam at the front desk" }`. Uses in `.ts`, `.tsx` and page files all count.
 
