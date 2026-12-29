@@ -25,7 +25,7 @@ export interface RouteTools {
 
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
 /** Exported for the list of taps (tap-keys.ts). */
-export const ASK_POSTS: ReadonlySet<string> = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/do", "ask/cancel", "ask/clear", "ask/note", "ask/describe", "ask/tidy"]);
+export const ASK_POSTS: ReadonlySet<string> = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/do", "ask/cancel", "ask/clear", "ask/note", "ask/offer", "ask/describe", "ask/tidy"]);
 /** The ones that change the draft: their answer carries the new Undo and Redo words (build 9, F1). */
 const CHANGES_DRAFT = new Set(["ask", "ask/build", "ask/do", "ask/drop"]);
 
@@ -49,6 +49,7 @@ async function postAsk(name: string, body: Record<string, unknown>, ask: AskServ
     "ask/do": () => ask.apply(owner, body),
     "ask/cancel": () => ask.cancel(owner, body),
     "ask/clear": () => ask.clear(owner),
+    "ask/offer": () => ask.offer(owner, body),
     "ask/note": () => ask.note(owner, { ...body, page: typeof body.page === "string" ? tools.path(body.page) : null }),
     "ask/drop": () => ask.drop(owner),
     "ask/send": () => ask.send(owner, { ...body, page: typeof body.page === "string" ? tools.path(body.page) : null }),

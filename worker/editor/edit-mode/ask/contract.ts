@@ -128,6 +128,8 @@ export interface LeftButton {
   page?: string;
   section?: string;
   list?: string;
+  /** open-page: the message to send once that page is open, with the same photos and a new id. */
+  ask?: string;
 }
 
 /** The one detail a say-back asks for in place of Do it: a time. `choices` are written HH:MM, as the answer is. */
@@ -276,6 +278,20 @@ export interface AskNoteRequest {
   ask: string;
   /** What was done, in the editor's words. */
   said: string;
+}
+
+/**
+ * POST /owner/edit/ask/offer: Build it for me by a tap, on a list that is full and has no design that holds more. It answers an AskAnswer: `big`
+ * with the month's allowance, or `ok` false where nothing can be built (Duplicate and Send to a person are what is left).
+ */
+export interface AskOfferRequest {
+  page: string;
+  /** The section's key: its index in the page file, or "@<id>". */
+  block: number | string;
+  /** The list's pointer in the section's content. */
+  list: string;
+  /** How many it holds. */
+  limit: number;
 }
 
 /** POST /owner/edit/ask/drop answers { ok, count, message }; POST /owner/edit/ask/send answers { ok, message, request? }. */

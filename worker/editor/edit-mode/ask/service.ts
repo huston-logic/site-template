@@ -59,7 +59,7 @@ import { callAsk, type ProviderInput } from "./provider.ts";
 import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
-import { LEAVE_TOOL, QUESTION_TOOL, askTools, inputOf, wholeInput } from "./tools.ts";
+import { LEAVE_TOOL, QUESTION_TOOL, askTools, inputOf, schemaOf, wholeInput } from "./tools.ts";
 
 /** The page's blocks without the words of list items the owner has taken out: like a removed section's, they are not published. */
 export function withoutTakenOut(data: EditStateData): NonNullable<EditStateData["page"]>["blocks"] {
@@ -114,6 +114,8 @@ export interface AskService {
   clear(owner: Owner): Promise<{ status: number; body: AskThreadAnswer }>;
   /** Writes a free command down, after the browser has run it. */
   note(owner: Owner, body: unknown): Promise<{ status: number; body: AskThreadAnswer }>;
+  /** Build it for me by a tap on a full list: writes what would be built, in words of our own. No AI and no charge. */
+  offer(owner: Owner, body: unknown): Promise<{ status: number; body: AskAnswer }>;
   usage(): Promise<AskUsage>;
 }
 
@@ -121,6 +123,8 @@ const UNUSABLE = "I couldn't turn that into a change, so nothing changed. It use
 const UNAVAILABLE = "The assistant could not be reached, so nothing changed and no ask was used. Try again in a minute.";
 const BROKE = "Something went wrong on our side. Try again: it won't use another ask.";
 const RUNNING = "Still working on it.";
+const NO_BUILDS = "Nothing new can be built for this site from here. Duplicate this part to get a second one, or send to a person.";
+const ELSEWHERE = "That is on another page of your site:";
 const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
 const HELD_GONE = "That waited too long, so the page may have changed.";
 const HELD_OTHER = "You asked for something else after this, so this was not done.";
@@ -161,6 +165,12 @@ const TIDY_UNFIT = "The assistant's post didn't fit your site's rules. Try again
 
 const overMessage = (word: { plural: string }): string => `One publish can change at most ${BASE_PIECES_MAX} ${possessive(word.plural)} own prices, so Huston Logic will make this change for you.`;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** An item's word for how many there are: "2 photos", "3 people". */
+const manyOf = (word: string, count: number): string => {
+  const one = word.toLowerCase();
+  return count === 1 ? one : /person$/.test(one) ? one.replace(/person$/, "people") : /[^aeiou]y$/.test(one) ? `${one.slice(0, -1)}ies` : `${one}s`;
+};
 
 interface Body {
   /** The message's own id, made by the browser; made here for one that came without. */
@@ -711,13 +721,43 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     return section ? [{ kind: "section", page: map.page, key: section.key, was: { type: section.type, says: section.says } }] : [];
   }
 
-  async function outcome(owner: Owner, key: string, body: Body, { asked: words, said: given, stale }: { asked: string; said: string; stale: boolean }, calls: readonly Call[], made: Pick<BuiltAsk, "outline" | "map" | "tools">, catalog: AskCatalog | undefined): Promise<{ status: number; body: AskAnswer }> {
+  /**
+   * The calls for this page, and for each other page the reply named what it wanted there: the first call changes only the page it was given,
+   * so that part is one button that goes there with the same words.
+   */
+  function byPage(calls: readonly Call[], tools: readonly unknown[], map: AskMap, asked: string): { here: Call[]; away: LeftPart[] } {
+    const pages = new Map<string, string[]>();
+    const pageIn = (call: Call): string | null => {
+      if (call.name === QUESTION_TOOL || call.name === SIZE_TOOL || !isObject(call.input) || typeof call.input.page !== "string") return null;
+      const { properties } = (schemaOf(tools, call.name) ?? {}) as { properties?: Record<string, unknown> };
+      if (call.name !== LEAVE_TOOL && (properties === undefined || "page" in properties)) return null;
+      const said = call.input.page.trim().replace(/(.)\/$/, "$1");
+      const path = map.pages.has(said) ? said : [...map.pages].find(([, page]) => page.name.toLowerCase() === said.toLowerCase())?.[0];
+      return path === undefined || path === map.page || map.pages.get(map.page)?.name.toLowerCase() === said.toLowerCase() ? null : path;
+    };
+    const here = calls.filter((call) => {
+      const path = pageIn(call);
+      if (path === null) return true;
+      const what = call.name === LEAVE_TOOL && isObject(call.input) ? oneLine(call.input.what, ASK_LIMITS.maxReasonChars) : null;
+      pages.set(path, [...(pages.get(path) ?? []), ...(what === null ? [] : [what])]);
+      return false;
+    });
+    const away = [...pages].map(([path, what]): LeftPart => {
+      const name = map.pages.get(path)?.name ?? path;
+      return { what: what.length === 0 ? `A change on your ${name} page.` : [...what, `That is on your ${name} page.`].join(" "), button: { label: `Open ${name} and do it there`, go: "open-page", page: path, ask: here.length > 0 && what.length > 0 ? what.join(" ").slice(0, ASK_LIMITS.maxAskChars) : asked } };
+    });
+    return { here, away };
+  }
+
+  async function outcome(owner: Owner, key: string, body: Body, { asked: words, said: given, stale }: { asked: string; said: string; stale: boolean }, replied: readonly Call[], made: Pick<BuiltAsk, "outline" | "map" | "tools">, catalog: AskCatalog | undefined): Promise<{ status: number; body: AskAnswer }> {
     const { outline, map, tools } = made;
     const unusable = async () => {
       log("ask_unusable");
       return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
     };
     const asked = { page: body.page, block: body.block, ask: words };
+    const flat = words.replace(/\n+/g, " ");
+    const { here: calls, away } = byPage(replied, tools, map, flat.length > ASK_LIMITS.maxAskChars ? body.ask : flat);
 
     // A question or a size stands alone: with anything beside it, only it counts, and nothing changes.
     const question = calls.find((call) => call.name === QUESTION_TOOL);
@@ -738,12 +778,13 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const read = readCalls(calls, tools, map, asked.ask, given);
     if (read.question !== undefined) return askBack(read.question, read.choices ?? []);
     const [only] = read.left;
-    if (read.steps.length === 0 && read.left.length === 1 && wantsPhoto(only)) {
+    if (away.length === 0 && read.steps.length === 0 && read.left.length === 1 && wantsPhoto(only)) {
       await meter.recordEnd("question");
       const them = /\d+ of your photos/.test(only.what) ? "them" : "it";
       return askFor(`${withAddPhoto(only).what.replace(/[.\s]+$/, "")}. Add ${them} and I'll put ${them} in.`, { button: ADD_PHOTO });
     }
     read.left = read.left.map(withAddPhoto);
+    if (away.length > 0) read.left.push(...away);
     if (read.steps.length === 0) {
       // Nothing it named was there, and it did not say anything was left: that is no answer.
       if (steps.length === calls.length && read.left.every((part) => part.kind !== undefined)) return unusable();
@@ -841,7 +882,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   /** Nothing could be done, said with what each part needs and never as a refusal of its own. */
   async function leftOnly(key: string, asked: Asked, outline: PlanOutline, left: LeftPart[]): Promise<{ status: number; body: AskAnswer }> {
     await holdLeft(key, asked, outline, left);
-    return reply(200, { ok: true, outcome: "nothing", message: leftLine(left), left, words: asked.ask, ...(await offerFor(left)) });
+    return reply(200, { ok: true, outcome: "nothing", message: left.every((part) => part.button?.go === "open-page") ? ELSEWHERE : leftLine(left), left, words: asked.ask, ...(await offerFor(left)) });
   }
 
   /** What changed, in one line: each field by name when they are few and on one page, one other thing by its own name, more counted. */
@@ -1382,6 +1423,27 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return { status: 200, body: { ok: true, message: said } };
     },
 
+    async offer(owner: Owner, raw: unknown): Promise<{ status: number; body: AskAnswer }> {
+      const at = isObject(raw) ? raw : {};
+      const { page: path, block, list: pointer, limit } = at;
+      if (typeof path !== "string" || (typeof block !== "number" && typeof block !== "string") || typeof pointer !== "string" || !(typeof limit === "number" && Number.isInteger(limit) && limit > 0 && limit < 1000)) return refuse(CANT.old, false);
+      const allowance = deps.big ? await deps.big.allowance() : null;
+      if (!allowance) return reply(200, { ok: false, outcome: "nothing", message: NO_BUILDS });
+      const read = await editor.planOutline(owner);
+      if (read.isError || !read.data) return reply(502, { ok: false, outcome: "unavailable", message: read.isError ? read.text : GITHUB_DOWN });
+      const page = read.data.pages.find((entry) => entry.path === path);
+      const section = page?.layout?.entries.find((entry) => entry.key === String(block) && !entry.removed);
+      const list = page?.lists.find((entry) => String(entry.block) === String(block) && entry.pointer === pointer);
+      if (!page || !section || !list) return refuse(CANT.old);
+      const name = section.heading || section.title;
+      const many = manyOf(list.itemWord, limit);
+      const words = `A version of “${name}” that holds more than ${limit} ${many}`;
+      const understood = [`A new version of “${name}” on your ${page.name} page, with what is in it now.`, `It holds more than ${limit} ${many}.`];
+      const needs = `A section like “${name}” (${section.title}) on ${page.name} (${path}) that holds more than ${limit} ${many}. It takes that section's place, with its words and ${manyOf(list.itemWord, 2)}.`.slice(0, ASK_LIMITS.maxNeedsChars);
+      await kv.put(`askout:${await ownerKey(owner.email)}`, JSON.stringify({ page: path, ask: words, understood, needs, build: true, where: `${page.name} (${path}), the ${section.title} section` }), { expirationTtl: ASK_LIMITS.holdSeconds });
+      return reply(200, { ok: true, outcome: "big", message: "This needs something new built for your site.", words, understood, needs, bigBuild: allowance });
+    },
+
     /** Writes what the request held, each key once. */
     async flush(): Promise<void> {
       await buffer.flush();
@@ -1422,6 +1484,7 @@ export function createAsk(given: AskDeps): AskService {
     thread: (owner) => within((session) => session.thread(owner)),
     clear: (owner) => within((session) => session.clear(owner)),
     note: (owner, body) => within((session) => session.note(owner, body)),
+    offer: (owner, body) => within((session) => session.offer(owner, body)),
     usage: () => within((session) => session.usage()),
   };
 }

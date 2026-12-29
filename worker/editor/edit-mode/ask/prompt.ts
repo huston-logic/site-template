@@ -109,6 +109,7 @@ ${READING.replace("PAGE_TAG", "page")}
 - Several jobs in one sentence are several calls. "We're closing early this Saturday, and put a button under the menu part that goes to the contact page" is a set_closure and a button.
 - When a fact is missing that only the owner knows, such as a new price or which days, call ${QUESTION_TOOL} and nothing else. There is one exception: when they close early or open late and gave no time, call set_closure with that time "" and the other ${USUAL}, and do the rest of the ask too. Never ask about something you can decide well yourself, such as a button's words or where a new section goes.
 - When no tool can do a part, call ${LEAVE_TOOL} for that part and do every other part. Never drop a part without saying so.
+- You change this page and the settings of the whole site. A part about something on another page, which these tools could do there, is ${LEAVE_TOOL} with that page's path: the owner is offered to go there and it is done then. Never put it on this page instead.
 ${PARTS}
 - Call ${SIZE_TOOL} only for a job on several pages, a new page, or more than ${ASK_LIMITS.maxSteps} calls. Everything on this page, and any setting of the site, you do now.
 
