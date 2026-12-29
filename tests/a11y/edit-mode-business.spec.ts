@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, sheet, openAsk } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, openScreen, openSheet, ownerSession, pageFiles, press, sheet, openAsk, askBox, editorHost } from "./edit-sheet-support";
 
 // Edit mode build 8, PR 2 (docs/superpowers/specs/2026-12-13-edit-mode-build-8-design.md, V1 to V4) as the owner sees it at 390 wide:
 // the Business tile, its short screens, the Hours screen one tap from the list (drawn on the page at once; edit-mode-hours.spec.ts has the rest) and the voice, which the ask carries to the AI. Every /owner/**
@@ -201,9 +201,8 @@ test("how the site sounds is saved, and the next ask carries the voice and the f
   await page.keyboard.press("Escape");
   await expect(sheet(page)).toBeHidden();
   await openAsk(page, headline(page), touch);
-  const ask = sheet(page);
-  await ask.getByLabel("Ask for a change").fill("make the headline shorter");
-  await activate(page, ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
+  await askBox(page).fill("make the headline shorter");
+  await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
   await expect(headline(page)).toHaveText("A shorter headline");
   const body = JSON.stringify(requests[requests.length - 1]);
   expect(body).toContain("<owner_voice>");

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { holdBack, activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, JPEG, openAsk, openChooser, openMore, openOwnerDemo, openScreen, openThing, ownerSession, pageFiles, press, sheet, tile, typingBox, withHeadline, fromChanges } from "./edit-sheet-support";
+import { holdBack, activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, JPEG, openChooser, openMore, openOwnerDemo, openScreen, openThing, ownerSession, pageFiles, press, sheet, tile, typingBox, withHeadline, fromChanges, halfSheet, ownButtons } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 2 (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, section 5.1): one tap acts. Words get the
 // cursor, a photo one big button, a section Move, Hide and Remove, and everything else is under two quiet buttons, Ask and More. The
@@ -22,7 +22,7 @@ const noSheet = async (page: Page): Promise<void> => {
 const allShown = async (dlg: Locator): Promise<void> => {
   expect(await dlg.locator(".sbody").evaluate((n) => n.scrollHeight - n.clientHeight)).toBeLessThanOrEqual(1);
 };
-const quiet = (page: Page, name: "Ask" | "More"): Locator => page.getByRole("button", { name, exact: true }).and(page.locator(`[data-act="${name.toLowerCase()}"]`));
+const quiet = (page: Page, name: "More"): Locator => page.getByRole("button", { name, exact: true }).and(page.locator(`[data-act="${name.toLowerCase()}"]`));
 
 test.beforeEach(async ({ page }, testInfo) => {
   await page.setViewportSize(isTouch(testInfo) ? { width: 390, height: 844 } : { width: 1280, height: 800 });
@@ -40,7 +40,7 @@ test.describe("one tap on words, signed in", () => {
       await activate(page, headline(page), touch);
       await typingBox(page, touch);
       await noSheet(page);
-      for (const which of ["Ask", "More"] as const) {
+      for (const which of ["More"] as const) {
         const box = (await quiet(page, which).boundingBox())!;
         expect(box.height).toBeGreaterThanOrEqual(44);
         expect(box.width).toBeGreaterThanOrEqual(44);
@@ -52,7 +52,7 @@ test.describe("one tap on words, signed in", () => {
     });
   }
 
-  test("Ask and More save the words first, exactly as Done does; words that cannot be saved stay and say why", async ({ page, context, browserName }, testInfo) => {
+  test("More saves the words first, exactly as Done does; words that cannot be saved stay and say why", async ({ page, context, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await ownerSession(page, context, browserName, withHeadline(pageFiles(), WORDS), { assets });
     await page.goto("/");
@@ -83,17 +83,14 @@ test.describe("one tap on words, signed in", () => {
     await axeClean(page);
     for (const name of ["Switch page", "New", "Files", "Style", "Business"]) {
       const screen = await openScreen(page, dlg, name, touch);
-      await expect(screen.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
+      await expect(screen.locator("#hl-line-box")).toBeVisible();
       await press(screen.getByRole("button", { name: "Back", exact: true }), touch);
       await expect(sheet(page, "More")).toBeVisible();
       await expect(tile(dlg, name)).toBeFocused();
     }
-    await expect(dlg.getByRole("button").last()).toHaveText("Send to a person");
-    await press(tile(dlg, "Back"), touch);
-    await noSheet(page);
-    // Ask is its own screen, with the line and what fits a headline.
-    const ask = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-    await expect(ask.getByRole("group", { name: "Or pick one (each uses 1 ask):" }).getByRole("button")).toHaveText(["Punchier", "Shorter", "Friendlier", "Fix typos"]);
+    await expect(dlg.locator(".sbody").getByRole("button").last()).toHaveText("Send to a person");
+    // What fits a headline is there too.
+    await expect(dlg.getByRole("group", { name: "Have the AI write it (each uses 1 ask):" }).getByRole("button")).toHaveText(["Punchier", "Shorter", "Friendlier", "Fix typos"]);
     await axeClean(page);
     expect(asks).toEqual([]);
   });
@@ -114,7 +111,7 @@ test.describe("one tap on everything else, signed in", () => {
     const holder = page.locator('[data-block="photo-text"] [data-hl-f="/image"]');
     const alt = (await holder.locator("img").getAttribute("alt"))!;
     const dlg = await openThing(page, holder, touch, "Photo");
-    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Choose a photo", "Choose what shows", "Describe it", "Ask", "More"]);
+    await expect(dlg.locator(".sbody [data-act]").filter({ visible: true })).toHaveText(["Choose a photo", "Choose what shows", "Describe it", "More"]);
     await expect(tile(dlg, "Choose a photo")).toBeFocused();
     if (touch) await allShown(dlg);
     await axeClean(page);
@@ -148,7 +145,7 @@ test.describe("one tap on everything else, signed in", () => {
     // Its own heading, never the design's title.
     await expect(dlg.locator(".ssub")).toHaveText(/^\u201c.+\u201d$/);
     await expect(dlg.getByText("Questions and answers")).toHaveCount(0);
-    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Duplicate", "Hide", "Remove", "Add a button", "Ask", "More"]);
+    await expect(dlg.locator(".sbody [data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Duplicate", "Hide", "Remove", "Add a button", "More"]);
     if (touch) await allShown(dlg);
     await axeClean(page);
     await press(tile(dlg, "Hide"), touch);
@@ -175,7 +172,7 @@ test.describe("one tap on everything else, signed in", () => {
     await press(img, touch);
     const dlg = sheet(page, "Part of the design");
     await expect(dlg.getByText("This photo is part of the section's design, so it can't be changed here.")).toBeVisible();
-    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Send to a person", "Ask", "More"]);
+    await expect(dlg.locator(".sbody [data-act]").filter({ visible: true })).toHaveText(["Send to a person", "More"]);
     if (touch) await allShown(dlg);
     await axeClean(page);
   });
@@ -219,7 +216,7 @@ test.describe("one tap on everything else, signed in", () => {
     await openMore(page, page.locator('[data-block="photo-text"] [data-hl-f="/heading"]'), true);
     const height = async (): Promise<number> => (await page.locator("dialog.sheet").boundingBox())!.height;
     const small = await height();
-    expect(small).toBeLessThanOrEqual(844 * 0.56);
+    expect(small).toBeLessThanOrEqual(halfSheet(844, 0.56));
     // The sheet is under the screen's edge until its first frame: its place is read once it has risen.
     const risen = (): Promise<void> => expect(page.locator("dialog.sheet")).toHaveClass(/(^| )in( |$)/);
     await risen();
@@ -405,20 +402,22 @@ test("the bar: More, the count, Undo and Publish, never more than two rows; the 
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
   await expect(bar.getByText("No changes yet")).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "Exit"]);
-  const rows = (): Promise<number> => bar.getByRole("button").evaluateAll((all) => new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size);
+  await expect(ownButtons(bar)).toHaveText(["Quick changes", "Exit"]);
+  const rows = (): Promise<number> => ownButtons(bar).evaluateAll((all) => new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
   await activate(page, headline(page), touch);
   const box = await typingBox(page, touch);
   await box.press("Control+A");
   await page.keyboard.type("One change");
   await page.keyboard.press("Enter");
-  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
+  await expect(ownButtons(bar)).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   await axeClean(page);
   for (const width of touch ? [390, 320] : [1280]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await rows()).toBeLessThanOrEqual(2);
-    expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(125);
+    // The ask box has a row of its own over them.
+    expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(125 + 60);
+    if (width === 390) expect(await rows()).toBe(1);
   }
   await activate(page, bar.getByRole("button", { name: "1 change" }), touch);
   const dlg = sheet(page, "Your changes");

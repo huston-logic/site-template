@@ -13,8 +13,8 @@ export const episodeListDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "list", description: "One row per episode with its player beside the text on wide screens (below it on phones)." },
-    { name: "compact", description: "One row per episode with its date and a link that opens the episode on Spotify or Apple Podcasts. No player." },
+    { name: "list", looks: "a player for each episode", description: "One row per episode with its player beside the text on wide screens (below it on phones)." },
+    { name: "compact", looks: "a link for each episode", description: "One row per episode with its date and a link that opens the episode on Spotify or Apple Podcasts. No player." },
   ],
   placement: { position: "any", maxPerPage: 2, rhythm: "section" },
   motion: { entrance: "default" },

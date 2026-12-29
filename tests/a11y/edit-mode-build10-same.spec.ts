@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, HEADLINE_RAW, OTHER_PAGE, isTouch, ownerSession, pageFiles, sheet, startWords, openAsk } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, HEADLINE_RAW, OTHER_PAGE, isTouch, ownerSession, pageFiles, sheet, startWords, openAsk, askBox, editorHost, newestTurn, chat, halfSheet } from "./edit-sheet-support";
 
 // Edit mode, build 10 (PR C) in a real browser at 390 wide, signed in as the owner, over the Worker's real routes and the editor's fakes:
 // the same words elsewhere (E1, an offer after the save since build 12), a medium ask's reach (E2) and the optional note before a request goes (B1).
@@ -176,9 +176,9 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-    const view = sheet(page);
-    await view.getByLabel("Ask for a change").fill(words);
-    await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
+    const view = newestTurn(page);
+    await askBox(page).fill(words);
+    await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText("Here is what I think you want:")).toBeVisible();
     return view;
   }
@@ -189,14 +189,14 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
     await expect(view.getByText("Reach: the whole site")).toBeVisible();
     const toPage = view.getByRole("button", { name: "Switch to this page", exact: true });
     expect((await toPage.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect((await view.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);
+    expect((await chat(page).boundingBox())!.height).toBeLessThanOrEqual(844 * 0.85 + 1);
     await axeClean(page);
     await activate(page, toPage, touch);
     await expect(view.getByText("Reach: this page")).toBeVisible();
     await expect(view.getByRole("button", { name: "Switch to the whole site", exact: true })).toBeFocused();
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/build");
     await activate(page, view.getByRole("button", { name: "Build", exact: true }), touch);
-    expect((await sent).postDataJSON()).toEqual({ reach: "page" });
+    expect((await sent).postDataJSON()).toEqual({ reach: "page", held: expect.any(String) });
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(headline(page)).toHaveText("A fresh second line");
   });
@@ -210,7 +210,7 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
     await axeClean(page);
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/build");
     await activate(page, view.getByRole("button", { name: "Build", exact: true }), touch);
-    expect((await sent).postDataJSON()).toEqual({ reach: "site" });
+    expect((await sent).postDataJSON()).toEqual({ reach: "site", held: expect.any(String) });
     await expect(page.locator("dialog.sheet")).toBeHidden();
   });
 });
@@ -225,9 +225,9 @@ test.describe("an ask that goes to a person, signed in, at 390 wide", () => {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-    const view = sheet(page);
-    await view.getByLabel("Ask for a change").fill("add a calculator that works out my prices");
-    await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
+    const view = newestTurn(page);
+    await askBox(page).fill("add a calculator that works out my prices");
+    await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText("This needs Huston Logic to build.")).toBeVisible();
     return view;
   }
@@ -235,9 +235,8 @@ test.describe("an ask that goes to a person, signed in, at 390 wide", () => {
   test("Send to a person opens one screen with the words; sending gives way to the sent line, and it takes the keyboard", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const say = await bigAsk(page, touch);
-    // The answer has the sheet to itself: Ask AI is put away with its line, and one button reaches a person, with the line that says so.
-    await expect(say.getByRole("button", { name: "Ask AI", exact: true })).toBeHidden();
-    await expect(say.getByText("The AI changes your draft. Nothing is live until you publish.")).toBeHidden();
+    // One button reaches a person, with the line that says so; the box stays for the next message.
+    await expect(askBox(page)).toBeVisible();
     await expect(say.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.").filter({ visible: true })).toBeVisible();
     await expect(say.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
     await activate(page, say.getByRole("button", { name: "Send to a person", exact: true }), touch);
@@ -247,7 +246,7 @@ test.describe("an ask that goes to a person, signed in, at 390 wide", () => {
     await expect(view.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.").filter({ visible: true })).toBeVisible();
     await expect(view.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
     expect((await view.getByRole("button", { name: "Send to a person", exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect((await view.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.6);
+    expect((await view.boundingBox())!.height).toBeLessThanOrEqual(halfSheet(844, 0.6));
     await axeClean(page);
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/send");
     await activate(page, view.getByRole("button", { name: "Send to a person", exact: true }), touch);
@@ -271,10 +270,9 @@ test.describe("the request screen from the ask line, with the ask box off, signe
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const dlg = await openAsk(page, headline(page), touch, HEADLINE_LABEL);
     // The ask box is off: the words typed in the line are offered to a person, with the words filled in.
-    await dlg.getByLabel("Ask for a change").fill("Please add a gallery.");
-    await activate(page, dlg.getByRole("button", { name: "Ask AI", exact: true }), touch);
+    await askBox(page).fill("Please add a gallery.");
+    await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
     await expect(dlg.getByText("That needs the ask box, which isn't on for this site.")).toBeVisible();
-    await expect(dlg.getByText("The AI changes your draft. Nothing is live until you publish.")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
     await activate(page, dlg.getByRole("button", { name: "Send to a person", exact: true }), touch);
     const view = sheet(page, "Send to a person");

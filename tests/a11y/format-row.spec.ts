@@ -10,7 +10,7 @@ const editing = (page: Page, touch: boolean): Locator => (touch ? page.getByRole
 async function startWords(page: Page, touch: boolean): Promise<Locator> {
   await paragraph(page).scrollIntoViewIfNeeded();
   await press(paragraph(page), touch);
-  const box = touch ? page.getByRole("dialog").getByRole("textbox") : page.locator("[data-hl-editing][contenteditable]");
+  const box = touch ? page.getByRole("dialog").getByRole("textbox").first() : page.locator("[data-hl-editing][contenteditable]");
   await expect(box).toBeFocused();
   return box;
 }

@@ -15,8 +15,8 @@ export const offerDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "panel", description: "The offer sits on a tinted panel across the column. On wide screens the button is on the right; on phones it is under the text." },
-    { name: "plain", description: "The offer sits on the page with no panel, left-aligned, with the button under the text." },
+    { name: "panel", looks: "a colored background", description: "The offer sits on a tinted panel across the column. On wide screens the button is on the right; on phones it is under the text." },
+    { name: "plain", looks: "no background of its own", description: "The offer sits on the page with no panel, left-aligned, with the button under the text." },
   ],
   placement: { position: "any", maxPerPage: 2, rhythm: "section" },
   motion: { entrance: "default" },

@@ -2,6 +2,8 @@
 // with an id for each thing a step may name; what the rest of the site holds, by name; and the map from those ids to the real targets. The AI
 // never sees a pointer, and an id that is not on the map is refused. A review's words are on neither: only the person's name, to take it out.
 // Everything here is content to work on. It travels as JSON inside tags (`safe`), never as instructions.
+import { colorUses } from "../../../../src/brand/color-uses.ts";
+import { lookColorWord } from "../../../../src/edit-mode/looks.ts";
 import { changeName, placeName } from "../../../../src/edit-mode/owner-words.ts";
 import { SOCIAL_NETWORKS, WEEKDAYS, checkHours, type Hours } from "../../../../src/settings/business-facts.ts";
 import { currentSpecialHours, dayAfter, weekdayName, type SpecialHours } from "../../../../src/settings/special-hours.ts";
@@ -9,6 +11,8 @@ import { plainText } from "../../../../src/lib/marks.ts";
 import { isObject } from "../../json.ts";
 import type { Edit, EditorField, OutlineSite, PlanOutline, PlanOutlinePage, SectionChoice } from "../drafts.ts";
 import { ASK_LIMITS } from "./contract.ts";
+import type { Holds } from "./instead.ts";
+import { entryKey, namesOn, partCalled, type PageNames } from "./names.ts";
 import type { Need, Take } from "./new-words.ts";
 import type { SectionRef as SectionKey } from "../lists.ts";
 import { safe } from "./prompt.ts";
@@ -49,6 +53,8 @@ export interface ButtonRef {
   words: string;
   /** Where it goes now. */
   href: string;
+  /** The part it is in, where another button of the page says the same. */
+  inPart?: string;
   row?: { block: SectionKey; list: string; ref: number | string };
   optional: boolean;
 }
@@ -59,8 +65,10 @@ export interface ListRef {
   block: SectionKey;
   pointer: string;
   word: string;
-  /** Item n is items[n - 1]: the ones shown, in order, then the ones taken out. */
-  items: { ref: number | string; says: string; out?: true }[];
+  /** What the section is called (names.ts). */
+  part?: string;
+  /** Item n is items[n - 1]: the ones shown, in order, then the ones taken out. `called` is its whole name, where its words don't say which it is. */
+  items: { ref: number | string; says: string; called?: string; out?: true; hidden?: boolean }[];
   takes: Take[];
   needs: Need[];
 }
@@ -79,11 +87,20 @@ export interface SectionRef {
   type: string;
   /** The words at its top, else what kind of section it is. */
   says: string;
+  /** Its whole name, where another section of the page says the same: "the second “Our tea” (the copy)". */
+  called?: string;
   out: boolean;
   hidden: boolean;
   isNew: boolean;
   designs: string[];
+  /** Each of them as a person sees it, by its name. */
+  looks?: Record<string, string>;
+  onPhone?: Record<string, string>;
   design: string;
+  /** Its row of buttons has no room for one more. */
+  full: boolean;
+  /** What it holds, for one that is on the page. */
+  holds?: Holds;
 }
 export type Place = { href: string } | { spot: { page: string; block: number } };
 
@@ -98,15 +115,15 @@ export interface AskMap {
   docs: Map<string, DocRef>;
   places: Map<string, Place & { says: string }>;
   files: Map<string, { name: string; kind: "photo" | "pdf" }>;
-  looks: Map<string, { id: string; name: string }>;
+  looks: Map<string, { id: string; name: string; fonts: string }>;
   choices: SectionChoice[];
   site: OutlineSite;
   /** The collections each section shows, "<page>|<section key>" to kind: a change to one of its items is about that section. */
   shows: Map<string, string>;
   /** What the owner tapped: the section, and the thing in it, as a target a step can be compared with and by its id. */
   tapped: { section: string | null; target: string | null; id: string | null };
-  /** The newest message whose change is still the newest step of the draft, which `take_back` puts back: its stamp and what it did. Null when there is none. */
-  last: { step: string; says: string } | null;
+  /** The newest step of the draft, which `take_back` puts back: its stamp and, for a message's change, how things are without it. `label`: what it did in Undo's words, where no message made it. Null when there is none. */
+  last: { step: string; says: string; label?: string } | null;
 }
 
 export interface BuiltContext {
@@ -208,22 +225,29 @@ export function buildContext(input: ContextInput): BuiltContext {
 
   /** A page's sections in the page's order, each whole. */
   const sectionsOf = (page: PlanOutlinePage): { refs: SectionRef[]; shown: Shown[] } => {
+    const names = namesOn(page, outline.draftEdits);
     const entries = page.layout?.entries ?? [];
     const ordered = [...entries.filter((entry) => !entry.removed), ...entries.filter((entry) => entry.removed)];
-    const refs = ordered.map((entry, at): SectionRef => ({ number: at + 1, key: entry.key, type: entry.type, says: plainName(entry.heading) || entry.title, out: entry.removed, hidden: entry.hidden, isNew: entry.isNew, designs: page.designs[entry.key] ?? [], design: entry.variant }));
+    const refs = ordered.map((entry, at): SectionRef => ({ number: at + 1, key: entry.key, type: entry.type, says: plainName(entry.heading) || entry.title, out: entry.removed, hidden: entry.hidden, isNew: entry.isNew, designs: Object.keys(page.designs[entry.key] ?? {}), looks: page.designs[entry.key] ?? {}, onPhone: page.phones[entry.key] ?? {}, design: entry.variant, full: page.rows[entry.key]?.why === undefined && page.rows[entry.key]?.room === 0 }));
+    for (const ref of refs) {
+      if (Object.hasOwn(page.holds, ref.key)) ref.holds = page.holds[ref.key];
+      const whole = names.parts.get(ref.key);
+      if (whole !== undefined) ref.called = whole;
+    }
     const shown = refs.map((ref, at): Shown => {
       const entry = ordered[at];
       const before = { ...made };
-      const json: Record<string, unknown> = { section: ref.number, kind: entry.title, ...(entry.heading === "" ? {} : { heading: ref.says }), ...(ref.hidden ? { hidden: true } : {}), ...(ref.out ? { taken_out: true } : {}), ...(ref.key === map.tapped.section && page.path === input.page ? { tapped: true } : {}) };
+      const from = refs.find((other) => other.key === entry.copyOf)?.number;
+      const json: Record<string, unknown> = { section: ref.number, kind: entry.title, ...(entry.heading === "" ? {} : { heading: ref.says }), ...(ref.called === undefined ? {} : { called: ref.called }), ...(from === undefined ? {} : { copy_of: from }), ...(ref.hidden ? { hidden: true } : {}), ...(ref.out ? { taken_out: true } : {}), ...(ref.key === map.tapped.section && page.path === input.page ? { tapped: true } : {}) };
       Object.assign(json, designsOf(ref));
-      if (!ref.out) Object.assign(json, partsOf(page, ref.key));
+      if (!ref.out) Object.assign(json, partsOf(page, ref.key, names));
       const ids = (["f", "p", "b", "l"] as const).flatMap((letter) => Array.from({ length: made[letter] - before[letter] }, (_, n) => `${letter}${before[letter] + n + 1}`));
       return { json, ids };
     });
     return { refs, shown };
   };
 
-  const partsOf = (page: PlanOutlinePage, key: string): Record<string, unknown> => {
+  const partsOf = (page: PlanOutlinePage, key: string, names: PageNames): Record<string, unknown> => {
     const json: Record<string, unknown> = {};
     const block = page.blocks.find((entry) => String(entry.index) === key);
     const lists = page.lists.filter((list) => String(list.block) === key);
@@ -234,34 +258,35 @@ export function buildContext(input: ContextInput): BuiltContext {
     const fields = lines.filter((entry) => !("photo" in entry));
     if (fields.length > 0) json.fields = fields;
     if (photos.length > 0) json.photos = photos;
+    const twice = (label: string): boolean => page.buttons.filter((button) => plainName(button.label) === plainName(label)).length > 1;
     const buttons = page.buttons.filter((button) => button.section === key).map((button) => {
       const id = next("b");
-      map.buttons.set(id, { page: page.path, where: page.name, section: key, pointer: button.pointer, words: button.label, href: button.href, ...(button.row ? { row: button.row } : {}), optional: button.optional });
+      map.buttons.set(id, { page: page.path, where: page.name, section: key, pointer: button.pointer, words: button.label, href: button.href, ...(twice(button.label) ? { inPart: partCalled(page, names.parts, key) } : {}), ...(button.row ? { row: button.row } : {}), optional: button.optional });
       return { button: id, words: button.label, max: button.max, goes_to: says(button.href), ...(button.style === "" ? {} : { look: button.style }), ...(isTapped(page.path, `${button.pointer}/label`, id) ? { tapped: true } : {}) };
     });
     if (buttons.length > 0) json.buttons = buttons;
     const row = page.rows[key];
-    json.room_for_buttons = row?.room ?? 0;
+    // Without a row it takes no buttons, which is not a full row.
+    if (row && row.why === undefined) json.more_buttons_that_fit = row.room;
     if (lists.length > 0) json.lists = lists.map((list) => {
       const id = next("l");
-      const ref: ListRef = { page: page.path, where: page.name, section: key, block: list.block, pointer: list.pointer, word: list.itemWord, items: [], takes: takesOf(list), needs: needsOf(list) };
+      const ref: ListRef = { page: page.path, where: page.name, section: key, block: list.block, pointer: list.pointer, word: list.itemWord, part: partCalled(page, names.parts, key), items: [], takes: takesOf(list), needs: needsOf(list) };
       map.lists.set(id, ref);
       const items = list.refs.map((item, at) => {
         const prefix = `${list.pointer}/${item}/`;
         const live = (block?.fields ?? []).filter((field) => typeof item === "number" && field.pointer.startsWith(prefix)).map((field) => ({ field, pointer: `/blocks/${key}/content${field.pointer}` }));
         const added = typeof item === "string" ? (list.added.find((entry) => `@${entry.id}` === item)?.fields ?? []).map((field) => ({ field, pointer: field.pointer })) : [];
         const words = [...live, ...added].filter(({ field }) => !field.label.endsWith(": button text")).flatMap(({ field, pointer }) => fieldOf(page, key, pointer, field) ?? []);
-        const first = [...live, ...added].map(({ field, pointer }) => edited(page, pointer, field.value)).map((value: unknown) => (isObject(value) ? str(value.alt) : str(value))).find((value) => value !== "") ?? "";
-        ref.items.push({ ref: item, says: plainName(first) });
-        return { item: at + 1, ...(typeof item === "number" && list.hidden.includes(item) ? { hidden: true } : {}), words };
+        const name = names.entries.get(entryKey(key, list.pointer, item)) ?? { says: "" };
+        ref.items.push({ ref: item, ...name, hidden: typeof item === "number" && list.hidden.includes(item) });
+        return { item: at + 1, ...(name.called === undefined ? {} : { called: name.called }), ...(typeof item === "number" && list.hidden.includes(item) ? { hidden: true } : {}), words };
       });
       const out = list.removed.map((index) => {
-        const field = (block?.fields ?? []).find((entry) => entry.pointer.startsWith(`${list.pointer}/${index}/`));
-        const first = field ? (isObject(field.value) ? str(field.value.alt) : str(field.value)) : "";
-        ref.items.push({ ref: index, says: plainName(first), out: true });
-        return { item: ref.items.length, taken_out: true, was: first };
+        const name = names.entries.get(entryKey(key, list.pointer, index)) ?? { says: "" };
+        ref.items.push({ ref: index, ...name, out: true });
+        return { item: ref.items.length, taken_out: true, was: name.called ?? name.says };
       });
-      return { list: id, each_item: list.itemLabel, room_for: roomFor(list), takes: ref.takes, items: [...items, ...out] };
+      return { list: id, each_item: list.itemLabel, more_that_fit: roomFor(list), takes: ref.takes, items: [...items, ...out] };
     });
     const collection = page.shows[key];
     if (collection) {
@@ -366,7 +391,7 @@ export function buildContext(input: ContextInput): BuiltContext {
     hours: hours === null ? "none set" : Object.fromEntries(WEEKDAYS.map((day) => { const value = hours[day]; return [day, value === "closed" ? "closed" : `${value.opens} to ${value.closes}`]; })),
     days_off_and_different_hours: specialNow(site).map((entry) => ({ from: entry.from, to: entry.to, ...("closed" in entry ? { closed: true } : { opens: entry.opens, closes: entry.closes }) })),
     social: Array.isArray(business.social) ? business.social.flatMap((entry) => SOCIAL_NETWORKS.filter((network) => isObject(entry) && network.id === entry.network).map((network) => network.id)) : [],
-    ...(site.brand ? { looks: [...map.looks].map(([id, look]) => ({ id, name: look.name })), colors: { main: site.brand.colors.brand, accent: site.brand.colors.accent }, ...(fonts ? { fonts: { heading: fonts.display.map((font) => font.id), body: fonts.body.map((font) => font.id), accent: fonts.accent.map((font) => font.id), now: site.brand.fonts } } : {}) } : {}),
+    ...(site.brand ? { looks: [...map.looks].map(([id, look]) => ({ id, name: look.name, fonts: look.fonts })), colors: colorsNow(site.brand.colors), ...(fonts ? { fonts: { heading: fonts.display.map((font) => font.id), body: fonts.body.map((font) => font.id), accent: fonts.accent.map((font) => font.id), now: site.brand.fonts } } : {}) } : {}),
   };
 
   // ---- Where a button goes, the files, the designs ----
@@ -400,6 +425,16 @@ export function buildContext(input: ContextInput): BuiltContext {
     ...(input.catalog === undefined ? [] : [["catalog_prices", safe(input.catalog)] as [string, string]]),
   ];
   return { map, parts: tags.map(([name, json]) => `<${name}>${json}</${name}>`), tags: tags.map(([name]) => name) };
+}
+
+/** The two colors an owner can change with what each is seen on, and what the filled buttons take: a site's own answer (src/brand/color-uses.ts). */
+function colorsNow(now: { brand: string; accent: string; buttons: string }): Record<string, unknown> {
+  const uses = colorUses();
+  return {
+    main_color: { now: now.brand, seen_on: uses.brand },
+    accent_color: { now: now.accent, seen_on: uses.accent },
+    filled_buttons: { now: `${now.buttons} (${lookColorWord(now.buttons)})`, set_by: uses.buttons.role === "brand" ? "main_color" : uses.buttons.role === "accent" ? "accent_color" : "neither: no color here changes them" },
+  };
 }
 
 /** The regular week, or null when none is set. */

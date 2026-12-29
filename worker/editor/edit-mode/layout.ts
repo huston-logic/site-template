@@ -26,6 +26,10 @@ export interface NewEntry {
   hidden?: true;
   /** The section it was made from ("3" or "@id"): the page draws it from that one while it is there. */
   copyOf?: string;
+  /** The published section it stands for ("3"), which an ask made into this other kind: the two are one change, and putting that one back takes this one away. */
+  insteadOf?: string;
+  /** The address that section had, so a link to it still goes somewhere. */
+  anchor?: string;
   removed?: true;
 }
 export type LayoutEntry = ExistingEntry | NewEntry;
@@ -90,7 +94,7 @@ function parseEntry(value: unknown): LayoutEntry | null {
   const removed = value.removed === true ? ({ removed: true } as const) : {};
   if (typeof value.from === "number" && Number.isInteger(value.from) && value.from >= 0 && !("id" in value)) return { from: value.from, ...removed };
   if (typeof value.id === "string" && ID_RE.test(value.id) && typeof value.type === "string" && "content" in value) {
-    return { id: value.id, type: value.type, ...(typeof value.variant === "string" ? { variant: value.variant } : {}), content: value.content, ...(value.hidden === true ? { hidden: true as const } : {}), ...(typeof value.copyOf === "string" ? { copyOf: value.copyOf } : {}), ...removed };
+    return { id: value.id, type: value.type, ...(typeof value.variant === "string" ? { variant: value.variant } : {}), content: value.content, ...(value.hidden === true ? { hidden: true as const } : {}), ...(typeof value.copyOf === "string" ? { copyOf: value.copyOf } : {}), ...(typeof value.insteadOf === "string" ? { insteadOf: value.insteadOf } : {}), ...(typeof value.anchor === "string" ? { anchor: value.anchor } : {}), ...removed };
   }
   return null;
 }
@@ -210,7 +214,7 @@ export function foldedContent(entry: NewEntry, page: string, edits: readonly Edi
 // ---- The operations (S5) ----
 
 function blockOf(entry: NewEntry, page: string, edits: readonly EditLike[]): Record<string, unknown> {
-  return { type: entry.type, ...(entry.variant === undefined ? {} : { variant: entry.variant }), ...(entry.hidden === true ? { hidden: true } : {}), content: foldedContent(entry, page, edits) };
+  return { type: entry.type, ...(entry.variant === undefined ? {} : { variant: entry.variant }), ...(entry.anchor === undefined ? {} : { anchor: entry.anchor }), ...(entry.hidden === true ? { hidden: true } : {}), content: foldedContent(entry, page, edits) };
 }
 
 /** One live page's layout as operations: removes (highest first), then the moves, then the inserts. */
@@ -276,12 +280,16 @@ export function editIsLive(edit: EditLike, layouts: Layouts): boolean {
   return !entries.some((entry) => !isNewEntry(entry) && entry.from === index && entry.removed === true);
 }
 
-/** The number of changes the owner sees (S7): each live edit, each added, moved or removed section on a page, each new page. */
+/** The section that stands in place of this one, which was taken out for it. */
+export const standsFor = (entries: readonly LayoutEntry[], entry: LayoutEntry): NewEntry | undefined =>
+  entry.removed === true ? entries.find((item): item is NewEntry => isNewEntry(item) && item.removed !== true && item.insteadOf === keyOf(entry)) : undefined;
+
+/** The number of changes the owner sees (S7): each live edit, each added, moved or removed section on a page (one made into another kind once), each new page. */
 export function countChanges(edits: readonly EditLike[], layouts: Layouts, pages: NewPages): number {
   let count = edits.filter((edit) => editIsLive(edit, layouts)).length + Object.keys(pages).length;
   for (const [page, entries] of Object.entries(layouts)) {
     if (has(pages, page)) continue;
-    count += entries.filter((entry) => (isNewEntry(entry) ? entry.removed !== true : entry.removed === true)).length;
+    count += entries.filter((entry) => (isNewEntry(entry) ? entry.removed !== true : entry.removed === true && standsFor(entries, entry) === undefined)).length;
     count += movedFrom(entries).size;
   }
   return count;
@@ -339,11 +347,20 @@ export interface EntryView {
   dup: string | null;
   /** The section it was made from, for one that is new. */
   copyOf?: string;
+  /** On a section that was taken out: another one stands in its place, so nothing of it shows, not even its Take back. */
+  replaced?: true;
 }
 
 const TAKE_BACK_FIRST = "Take this section back first.";
 
 const typeOf = (entry: LayoutEntry, ctx: LayoutContext): string => (isNewEntry(entry) ? entry.type : (ctx.liveTypes[entry.from] ?? ""));
+
+/** Whether a section is hidden once the draft is applied. */
+function entryHidden(entry: LayoutEntry, ctx: LayoutContext): boolean {
+  if (isNewEntry(entry)) return entry.hidden === true;
+  const edit = (ctx.edits ?? []).find((item) => item.page === ctx.page && item.pointer === `/blocks/${entry.from}/hidden`);
+  return edit ? edit.value === true : ctx.liveHidden?.[entry.from] === true;
+}
 
 /** A live section's content with the draft's heading on it. */
 function headingEdited(content: unknown, ctx: LayoutContext, index: number): Record<string, unknown> {
@@ -366,11 +383,10 @@ export function entryViews(entries: readonly LayoutEntry[], ctx: LayoutContext):
     const def = ctx.registry.find((item) => item.type === type);
     const variant = isNewEntry(entry) ? (entry.variant ?? def?.variants[0]?.name ?? "default") : (ctx.liveVariants[entry.from] ?? def?.variants[0]?.name ?? "default");
     const fileHidden = !isNewEntry(entry) && ctx.liveHidden?.[entry.from] === true;
-    const edit = isNewEntry(entry) ? undefined : (ctx.edits ?? []).find((item) => item.page === ctx.page && item.pointer === `/blocks/${entry.from}/hidden`);
-    const hidden = isNewEntry(entry) ? entry.hidden === true : edit ? edit.value === true : fileHidden;
+    const hidden = entryHidden(entry, ctx);
     const heading = partHeading(isNewEntry(entry) ? foldedContent(entry, ctx.page, ctx.edits ?? []) : headingEdited(ctx.liveContents?.[entry.from], ctx, entry.from));
     const base = { key: keyOf(entry), type, variant, title: def?.title ?? type, heading, isNew: isNewEntry(entry), hidden, fileHidden };
-    if (entry.removed === true) return { ...base, removed: true, moved: false, keep: null, up: TAKE_BACK_FIRST, down: TAKE_BACK_FIRST, dup: TAKE_BACK_FIRST };
+    if (entry.removed === true) return { ...base, removed: true, moved: false, keep: null, up: TAKE_BACK_FIRST, down: TAKE_BACK_FIRST, dup: TAKE_BACK_FIRST, ...(standsFor(entries, entry) === undefined ? {} : { replaced: true as const }) };
     const at = kept.indexOf(entry);
     const keep = mustKeep({ page: ctx.page, type, index: at, contactPath: ctx.contactPath, catalogPath: ctx.catalogPath });
     return { ...base, removed: false, moved: !isNewEntry(entry) && moved.has(entry.from), keep, up: limits[at].up, down: limits[at].down, dup: copyLimit(types, at, ctx.registry, ctx.liveKinds)?.problem ?? null, ...(isNewEntry(entry) && entry.copyOf !== undefined ? { copyOf: entry.copyOf } : {}) };
@@ -378,8 +394,8 @@ export function entryViews(entries: readonly LayoutEntry[], ctx: LayoutContext):
 }
 
 export type LayoutAction =
-  /** `words`: an ask's own words for the new section, in place of the design's example. */
-  | { action: "add"; after: string | null; type: string; variant?: string; words?: Resolved[] }
+  /** `words`: an ask's own words for the new section, in place of the design's example. `insteadOf`: the section it takes the place of, with that one's address. */
+  | { action: "add"; after: string | null; type: string; variant?: string; words?: Resolved[]; insteadOf?: string; anchor?: string }
   | { action: "move"; block: string; direction: "up" | "down" }
   | { action: "move"; block: string; to: number }
   /** `copy`: the section as it looks now, read by the draft. */
@@ -403,7 +419,16 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
     const variant = input.variant ?? def.variants[0]?.name;
     if (variant === undefined || !def.variants.some((item) => item.name === variant)) return no("That style isn't one of this section's designs. Pick one from the list.");
     let at = 0;
-    if (input.after !== null) {
+    // The one it takes the place of goes first: the page needs no room for both, and the place is that one's own.
+    const old = input.insteadOf === undefined ? undefined : list[indexOfKey(input.insteadOf)];
+    if (input.insteadOf !== undefined) {
+      if (!old || old.removed === true) return no(NOT_THERE);
+      const keep = mustKeep({ page: ctx.page, type: typeOf(old, ctx), index: list.filter((item) => item.removed !== true).indexOf(old), contactPath: ctx.contactPath, catalogPath: ctx.catalogPath });
+      if (keep !== null) return no(keep, "stays");
+      at = list.indexOf(old);
+      if (isNewEntry(old)) list.splice(at, 1);
+      else list[at++] = { ...old, removed: true };
+    } else if (input.after !== null) {
       const found = indexOfKey(input.after);
       if (found === -1) return no(NOT_THERE);
       at = found + 1;
@@ -422,6 +447,12 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
     // More photos than the design asked for holds, or fewer than it needs: one of its other designs takes them.
     const fits = unheld(def, variant, made.content)[0];
     const entry: NewEntry = { id: newId(), type: def.type, variant: fits === undefined ? variant : (designThatHolds(designsBeside(def, variant, made.content, fits.list), fits.all, fits.shown)?.name ?? variant), content: made.content };
+    if (old) {
+      const published = isNewEntry(old) ? old.insteadOf : keyOf(old);
+      if (published !== undefined) entry.insteadOf = published;
+      if (entryHidden(old, ctx)) entry.hidden = true;
+      if (input.anchor !== undefined && def.fixedAnchor === undefined) entry.anchor = input.anchor;
+    }
     list.splice(at, 0, entry);
     return { ok: true, entries: list, id: `@${entry.id}`, position: before + 1, total: list.filter((item) => item.removed !== true).length, ...(said === undefined ? {} : { said }) };
   }
@@ -432,6 +463,10 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
 
   if (input.action === "restore") {
     if (entry.removed !== true) return no("That section is already on the page.");
+    // What was made of it goes as it comes back.
+    const made = standsFor(list, entry);
+    if (made) list.splice(list.indexOf(made), 1);
+    const at = list.indexOf(entry);
     // A closing section was added in the meantime, or other sections were put after its place.
     const here = list.filter((item) => item.removed !== true);
     const types = here.map((item) => typeOf(item, ctx));
@@ -465,7 +500,9 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
   if (input.action === "remove") {
     const keep = mustKeep({ page: ctx.page, type: typeOf(entry, ctx), index: place, contactPath: ctx.contactPath, catalogPath: ctx.catalogPath });
     if (keep !== null) return no(keep, "stays");
-    list[at] = { ...entry, removed: true };
+    // One that was never published leaves nothing behind, as an item the owner added does: Undo brings it back. A published one keeps its place for Take back.
+    if (isNewEntry(entry)) list.splice(at, 1);
+    else list[at] = { ...entry, removed: true };
     return { ok: true, entries: list };
   }
 

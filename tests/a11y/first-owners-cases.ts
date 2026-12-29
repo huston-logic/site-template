@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, headline, HEADLINE, isTouch, openAsk, openMore, sheet } from "./edit-sheet-support";
+import { activate, axeClean, headline, HEADLINE, isTouch, openAsk, openMore, sheet, askBox, newestTurn, leaveChat, seeChat } from "./edit-sheet-support";
 
 // What three simulated first-time owners and one accessibility review tripped over (build 13, the proof round), as the same cases in the
 // owner's editor (edit-mode-first-owners.spec.ts) and in the demo (try-it-first-owners.spec.ts), on a phone and at 1280 wide.
@@ -42,15 +42,27 @@ export function firstOwnerCases(mode: FirstOwners): void {
   test("the note about an ask goes when the ask is taken back anywhere else, and Done leaves the keyboard on the change", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await mode.asked(page, browserName, touch);
+    if (!touch) {
+      // On a computer the conversation stays beside the page and says it, so there is no note.
+      await expect(button(newestTurn(page), "Undo")).toBeVisible();
+      await leaveChat(page, touch);
+      expect(await page.evaluate(() => document.activeElement !== document.body), "the keyboard is somewhere").toBe(true);
+      await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
+      await expect(count(page, "No changes yet")).toBeVisible();
+      await seeChat(page, touch);
+      await expect(button(newestTurn(page), "Undo")).toHaveCount(0);
+      mode.after(page);
+      return;
+    }
     await expect(note(page)).toContainText("Changed: ");
     await activate(page, button(note(page), "Done"), touch);
     await expect(note(page)).toHaveCount(0);
     await expect(headline(page)).toBeFocused();
-    await activate(page, button(bar(page), /^Undo/), touch);
+    await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
     await expect(count(page, "No changes yet")).toBeVisible();
     await mode.asked(page, browserName, touch);
     await expect(note(page)).toContainText("Changed: ");
-    await activate(page, button(bar(page), /^Undo/), touch);
+    await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
     await expect(count(page, "No changes yet")).toBeVisible();
     await expect(note(page)).toHaveCount(0);
     await expect(page.getByText("There is nothing to undo.")).toHaveCount(0);
@@ -61,13 +73,14 @@ export function firstOwnerCases(mode: FirstOwners): void {
   test("a note that goes on on the next page has the keyboard, and is read out there", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await mode.asked(page, browserName, touch);
-    await expect(note(page)).toContainText("Changed: ");
+    if (touch) await expect(note(page)).toContainText("Changed: ");
+    else await expect(button(newestTurn(page), "Undo")).toBeVisible();
     await page.evaluate((pointer) => {
       const here = { page: "/", pointer, label: "the headline" };
       sessionStorage.setItem("hl-edit-tour", JSON.stringify({ targets: [here, here], i: 0, extra: null, at: "" }));
     }, `/blocks/0/content${HEADLINE.pointer}`);
     await page.reload();
-    await expect(note(page).getByRole("status")).toHaveText("Changed: the headline (1 of 2)");
+    await expect(note(page).getByRole("status")).toHaveText("1 of 2: the headline.");
     await expect(button(note(page), "Next change (2 of 2)")).toBeFocused();
     mode.after(page);
   });
@@ -90,7 +103,7 @@ export function firstOwnerCases(mode: FirstOwners): void {
     const back = page.getByRole("button", { name: /^Take back: “/ });
     await expect(back).toBeFocused();
     await axeClean(page);
-    await activate(page, button(bar(page), /^Undo/), touch);
+    await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
     await expect(count(page, "No changes yet")).toBeVisible();
     await expect(words).toBeVisible();
     await expect(back).toHaveCount(0);
@@ -137,15 +150,15 @@ export function firstOwnerCases(mode: FirstOwners): void {
     await expect(count(page, "No changes yet")).toBeVisible();
     const words = part(page, "offer").first().locator('[data-hl-f="/action/label"]');
     const says = (await words.innerText()).replace(/\s*[→↘↓]$/, "");
-    let ask = await openAsk(page, part(page, "faq").locator('[data-hl-f="/heading"]'), touch);
-    await ask.getByLabel("Ask for a change").fill(`Take away the ${says} button`);
+    await openAsk(page, part(page, "faq").locator('[data-hl-f="/heading"]'), touch);
+    await askBox(page).fill(`Take away the ${says} button`);
     await page.keyboard.press("Enter");
     await expect(count(page, "1 change")).toBeVisible();
     await expect(words).toBeHidden();
-    await activate(page, button(bar(page), /^Undo/), touch);
+    await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
     await expect(words).toBeVisible();
-    ask = await openAsk(page, words, touch);
-    await ask.getByLabel("Ask for a change").fill("remove this");
+    await openAsk(page, words, touch);
+    await askBox(page).fill("remove this");
     await page.keyboard.press("Enter");
     await expect(count(page, "1 change")).toBeVisible();
     await expect(words).toBeHidden();
@@ -160,7 +173,7 @@ export function firstOwnerCases(mode: FirstOwners): void {
     const heading = part(page, "prose").first().locator('[data-hl-f="/heading"]');
     await heading.tap();
     const card = page.getByRole("dialog");
-    const box = card.getByRole("textbox");
+    const box = card.getByRole("textbox").first();
     const line = card.locator(".pickline");
     await button(card, "Format").tap();
     await expect(line).toHaveText("Tap a word. For more than one, tap the first, then the last.");
@@ -214,7 +227,7 @@ export function firstOwnerCases(mode: FirstOwners): void {
     const words = part(page, "prose").first().locator('[data-hl-f="/paragraphs/0/text"]');
     await words.tap();
     const card = page.getByRole("dialog");
-    const box = card.getByRole("textbox");
+    const box = card.getByRole("textbox").first();
     await button(card, "Format").tap();
     await button(card, "Link").tap();
     await expect(card.locator(".pickline")).toHaveText("Tap a word. For more than one, tap the first, then the last.");
@@ -320,7 +333,7 @@ export function firstOwnerCases(mode: FirstOwners): void {
     await activate(page, button(sheet(page, "What do you want to do?"), "Send to a person"), touch);
     const view = sheet(page, "Send to a person");
     await activate(page, button(view, "Send to a person"), touch);
-    const box = view.getByRole("textbox");
+    const box = view.getByRole("textbox").first();
     await expect(box).toBeFocused();
     await expect(box).toHaveAttribute("aria-invalid", "true");
     await expect(box).toHaveAccessibleDescription(/Type what you need, in up to 1000 characters\.$/);

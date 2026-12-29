@@ -1,0 +1,39 @@
+[
+  {
+    "name": "add_item",
+    "input": {
+      "list": "l4",
+      "words": [
+        {
+          "name": "image",
+          "text": "The front of the shop",
+          "target": "up000002"
+        }
+      ]
+    }
+  },
+  {
+    "name": "add_section",
+    "input": {
+      "design": "gallery/three-column",
+      "after": 6,
+      "words": [
+        {
+          "name": "heading",
+          "text": "More from the shop",
+          "target": ""
+        },
+        {
+          "name": "photos/1/image",
+          "text": "The shop's counter",
+          "target": "up000003"
+        },
+        {
+          "name": "photos/2/image",
+          "text": "The bread shelf",
+          "target": "up000004"
+        }
+      ]
+    }
+  }
+]

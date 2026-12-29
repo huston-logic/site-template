@@ -201,8 +201,6 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   return { ok: true, slug, item: { status, title: kept.title, url: kept.url, date: today } };
 }
 
-/** A review is somebody's own words about the shop: there is no second one of it. */
-export const NO_REVIEW_COPY = "A review is somebody's own words, so it isn't duplicated. Add another review with its own words instead.";
 const copied = (text: unknown, max: number, mark: string): string => { const said = typed(text); return `${said.length + mark.length > max ? said.slice(0, max - mark.length).trimEnd() : said}${mark}`; };
 const MOST_COPIES = 200;
 /**

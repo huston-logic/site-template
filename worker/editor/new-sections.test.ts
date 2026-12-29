@@ -50,7 +50,7 @@ test("Undo puts a taken out item of a new section back, with the words typed bef
   ok(await save(t, `/blocks/${key}/content/heading`, "Asked often"));
   const before = await stateOf(t);
   ok(await layout(t, { action: "remove-item", block: key, list: "/items", index: 0 }));
-  assert.match(String((await stateOf(t)).history?.undo), /^took out question 1 on /);
+  assert.match(String((await stateOf(t)).history?.undo), /^took out the question “A question a visitor might ask\?” on /);
   ok(await t.editor.editHistory(OWNER, "undo"));
   const after = await stateOf(t);
   assert.deepEqual([after.lists, after.draft.edits, after.page], [before.lists, before.draft.edits, before.page]);
@@ -117,14 +117,34 @@ test("the lists of a new page's sections change before the page is published", a
   assert.deepEqual((page.blocks[1].content.items as unknown[]).at(-1), question(7));
 });
 
-test("a taken out section is taken back with its hidden items and its design as they were", async () => {
+test("a section that was never published leaves nothing behind when it is taken out, by a tap or an ask, and Undo brings it back as it was", async () => {
+  for (const by of ["tap", "ask"]) {
+    const t = makeTestEditor();
+    const clean = (await stateOf(t)).layout?.entries.length;
+    const key = await add(t, "faq");
+    ok(await save(t, `/blocks/${key}/content/heading`, "What people ask"));
+    ok(await save(t, `/blocks/${key}/hidden`, true));
+    if (by === "tap") ok(await layout(t, { action: "remove", block: key }));
+    else assert.equal((await runCalls(t, (map) => [["section", { section: map.pages.get("/")?.sections.find((section) => section.key === key)?.number ?? 0, do: "remove" }]])).run.count, 1);
+    const gone = await stateOf(t);
+    assert.equal(gone.layout?.entries.length, clean, "no place is kept for it, so no box says it was removed");
+    assert.deepEqual([gone.draft.count, gone.draft.edits.length], [0, 0]);
+    assert.equal((await layout(t, { action: "restore", block: key })).isError, true);
+    assert.match(gone.history.undo ?? "", by === "tap" ? /^removed this part of the page: “What people ask” from Home$/ : /./);
+    t.kv.resetRequest();
+    ok(await t.editor.editHistory(OWNER, "undo"));
+    const back = (await stateOf(t)).layout?.entries.find((item) => item.key === key);
+    assert.deepEqual([back?.heading, back?.hidden, back?.removed], ["What people ask", true, false]);
+  }
+});
+
+test("a published section that is taken out keeps its place, with Take back", async () => {
   const t = makeTestEditor();
-  const key = await add(t, "faq");
-  ok(await save(t, `/blocks/${key}/hidden`, true));
-  ok(await layout(t, { action: "remove", block: key }));
-  assert.equal((await layout(t, { action: "add-item", block: key, list: "/items", content: question(1) })).isError, true);
-  ok(await layout(t, { action: "restore", block: key }));
-  assert.equal((await stateOf(t)).layout?.entries.find((item) => item.key === key)?.hidden, true);
+  ok(await layout(t, { action: "remove", block: "1" }));
+  const entry = (await stateOf(t)).layout?.entries.find((item) => item.key === "1");
+  assert.deepEqual([entry?.removed, entry?.replaced], [true, undefined]);
+  ok(await layout(t, { action: "restore", block: "1" }));
+  assert.equal((await stateOf(t)).draft.count, 0);
 });
 
 test("an ask changes a new section's list and names its items as they were when it was asked", async () => {

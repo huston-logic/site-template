@@ -82,7 +82,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   /* The heading of a part of the page, for the names of the controls drawn in it: two lists of one kind are told apart by it. */
   function partOf(wrap, key) {
-    return sectionName(wrap, key).replace(/^\u201c|\u201d$/g, "");
+    return sectionName(wrap, key).replace(/^\u201c([^\u201c\u201d]*)\u201d$/, "$1");
   }
   /* What the Add under a list is called. */
   function addLabel(list) { return "Add " + withA(itemOne(list)); }
@@ -618,7 +618,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (list.row) announce("Moved this button " + (dir === "up" ? "first" : "second") + ", not published.");
       else announce("Moved this " + itemOne(list) + " " + dir + (thing ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
       if (after && sh.open) { after(ref); return; }
-      var stays = sh.open && (sh.view === "more" || (sh.view === "main" && sh.ctx.kind === "item"));
+      /* Said in the ask box, the sheet closes and the page shows where the item went. */
+      var stays = !line.mute && sh.open && (sh.view === "more" || (sh.view === "main" && sh.ctx.kind === "item"));
       if (stays) {
         if (thing) thing.el.scrollIntoView({ block: "center", behavior: "auto" });
         /* The sheet stays, so an item can go up twice. */
@@ -1119,7 +1120,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
 
   function addItem(list) {
     closeSheet({ noFocus: true, quiet: true });
-    if (session || pend || lay.busy || lay.frozen) return;
+    if (session || pend || lay.frozen) return;
+    if (lay.busy) { inTurn(function () { if (!lay.busy) addItem(freshList(list) || list); }); return; }
     if (showBefore) toggleBefore();
     var wrap = wrapOf(String(list.block));
     var found = wrap ? itemEls(wrap, list.pointer) : null;
@@ -1498,7 +1500,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   var CONSENT_OFF = "Tick the box to say these are a real customer's words.";
   /* From the page: the form is the sheet's first screen. item is one added in this draft, to change it again. */
   function openDocForm(c, item, sectionKey) {
-    if (session || lay.busy) return;
+    if (session) return;
+    if (lay.busy) { inTurn(function () { if (!lay.busy) openDocForm(c, item, sectionKey); }); return; }
     var opener = null;
     fur.hosts.forEach(function (h) { if (h.key === (item ? "new:" + item.key : sectionKey + c.kind)) opener = h.btn; });
     openSheet({ node: opener || ui.more, mark: opener ? opener.getRootNode().host : null, kind: "docform", col: c, fresh: item, slot: null, heading: "This " + c.word, note: "", sectionKey: sectionKey, sectionName: "", href: "", outDoc: null, alts: null });
@@ -1510,7 +1513,15 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var host = el("div", "");
     var inputs = {};
     var helps = {};
+    /* Two times stand side by side, so the form leaves room above it for the part of the page it adds to. */
+    var beside = null;
     c.fields.forEach(function (f) {
+      var into = host;
+      if (f.kind === "time") {
+        if (!beside) { beside = el("div", "pair"); host.appendChild(beside); }
+        into = el("div", "");
+        beside.appendChild(into);
+      } else beside = null;
       var id = "hl-doc-" + f.name;
       var long = f.kind === "text" && f.max >= 300;
       var inp = el(long ? "textarea" : "input", "");
@@ -1522,15 +1533,15 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (item) inp.value = item.values[f.name] || "";
       var lab = el("label", "fld", f.label);
       lab.setAttribute("for", id);
-      host.appendChild(lab);
+      into.appendChild(lab);
       if (f.help) {
         var h = el("p", "help", f.help);
         h.id = id + "-h";
-        host.appendChild(h);
+        into.appendChild(h);
         helps[f.name] = h.id;
         inp.setAttribute("aria-describedby", h.id);
       }
-      host.appendChild(inp);
+      into.appendChild(inp);
       inputs[f.name] = inp;
     });
     var tick = null;

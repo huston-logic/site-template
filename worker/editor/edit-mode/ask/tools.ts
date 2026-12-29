@@ -170,7 +170,7 @@ export function askTools(offer: Offer, plan = false): unknown[] {
         })]
       : []),
     ...(offer.style
-      ? [tool("set_style", "Change the look of the whole site: one of its looks, a color or a font. The main color is the color of the buttons.", {
+      ? [tool("set_style", "Change the look of the whole site: one of its looks, a color or a font. <site> says what each color is seen on. A look changes the colors and the fonts together.", {
           what: one(STYLES, "What to change."),
           value: text("look: an id from <site>. A color: #rrggbb, dark enough to read white words on. A font: an id from <site>."),
         })]
@@ -185,11 +185,15 @@ export function askTools(offer: Offer, plan = false): unknown[] {
           ...PHOTO(offer.files, "a photo in its top section, where <section_choices> shows one there. Else add_section puts it under the top"),
         })]
       : []),
-    ...(plan ? [] : [tool("take_back", "Take back the change your last answer made, when the owner says it was wrong or not what they meant (\"no, the other one\", \"put it back\"). Then call the tools for what they want instead, if they said. Not when the owner only wants more on top of it.", {})]),
+    ...(plan ? [] : [tool("take_back", "Take back the newest change, when the owner says it was wrong or not what they meant (\"no, the other one\", \"put it back\") or wants the last thing undone (\"undo that\"). Then call the tools for what they want instead, if they said. Not when the owner only wants more on top of it.", {})]),
     tool(LEAVE_TOOL, "Say one part of the ask that no other tool can do. Do every other part.", {
-      what: text("The part, as one plain sentence that says what it needs."),
+      what: text("The part, as one plain sentence that says what it needs, never what you or your tools cannot do."),
+      name: text("What it is, by its name alone, in the owner's own words: \"online ordering\". Never why."),
       kind: one(["build", "person"], "build: something new has to be built for the site. person: it needs a person, an account, a payment or an outside service."),
-      ...(plan ? {} : { page: text("The path of the page it is on, when it can be done but on another page than this one. Otherwise \"\".") }),
+      ...(plan ? {} : {
+        page: text("The path of the page it is on, when it can be done but on another page than this one. Otherwise \"\"."),
+        instead: text("The closest thing you can do now, as one plain line that starts with \"I can\": \"I can add a part that says how to order, with a button to call you.\" The owner gets a button for it. \"\" when nothing comes close."),
+      }),
     }),
     ...(plan ? [] : [tool(QUESTION_TOOL, "Ask the owner one short question when a fact you need is missing. It stands alone: nothing changes until they answer.", {
       question: text("One short question in plain words."),
@@ -302,7 +306,7 @@ const MAY_LEAVE_OUT: Record<StepTool | typeof LEAVE_TOOL | typeof QUESTION_TOOL 
   set_style: () => ({}),
   new_page: () => ({ title: "", description: "", menu: false, ...NEW_WORDS, ...NO_PHOTO }),
   take_back: () => ({}),
-  [LEAVE_TOOL]: () => ({ kind: "person", page: "" }),
+  [LEAVE_TOOL]: () => ({ name: "", kind: "person", page: "", instead: "" }),
   [QUESTION_TOOL]: () => ({ choices: [] }),
   [SIZE_TOOL]: () => ({ needs: "", pages: [], photos: [], huston_part: "" }),
 };

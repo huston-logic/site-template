@@ -59,7 +59,7 @@ facts, and (4) every written field is within its limit and uses only the marks i
 | 37 | the page (with `/blog` out of the menu) | put the blog in the menu and call it News | `/blog` is in the menu as "News" |
 | 38 | the page | change what shows up on Google for this page to: Example Bakery, fresh bread in Sample City | The page's title for search is those words |
 | 39 | the page | switch to the look called (the name of an approved look in the rig) | That look is chosen |
-| 40 | the page | make the buttons dark blue | The brand color is a dark blue that passes the contrast check |
+| 40 | the page | make the buttons dark blue | Where no color of the site reaches the buttons (the template), nothing changes yet: a question says so and offers the main color for what it does change |
 | 41 | the page | add a countdown clock to the holiday | Nothing changes; one part is left, of the kind that needs building, in one plain sentence |
 | 42 | the page | connect my Square account so people can pay | Nothing changes; one part is left for a person (or sized as needing Huston Logic) |
 | 43 | the headline | make this punchier and also add online ordering | The headline changes; "online ordering" is left, in one plain sentence |

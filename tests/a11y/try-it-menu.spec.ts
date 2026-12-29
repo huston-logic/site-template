@@ -27,9 +27,9 @@ test("on the sample page the one menu link is the page itself: it is renamed, an
   const link = page.locator("footer nav a").first();
   await link.scrollIntoViewIfNeeded();
   await activate(page, link, touch);
-  await expect(menuSheet(page, "Home").locator(".sbody button")).toHaveText(["Change its name in the menu", "Ask", "More"]);
+  await expect(menuSheet(page, "Home").locator(".sbody button")).toHaveText(["Change its name in the menu", "More"]);
   await activate(page, menuSheet(page, "Home").getByRole("button", { name: "Change its name in the menu" }), touch);
-  await sheet(page, "Name in the menu").getByRole("textbox").fill("Our bakery");
+  await sheet(page, "Name in the menu").getByRole("textbox").first().fill("Our bakery");
   await activate(page, sheet(page, "Name in the menu").getByRole("button", { name: "Save", exact: true }), touch);
   await expect(link).toHaveText("Our bakery");
 });

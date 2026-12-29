@@ -31,8 +31,8 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     line.parentNode.insertBefore(next, line.nextSibling);
     line.hlNext = next;
   }
-  /* done: what the next saved line starts with; up: where Back goes from a screen of this layer that was opened from another one; undo: the button beside what a sentence did; busy: the button whose save is on its way; hold: what the open screen has typed and not saved. */
-  var hr = { done: "", up: null, undo: null, busy: null, after: null, hold: null };
+  /* done: what the next saved line starts with; up: where Back goes from a screen of this layer that was opened from another one; busy: the button whose save is on its way; hold: what the open screen has typed and not saved. */
+  var hr = { done: "", up: null, busy: null, after: null, hold: null };
 
   function hrToday() {
     return st && st.today ? st.today : new Date().toISOString().slice(0, 10);
@@ -58,6 +58,51 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   /* Whether the site rebuilds itself the night a thing ends. */
   function comesDownAlone() { return !!(st && st.timed && st.timed.auto); }
+  /*
+   * An announcement the page was not built with stands where the site will show it: above the site's own header, in the site's two colors for
+   * it, marked as not published. A page that was built with one draws the draft's words in that.
+   */
+  function hrStrip() {
+    var now = dead || showBefore || !st || document.querySelector('[data-hl-doc="' + NOTICE + '"]') ? { text: "" } : hrShowing();
+    var going = !edits[NOTICE + "/text"] && !!pubs[NOTICE + "/text"];
+    var key = now.text === "" ? "" : (going ? "going " : "") + now.text;
+    if (hr.strip && hr.strip.key === key && hr.strip.host.isConnected) return;
+    var held = !!hr.strip && !!hr.strip.host.shadowRoot && !!hr.strip.host.shadowRoot.activeElement;
+    if (hr.strip) hr.strip.host.remove();
+    hr.strip = null;
+    if (key === "") { if (held) toBar(); return; }
+    var h = barHost("notice");
+    var box = el("div", "hrnotice");
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", "Announcement, " + (going ? "being published" : "not published"));
+    var words1 = el("p", "");
+    renderText(words1, now.text);
+    box.appendChild(words1);
+    box.appendChild(el("span", "tag", going ? "Being published" : "New, not published"));
+    var change = button("Change", "", function () { openHoursJob("announcement"); });
+    change.setAttribute("aria-label", "Change the announcement");
+    if (!going) box.appendChild(change);
+    h.root.appendChild(box);
+    var header = document.querySelector("body header");
+    if (header && !header.closest("main")) header.parentNode.insertBefore(h.host, header); else document.body.insertBefore(h.host, document.body.firstChild);
+    hr.strip = { host: h.host, key: key };
+    if (held && !going) change.focus({ preventScroll: true });
+  }
+  var hrUpdate = update;
+  update = function () {
+    hrUpdate();
+    hrStrip();
+  };
+  var hrPaintAll = paintAll;
+  paintAll = function () {
+    hrPaintAll();
+    hrStrip();
+  };
+  var hrFound = foundNode;
+  foundNode = function (target) {
+    var n = hrFound(target);
+    return !isShowable(n) && hr.strip && String(target || "").indexOf(NOTICE) === 0 ? hr.strip.host : n;
+  };
   function hrComesDown(day) {
     var words1 = HLClosure.shortDate(day, hrToday());
     return HLWords.comesDownLine(words1, comesDownAlone());
@@ -133,6 +178,12 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   var hrCss = css;
   css = function () {
     return hrCss() + "\n" + [
+      ".hrnotice{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:8px 16px;background:var(--hl-ink," + C.ink + ");color:var(--hl-silver," + C.white + ");font-family:inherit;font-size:.9375rem;text-align:center}",
+      ".hrnotice p{margin:0}",
+      ".hrnotice a{color:inherit}",
+      ".hrnotice .tag{color:inherit;border:1px dashed currentColor;border-radius:999px;padding:0 10px;font-size:.8125rem}",
+      ".hrnotice button{min-height:44px;background:transparent;border:0;color:inherit;text-decoration:underline;text-underline-offset:4px}",
+      ".hrnotice button:focus-visible{outline:3px solid currentColor;outline-offset:-4px}",
       ".wk{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;border-top:1px solid " + C.line + ";padding:4px 0}",
       ".wk .dn{flex:1 1 auto;font-weight:600}",
       ".wk .shut{color:" + C.muted + "}",
@@ -416,6 +467,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     hr.hold = { screen: sh.body.firstChild, dirty: dirty, leave: leave, leaving: false, stuck: null, said: "", lost: false, last: false, out: null };
   }
   sheetHeld = hrUnsaved;
+  sheetLeave = hrLeave;
   backToMain = function () { hrLeave(hrGoBack); };
   var hrClose = closeSheet;
   closeSheet = function (opts) {
@@ -1051,31 +1103,29 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   var hrLineSay = lineSay;
   lineSay = function (text, good) {
     /* The two dates go when the line has its answer, whatever it is, so focus moves off them first. */
-    if (hr.which && hr.which.contains(ui.root.activeElement)) (useCard() ? line.send : line.box).focus({ preventScroll: true });
+    if (hr.which && hr.which.contains(ui.root.activeElement)) (line.send.hidden ? line.see : line.send).focus({ preventScroll: true });
     hrLineSay(text, good);
-    if (hr.undo) hr.undo.remove();
-    hr.undo = null;
     if (hr.which) hr.which.remove();
     hr.which = null;
   };
-  /* What stands right under the line's answer. The line grew: the sheet does too, so what is under it stays in reach. */
-  function hrUnderLine(node) {
-    line.status.parentNode.insertBefore(node, line.status.nextSibling);
-    sh.dlg.classList.add("tall");
-    grabState();
-  }
   /* "next Friday" is meant two ways: which one is asked here, free, with the two dates to tap. */
   function hrWhich(found) {
-    lineSay(found.which, true);
+    /* What was typed is on its way, so it leaves the box, and the question says what it is about. */
+    hr.asked = line.box.value.trim();
+    lineClear();
+    if (tour) tourEnd();
+    chatLine(null);
+    lineSay("\u201c" + hr.asked + "\u201d: " + found.which, true);
     var group = hr.which = el("div", "choices");
     group.setAttribute("role", "group");
     group.setAttribute("aria-labelledby", line.status.id);
     found.choices.forEach(function (choice) {
-      var chip = button(choice.words, "chip", function () { hrLineClose(choice.entry); });
+      var chip = button(choice.words, "chip", function () { hrLineClose(choice.entry, hr.asked); });
       chip.setAttribute("data-act", "closure-" + choice.entry.from);
       group.appendChild(chip);
     });
-    hrUnderLine(group);
+    line.status.parentNode.insertBefore(group, line.status.nextSibling);
+    fitBody();
     group.firstChild.focus({ preventScroll: true });
     return true;
   }
@@ -1085,32 +1135,24 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     if (cmd.found.ask) return freeWhy(cmd.found.ask);
     return cmd.found.which ? hrWhich(cmd.found) : hrLineClose(cmd.found.entry);
   };
-  function hrLineClose(entry) {
+  function hrLineClose(entry, asked) {
     if (lay.busy || ui.stepping) return freeWhy(BUSY_WORDS);
     lineBusy(true);
     var was = hrShowing();
+    var back = function () { if (asked && line.box.value === "") linePut(asked, []); };
     api("POST", "/owner/edit/closure", { entry: entry }).then(function (res) {
-      if (!res.ok) { lineBusy(false); lineSay(whyNot(res, "That wasn't changed")); return null; }
+      if (!res.ok) { lineBusy(false); back(); lineSay(whyNot(res, "That wasn't changed")); return null; }
       return refresh().then(function () {
         lineBusy(false);
-        if (!sh.open) return;
-        var picked = !!hr.which;
-        lineClear();
-        if (Array.isArray(res.changed) && res.changed.length === 0) { lineSay("Your site already says that, so nothing changed."); return; }
-        lineSay("Done: " + res.closure + "." + freeNote() + (res.showsHours === false ? " " + NO_HOURS_SHOWN : "") + (res.announced ? (" " + HLSteps.replacedLine(was, res.text, hrToday())).trimEnd() : ""), true);
-        hr.undo = button("Undo", "", function () {
-          stepHistory("undo").then(function (r) {
-            if (!sh.open) return;
-            /* The button goes with what it undid, so focus moves first. */
-            if (hr.undo && ui.root.activeElement === hr.undo) (useCard() ? line.send : line.box).focus({ preventScroll: true });
-            lineSay(r.ok ? r.text : r.message, r.ok);
-          });
-        });
-        hr.undo.setAttribute("data-act", "line-undo");
-        hrUnderLine(hr.undo);
-        if (!useCard()) line.box.focus({ preventScroll: true });
-        else if (picked) hr.undo.focus({ preventScroll: true });
+        if (Array.isArray(res.changed) && res.changed.length === 0) { lineClear(); lineSay("Your site already says that, so nothing changed."); return; }
+        lineSay("");
+        /* The line over the page is the first of these; why, and what the announcement replaced, stay in the chat. */
+        freeDone(["Done: " + res.closure + "." + (res.announced ? " The announcement says so" + (res.showsHours === false ? "." : " too.") : ""),
+          res.showsHours !== false ? "" : res.announced ? "Your site doesn't show opening hours, so that is where visitors read it." : NO_HOURS_SHOWN,
+          res.announced ? HLSteps.replacedLine(was, res.text, hrToday()) : ""].filter(Boolean).join("\n"), false, asked);
+        var shows = res.announced ? foundNode(NOTICE + "/text") : null;
+        if (shows) { shows.scrollIntoView({ block: "center", behavior: "instant" }); pop(shows); }
       });
-    }).catch(function (e) { lineBusy(false); if (isSignin(e)) { closeSheet({}); signedOut(); } else lineSay(lostWords(e)); });
+    }).catch(function (e) { lineBusy(false); back(); if (isSignin(e)) { closeSheet({}); signedOut(); } else lineSay(lostWords(e)); });
     return true;
   }`;

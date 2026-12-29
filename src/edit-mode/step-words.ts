@@ -21,6 +21,13 @@ export function changedLine(labels: string[], where: string): string {
   return `Changed: ${what}${where === "" ? "" : ` on ${where}`}, not yet published.`;
 }
 
+/** One change, said as it is now that it is made: "Changed: “Our tea” is hidden now, not yet published." A line of two sentences keeps them apart from the last part. */
+export function changedTo(line: string): string {
+  const said = line.trim();
+  const two = /[.!?] /.test(said.replace(/\u201c[^\u201d]*\u201d/g, "")) || /[.!?]$/.test(said);
+  return `Changed: ${said}${two ? `${/[.!?]$/.test(said) ? "" : "."} Not` : ", not"} yet published.`;
+}
+
 /** Said when a new announcement took the place of one that was showing: "It replaces “Now taking holiday orders”." Empty when none was, or when the words are the same. */
 export function replacedLine(was: { text: string; endsOn?: string | null }, now: string | null, today: string): string {
   const old = was.text.trim();
@@ -31,13 +38,25 @@ export function replacedLine(was: { text: string; endsOn?: string | null }, now:
 /** One part of an ask that was not made, in the Worker's plain sentence. With no kind, the owner does that part here themselves. */
 export interface LeftPart {
   what: string;
+  /** What it is, in the owner's own words where the answer has them ("online ordering"). */
+  name?: string;
   kind?: "build" | "person";
+}
+
+/** A part by its name alone, never why it was not made: "Online ordering needs a person." and "A new page: “Cakes” (it is too long)." without one of its own are cut before the reason. */
+export function leftName(part: LeftPart): string {
+  const own = (part.name ?? "").trim();
+  if (own !== "") return own;
+  const what = part.what.trim().replace(/ \([^()]*\)[.!?…]*$/, "").replace(/[.!…]+$/, "");
+  const quoted = what.replace(/\u201c[^\u201d]*\u201d/g, (words) => "x".repeat(words.length));
+  const reason = /(?:,? (?:needs?|is|are|has to|have to|takes?|did not fit|does not|do not|cannot|can't|could not)\b|: \d)/.exec(quoted);
+  return reason !== null && reason.index > 0 ? what.slice(0, reason.index) : what;
 }
 
 /**
  * The screen for the parts that were not made, and the one place that decides its buttons. A part with no kind is a plain line
  * (`notes`): no heading of its own and no button. Parts that no step could do are counted under "I couldn't do", with
- * **Send to a person** (`person`, with those parts' `words`) and, only where one needs building and the site has builds on,
+ * **Send to a person** (`person`, with those parts' names as its `words`) and, only where one needs building and the site has builds on,
  * the offer to build it before that.
  */
 export function leftView(left: LeftPart[], buildsOn: boolean): { head: string; parts: string[]; notes: string[]; person: boolean; build: boolean; words: string } {
@@ -49,8 +68,16 @@ export function leftView(left: LeftPart[], buildsOn: boolean): { head: string; p
     notes: lines(left.filter((part) => part.kind === undefined)),
     person: parts.length > 0,
     build: buildsOn && left.some((part) => part.kind === "build"),
-    words: parts.join(" "),
+    words: left.filter((part) => part.kind !== undefined && part.what.trim() !== "").map(leftName).join(". "),
   };
+}
+
+/** The same line several times is one line with its count: "A new photo in “From the oven” on Home (6 times)". */
+export function sameAsOne(lines: string[]): string[] {
+  return [...new Set(lines)].map((line) => {
+    const times = lines.filter((other) => other === line).length;
+    return times === 1 ? line : `${line} (${times} times)`;
+  });
 }
 
 /** "17:00" as a chip says it: "5:00 pm". Anything else is shown as it came. */

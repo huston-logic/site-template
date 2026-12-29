@@ -274,6 +274,25 @@ test("a slow-down in the middle of the batch waits and goes on, and is never a l
   await expect(page.getByText(/sign-in has/)).toHaveCount(0);
 });
 
+test("a photo whose upload was stopped twice keeps its number when it is chosen again, so it is never kept twice", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await start(page, browserName);
+  const numbers: string[] = [];
+  // Both tries arrive, and both answers are lost on the way back.
+  await page.route("**/owner/uploads", async (route) => {
+    numbers.push(String(await route.request().headerValue("x-hl-request")));
+    if (numbers.length <= 2) await route.abort();
+    else await route.fallback();
+  });
+  const [one] = files(1);
+  await choose(page, touch, [one!]);
+  await expect(page.getByText("Couldn't reach the site. Check your connection and try again.").filter({ visible: true }).first()).toBeVisible();
+  if (await page.locator("dialog[open]").count()) await page.keyboard.press("Escape");
+  await choose(page, touch, [one!]);
+  await expect(boxes(page)).toHaveCount(1);
+  expect(new Set(numbers).size).toBe(1);
+});
+
 test("a file the browser cannot read goes as it is, kept at its middle, with no word about its size", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const layouts = posts(page, "/owner/edit/layout");

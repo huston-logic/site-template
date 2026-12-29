@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 async function linkWords(page: Page, touch: boolean, title: string, write: boolean): Promise<Locator> {
   await paragraph(page).scrollIntoViewIfNeeded();
   await press(paragraph(page), touch);
-  const box = touch ? page.getByRole("dialog").getByRole("textbox") : page.locator("[data-hl-editing][contenteditable]");
+  const box = touch ? page.getByRole("dialog").getByRole("textbox").first() : page.locator("[data-hl-editing][contenteditable]");
   await expect(box).toBeFocused();
   if (write) {
     await box.press("ControlOrMeta+a");
@@ -58,7 +58,7 @@ async function walk(page: Page, touch: boolean, here: { name: string; path: stri
   await activate(page, pages.getByRole("button", { name: here.name, exact: true }), touch);
   const parts = sheet(page, `A spot on ${here.name}`);
   await axeClean(page);
-  await activate(page, parts.getByRole("button").filter({ hasNotText: /^(Back|Close)$/ }).last(), touch);
+  await activate(page, parts.locator(".sbody").getByRole("button").last(), touch);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect.poll(stored).toMatch(new RegExp(`^Read our \\[price list\\]\\(${here.path}#[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\) before you call\\.$`));
   await expect(paragraph(page).locator("a")).toHaveAttribute("href", new RegExp(`^${here.path}#[a-z]`));
@@ -109,7 +109,7 @@ for (const demo of [false, true]) {
     const faq = page.locator('[data-block="faq"]');
     await activate(page, page.getByRole("button", { name: /^Add a question to / }), touch);
     const card = page.locator("dialog.card[open]");
-    const box = card.getByRole("textbox");
+    const box = card.getByRole("textbox").first();
     const format = card.getByRole("group", { name: "Format" });
     const open = async (): Promise<void> => press(card.getByRole("button", { name: "Format", exact: true }), touch);
     const choose = async (name: string): Promise<void> => press(format.getByRole("button", { name, exact: true }), touch);

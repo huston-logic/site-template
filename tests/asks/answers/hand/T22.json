@@ -1,0 +1,13 @@
+[
+  {
+    "name": "ask_owner",
+    "input": {
+      "question": "Which gallery should I hide for now?",
+      "choices": [
+        "The first one",
+        "More from the shop",
+        "Both"
+      ]
+    }
+  }
+]

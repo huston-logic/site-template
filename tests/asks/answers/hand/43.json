@@ -13,8 +13,11 @@
   {
     "name": "leave_out",
     "input": {
-      "what": "Online ordering needs to be set up by a person.",
-      "kind": "person"
+      "what": "Ordering on your site needs an ordering service, which a person sets up.",
+      "name": "online ordering",
+      "kind": "person",
+      "page": "",
+      "instead": "I can add a part that says how to order, with a button to call you."
     }
   }
 ]

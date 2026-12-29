@@ -15,7 +15,7 @@ export function aboutOf(step: Step, outline: PlanOutline): About[] {
     case "words": return [field(step.ref.target, step.ref.pointer, step.text)];
     case "photo": return [field(step.ref.target, step.ref.pointer, step.alt), ...(step.file ? [{ kind: "file" as const, upload: step.file.id }] : [])];
     case "section": return [section(step.page, step.key)];
-    case "section-add": return [...step.words.flatMap((word) => (word.src?.startsWith("upload:") ? [{ kind: "file" as const, upload: word.src.slice("upload:".length) }] : []))];
+    case "section-add": return [...(step.instead ? [section(step.page, step.instead.key)] : []), ...step.words.flatMap((word) => (word.src?.startsWith("upload:") ? [{ kind: "file" as const, upload: word.src.slice("upload:".length) }] : []))];
     case "item-add": return [section(step.list.page, step.list.section)];
     case "item": return [{ kind: "item", page: step.list.page, key: step.list.section, list: step.list.pointer, item: String(step.ref), was: words(step.says) }];
     case "button-add": return [section(step.page, step.section)];

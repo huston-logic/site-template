@@ -22,7 +22,7 @@ export const needsOf = (list: ListView): Need[] =>
   list.fields.filter((field) => isNeeded(list, field)).map((field) => ({ name: field.name, label: field.box ?? field.word, kind: kindOf(field), ...(field.max === undefined ? {} : { max: field.max }), ...(field.format ? { marks: field.format } : {}) }));
 
 /** A section's design and the others it may have, where there is a choice. */
-export const designsOf = (ref: Pick<SectionRef, "design" | "designs">): { design?: string; designs?: string[] } => (ref.designs.length > 1 ? { design: ref.design, designs: ref.designs } : {});
+export const designsOf = (ref: Pick<SectionRef, "design" | "designs" | "looks">): { design?: string; designs?: Record<string, string> } => (ref.designs.length > 1 ? { design: ref.design, designs: ref.looks ?? {} } : {});
 
 /** The sections this site can add, one entry per kind with its designs and the lines it takes. */
 export function sectionChoices(choices: readonly SectionChoice[]): { designs: string[]; is: string; takes: Take[] }[] {

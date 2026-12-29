@@ -5,7 +5,11 @@ import { test } from "node:test";
 import type { AskAnswer } from "./edit-mode/ask/contract.ts";
 import { ASK_LIMITS } from "./edit-mode/ask/contract.ts";
 import { accessToken, callOf, makeOwnerRig, noteHeld, pageOf, RIG_SITE, toolsReply, userMessageOf, withHeld, type OwnerRig } from "./edit-mode-rig.ts";
-import { seedFiles } from "./test-support.ts";
+import type { AskMap } from "./edit-mode/ask/context.ts";
+import type { EditStateData } from "./edit-mode/drafts.ts";
+import { colorUses } from "../../src/brand/color-uses.ts";
+import { idOf, OWNER, runCalls } from "./steps-test-support.ts";
+import { makeTestEditor, seedFiles, seedSite } from "./test-support.ts";
 import { JPEG } from "./uploads-test-support.ts";
 
 const home = JSON.stringify({
@@ -180,7 +184,7 @@ test("a part that cannot be done never stops the others: they land, and it is na
   r.queue.push((body) => toolsReply([callOf.words([fieldId(body, "Things done"), "Done well"]), callOf.left("Online ordering needs to be set up by a person.")]));
   const answer = await ask(r, "make this punchier and add online ordering", { block: 0 });
   assert.equal(answer.body.outcome, "partial", JSON.stringify(answer.body));
-  assert.equal(answer.body.message, "Changed: headline on Home, not yet published.");
+  assert.equal(answer.body.message, "Changed: Headline on Home is now “Done well”, not yet published.");
   assert.deepEqual(answer.body.left, [{ what: "Online ordering needs to be set up by a person.", kind: "person" }]);
   assert.equal((await state(r)).draft.count, 1);
   const sent = await send<{ ok: boolean }>(r, "ask/send", {});
@@ -284,7 +288,7 @@ test("a button is moved by swapping it with the one beside it; a button alone ha
   pair.queue.push((body) => toolsReply([callOf.button({ do: "move", button: first(body) })]));
   const moved = await ask(pair, "swap these two buttons", { block: 1 });
   assert.equal(moved.body.outcome, "done", JSON.stringify(moved.body));
-  assert.deepEqual(moved.body.did, ["Move the button “See the bread” to after “Order a cake”"]);
+  assert.deepEqual(moved.body.did, ["The button “See the bread” is now after “Order a cake”"]);
   assert.equal((await state(pair)).draft.count, 1);
 });
 
@@ -328,6 +332,27 @@ test("a new part with only its heading asks what goes under it, and never shows 
   const held = JSON.stringify([...r.t.kv.store.entries()].filter(([key]) => key.startsWith("editdraft:")));
   assert.match(held, /ready by eight/);
   assert.doesNotMatch(held, EXAMPLE);
+});
+
+test("a section asked for above the top or past the end goes to the nearest place, and says so", async () => {
+  const part = (after: number) => addSection("prose/default", after, ["heading", "Wedding cakes"], ["paragraphs/1/text", "Baked to order."]);
+  for (const above of [0, -1]) {
+    const r = await rig();
+    r.queue.push(() => toolsReply([part(above)]));
+    const done = await ask(r, "add a section about our wedding cakes at the top");
+    assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+    assert.match(JSON.stringify(done.body), /Nothing can go above the top section, so I put it right under it\./);
+    assert.equal((await state(r)).draft.count, 1);
+  }
+  const last = await rig();
+  last.queue.push(() => toolsReply([part(99)]));
+  assert.equal((await ask(last, "add a section about our wedding cakes at the end")).body.outcome, "done");
+
+  const up = await rig();
+  up.queue.push(() => toolsReply([["section", { section: 2, do: "move", to: 0, side: "before", design: "" }]]));
+  const moved = await ask(up, "put that at the very top");
+  // The second section is as high as it goes already: that is said, never that the ask made no sense.
+  assert.match(JSON.stringify(moved.body), /Nothing can go above the top section, and this one is right under it already\./);
 });
 
 test("each line that is missing is asked for in turn, by what stands above it; an example's own sentence counts as missing", async () => {
@@ -494,6 +519,28 @@ test("an item moved after another one went, came back or was hidden in the same 
   assert.equal(await after({ item: 3, do: "remove" }, { item: 3, do: "put_back" }, { item: 3, do: "move", to: 1, side: "before" }), "CABD");
 });
 
+test("an item asked for before the first or past the last goes to that end, and is never left out for not saying where to", async () => {
+  const moved = async (move: Record<string, unknown>, first?: Record<string, unknown>) => {
+    const t = makeTestEditor({ github: seedSite({ "src/content/pages/home.json": long }) });
+    const list = (map: AskMap): string => idOf(map.lists, (entry) => entry.pointer === "/items");
+    if (first) await runCalls(t, (map) => [["item", { list: list(map), ...first }]]);
+    const { run, left } = await runCalls(t, (map) => [["item", { list: list(map), do: "move", ...move }]]);
+    const view = ((await t.editor.editState(OWNER, "/")).data as EditStateData).lists?.find((entry) => entry.block === 4);
+    return { order: view?.refs.map((ref) => "ABCD"[Number(ref)]).join(""), left, already: run.already };
+  };
+  for (const to of [0, -1]) assert.deepEqual(await moved({ item: 3, to, side: "before" }), { order: "CABD", left: [], already: 0 }, String(to));
+  assert.deepEqual(await moved({ item: 3, to: 0, side: "after" }), { order: "CABD", left: [], already: 0 }, "above the first, whatever side was said");
+  for (const to of [5, 99]) assert.deepEqual(await moved({ item: 2, to, side: "before" }), { order: "ACDB", left: [], already: 0 }, String(to));
+  assert.deepEqual(await moved({ item: 1, to: 0, side: "before" }), { order: "ABCD", left: [], already: 1 }, "it is first already");
+  // One that was taken out has no place on the page: the end is the last one that shows. Its own number is still past the end of those.
+  assert.deepEqual(await moved({ item: 1, to: 4, side: "after" }, { item: 4, do: "remove" }), { order: "BCA", left: [], already: 0 });
+  // The end is the last one a visitor sees: a hidden one after it keeps its place.
+  assert.deepEqual(await moved({ item: 1, to: 9, side: "after" }, { item: 4, do: "hide" }), { order: "BCAD", left: [], already: 0 });
+  // The same for a section that is the last already, however far down it was asked to go.
+  const { left, run } = await runCalls(makeTestEditor({ github: seedSite({ "src/content/pages/home.json": long }) }), () => [["section", { section: 6, do: "move", to: 99, side: "after" }]]);
+  assert.deepEqual([left, run.already], [[], 1]);
+});
+
 test("a section put in the place of one that was taken out does not shift a later move", async () => {
   const r = await longRig();
   const done = await doAll(r, () => [
@@ -529,4 +576,30 @@ test("a color nobody could read is said as the one that was used", async () => {
   assert.equal(said.body.lines?.[0], done.body.did?.[0], "the say-back names it before Do it");
   await send(r, "ask/do", {});
   assert.equal((await state(r)).draft.edits.find((edit) => edit.pointer === "/colors/brand")?.value, used);
+});
+
+test("a look is always said back first, with the fonts it brings, and the request says what each color is seen on here", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([["set_style", { what: "look", value: "look1" }]]));
+  const said = await ask(r, "make it teal and lively");
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  assert.match(said.body.lines?.[0] ?? "", /^The look of the site: .+, with new fonts too: .+$/);
+  assert.equal((await state(r)).draft.count, 0, "nothing changes before Do it");
+  const site = JSON.parse(/<site>(.*?)<\/site>/s.exec(userMessageOf(r.requests[0]))?.[1] ?? "{}") as { colors: Record<string, { now: string; seen_on?: string[]; set_by?: string }> };
+  const uses = colorUses();
+  assert.deepEqual(site.colors.main_color.seen_on, uses.brand);
+  assert.deepEqual(site.colors.accent_color.seen_on, uses.accent);
+  assert.equal(site.colors.filled_buttons.set_by, uses.buttons.role === null ? "neither: no color here changes them" : uses.buttons.role === "brand" ? "main_color" : "accent_color");
+});
+
+test("a part left out comes with what can be done instead, as a button that says yes to it", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([["leave_out", { what: "Taking cards needs a payment service, which a person sets up.", kind: "person", page: "", instead: "I can also add a part that says how to order, with a button to call you." }]]));
+  const first = await ask(r, "let people order and pay online");
+  assert.deepEqual(first.body.left, [{ what: "Taking cards needs a payment service, which a person sets up.", kind: "person", button: { label: "Yes, do that", go: "ask", says: "I can add a part that says how to order, with a button to call you.", ask: "Yes, add a part that says how to order, with a button to call you" } }]);
+  assert.equal(first.body.words, "let people order and pay online", "what a person is sent is what the owner asked");
+  // A typed yes finds the offer in the conversation.
+  r.queue.push(() => toolsReply([["ask_owner", { question: "Which number?", choices: [] }]]));
+  await ask(r, "ok yes");
+  assert.match(userMessageOf(r.requests[1]), /<conversation>.*I can add a part that says how to order/);
 });

@@ -2,7 +2,7 @@
 // a tap from one thing to another, a thing whose last day has passed, the ask line on one person, a change going live,
 // an answer that is lost after the change is in, and a review's tick.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, isTouch, openOwnerDemo, press, sheet } from "./edit-sheet-support";
+import { activate, axeClean, isTouch, openOwnerDemo, press, sheet, askBox } from "./edit-sheet-support";
 
 const card = (page: Page): Locator => page.locator("dialog.card[open]");
 const cardButton = (page: Page, name: string): Locator => card(page).getByRole("button", { name, exact: true });
@@ -45,11 +45,11 @@ test("one tap goes from words to other words and to a photo; an empty line stays
   await center(roles.first());
   await press(from, touch);
   if (touch) {
-    await card(page).getByRole("textbox").fill("");
+    await card(page).getByRole("textbox").first().fill("");
     await tapAt(page, next, touch);
     await expect(card(page).getByRole("alert")).toHaveText("This line can't be empty.");
     await expect(label(page)).toHaveText("Name");
-    await card(page).getByRole("textbox").fill("Bea Coles");
+    await card(page).getByRole("textbox").first().fill("Bea Coles");
   } else {
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("Bea Coles");
@@ -116,10 +116,11 @@ test("the ask line on one person takes out that person alone, and hides or moves
   const people = block(page, "team").locator('[data-hl-f="/name"]');
   const count = await people.count();
   await activate(page, block(page, "team").getByRole("button", { name: `${await people.first().innerText()}: options`, exact: true }), touch);
-  await press(sheet(page, "Team member").getByRole("button", { name: "Ask", exact: true }), touch);
-  const ask = sheet(page, "Ask");
-  await expect(ask.getByText("About this team member")).toBeVisible();
-  const box = ask.getByRole("textbox").first();
+  const ask = sheet(page, "Team member");
+  await expect(ask).toBeVisible();
+  const box = askBox(page);
+  await box.focus();
+  await expect(box).toHaveAccessibleName("Ask about this team member");
   for (const words of ["hide this", "move this up"]) {
     await box.fill(words);
     await page.keyboard.press("Enter");
@@ -202,7 +203,7 @@ test("a published review's words and name are sent with the owner's tick, by tou
   await ready(page);
   const name = block(page, "testimonials").locator('[data-hl-f="/name"]').first();
   await press(name, touch);
-  await card(page).getByRole("textbox").fill("Kim V.");
+  await card(page).getByRole("textbox").first().fill("Kim V.");
   await press(cardButton(page, "Done"), touch);
   await expect(card(page).getByRole("alert")).toHaveText("Tick the box to say these are a real customer's words.");
   expect(bodies).toEqual([]);

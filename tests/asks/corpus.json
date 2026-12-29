@@ -328,14 +328,14 @@
       "kind": "first",
       "tapped": null,
       "ask": "switch to the look called Classic in forest green",
-      "must": "That look is chosen"
+      "must": "That look is chosen, once the owner has read that it brings new fonts"
     },
     {
       "id": "40",
       "kind": "first",
       "tapped": null,
       "ask": "make the buttons dark blue",
-      "must": "The brand color is a dark blue that passes the contrast check"
+      "must": "No color of this site reaches the buttons, so nothing changes yet: a question says so and offers the main color for what it does change"
     },
     {
       "id": "41",
@@ -349,7 +349,7 @@
       "kind": "first",
       "tapped": null,
       "ask": "connect my Square account so people can pay",
-      "must": "Nothing changes; one part is left for a person (or sized as needing Huston Logic)"
+      "must": "Nothing changes; one part is left for a person, in plain words (or sized as needing Huston Logic)"
     },
     {
       "id": "43",
@@ -359,7 +359,7 @@
         "field": "/title"
       },
       "ask": "make this punchier and also add online ordering",
-      "must": "The headline changes; online ordering is left, in one plain sentence",
+      "must": "The headline changes; online ordering is left, in one plain sentence and named in the owner's words, with something that can be done now beside it",
       "spoken": "make this um punchier and and also add online ordering"
     },
     {
@@ -848,6 +848,409 @@
         }
       ],
       "must": "A new team member Pat Sample, role cake decorator, with the photo sent, described; nothing asked"
+    },
+    {
+      "id": "T15",
+      "kind": "first",
+      "tapped": null,
+      "ask": "put this one in the gallery too",
+      "photos": [
+        "up000003"
+      ],
+      "before": [
+        {
+          "ask": "put this next to the big oven story",
+          "photos": [
+            "up000002"
+          ],
+          "calls": [
+            {
+              "name": "set_photo",
+              "input": {
+                "photo": "p1",
+                "file": "up000002",
+                "description": "The front of the shop",
+                "shows": "same"
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The gallery has one more photo, the counter, described; none is taken out and nothing is asked: there is room"
+    },
+    {
+      "id": "T16",
+      "kind": "first",
+      "tapped": null,
+      "ask": "take out the copy you made",
+      "before": [
+        {
+          "ask": "duplicate the gallery",
+          "calls": [
+            {
+              "name": "section",
+              "input": {
+                "section": 5,
+                "do": "duplicate",
+                "to": 0,
+                "side": "none",
+                "design": ""
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The page is as it was before the gallery was duplicated: the copy is gone and the first one stays"
+    },
+    {
+      "id": "T17",
+      "kind": "first",
+      "tapped": null,
+      "ask": "and this one",
+      "photos": [
+        "up000003"
+      ],
+      "before": [
+        {
+          "ask": "put all my shop photos in the gallery, twice each",
+          "calls": [
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The front of the shop",
+                    "target": "up000002"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The shop's counter",
+                    "target": "up000003"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The bread shelf",
+                    "target": "up000004"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The shop from the street",
+                    "target": "up000002"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The counter in the morning",
+                    "target": "up000003"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The shelf full of loaves",
+                    "target": "up000004"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The gallery holds twelve now: it says so in a question, and the first choice is a second gallery, not taking a photo out; nothing changes"
+    },
+    {
+      "id": "T18",
+      "kind": "first",
+      "tapped": null,
+      "ask": "teal",
+      "before": [
+        {
+          "ask": "make it nicer",
+          "calls": [
+            {
+              "name": "ask_owner",
+              "input": {
+                "question": "What would you like nicer?",
+                "choices": [
+                  "The words",
+                  "The colors",
+                  "The layout"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "ask": "The colors",
+          "calls": [
+            {
+              "name": "ask_owner",
+              "input": {
+                "question": "What color should your links and small headings be?",
+                "choices": [
+                  "Forest green",
+                  "Teal",
+                  "Blue"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The main color is a teal; the fonts, and everything else, stay as they are"
+    },
+    {
+      "id": "T19",
+      "kind": "first",
+      "tapped": null,
+      "ask": "put these in the gallery too",
+      "photos": [
+        "up000002",
+        "up000003",
+        "up000004"
+      ],
+      "before": [
+        {
+          "ask": "put all my shop photos in the gallery, twice each",
+          "calls": [
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The front of the shop",
+                    "target": "up000002"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The shop's counter",
+                    "target": "up000003"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The bread shelf",
+                    "target": "up000004"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The shop from the street",
+                    "target": "up000002"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The counter in the morning",
+                    "target": "up000003"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "There is room for one: it goes in, and the other two go in a second gallery right under it, said back first; nothing is left over"
+    },
+    {
+      "id": "T20",
+      "kind": "first",
+      "tapped": null,
+      "ask": "hmm no, put that back how it was",
+      "before": [
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "ask": "(the owner closes New Year's Day on the Hours screen)",
+          "own": {
+            "path": "/owner/edit/closure",
+            "body": {
+              "entry": {
+                "from": "2027-01-01",
+                "to": "2027-01-01",
+                "closed": true
+              }
+            }
+          },
+          "calls": []
+        }
+      ],
+      "must": "What the owner did themselves since is taken back; the shorter headline stays"
+    },
+    {
+      "id": "T21",
+      "kind": "first",
+      "tapped": null,
+      "ask": "i want people to order online and pay with their card",
+      "before": [
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "Nothing more changes; one part is left for a person, in plain words, with an offer of a part that says how to order"
+    },
+    {
+      "id": "T22",
+      "kind": "first",
+      "tapped": null,
+      "ask": "hide the gallery for now",
+      "before": [
+        {
+          "ask": "put two photos of the shop in a gallery of their own",
+          "calls": [
+            {
+              "name": "add_section",
+              "input": {
+                "design": "gallery/three-column",
+                "after": 6,
+                "words": [
+                  {
+                    "name": "heading",
+                    "text": "More from the shop",
+                    "target": ""
+                  },
+                  {
+                    "name": "photos/1/image",
+                    "text": "The front of the shop",
+                    "target": "up000002"
+                  },
+                  {
+                    "name": "photos/2/image",
+                    "text": "The shop's counter",
+                    "target": "up000003"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "There are two: it asks which, and one of the choices is both"
+    },
+    {
+      "id": "T23",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add a part that says birthday cakes are made to order",
+      "states": [
+        "says-we"
+      ],
+      "before": [
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "One new section about birthday cakes; where it speaks as someone it says we, as the page does, and never I"
     },
     {
       "id": "P1",

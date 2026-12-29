@@ -12,8 +12,8 @@ export const testimonialsDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "grid", description: "The quotes sit in cards, two across on tablets and three across on wide screens (one column on phones)." },
-    { name: "feature", description: "The first quote is large, in the accent serif. Any others sit in a row beneath it." },
+    { name: "grid", looks: "the quotes on cards", description: "The quotes sit in cards, two across on tablets and three across on wide screens (one column on phones)." },
+    { name: "feature", looks: "the first quote large", description: "The first quote is large, in the accent serif. Any others sit in a row beneath it." },
   ],
   placement: { position: "any", maxPerPage: 2, rhythm: "section" },
   motion: { entrance: "default" },

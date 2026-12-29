@@ -173,9 +173,9 @@ test("list changes name the item and show its first words", async () => {
   await list({ action: "add-item" });
   assert.equal((await state(t)).history.undo, "added a question on Help");
   await list({ action: "move-item", index: 1, direction: "up" });
-  assert.equal((await state(t)).history.undo, "moved question 2 up on Help");
+  assert.equal((await state(t)).history.undo, "moved the first question “How long does it take?” up on Help");
   await list({ action: "remove-item", index: 0 });
-  assert.equal((await state(t)).history.undo, "took out question 1 on Help");
+  assert.equal((await state(t)).history.undo, "took out the question “How much is it?” on Help");
   assert.deepEqual(await rows(t), ["Took out question 1: How much is it?", "Added question: How long does it take?"], "what is left stands in its own order");
 });
 

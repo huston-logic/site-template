@@ -27,8 +27,8 @@ export const priceListDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "list", description: "One column of rows: the name and its line on the left, the price on the right, with soft dividers. On wide screens the headline sits beside the rows." },
-    { name: "two-column", description: "The rows sit in two columns on wide screens and tablets, read down one and then the other, and in one column on phones." },
+    { name: "list", looks: "the prices in one column", onPhone: "they stay in one column", description: "One column of rows: the name and its line on the left, the price on the right, with soft dividers. On wide screens the headline sits beside the rows." },
+    { name: "two-column", looks: "the prices in two columns", onPhone: "they stay in one column", description: "The rows sit in two columns on wide screens and tablets, read down one and then the other, and in one column on phones." },
   ],
   placement: { position: "any", maxPerPage: 4, rhythm: "section" },
   motion: { entrance: "default" },

@@ -10,7 +10,7 @@ export const BIG_BUILD_SCRIPT = `
   var BIG_NAME = "Build it for me";
   var BIG_BAR = { queued: "waiting to start", building: "building", checks: "checks running", ready: "ready to look at", failed: "couldn't finish", live: "on your site", accepted: "accepted" };
   /* now: the build as last heard; panel: its part of the open Ask screen; said: the words its status line holds. */
-  var big = { now: null, panel: null, status: null, body: null, timer: 0, busy: false, said: "" };
+  var big = { now: null, panel: null, status: null, body: null, timer: 0, busy: false, said: "", none: false };
 
   /* What one costs, from the setting and the month's count. */
   function bigUses(a) {
@@ -79,14 +79,26 @@ export const BIG_BUILD_SCRIPT = `
     return box;
   };
 
-  /* A full list: asked when its screen opens, because only the Worker knows whether a build could start. It costs no ask. Where none can, nothing is said and the other ways stand. */
+  /* A full list: asked when its screen opens, because only the Worker knows whether a build could start. It costs no ask. Where none can, nothing is said and the other ways stand. Its room is kept while that is asked, so the sheet never grows under a finger. */
+  function bigRoom(allowance) {
+    var room = el("div", "");
+    room.appendChild(el("p", "help", "A version of this part that holds more, with what is in it now."));
+    room.appendChild(BIGHOOK(allowance, null, null));
+    return room;
+  }
   bigPlace = function (place, list) {
-    if (!askOn()) return;
+    /* Once told no, the next full list keeps no empty room. */
+    if (!askOn() || big.none) return;
+    var room = bigRoom({ left: 2, perMonth: 2, renews: "" });
+    room.className = "waits";
+    room.setAttribute("aria-hidden", "true");
+    room.inert = true;
+    place.appendChild(room);
+    growSheet();
     api("POST", "/owner/edit/ask/offer", { page: pagePath, block: list.block, list: list.pointer, limit: mostOf(list) }).then(function (r) {
+      if (r.ok && !r.bigBuild) big.none = true;
       if (!r.ok || !r.bigBuild || !place.isConnected) return;
-      place.appendChild(el("p", "help", "A version of this part that holds more, with what is in it now."));
-      place.appendChild(BIGHOOK(r.bigBuild, null, null));
-      growSheet();
+      place.replaceChild(bigRoom(r.bigBuild), room);
     }).catch(function (e) { if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } });
   };
 
@@ -107,20 +119,21 @@ export const BIG_BUILD_SCRIPT = `
   /* The Ask screen, with the build at its top and the keyboard on it. */
   function bigShow() {
     askScreen(sh.ctx || lineCtx());
-    if (big.panel) big.panel.querySelector(".part").focus({ preventScroll: true });
+    bigUp();
+  }
+  function bigUp() {
+    if (!big.panel) return;
+    sh.body.scrollTop = 0;
+    big.panel.querySelector(".part").focus({ preventScroll: true });
   }
   function bigOpen() {
     var open = function () {
       var ctx = lineCtx();
       ctx.node = ui.build;
-      /* A sheet with nothing tapped opens at More; this one is asked for the Ask screen. */
-      ctx.bare = false;
       openSheet(ctx, "ask");
-      if (big.panel) big.panel.querySelector(".part").focus({ preventScroll: true });
+      bigUp();
     };
-    if (session && session.card) cardDone(open);
-    else if (session) finishEdit(true, open);
-    else open();
+    lineLeave(open);
   }
 
   function bigAlive(panel) { return big.panel === panel && panel.isConnected && sh.open; }

@@ -25,6 +25,8 @@ export type About =
 export interface LandedStep {
   line: string;
   about: About[];
+  /** What stands again once it is taken back: "Section heading is “Our cakes” again". */
+  back?: string;
 }
 
 /** What the draft keeps of the newest ask whose change it holds, saved in the same write as the change: when its answer was lost, it is told from this. */
@@ -61,6 +63,8 @@ export interface AskMarks {
   before?: LandedAsk[];
   /** The stamps of the steps Undo can still take, oldest first. */
   steps: string[];
+  /** What the newest of those steps did, in Undo's words. */
+  newest?: string;
   /** The newest step Undo dropped for room, or let go with all the others: its change still stands. Any newer one that is not in `steps` was undone. */
   trimmed?: string;
   /** When the draft was last published, as the stamps are written: publishing clears the steps, so an older one was not taken back. */

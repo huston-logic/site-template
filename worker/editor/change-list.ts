@@ -1,6 +1,6 @@
 // Builds the plain-text change list the owner reads before saying yes, from the real before and after page values (not
 // from the operations). Every value is printed with JSON.stringify, so text is always quoted plain text.
-import type { AnyBlockDefinition, Field, ImageShape } from "../../src/blocks/schema.ts";
+import { looksOf, type AnyBlockDefinition, type Field, type ImageShape } from "../../src/blocks/schema.ts";
 import { pageValueFor } from "../uploads/paths.ts";
 import { isObject, type Json } from "./json.ts";
 import { deepEqual, type BlockIds } from "./operations.ts";
@@ -160,10 +160,16 @@ function diffList(before: unknown[], after: unknown[], of: Field | undefined, pa
 
 export const render = (entries: Entry[]) => entries.flatMap(({ path, lines }) => [`  ${path.join(", ")}:`, ...lines.map((line) => `    ${line}`)]);
 
+/** A section's design as a person sees it. */
+const designSaid = (def: AnyBlockDefinition | undefined, name: unknown): unknown => {
+  const variant = def?.variants.find((entry) => entry.name === name);
+  return variant === undefined ? name : looksOf(variant);
+};
+
 function blockFieldLines(block: Json, def: AnyBlockDefinition | undefined, ctx: Ctx): string[] {
   const root: Field | undefined = def ? { kind: "object", label: "", fields: def.fields } : undefined;
   const lines = leaves(block.content, root, [], [], ctx);
-  if (typeof block.variant === "string") lines.push(`Style: ${quote(block.variant)}`);
+  if (typeof block.variant === "string") lines.push(`Style: ${quote(designSaid(def, block.variant))}`);
   if (typeof block.anchor === "string") lines.push(`Anchor: ${quote(block.anchor)}`);
   return lines;
 }
@@ -289,7 +295,7 @@ function buildSections(
       const def = definition(now);
       const entries: Entry[] = [];
       diffValue(was.content, now.content, def ? { kind: "object", label: "", fields: def.fields } : undefined, [prefix], entries, ctx);
-      diffValue(was.variant, now.variant, text("Style"), [prefix, "Style"], entries, ctx);
+      diffValue(designSaid(def, was.variant), designSaid(def, now.variant), text("Style"), [prefix, "Style"], entries, ctx);
       diffValue(was.anchor, now.anchor, text("Anchor"), [prefix, "Anchor"], entries, ctx);
       lines.push(...render(entries));
     }

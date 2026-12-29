@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askStepLabel, stepSentence, chipTime, leftView, replacedLine } from "./step-words.ts";
+import { askStepLabel, stepSentence, chipTime, leftName, leftView, replacedLine, sameAsOne } from "./step-words.ts";
 
 test("F6: a step an ask made is named for what changed, never for what was typed", () => {
   assert.equal(askStepLabel(1, "headline on Home"), "headline on Home");
@@ -23,11 +23,11 @@ test("what could not be done: the count, each part as a sentence, and one way to
     notes: [],
     person: true,
     build: false,
-    words: "A countdown clock needs to be built.",
+    words: "A countdown clock",
   });
   const two = leftView([{ what: "A clock needs to be built.", kind: "build" }, { what: " Square needs a person! ", kind: "person" }], true);
   assert.equal(two.head, "I couldn't do 2 parts:");
-  assert.equal(two.words, "A clock needs to be built. Square needs a person!");
+  assert.equal(two.words, "A clock. Square");
   assert.equal(two.build, true);
 });
 
@@ -37,12 +37,28 @@ test("a part the owner does here is a plain line, with no heading and nobody to 
   const mixed = leftView([{ what: line }, { what: "Square needs a person.", kind: "person" }], true);
   assert.equal(mixed.head, "I couldn't do 1 part:");
   assert.deepEqual(mixed.notes, [line]);
-  assert.equal(mixed.words, "Square needs a person.");
+  assert.equal(mixed.words, "Square");
+});
+
+test("a part goes to a person by its name alone, never with why it was not made", () => {
+  const cases: [string, string | undefined, string][] = [
+    ["Online ordering needs to be set up by a person.", undefined, "Online ordering"],
+    ["Taking cards on your site needs a payment service, which a person sets up.", "taking cards", "taking cards"],
+    ["Ordering on your site takes an ordering service.", "", "Ordering on your site"],
+    ["A new part on Home: \u201cWhat bread needs\u201d (that part is full. Take one out first).", undefined, "A new part on Home: \u201cWhat bread needs\u201d"],
+    ["A change I did not understand.", undefined, "A change I did not understand"],
+  ];
+  for (const [what, name, said] of cases) assert.equal(leftName({ what, kind: "person", ...(name === undefined ? {} : { name }) }), said);
 });
 
 test("Build it for me is offered only for a part that needs building, and only with builds on", () => {
   assert.equal(leftView([{ what: "x", kind: "person" }], true).build, false);
   assert.equal(leftView([{ what: "x", kind: "build" }], false).build, false);
+});
+
+test("the same line several times is said once, with its count, where it first stood", () => {
+  assert.deepEqual(sameAsOne(["A new photo on Home", "Hide “Our tea”", "A new photo on Home"]), ["A new photo on Home (2 times)", "Hide “Our tea”"]);
+  assert.deepEqual(sameAsOne([]), []);
 });
 
 test("a time on a chip is said the way a person says it, minutes and all", () => {

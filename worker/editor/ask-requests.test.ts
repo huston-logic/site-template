@@ -100,7 +100,7 @@ test("the rules see what they are for, one broken request each", async () => {
     ["an open object, inside a list", strict({ a: { type: "array", items: { type: "object", properties: {} } } }), /tools\.t\.a\[\]: additionalProperties must be false/],
     ["two tools of one name", { tools: [...(good.tools as unknown[]), ...(good.tools as unknown[])] }, /must be unique/],
     ["too many strict tools", { tools: Array.from({ length: 21 }, (_, at) => ({ ...strict({}).tools[0], name: `t${at}` })) }, /21 strict, and at most 20/],
-    ["the tools of an ask, strict: the set a live site was refused", { tools: strictly(askTools(ALL)) }, /^Schema is too complex for compilation\. \(19 strict tools with 82 keys;/],
+    ["the tools of an ask, strict: the set a live site was refused", { tools: strictly(askTools(ALL)) }, /^Schema is too complex for compilation\. \(19 strict tools with 84 keys;/],
     ["more keys than our cap, in few tools", { tools: strictly(askTools(ALL)).slice(0, 8) }, /too complex .*8 strict tools with 4[1-9] keys/],
   ];
   for (const [what, change, says] of broken) {

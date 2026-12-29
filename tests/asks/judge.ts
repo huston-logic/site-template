@@ -60,6 +60,12 @@ function message(rig: OwnerRig, turn: Pick<Earlier, "tapped" | "ask" | "photos">
 async function playBefore(rig: OwnerRig, entry: AskCase): Promise<AskAnswer | null> {
   let last: AskAnswer | null = null;
   for (const turn of entry.before) {
+    if (turn.own) {
+      const made = await send(rig, turn.own.path, turn.own.body);
+      if (!made.ok) throw new Error(`Case ${entry.id}: "${turn.ask}" was refused: ${made.message}`);
+      rig.clock.advance(60_000);
+      continue;
+    }
     rig.queue.push(() => answered(turn.calls));
     last = await message(rig, turn, last);
     if (last.outcome === "say-back" && !turn.waits) last = await send(rig, "/owner/edit/ask/do", { held: last.held });

@@ -11,7 +11,8 @@ import { tryItEditorJs } from "./edit-mode/try-it/editor-js.ts";
 import { TRY_IT_LAYERS } from "./edit-mode/try-it/layers/index.ts";
 import { TRY_IT_SCRIPT } from "./edit-mode/try-it/script.ts";
 
-const MARKERS = ["/*HL_SHARED*/", "/*HL_FREE*/", ASK_MARKER, ...LAYERS.map(([marker]) => marker)];
+// The conversation stands before the ask box, which only fills in who answers; every other layer comes after it.
+const MARKERS = ["/*HL_SHARED*/", "/*HL_FREE*/", "/*HL_CHAT*/", ASK_MARKER, ...LAYERS.map(([marker]) => marker).filter((marker) => marker !== "/*HL_CHAT*/")];
 const colors = { background: "#fff", text: "#111", accent: "#234", accentText: "#fff" } as unknown as Parameters<typeof tryItEditorJs>[0]["colors"];
 
 test("every marker is in the template once, on a line of its own, in order", () => {
@@ -19,7 +20,7 @@ test("every marker is in the template once, on a line of its own, in order", () 
   const lines = RAW_SCRIPT.split("\n").map((line) => line.trim());
   const at = MARKERS.map((marker) => lines.indexOf(marker));
   assert.ok(at.every((line, i) => line >= 0 && (i === 0 || line > at[i - 1])), at.join(" "));
-  assert.deepEqual(LAYERS.map(([marker]) => marker), ["FORMAT", "QUICK", "HOURS", "LISTS", "PHOTOS", "POST", "BUTTONS", "NUDGES", "LOOKS"].map((name) => `/*HL_${name}*/`));
+  assert.deepEqual(LAYERS.map(([marker]) => marker), ["CHAT", "FORMAT", "QUICK", "HOURS", "LISTS", "PHOTOS", "POST", "BUTTONS", "NUDGES", "LOOKS"].map((name) => `/*HL_${name}*/`));
 });
 
 test("no marker is left in what is served: the owner's script keeps only the ask marker, which its route takes out, and the demo's none", () => {

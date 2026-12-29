@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
-import { exampleFor } from "../src/blocks/schema.ts";
+import { exampleFor, looksOf } from "../src/blocks/schema.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
 import { QUICK_CHANGES_PATH, quickJobs, quickOrder, reviewsOn, siteViewOf } from "../src/edit-mode/capabilities.ts";
 import { SAMPLE_PATH, sampleBlocks, sampleEvents, sampleSite } from "../src/content/sample-site.ts";
@@ -228,6 +228,7 @@ export function writeSectionPieces(outDir, { owner, tryIt, registry = blockRegis
       return {
         type,
         variant,
+        ...(def.variants.length > 1 ? { looks: looksOf(def.variants.find((entry) => entry.name === variant) ?? def.variants[0]) } : {}),
         title: def.title,
         description: def.description,
         rhythm: def.placement.rhythm,

@@ -87,14 +87,14 @@ test("one item of a batch can still be taken out, and one left reads as a single
   const t = make();
   await addAll(t, photos(3, 4));
   assert.equal(data(await layout(t, { action: "remove-item", index: "@1" })).count, 1);
-  assert.deepEqual((await state(t)).draft.changes?.map((row) => [row.text, row.back?.body.index]), [["Added photo", "@2"]]);
+  assert.deepEqual((await state(t)).draft.changes?.map((row) => [row.text, row.back?.body.index]), [["Added photo: Customers browsing the shelves, view 4", "@2"]]);
 });
 
 test("a batch of one reads as the single add does", async () => {
   const t = make();
   data(await addAll(t, [photo(3)]));
   const s = await state(t);
-  assert.deepEqual(s.draft.changes?.map((row) => row.text), ["Added photo"]);
+  assert.deepEqual(s.draft.changes?.map((row) => row.text), ["Added photo: Customers browsing the shelves, view 3"]);
   assert.equal(s.history.undo, "added a photo on Help");
 });
 

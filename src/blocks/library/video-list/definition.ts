@@ -13,8 +13,8 @@ export const videoListDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "two-column", description: "The videos sit in two columns (one column on phones)." },
-    { name: "three-column", description: "The videos sit in three columns on wide screens (with three or more videos), two on tablets, one on phones." },
+    { name: "two-column", looks: "the videos in two columns", onPhone: "they stay in one column", description: "The videos sit in two columns (one column on phones)." },
+    { name: "three-column", looks: "the videos in three columns", onPhone: "they stay in one column", description: "The videos sit in three columns on wide screens (with three or more videos), two on tablets, one on phones." },
   ],
   placement: { position: "any", maxPerPage: 2, rhythm: "section" },
   motion: { entrance: "default" },

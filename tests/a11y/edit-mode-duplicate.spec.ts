@@ -3,7 +3,7 @@
 // Signed in as the owner over the Worker's real routes, and in the demo. Phone (390 wide, touch) and 1280 by 800.
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, exampleItems, holding, isTouch, openMore, openOwnerDemo, openTryDemo, press, sheet } from "./edit-sheet-support";
+import { activate, axeClean, exampleItems, holding, isTouch, openMore, openOwnerDemo, openTryDemo, press, sheet, say } from "./edit-sheet-support";
 import { openSample } from "./taps/driver";
 
 const COUNT = exampleItems("highlights", "items");
@@ -89,6 +89,35 @@ for (const demo of [false, true]) {
       await expect(before).toBeVisible();
     });
 
+    test("a copy typed in the ask box says the change of design too, and a full list says what can be done", async ({ page, browserName }, testInfo) => {
+      const touch = isTouch(testInfo);
+      await open(page, browserName, ["highlights", "faq"]);
+      const askHere = async (words: string): Promise<void> => {
+        await press(part(page).getByRole("button", { name: /: options$/ }).first(), touch);
+        await say(page, words, touch);
+      };
+      const wide = new RegExp(`Duplicated .+\\. That design holds ${COUNT} .+, so I changed it to the one that holds ${COUNT + 1}\\.`);
+      await askHere("duplicate this");
+      await expect(titles(part(page))).toHaveCount(COUNT + 1);
+      await expect(page.getByText(wide).filter({ visible: true }).first()).toBeVisible();
+      await askHere("duplicate this");
+      const full = sheet(page, "Room for more");
+      await expect(full.getByText(new RegExp(`^This part holds ${COUNT + 1} .+, and it is full\\.$`))).toBeVisible();
+      await expect(full.getByRole("button", { name: "Duplicate this part", exact: true })).toBeEnabled();
+      await expect(titles(part(page))).toHaveCount(COUNT + 1);
+    });
+
+    test("a change of design is read out beside what was done, once each", async ({ page, browserName }, testInfo) => {
+      const touch = isTouch(testInfo);
+      await open(page, browserName, ["highlights", "faq"]);
+      await item(page, part(page), 0, "Duplicate", touch);
+      await expect(titles(part(page))).toHaveCount(COUNT + 1);
+      // The bar's line is a live region of its own; the other one keeps what was done.
+      await expect(bar(page).getByRole("status").getByText(/^That design holds/)).toBeVisible();
+      const heard = bar(page).locator(".sr").filter({ hasText: /^Duplicated .+, not published\.$/ });
+      await expect(heard).toHaveCount(1);
+    });
+
     test("what can be done about a full list is on screen when it opens, at 320 by 480 too", async ({ page, browserName }, testInfo) => {
       const touch = isTouch(testInfo);
       await page.setViewportSize({ width: 320, height: 480 });
@@ -109,6 +138,19 @@ for (const demo of [false, true]) {
       await activate(page, cardButton(page, "Done"), touch);
       await expect(titles(part(page)).last()).toHaveText("Open on Mondays");
       await expect(bar(page).getByRole("status").getByText(new RegExp(`changed it to the one that holds ${COUNT + 1}\\.`))).toBeVisible();
+    });
+
+    test("hiding one in a new part changes its design with no word about publishing, because it is drawn at once", async ({ page, browserName }, testInfo) => {
+      const touch = isTouch(testInfo);
+      const needs = holding("highlights", { "two-column": { items: { min: COUNT, max: COUNT } }, "three-column": { items: { min: 1, max: COUNT } } });
+      await (demo ? openTryDemo(page, browserName, ["highlights", "faq"], needs) : openOwnerDemo(page, browserName, ["highlights", "faq"], { registry: needs }));
+      const dlg = await openMore(page, part(page).locator('[data-hl-f="/heading"]'), touch);
+      await press(partGroup(dlg).getByRole("button", { name: "Duplicate", exact: true }), touch);
+      await expect(titles(copy(page))).toHaveCount(COUNT);
+      await item(page, copy(page), 0, "Hide", touch);
+      const said = bar(page).getByRole("status").getByText(/so I changed it to/);
+      await expect(said).toBeVisible();
+      await expect(said).not.toContainText("once you publish");
     });
 
     test("a person's copy stands beside them, with the keyboard on it", async ({ page, browserName }, testInfo) => {
@@ -134,6 +176,11 @@ for (const demo of [false, true]) {
       await expect(page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true })).toBeVisible();
       await expect(page.getByRole("dialog").getByRole("button", { name: "Duplicate", exact: true })).toHaveCount(0);
       await page.keyboard.press("Escape");
+      // Typed, it gets the same reason, not a way to take the review out.
+      await press(reviews.getByRole("button", { name: /: options$/ }).first(), touch);
+      await say(page, "duplicate this", touch);
+      await expect(page.getByRole("dialog").getByText("A review is somebody's own words, so it isn't duplicated. Add another review with its own words instead.")).toBeVisible();
+      await page.keyboard.press("Escape");
       const dlg = await openMore(page, reviews.locator('[data-hl-f="/heading"]'), touch);
       await press(partGroup(dlg).getByRole("button", { name: "Duplicate", exact: true }), touch);
       await expect(quotes(copy(page))).toHaveCount(count);
@@ -158,4 +205,34 @@ test("a person an ask added with a photo is drawn with it, beside people who hav
   await expect(made).toContainText("Maria Lopez");
   await expect(made.getByRole("img", { name: alt })).toBeVisible();
   await expect(made).not.toHaveAttribute("data-hl-nophoto", /.*/);
+});
+
+test("the demo: a copied event ends when the event does now, and a post copied twice has two names", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  const events = page.locator('[data-block="event-list"]').first();
+  await press(events.locator('[data-hl-doc="item:events/bread-class"] [data-hl-f="/start"]'), touch);
+  const card = page.getByRole("dialog");
+  await card.getByLabel("Day", { exact: true }).fill("2031-06-05");
+  await press(card.getByRole("button", { name: /^(Done|Save)$/ }), touch);
+  await expect(events.locator('[data-hl-doc="item:events/bread-class"]')).toContainText("June 5, 2031");
+  // Only the day in the draft, as an ask leaves it: the end is worked out from it.
+  await page.evaluate(() => {
+    const name = Object.keys(sessionStorage).find((key) => key.startsWith("hl-try-draft"))!;
+    const draft = JSON.parse(sessionStorage.getItem(name)!) as { edits: Record<string, unknown> };
+    for (const key of Object.keys(draft.edits)) if (key.includes("/end")) delete draft.edits[key];
+    sessionStorage.setItem(name, JSON.stringify(draft));
+  });
+  await page.reload();
+  await expect(events.locator('[data-hl-doc="item:events/bread-class"]')).toContainText("June 5, 2031");
+  await press(events.getByRole("button", { name: "Bread class for beginners: options", exact: true }), touch);
+  await press(page.getByRole("dialog").getByRole("button", { name: "Duplicate", exact: true }), touch);
+  await expect(events.locator("[data-hl-newdoc]")).toContainText("June 5, 2031, 6:00 PM to 8:00 PM");
+
+  const posts = page.locator('[data-block="latest-posts"]').first();
+  for (const copies of [["Holiday orders are open (copy)"], ["Holiday orders are open (copy)", "Holiday orders are open (copy 2)"]]) {
+    await press(posts.getByRole("button", { name: "Holiday orders are open: options", exact: true }), touch);
+    await press(page.getByRole("dialog").getByRole("button", { name: "Duplicate", exact: true }), touch);
+    for (const name of copies) await expect(posts.locator("[data-hl-newdoc]").filter({ hasText: name })).toHaveCount(1);
+  }
 });

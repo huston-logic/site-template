@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { activate, answerRoom, assets, axeClean, headline, HEADLINE_LABEL, openAsk, ownerSession, pageFiles, ringWhole, sheet, withHeadline, type OwnerRig } from "./edit-sheet-support";
+import { activate, answerRoom, askAbout, askBox, assets, axeClean, chat, headline, HEADLINE_LABEL, newestTurn, ownerSession, pageFiles, ringWhole, say, seeChat, sheet, withHeadline, type OwnerRig } from "./edit-sheet-support";
 
 // Ask for anything, the screens (docs/superpowers/plans/2026-12-27-edit-mode-build-13-pr5.md, B5b), against the real Worker
 // routes with the rig's scripted fake AI: a held ask said back, its one blank, the parts no step can do, a question with chips.
@@ -29,12 +29,15 @@ async function start(page: Page, context: BrowserContext, browserName: string, o
 
 const touchOf = (testInfo: { project: { name: string } }): boolean => testInfo.project.name !== "desktop";
 const button = (view: Locator, name: string): Locator => view.getByRole("button", { name, exact: true });
+/** Taps the headline, asks about it, and gives back the conversation. */
 async function ask(page: Page, words: string, touch: boolean): Promise<Locator> {
-  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-  const view = sheet(page);
-  await view.getByLabel("Ask for a change").fill(words);
-  await activate(page, button(view, "Ask AI"), touch);
-  return view;
+  await askAbout(page, headline(page), touch, words, HEADLINE_LABEL);
+  return chat(page);
+}
+/** A change landed: on a phone the conversation makes room for the page and a note says what changed; beside a desktop's page the reply does. */
+async function landed(page: Page, touch: boolean): Promise<void> {
+  if (touch) await expect(chat(page)).toBeHidden();
+  await expect(touch ? page.getByRole("region", { name: "What changed" }) : newestTurn(page)).toContainText("Changed: ");
 }
 async function shot(page: Page, name: string, into?: Locator): Promise<void> {
   if (!SHOTS) return;
@@ -61,7 +64,7 @@ test("the named sentence: said back with both steps and one time, and a tap on a
   await expect(times.getByRole("button").first()).toHaveText(/^\d{1,2}:\d\d [ap]m$/);
   await expect(view.getByLabel("Or type a time")).toBeVisible();
   await expect(button(view, "Do it")).toHaveCount(0);
-  await expect(view.getByLabel("Ask for a change")).toBeHidden();
+  await expect(askBox(page)).toBeInViewport({ ratio: 1 });
   await expect(times.getByRole("button").first()).toBeInViewport();
   await expect(button(view, "Change my ask")).toBeVisible();
   await expect(button(view, "Cancel")).toBeVisible();
@@ -79,35 +82,35 @@ test("the named sentence: said back with both steps and one time, and a tap on a
     await expect(chip).toBeFocused();
     await page.keyboard.press("Enter");
   }
-  await expect(view).toBeHidden();
-  await expect(page.getByRole("region", { name: "What changed" })).toContainText("Changed: ");
+  await landed(page, touch);
   expect(asked.length).toBe(calls);
-  await page.getByRole("region", { name: "What changed" }).getByRole("button", { name: "Undo" }).click();
+  await (touch ? page.getByRole("region", { name: "What changed" }) : newestTurn(page)).getByRole("button", { name: "Undo" }).click();
   const bar = page.getByRole("region", { name: "Edit mode" });
   await expect(bar.getByText(/Undid: \d+ changes you asked for\./)).toBeAttached();
   await expect(bar.getByText("No changes yet")).toBeVisible();
 });
 
-test("Change my ask puts the words back, and Escape lets the held ask go", async ({ page, context, browserName }, testInfo) => {
+test("Change my ask puts the words back in the box, and the ask it was still waits for its yes until the new one is sent", async ({ page, context, browserName }, testInfo) => {
   const touch = touchOf(testInfo);
   await start(page, context, browserName);
-  const done: string[] = [];
-  page.on("request", (request) => {
-    const found = /\/owner\/edit\/ask\/(do|cancel)$/.exec(request.url());
-    if (found) done.push(found[1]!);
-  });
   const view = await ask(page, NAMED, touch);
   await activate(page, button(view, "Change my ask"), touch);
-  await expect(view.getByLabel("Ask for a change")).toBeFocused();
-  await expect(view.getByLabel("Ask for a change")).toHaveValue(NAMED);
-  await expect(view.locator(".sayhead")).toBeHidden();
-  await expect.poll(() => done).toEqual(["cancel"]);
-  await activate(page, button(view, "Ask AI"), touch);
-  await expect(view.locator(".sayhead")).toBeFocused();
+  await expect(askBox(page)).toBeFocused();
+  await expect(askBox(page)).toHaveValue(NAMED);
+  await expect(view.locator(".sayhead")).toBeVisible();
+  // Closed and opened again, both are still there.
+  await askBox(page).blur();
   await page.keyboard.press("Escape");
   await expect(view).toBeHidden();
-  await expect.poll(() => done).toEqual(["cancel", "cancel"]);
-  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
+  await seeChat(page, touch);
+  await expect(askBox(page)).toHaveValue(NAMED);
+  await expect(view.locator(".sayhead")).toHaveText("Here is what will change:");
+  await say(page, "hide the second part", touch);
+  await expect(view.locator("[data-turn]")).toHaveCount(2);
+  // Only the newest message has something to press.
+  await expect(button(view, "Do it")).toHaveCount(1);
+  await expect(view.getByRole("group", { name: /^What time do you close on / })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeAttached();
 });
 
 test("a part left over: what changed, the part, and one way to a person with only that part", async ({ page, context, browserName }, testInfo) => {
@@ -127,7 +130,7 @@ test("a part left over: what changed, the part, and one way to a person with onl
   await expect(view.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.")).toBeInViewport({ ratio: 1 });
   await shot(page, "3-partial-one-part-left");
   await activate(page, button(view, "Send to a person"), touch);
-  await expect(sheet(page, "Send to a person").getByLabel("What do you need? Say it in your own words.")).toHaveValue("Online ordering needs to be set up by a person.");
+  await expect(sheet(page, "Send to a person").getByLabel("What do you need? Say it in your own words.")).toHaveValue("Online ordering");
 });
 
 test("nothing could be done: never a bare can't, and the person route takes the part", async ({ page, context, browserName }, testInfo) => {
@@ -136,14 +139,14 @@ test("nothing could be done: never a bare can't, and the person route takes the 
   const view = await ask(page, "let people book online", touch);
   await expect(view.locator(".sayhead")).toHaveText("I couldn't do 1 part:");
   await expect(view.getByText("Booking online needs to be set up by a person.")).toBeVisible();
-  await expect(view.getByLabel("Ask for a change")).toHaveValue("let people book online");
+  await expect(newestTurn(page)).toContainText("let people book online");
   await expect(view.getByRole("button", { name: /person|Huston Logic|Build/ })).toHaveCount(1);
   await axeClean(page);
   await shot(page, "4-nothing-person");
   await activate(page, button(view, "Send to a person"), touch);
   const person = sheet(page, "Send to a person");
   await activate(page, button(person, "Send to a person"), touch);
-  await expect(person.getByRole("status")).toContainText("Sent to Huston Logic.");
+  await expect(person.getByRole("status").filter({ hasText: "Sent to Huston Logic." })).toBeVisible();
 });
 
 test("a part that needs building, with builds on: Build it for me first, then the person", async ({ page, context, browserName }, testInfo) => {
@@ -176,7 +179,6 @@ test("a question back has its answers on chips, and a chip answers it", async ({
   await axeClean(page);
   await shot(page, "6-question-chips");
   await activate(page, answers.getByRole("button", { name: "Monday", exact: true }), touch);
-  await expect(view).toBeHidden();
   await expect(headline(page)).toHaveText("Closed on the days you named");
 });
 
@@ -193,7 +195,7 @@ test("a photo with no description is asked about, and the words go with no new a
   const view = await ask(page, "use the photo of the new oven here", touch);
   await expect(view.locator("#hl-ask-question")).toHaveText(PHOTO);
   await expect(view.locator("#hl-ask-question")).toBeFocused();
-  await expect(view.getByLabel("Your answer", { exact: true }).filter({ visible: true }).last()).toBeVisible();
+  await expect(view.locator("#hl-ask-words")).toBeVisible();
   await axeClean(page);
   await shot(page, "7-photo-question");
   await activate(page, button(view, "Use these words"), touch);
@@ -202,7 +204,7 @@ test("a photo with no description is asked about, and the words go with no new a
   await view.locator("#hl-ask-words").fill("A new steel oven with two doors");
   await activate(page, button(view, "Use these words"), touch);
   expect((await sent).postDataJSON()).toEqual({ answer: "A new steel oven with two doors" });
-  await expect(view).toBeHidden();
+  await expect(newestTurn(page)).toContainText("Changed: ");
 });
 
 test("a line the owner acts on here has no heading of its own and nobody to send it to", async ({ page, context, browserName }, testInfo) => {
@@ -224,11 +226,10 @@ test("a typed time the day cannot have is said while the question stays up", asy
   const view = await ask(page, NAMED, touch);
   await view.getByLabel("Or type a time").fill("02:00");
   await activate(page, button(view, "Use this time"), touch);
-  await expect(view.getByText(/closes at or before it opens\. Pick a later closing time\./)).toBeVisible();
+  await expect(view.getByText(/closes at or before it opens\. Pick a later closing time\./).first()).toBeVisible();
   const times = view.getByRole("group", { name: /^What time do you close on / });
   await activate(page, times.getByRole("button").first(), touch);
-  await expect(view).toBeHidden();
-  await expect(page.getByRole("region", { name: "What changed" })).toContainText("Changed: ");
+  await landed(page, touch);
 });
 
 test("the answer to Do it lost on the way: the page is read again, and a second press gives the same answer", async ({ page, context, browserName }, testInfo) => {
@@ -246,10 +247,9 @@ test("the answer to Do it lost on the way: the page is read again, and a second 
   const view = await ask(page, NAMED, touch);
   const chip = view.getByRole("group", { name: /^What time do you close on / }).getByRole("button").first();
   await activate(page, chip, touch);
-  await expect(view.getByText(/Couldn't reach the site/)).toBeVisible();
+  await expect(view.getByText(/Couldn't reach the site/).first()).toBeVisible();
   await activate(page, chip, touch);
-  await expect(view).toBeHidden();
-  await expect(page.getByRole("region", { name: "What changed" })).toContainText("Changed: ");
+  await landed(page, touch);
 });
 
 const LEFT = { ok: true, outcome: "partial", message: "Changed: headline on Home, not yet published.", count: 1, changed: [{ page: "/", pointer: "/blocks/0/content/title", label: "Headline" }], left: [{ what: "Online ordering needs to be set up by a person.", kind: "person" }], words: "x" };
@@ -266,7 +266,7 @@ test("what changed is read out with what is left, and is drawn even when the pag
   await expect(view.getByText(LEFT.message)).toBeInViewport();
 });
 
-test("a sheet closed while the AI answers: what landed is shown, and what is left is said in the bar", async ({ page, context, browserName }, testInfo) => {
+test("a conversation closed while the AI answers: the line over the bar says what landed and what did not, and leads to it", async ({ page, context, browserName }, testInfo) => {
   const touch = touchOf(testInfo);
   await start(page, context, browserName);
   let answer = (): void => {};
@@ -275,42 +275,43 @@ test("a sheet closed while the AI answers: what landed is shown, and what is lef
   const view = await ask(page, "shorten this and add online ordering", touch);
   await page.keyboard.press("Escape");
   await expect(view).toBeHidden();
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("Asking the AI…").first()).toBeVisible();
   answer();
-  await expect(page.getByRole("region", { name: "Edit mode" }).getByText(/I couldn't do 1 part: Online ordering needs to be set up by a person\./)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("Changed: headline on Home, not yet published. I couldn't do 1 part.")).toBeVisible();
+  await shot(page, "9-closed-while-asking");
+  await seeChat(page, touch);
+  await expect(view.locator(".sayhead")).toHaveText("I couldn't do 1 part:");
 });
 
-test("an answer that is too long keeps its question; a failed answer is not added twice, and a tapped one keeps the focus", async ({ page, context, browserName }, testInfo) => {
+test("an answer that did not get through is tried again as the same message, still an answer to its question", async ({ page, context, browserName }, testInfo) => {
   const touch = touchOf(testInfo);
   await start(page, context, browserName);
   const sent: Record<string, unknown>[] = [];
   const replies = [
     { ok: true, outcome: "question", held: "q1", message: "One question.", question: "Which day?", choices: ["Monday"] },
     { ok: false, outcome: "unavailable", message: "The assistant could not be reached." },
-    { ok: false, outcome: "refused", held: "q1", message: "Those words are 90 letters. This fits 60." },
     { ok: true, outcome: "say-back", held: "s1", message: "Here is what will change:", lines: ["Monday: closed"], left: [] },
   ];
   await page.route("**/owner/edit/ask", async (route) => {
     sent.push(route.request().postDataJSON() as Record<string, unknown>);
-    if (sent.length === 2) await expect(page.locator("#hl-ask-status")).toBeFocused();
     await route.fulfill({ json: replies[sent.length - 1] });
   });
   const view = await ask(page, "we're closed for a day", touch);
   const chip = button(view, "Monday");
   await chip.focus();
   await page.keyboard.press("Enter");
-  const box = view.getByLabel("Your answer");
-  await expect(box).toBeFocused();
+  await expect(newestTurn(page)).toContainText("That didn't go through.");
   await expect(view.getByText("The assistant could not be reached.")).toBeVisible();
-  await activate(page, button(view, "Ask AI"), touch);
-  await expect(view.getByText("Those words are 90 letters. This fits 60.")).toBeVisible();
-  await activate(page, button(view, "Ask AI"), touch);
+  await activate(page, button(view, "Try again"), touch);
   await expect(view.locator(".sayhead")).toHaveText("Here is what will change:");
-  expect(sent.map((body) => [body.answering, body.held])).toEqual([[false, undefined], [true, "q1"], [true, "q1"], [true, "q1"]]);
+  expect(sent.map((body) => [body.answering, body.held])).toEqual([[undefined, undefined], [true, "q1"], [true, "q1"]]);
+  expect(sent[2]!.id).toBe(sent[1]!.id);
+  // The whole ask goes back in the box: what was asked, and the answer to the question.
   await activate(page, button(view, "Change my ask"), touch);
-  await expect(view.getByLabel("Ask for a change")).toHaveValue("we're closed for a day Monday");
+  await expect(askBox(page)).toHaveValue("we're closed for a day Monday");
 });
 
-test("a late answer to Do it leaves what is being typed in a newly opened box, and what is left is said in the bar", async ({ page, context, browserName }, testInfo) => {
+test("a late answer to Do it leaves what is being typed in the box", async ({ page, context, browserName }, testInfo) => {
   const touch = touchOf(testInfo);
   await start(page, context, browserName);
   await answered(page, "ask", { ok: true, outcome: "say-back", held: "s1", message: "Here is what will change:", lines: ["The headline: “Hello”"], left: LEFT.left });
@@ -321,13 +322,11 @@ test("a late answer to Do it leaves what is being typed in a newly opened box, a
   await activate(page, button(view, "Do it"), touch);
   await page.keyboard.press("Escape");
   await expect(view).toBeHidden();
-  await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-  const box = sheet(page).getByLabel("Ask for a change");
-  await box.fill("and make the");
+  await askBox(page).fill("and make the");
   answer();
-  await expect(page.getByRole("region", { name: "Edit mode" }).getByText(/I couldn't do 1 part: Online ordering needs to be set up by a person\./)).toBeAttached();
-  await expect(box).toHaveValue("and make the");
-  await expect(box).toBeEditable();
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("Changed: headline on Home, not yet published. I couldn't do 1 part.")).toBeVisible();
+  await expect(askBox(page)).toHaveValue("and make the");
+  await expect(askBox(page)).toBeEditable();
 });
 
 test("a plan that would empty a line is listed first with that line at the top, and Do it makes it", async ({ page, context, browserName }, testInfo) => {
@@ -347,7 +346,7 @@ test("a plan that would empty a line is listed first with that line at the top, 
   const sent = page.waitForRequest((request) => request.url().endsWith("/owner/edit/ask/do"));
   await activate(page, button(view, "Do it"), touch);
   expect((await sent).postDataJSON()).toEqual({ held: "p1" });
-  await expect(view).toBeHidden();
+  await expect(newestTurn(page)).toContainText("Changed: ");
 });
 
 test("the outline of an answer's heading is whole, however long the answer under it is", async ({ page, context, browserName }, testInfo) => {
@@ -356,7 +355,8 @@ test("the outline of an answer's heading is whole, however long the answer under
   const heading = async (words: string, reply: Record<string, unknown> | null): Promise<void> => {
     if (reply) await answered(page, "ask", reply);
     const view = await ask(page, NAMED, touch);
-    await ringWhole(view.getByText(words, { exact: true }));
+    await expect(view).toBeVisible();
+    await ringWhole(newestTurn(page).getByText(words, { exact: true }));
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog[open]")).toHaveCount(0);
   };
@@ -392,10 +392,9 @@ for (const [width, height] of [[390, 700], [390, 500], [320, 480]] as const) {
     for (const { first, heading, reply } of ANSWERS) {
       await answered(page, "ask", reply);
       const view = await ask(page, LONG_ASK, touch);
-      const words = view.locator(".sbody").getByText(first, { exact: true });
+      const words = newestTurn(page).locator(".them").getByText(first, { exact: true });
       await answerRoom(view, words);
       if (heading) await ringWhole(words);
-      else await expect(view.getByLabel("Ask for a change").or(view.getByLabel("Your answer"))).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(page.locator("dialog[open]")).toHaveCount(0);
     }

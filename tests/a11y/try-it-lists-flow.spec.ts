@@ -43,7 +43,7 @@ test("a tap on another thing keeps the open words and opens that thing: words, a
   const price = field(page, "price-list", "/items/1/price");
   await center(name);
   await press(name, touch);
-  if (touch) await card(page).getByRole("textbox").fill("Dark rye loaf");
+  if (touch) await card(page).getByRole("textbox").first().fill("Dark rye loaf");
   else {
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("Dark rye loaf");
@@ -51,7 +51,7 @@ test("a tap on another thing keeps the open words and opens that thing: words, a
   await tapAt(page, price, touch);
   await expect(label(page)).toHaveText("Price");
   await expect(name).toHaveText("Dark rye loaf");
-  await expect(card(page).getByRole("textbox", { name: "Price" })).toBeFocused();
+  await expect(card(page).getByRole("textbox", { name: "Price", exact: true })).toBeFocused();
   // Nothing changed here, and the next thing opens all the same.
   await tapAt(page, name, touch);
   await expect(card(page).or(page.locator("[contenteditable]")).first()).toBeVisible();
@@ -87,10 +87,10 @@ test("a refused save stays open and says why, and the tapped thing does not open
   const name = field(page, "price-list", "/items/1/name");
   await center(price);
   await press(price, touch);
-  await card(page).getByRole("textbox", { name: "Price" }).fill("a lot");
+  await card(page).getByRole("textbox", { name: "Price", exact: true }).fill("a lot");
   await tapAt(page, name, touch);
   await expect(label(page)).toHaveText("Price");
-  const box = card(page).getByRole("textbox", { name: "Price" });
+  const box = card(page).getByRole("textbox", { name: "Price", exact: true });
   await expect(card(page).getByRole("alert")).toHaveText("Type the price as a number, like 45 or 12.50.");
   await expect(box).toHaveAttribute("aria-invalid", "true");
   await expect(box).toBeFocused();
@@ -145,9 +145,9 @@ test("a walk goes back with both lines kept, names its boxes, and takes a price 
   await axeClean(page);
   await activate(page, cardButton(page, "Back"), touch);
   await expect(label(page)).toHaveText("Name");
-  await expect(card(page).getByRole("textbox")).toHaveText("Plum tart");
+  await expect(card(page).getByRole("textbox").first()).toHaveText("Plum tart");
   await activate(page, cardButton(page, "Next"), touch);
-  await expect(card(page).getByRole("textbox")).toHaveText("With cream.");
+  await expect(card(page).getByRole("textbox").first()).toHaveText("With cream.");
   await activate(page, cardButton(page, "Next"), touch);
   await expect(label(page)).toHaveText("Price");
   await page.keyboard.type("from 45");
@@ -200,7 +200,7 @@ test("events stand by their day: a new one, and one whose day changes, move at o
   expect(before.length).toBeGreaterThan(2);
   await activate(page, add(page, "event-list", "Add an event"), touch);
   const form = sheet(page, "Add an event");
-  await expect(form.locator("label").filter({ hasNotText: "Ask for" })).toHaveText(["Name", "Day", "Starts (optional)", "Ends (optional)", "Where (optional)", "Description (optional)"]);
+  await expect(form.locator(".sbody label")).toHaveText(["Name", "Day", "Starts (optional)", "Ends (optional)", "Where (optional)", "Description (optional)"]);
   await page.keyboard.type("Pie day");
   await form.getByLabel("Day", { exact: true }).fill("2000-01-01");
   await form.getByLabel("Ends (optional)").fill("12:00");
@@ -264,7 +264,7 @@ test("a published review's words are kept only with the owner's tick", async ({ 
   const quote = field(page, "testimonials", "/quote");
   await center(quote);
   await press(quote, touch);
-  await card(page).getByRole("textbox").fill("The best rye in town.");
+  await card(page).getByRole("textbox").first().fill("The best rye in town.");
   await press(cardButton(page, "Done"), touch);
   await expect(card(page).getByRole("alert")).toHaveText("Tick the box to say these are a real customer's words.");
   await axeClean(page);

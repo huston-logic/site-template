@@ -1,0 +1,12 @@
+[
+  {
+    "name": "ask_owner",
+    "input": {
+      "question": "The gallery is full at twelve photos. Where should this one go?",
+      "choices": [
+        "In a second gallery right under it",
+        "In place of a photo that is there"
+      ]
+    }
+  }
+]

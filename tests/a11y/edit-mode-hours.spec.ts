@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
-import { holdBack, activate, axeClean, headline, isTouch, openAsk, openMore, openScreen, ownerSession, pageFiles, press, sheet, typingBox, type OwnerRig, type RigOptions } from "./edit-sheet-support";
+import { holdBack, activate, axeClean, headline, isTouch, openAsk, openMore, openScreen, ownerSession, pageFiles, press, sheet, typingBox, type OwnerRig, type RigOptions, askBox, editorHost, answered } from "./edit-sheet-support";
 import { askWhichDay, openClosure, announcement, closed, closureNotice, dayAfter, days, expectFits, laterLine, openHours, SAMPLE, save, says, special, weekdayName, weekly } from "./hours-support";
 
 // Edit mode build 12, PR 4 as the signed-in owner sees it, over the real Worker routes and the editor's fakes. The sample page stands in
@@ -182,44 +182,45 @@ test("a tap on the words, Tab, the last day, Enter: the keyboard does it all in 
 test("a closure in a sentence never reaches the AI, with the ask box on; one it can't read does", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const { sent, today } = await start(page, context, browserName, touch, "/", {}, { ai: {} });
-  const ask = await openAsk(page, headline(page), touch);
-  await ask.getByLabel("Ask for a change").fill("We're closed tomorrow.");
-  await press(ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
+  await openAsk(page, headline(page), touch);
+  await askBox(page).fill("We're closed tomorrow.");
+  await press(editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
   const day = dayAfter(today, 1);
-  await expect(says(ask, `Done: closed ${days(day, day, today)}. This was free. It didn't use one of your asks.`)).toBeVisible();
-  expect(sent.map((s) => s.name)).toEqual(["closure"]);
+  await expect(says(answered(page), `Done: closed ${days(day, day, today)}.`)).toBeVisible();
+  expect(sent.map((s) => s.name).filter((name) => name !== "ask/note")).toEqual(["closure"]);
   // Not scanned here: axe takes the bar's buttons, inert under the modal sheet, for things that cover the chips. The demo's spec scans this answer.
-  await press(ask.getByRole("button", { name: "Undo", exact: true }), touch);
-  await expect(says(ask, "Undid: closed")).toBeVisible();
-  await ask.getByLabel("Ask for a change").fill("We're closed the week of the 4th");
-  await press(ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
+  await press(answered(page).getByRole("button", { name: "Undo", exact: true }), touch);
+  await expect(editorHost(page).getByText(/^Undid: closed/).filter({ visible: true }).first()).toBeVisible();
+  await askBox(page).fill("We're closed the week of the 4th");
+  await press(editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
   await expect.poll(() => sent.map((s) => s.name)).toContain("ask");
 });
 
 test("next Friday is asked about, free, with the two dates to tap", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const { sent, today } = await start(page, context, browserName, touch, "/", {}, { ai: {} });
-  const ask = await openAsk(page, headline(page), touch);
-  const { from, note } = await askWhichDay(page, ask, touch, today);
+  await openAsk(page, headline(page), touch);
+  const { from, note } = await askWhichDay(page, touch, today);
   await expect(note).toBeVisible();
-  await expect(ask.getByText("This was free. It didn't use one of your asks.")).toBeVisible();
-  expect(sent.map((s) => s.name)).toEqual(["closure", "closure"]);
-  expect(sent[1].body).toEqual({ entry: closed(from) });
+  // Asks are not running low, so nothing is said of them.
+  await expect(answered(page)).not.toContainText("This was free");
+  const asked = sent.filter((s) => s.name !== "ask/note");
+  expect(asked.map((s) => s.name)).toEqual(["closure", "closure"]);
+  expect(asked[1].body).toEqual({ entry: closed(from) });
   // A date that changes nothing, and one that could not be sent: the dates go, and the keyboard is on the line.
   const day = weekdayName(from);
-  const next = touch ? ask.getByRole("button", { name: "Ask AI", exact: true }) : ask.getByLabel("Ask for a change");
   const again = async (): Promise<void> => {
-    await ask.getByLabel("Ask for a change").fill(`We are closed next ${day}`);
-    await press(ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
-    await press(ask.getByRole("group", { name: `Which ${day} do you mean?` }).getByRole("button").last(), touch);
+    await askBox(page).fill(`We are closed next ${day}`);
+    await press(editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
+    await press(editorHost(page).getByRole("group", { name: `Which ${day} do you mean?` }).getByRole("button").last(), touch);
   };
   await again();
-  await expect(says(ask, "Your site already says that, so nothing changed.")).toBeVisible();
-  await expect(next).toBeFocused();
+  await expect(says(editorHost(page), "Your site already says that, so nothing changed.")).toBeVisible();
+  await expect(editorHost(page).getByRole("button", { name: /^(?:Send|See chat)$/ }).or(askBox(page)).and(page.locator(":focus"))).toHaveCount(1);
   await page.route("**/owner/edit/closure", (route) => route.abort());
   await again();
-  await expect(ask.getByRole("group", { name: `Which ${day} do you mean?` })).toHaveCount(0);
-  await expect(next).toBeFocused();
+  await expect(editorHost(page).getByRole("group", { name: `Which ${day} do you mean?` })).toHaveCount(0);
+  await expect(editorHost(page).getByRole("button", { name: "Send", exact: true }).or(askBox(page)).and(page.locator(":focus"))).toHaveCount(1);
 });
 
 /** Puts a date box in the state a half-typed date leaves it in: words in it, no value. */
@@ -292,7 +293,7 @@ test("nothing typed is dropped: Business's screens save when left, and every way
   const list = await openScreen(page, await openMore(page, title, touch), "Business", touch);
   const back = (dlg: Locator): Promise<void> => activate(page, dlg.getByRole("button", { name: "Back", exact: true }), touch);
   const contact = await openScreen(page, list, "Phone, email and address", touch);
-  await contact.getByLabel("Phone").fill("(555) 010-0177");
+  await contact.getByLabel("Phone", { exact: true }).fill("(555) 010-0177");
   await back(contact);
   const sound = await openScreen(page, sheet(page, "Business"), "How your site sounds", touch);
   await sound.getByLabel("How it sounds, in three words").fill("calm, plain, warm");
@@ -305,7 +306,7 @@ test("nothing typed is dropped: Business's screens save when left, and every way
   await expect(weekly(page).getByText("8 am to 6 pm")).toBeAttached();
   // What cannot be saved keeps the screen, with the reason.
   const again = await openScreen(page, sheet(page, "Business"), "Phone, email and address", touch);
-  await expect(again.getByLabel("Phone")).toHaveValue("(555) 010-0177");
+  await expect(again.getByLabel("Phone", { exact: true })).toHaveValue("(555) 010-0177");
   await again.getByLabel("Email").fill("not an address");
   await back(again);
   await expect(again.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
@@ -413,16 +414,15 @@ test("what is on the screen is said: the words a closure replaces, the announcem
   hours = sheet(page, "Hours");
   await press(hours.getByRole("button", { name: "Remove", exact: true }), touch);
   const left = `The announcement still says: ${closureNotice(closed(day), today)}`;
-  await expect(hours.locator("[aria-live=polite]")).toHaveText(`Saved, not published. ${left} Close this, then press Publish when you're ready.`);
+  await expect(hours.locator("[aria-live=polite]").filter({ hasText: /\S/ })).toHaveText(`Saved, not published. ${left} Close this, then press Publish when you're ready.`);
   await expect(hours.getByRole("button", { name: "Take it down" })).toHaveAccessibleDescription(left);
   await page.keyboard.press("Escape");
 
-  const ask = await openAsk(page, phone(page), touch);
-  await ask.getByLabel("Ask for a change").fill("closed tomorrow");
-  await press(ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
-  await activate(page, ask.getByRole("button", { name: "Undo", exact: true }), touch);
-  await expect(says(ask, "Undid: closed")).toBeVisible();
-  await expect(touch ? ask.getByRole("button", { name: "Ask AI", exact: true }) : ask.getByLabel("Ask for a change")).toBeFocused();
+  await openAsk(page, phone(page), touch);
+  await askBox(page).fill("closed tomorrow");
+  await press(editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
+  await activate(page, answered(page).getByRole("button", { name: "Undo", exact: true }), touch);
+  await expect(editorHost(page).getByText(/^Undid: closed/).filter({ visible: true }).first()).toBeVisible();
 });
 
 test("a phone number that stands elsewhere too gets the Google link in the same line", async ({ page, context, browserName }, testInfo) => {

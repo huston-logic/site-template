@@ -1,5 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
-import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, demoHeadline, drawPhotoPage, expectNoWrites, fillNewItem, fromChanges, headline, isTouch, openMore, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders, openThing } from "./edit-sheet-support";
+import { axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, demoHeadline, drawPhotoPage, expectNoWrites, fillNewItem, fromChanges, headline, isTouch, openMore, openScreen, openSheet, openTryDemo, order, OTHER_PAGE, otherPageUrl, PDF, photoPage, PNG, press, sheet, tile, watch, webkitHeaders, openThing, halfSheet } from "./edit-sheet-support";
 import { registry } from "../../src/blocks/definitions";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
 
@@ -25,7 +25,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     await expect(dlg.locator(".sbody :focus")).toHaveCount(1);
     for (const name of ["Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
-    expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
+    expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(halfSheet(844));
     await axeClean(page);
     await page.keyboard.press("Escape");
     await changeWords(page, headline(page), touch, "Demo words");

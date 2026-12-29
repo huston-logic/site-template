@@ -1,34 +1,34 @@
 import { expect, test } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, expectShortened, headline, isTouch, openSheet, tile, watch, webkitHeaders, openAsk, sheet, SECOND_TEXT } from "./edit-sheet-support";
+import { activate, askAbout, askBox, axeClean, chat, editorHost, expectNoWrites, expectShortened, headline, isTouch, newestTurn, openSamples, openSheet, SECOND_TEXT, sheet, tile, watch, webkitHeaders, leaveChat } from "./edit-sheet-support";
 
-// Ask from anywhere (Edit mode, build 11) in the demo, with the demo AI off: the ask line is live for free commands,
-// the sample asks sit under it on the Ask screen, and a sample plays in the tab. At 390 wide on a phone and 1280 wide on a desktop.
-test.describe("the demo's ask line", () => {
+// The demo's ask box with the demo's AI off: it is live for plain commands, Send with nothing typed opens the conversation with the
+// sample asks that fit what was tapped, and a sample plays in the tab. At 390 wide on a phone and 1280 wide on a desktop.
+test.describe("the demo's ask box", () => {
   test.beforeEach(async ({ page, browserName }, testInfo) => {
     if (isTouch(testInfo)) await page.setViewportSize({ width: 390, height: 844 });
     await webkitHeaders(page, browserName);
   });
 
-  test("the line is live, and under it the samples that fit the headline come before the ones for the whole page", async ({ page }, testInfo) => {
+  test("the box is live, and over it the samples that fit the headline come before the ones for the whole page", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    const dlg = await openAsk(page, headline(page), touch);
-    const box = dlg.getByRole("textbox", { name: "Ask for a change" });
+    await expect(askBox(page)).toHaveAttribute("placeholder", "Ask for a change…");
+    const dlg = await openSamples(page, headline(page), touch);
+    const box = askBox(page);
     await expect(box).toBeEditable();
-    await expect(box).toHaveAttribute("placeholder", "Ask for a change…");
     const fits = dlg.getByRole("group", { name: "Try a sample:" });
-    await expect(fits.getByRole("button")).toHaveText(["Make this headline shorterSample"]);
+    await expect(fits.getByRole("button")).toHaveText(["Make this headline shorter Sample"]);
     const whole = dlg.getByRole("group", { name: "For the whole page:" });
     // Which of the two-job and hidden-section samples show depends on what this page has.
     await expect(whole.getByRole("button", { name: /^Add a countdown clock to the holiday/ })).toBeVisible();
     await expect(whole.getByRole("button", { name: /^Make the whole page friendlier/ })).toBeVisible();
     await expect(whole.getByRole("button", { name: /^Make me an events page tied to my calendar/ })).toBeVisible();
     for (const b of await dlg.locator("[data-sample]").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect((await fits.boundingBox())!.y).toBeGreaterThanOrEqual((await box.boundingBox())!.y + (await box.boundingBox())!.height);
     expect((await whole.boundingBox())!.y).toBeGreaterThan((await fits.boundingBox())!.y);
     await expect(dlg.getByText("prepared answers, not a live AI")).toBeVisible();
+    await expect(box).toBeInViewport({ ratio: 1 });
     await axeClean(page);
   });
 
@@ -38,34 +38,30 @@ test.describe("the demo's ask line", () => {
     await page.goto("/?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    const dlg = await openAsk(page, page.locator(SECOND_TEXT.selector).first(), touch);
-    const box = dlg.getByRole("textbox", { name: "Ask for a change" });
-    const send = dlg.getByRole("button", { name: "Ask AI", exact: true });
-    await box.fill("make it sound friendlier");
-    await activate(page, send, touch);
-    await expect(dlg.locator("#hl-line-status")).toHaveText("On your own site, this asks the AI. Try a sample below.");
-    await expect(box).toHaveValue("make it sound friendlier");
+    await askAbout(page, page.locator(SECOND_TEXT.selector).first(), touch, "make it sound friendlier");
+    await expect(newestTurn(page)).toContainText("On your own site, this asks the AI. Here, try a sample:");
+    await expect(newestTurn(page)).toContainText("make it sound friendlier");
+    await expect(chat(page).locator("[data-sample]").first()).toBeVisible();
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    await box.fill("hide this");
-    await activate(page, send, touch);
+    await page.keyboard.press("Escape");
+    await askAbout(page, page.locator(SECOND_TEXT.selector).first(), touch, "hide this");
     await expect(sheet(page)).toBeHidden();
     await expect(bar.getByText(/^Hid the section: .+\.$/)).toBeVisible();
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expectNoWrites(seen);
   });
 
-  test("More and its screens have neither the line nor the samples", async ({ page }, testInfo) => {
+  test("More and its screens have the box and none of the samples", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     await page.goto("/?try-it");
     await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
     const dlg = await openSheet(page, headline(page), touch);
-    await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
-    await expect(dlg.locator("[data-sample]")).toHaveCount(0);
+    await expect(askBox(page)).toBeInViewport({ ratio: 1 });
+    await expect(editorHost(page).locator("[data-sample]")).toHaveCount(0);
     await activate(page, tile(dlg, "Style"), touch);
-    const style = sheet(page, "Style");
-    await expect(style).toBeVisible();
-    await expect(style.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
-    await expect(style.locator("[data-sample]")).toHaveCount(0);
+    await expect(sheet(page, "Style")).toBeVisible();
+    await expect(askBox(page)).toBeInViewport({ ratio: 1 });
+    await expect(editorHost(page).locator("[data-sample]")).toHaveCount(0);
     await axeClean(page);
   });
 
@@ -77,11 +73,12 @@ test.describe("the demo's ask line", () => {
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const hero = headline(page);
     const original = await hero.innerText();
-    const dlg = await openAsk(page, hero, touch);
+    const dlg = await openSamples(page, hero, touch);
     await activate(page, dlg.getByRole("button", { name: /^Make this headline shorter/ }), touch);
-    await expect(page.locator("dialog.sheet")).toBeHidden();
+    if (touch) await expect(page.locator("dialog.sheet")).toBeHidden();
     await expectShortened(hero, original);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+    await leaveChat(page, touch);
     await activate(page, bar.getByRole("button", { name: /^Undo/ }), touch);
     await expect(hero).toHaveText(original);
     expectNoWrites(seen);

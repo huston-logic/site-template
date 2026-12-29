@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
-import { activate, answerRoom, axeClean, expectNoWrites, headline, isTouch, openAsk, openMore, openTryDemo, ringWhole, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, answerRoom, axeClean, expectNoWrites, headline, isTouch, openMore, openTryDemo, ringWhole, sheet, watch, webkitHeaders, newestTurn, openSamples } from "./edit-sheet-support";
 import { firstOwnerCases } from "./first-owners-cases";
 import { openSample } from "./taps/driver";
 import { swipe } from "../../scripts/finger.mjs";
@@ -20,7 +20,7 @@ firstOwnerCases({
       await page.goto("/?try-it");
       await page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet").waitFor();
     }
-    const ask = await openAsk(page, headline(page), touch);
+    const ask = await openSamples(page, headline(page), touch);
     await activate(page, ask.getByRole("button", { name: /^Make this headline shorter/ }), touch);
   },
   after: (page) => expectNoWrites(seen.get(page) ?? []),
@@ -85,15 +85,15 @@ test("the sample's say-back has the keyboard on its heading, read with what will
   const touch = isTouch(testInfo);
   await openSample(page, browserName);
   await page.setViewportSize({ width: 390, height: 500 });
-  const ask = await openAsk(page, page.locator('[data-block="hero"] [data-hl-f="/title"]'), touch);
+  const ask = await openSamples(page, page.locator('[data-block="hero"] [data-hl-f="/title"]'), touch);
   await activate(page, ask.locator('[data-sample="sample-medium"],[data-act="sample-medium"]').first(), touch);
-  const heading = sheet(page, "Sample answer").getByText("Here is what I think you want:", { exact: true });
+  const heading = newestTurn(page).getByText("Here is what I think you want:", { exact: true });
   await ringWhole(heading);
   await expect(heading).toHaveAccessibleDescription(/\S This uses \d+ of your asks\. Build it\?$/);
   await axeClean(page);
   // As in the owner's editor, the answer has room to be read on the smallest phone.
   await page.setViewportSize({ width: 320, height: 480 });
-  await answerRoom(sheet(page, "Sample answer"), heading);
+  await answerRoom(newestTurn(page), heading);
   await ringWhole(heading);
 });
 

@@ -12,8 +12,8 @@ export const teamDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "grid", description: "A card per person with a tall photo (a tinted panel with their initials when there is no photo), name, role and bio." },
-    { name: "list", description: "Names and roles in two columns, no photos." },
+    { name: "grid", looks: "a photo card for each person", description: "A card per person with a tall photo (a tinted panel with their initials when there is no photo), name, role and bio." },
+    { name: "list", looks: "only names and roles", description: "Names and roles in two columns, no photos." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   motion: { entrance: "default" },

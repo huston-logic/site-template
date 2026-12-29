@@ -46,7 +46,7 @@ test("only taking it back lands at once; with another change since, it is refuse
   const late = await runCalls(t, (map) => [["take_back", {}], ...words(TITLE, "Third")(map)], { last: { step: String(again.step), says: "" } });
   assert.equal(late.run.count, 1);
   assert.equal(late.left.length, 1);
-  assert.ok(late.left[0].what.includes(CANT.back.replace(/\.$/, "")), late.left[0].what);
+  assert.deepEqual(late.left[0], { what: CANT.back, button: { label: "See your changes", go: "changes" } });
   assert.deepEqual(await editsOf(t), { [INTRO]: "By hand.", [TITLE]: "Third" });
 });
 
@@ -96,8 +96,8 @@ test("an ask that lands nothing has no step and leaves the last mark as it is", 
 test("a part another page can do says which page, in the first call only", async () => {
   const { askTools, inputOf } = await import("./edit-mode/ask/tools.ts");
   const offer = { menu: true, style: true, files: true, catalog: false };
-  assert.deepEqual(inputOf(askTools(offer), "leave_out", { what: "Change the team photo." }), { what: "Change the team photo.", kind: "person", page: "" });
-  assert.deepEqual(inputOf(askTools(offer), "leave_out", { what: "Change it.", kind: "person", page: "/about" }), { what: "Change it.", kind: "person", page: "/about" });
-  assert.deepEqual(inputOf(askTools(offer, true), "leave_out", { what: "Change it.", page: "/about" }), { what: "Change it.", kind: "person" });
+  assert.deepEqual(inputOf(askTools(offer), "leave_out", { what: "Change the team photo." }), { what: "Change the team photo.", name: "", kind: "person", page: "", instead: "" });
+  assert.deepEqual(inputOf(askTools(offer), "leave_out", { what: "Change it.", kind: "person", page: "/about", instead: "" }), { what: "Change it.", name: "", kind: "person", page: "/about", instead: "" });
+  assert.deepEqual(inputOf(askTools(offer, true), "leave_out", { what: "Change it.", page: "/about" }), { what: "Change it.", name: "", kind: "person" });
   assert.equal(inputOf(askTools(offer, true), "take_back", {}), undefined);
 });

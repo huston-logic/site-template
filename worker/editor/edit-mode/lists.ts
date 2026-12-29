@@ -15,6 +15,7 @@ import { asksForPhoneCopy } from "../uploads.ts";
 import { PHONE_TWICE } from "./files-cap.ts";
 import { foldedContent, has, isNewEntry, keyOf, own, setPointer, type EditLike, type Layouts } from "./layout.ts";
 import { RULE_WORDS } from "./own-rules.ts";
+import { onIt, type OnIt } from "../../../src/edit-mode/thing-names.ts";
 
 export interface AddedItem {
   /** Counted up per list; never reused while the item is in the draft. */
@@ -256,14 +257,11 @@ export function foldedItem(item: AddedItem, page: string, block: number, list: s
   return content;
 }
 
-/** The first words an item shows (its question, its title), to tell two items apart; "" for one with none, such as a photo. */
-export function firstWords(spec: ListSpec, content: unknown): string {
-  for (const field of editableFields(spec.item.fields, content)) {
-    const value = field.kind === "text" ? valueAt(content, field.pointer) : undefined;
-    if (typeof value === "string" && value.trim() !== "") return value;
-  }
-  return "";
-}
+/** What an item can be told by: the first words on it (its question, its title), and what its first photo shows. */
+export const itemSays = (spec: ListSpec, content: unknown): OnIt => onIt(editableFields(spec.item.fields, content).map((field) => ({ kind: field.kind, value: valueAt(content, field.pointer) })));
+
+/** The first words an item shows, to tell two items apart; "" for one with none, such as a photo. */
+export const firstWords = (spec: ListSpec, content: unknown): string => itemSays(spec, content).words;
 
 /** A live item with the owner's edits applied. */
 function editedItem(live: unknown, page: string, block: number, list: string, index: number, edits: readonly EditLike[]): unknown {

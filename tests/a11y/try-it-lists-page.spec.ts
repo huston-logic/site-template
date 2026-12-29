@@ -1,7 +1,7 @@
 // Lists, on the page (Edit mode build 12), in the demo on the sample page: every kind of Add, the handles, a price, a day and a review,
 // all in the tab's memory: nothing is asked of /owner/ and nothing is sent.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, expectNoWrites, isTouch, openAsk, press, sheet, watch } from "./edit-sheet-support";
+import { activate, axeClean, expectNoWrites, isTouch, press, sheet, watch, openSamples } from "./edit-sheet-support";
 import { openSample, samplePhoto } from "./taps/driver";
 
 const card = (page: Page): Locator => page.locator("dialog.card[open]");
@@ -91,7 +91,7 @@ test("a price and two days: the offer's last day, and an event that keeps its le
   await openSample(page, browserName);
   const price = field(page, "price-list", "/items/0/price");
   await activate(page, price, touch);
-  await card(page).getByRole("textbox", { name: "Price" }).fill("75");
+  await card(page).getByRole("textbox", { name: "Price", exact: true }).fill("75");
   await activate(page, cardButton(page, "Done"), touch);
   await expect(card(page).getByText("That's a big change: $7.50 to $75.00. Is that right?")).toBeVisible();
   await activate(page, cardButton(page, "Yes, $75.00"), touch);
@@ -182,11 +182,11 @@ test("a review's words are typed by the owner alone: no shorter version, no samp
   await openSample(page, browserName);
   const quote = field(page, "testimonials", "/quote");
   await quote.tap();
-  await card(page).getByRole("textbox").fill("so good ".repeat(90));
+  await card(page).getByRole("textbox").first().fill("so good ".repeat(90));
   await expect(card(page).locator(".count.bad")).toHaveText(/letters too many/);
   await expect(card(page).getByRole("button", { name: "Shorten it for me" })).toHaveCount(0);
   await cardButton(page, "Cancel").tap();
-  const ask = await openAsk(page, quote, true, "Review");
-  await expect(ask.getByText("About the whole page")).toBeVisible();
+  const ask = await openSamples(page, quote, true);
+  await expect(ask.getByText("For the whole page:")).toBeVisible();
   await expect(ask.getByText("Try a sample:")).toHaveCount(0);
 });

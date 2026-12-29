@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, ADD_JOB, axeClean, comesBack, expectNoWrites, isTouch, sheet, SITE, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, ADD_JOB, axeClean, comesBack, expectNoWrites, isTouch, sheet, SITE, watch, webkitHeaders, editorHost, askBox, newestTurn } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3, in try-it mode: Quick changes on the sample business page. Nothing is sent, and no job is a dead end.
 const TITLE = "What do you want to do?";
@@ -145,41 +145,34 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   const seen = watch(page);
   await open(page, "/blocks/sample?try-it");
   await openList(page, touch);
-  const box = list(page).getByRole("textbox", { name: "Say it in a sentence", exact: true });
-  const send = list(page).getByRole("button", { name: "Ask AI", exact: true });
-  // Nothing matches: no samples are on this screen, so none are promised.
-  await box.fill("make everything feel like spring");
+  const box = askBox(page);
+  const send = editorHost(page).getByRole("button", { name: "Send", exact: true });
+  // Nothing typed: Send opens the samples, and Back comes to the list.
   await activate(page, send, touch);
-  await expect(list(page).locator("#hl-line-status")).toHaveText("On your own site, this asks the AI.");
-  await expect(list(page).locator('[data-act="own-job"]')).toHaveCount(0);
-  await expect(list(page).getByRole("button", { name: "See sample asks", exact: true })).toBeVisible();
-  // Nothing typed: the samples are one tap away, and Back comes to the list.
-  await box.fill("");
-  await activate(page, send, touch);
-  await expect(list(page).locator("#hl-line-status")).toHaveText("Type what you would like to change first.");
-  await activate(page, list(page).getByRole("button", { name: "See sample asks", exact: true }), touch);
   await expect(sheet(page, "Ask").locator("[data-sample]").first()).toBeVisible();
   await activate(page, sheet(page, "Ask").getByRole("button", { name: "Back", exact: true }), touch);
   await expect(list(page)).toBeVisible();
-  // The bare word "page" asks for nothing new.
-  await box.fill("make the whole page friendlier");
+  // Nothing matches: the answer says so in the conversation, with the samples under it.
+  const job = (): Locator => newestTurn(page).locator('[data-act="own-job"]');
+  await box.fill("make everything feel like spring");
   await activate(page, send, touch);
-  await expect(list(page).locator('[data-act="own-job"]')).toHaveCount(0);
+  await expect(newestTurn(page).getByText(/^On your own site, this asks the AI\./)).toBeVisible();
+  await expect(job()).toHaveCount(0);
+  await expect(sheet(page, "Ask").locator("[data-sample]").first()).toBeVisible();
   for (const [said, words] of [["I want a new page about catering", "Make a new page"], ["can you add a page", "Make a new page"], ["we need another page", "Make a new page"], ["We have a new class coming up", "Add an event"], ["The menu still says Home", SITE.fixedMenu ? null : "Rename, add or reorder a menu link"], ["add the soup to our menu", "Change something on our menu or price list"], ["We now offer delivery to Springfield", "Change the towns or areas we serve"], ["People keep asking if we make gluten-free bread. Add that question to the website, with the answer: Yes, every Saturday.", "Add a question and answer"], ["The two-for-one rye loaf offer should stop this Sunday, December 27. Make it go away after that.", "Run a special offer with a last day"]] as const) {
     await box.fill(said);
     await activate(page, send, touch);
     // A site whose menu is code has no menu job to offer.
-    if (words === null) await expect(list(page).locator('[data-act="own-job"]'), said).toHaveCount(0);
-    else await expect(list(page).locator('[data-act="own-job"]'), said).toHaveText(words);
+    await expect(newestTurn(page).getByText(said)).toBeVisible();
+    if (words === null) await expect(job(), said).toHaveCount(0);
+    else await expect(job(), said).toHaveText(words);
   }
   await box.fill("We have a new Instagram page");
   await activate(page, send, touch);
-  await expect(list(page).locator("#hl-line-status")).toHaveText("You can do that yourself:");
-  const own = list(page).getByRole("button", { name: "Change our social media links", exact: true }).first();
-  await expect(list(page).locator('[data-act="own-job"]')).toHaveText("Change our social media links");
-  await expect(own).toBeVisible();
+  await expect(newestTurn(page).getByText("On your own site, this asks the AI. You can also do it yourself:")).toBeVisible();
+  await expect(job()).toHaveText("Change our social media links");
   await axeClean(page);
-  await activate(page, list(page).locator('[data-act="own-job"]'), touch);
+  await activate(page, job(), touch);
   await expect(sheet(page, "Social media links").getByRole("textbox", { name: "Instagram", exact: true })).toBeVisible();
   expectNoWrites(seen);
 });

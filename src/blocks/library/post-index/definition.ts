@@ -11,8 +11,8 @@ export const postIndexDefinition = defineBlock({
   },
   buttons: { none: "A paged list of posts is read through; each post is its own link." },
   variants: [
-    { name: "list", description: "Each post is a row with its date, title and summary, divided by soft lines." },
-    { name: "cards", description: "The posts are cards in a grid, each with its photo on top (a tinted panel with the date when it has no photo)." },
+    { name: "list", looks: "the posts as a list", description: "Each post is a row with its date, title and summary, divided by soft lines." },
+    { name: "cards", looks: "the posts as cards", description: "The posts are cards in a grid, each with its photo on top (a tinted panel with the date when it has no photo)." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section", joinsHero: true, onlyOn: "/blog" },
   motion: { entrance: "default" },

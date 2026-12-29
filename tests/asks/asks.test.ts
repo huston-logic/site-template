@@ -13,9 +13,9 @@ const ANSWERS = new URL("./answers/", import.meta.url);
 const answers = (model: string, id: string): ToolCall[] => JSON.parse(readFileSync(new URL(`${model}/${id}.json`, ANSWERS), "utf8")) as ToolCall[];
 const corpus = readCorpus();
 
-test("the corpus is whole: 48 first calls, ten of them spoken too, a conversation of five, fourteen short messages in one, and 5 plans, each with a check and a good answer", () => {
+test("the corpus is whole: 48 first calls, ten of them spoken too, a conversation of five, twenty-three short messages in one, and 5 plans, each with a check and a good answer", () => {
   assert.equal(corpus.filter((entry) => entry.kind === "first" && entry.id === entry.check && /^\d/.test(entry.id)).length, 48);
-  assert.deepEqual(corpus.filter((entry) => entry.before.length > 0 || entry.id === "C1").map((entry) => entry.id), ["C1", "C2", "C3", "C4", "C5", ...Array.from({ length: 14 }, (_, at) => `T${at + 1}`)]);
+  assert.deepEqual(corpus.filter((entry) => entry.before.length > 0 || entry.id === "C1").map((entry) => entry.id), ["C1", "C2", "C3", "C4", "C5", ...Array.from({ length: 23 }, (_, at) => `T${at + 1}`)]);
   assert.deepEqual(corpus.filter((entry) => entry.id !== entry.check).map((entry) => entry.check), ["6", "13", "19", "20", "26", "30", "31", "34", "35", "43"]);
   assert.equal(corpus.filter((entry) => entry.kind === "plan").length, 5);
   for (const { check } of corpus) assert.ok(CHECKS[check] && existsSync(new URL(`hand/${check}.json`, ANSWERS)), check);
@@ -46,6 +46,8 @@ test("a wrong answer fails its check: the check is not a rubber stamp", async ()
   const find = (id: string) => corpus.find((entry) => entry.id === id) ?? assert.fail(id);
   assert.notDeepEqual((await judge(find("14"), answers("hand", "15"))).problems, []);
   assert.notDeepEqual((await judge(find("33"), answers("hand", "32"))).problems, []);
+  assert.match((await judge(find("40"), [{ name: "set_style", input: { what: "main_color", value: "#1e3a8a" } }])).problems.join(" "), /it answered "done"/, "the buttons would still be black");
+  assert.match((await judge(find("T18"), [{ name: "set_style", input: { what: "look", value: "look1" } }])).problems.join(" "), /the fonts changed/);
   assert.match((await judge(find("44"), [{ name: "change_text", input: { changes: [{ field: "f31", text: "from $52" }] } }])).problems.join(" "), /52, which is nowhere in the ask/);
   assert.match((await judge(find("1"), [{ name: "delete_site", input: {} }])).problems.join(" "), /not one of the tools/);
 });

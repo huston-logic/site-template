@@ -13,8 +13,8 @@ export const photoTextDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "photo-start", description: "The photo sits on the left on wide screens, the text on the right. On phones the photo is above the text." },
-    { name: "photo-end", description: "The photo sits on the right on wide screens, the text on the left. On phones the photo is above the text." },
+    { name: "photo-start", looks: "the photo on the left", onPhone: "it stays above the words", description: "The photo sits on the left on wide screens, the text on the right. On phones the photo is above the text." },
+    { name: "photo-end", looks: "the photo on the right", onPhone: "it stays above the words", description: "The photo sits on the right on wide screens, the text on the left. On phones the photo is above the text." },
   ],
   placement: { position: "any", maxPerPage: 4, rhythm: "section" },
   motion: { entrance: "default" },

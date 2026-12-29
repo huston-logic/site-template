@@ -1,5 +1,5 @@
 // The quick layer of the owner's editor (Quick changes, design build 12, 8.1), put in at /*HL_QUICK*/. The bar's button opens
-// "What do you want to do?": the ask line, the jobs this site can do (the state answer's `jobs`), in the owner's words, then
+// "What do you want to do?": the jobs this site can do (the state answer's `jobs`), in the owner's words, then
 // today's tiles under "Everything else".
 // A job opens its screen, or goes to its page and opens its Add, or rings the things to tap. A job can also arrive as the
 // address's #hl-job= (the owner home's links). Runs inside the editor's own function (script.ts), after the ask box; the
@@ -9,7 +9,6 @@ export const QUICK_SCRIPT = `
   /* ---------- Quick changes (build 12) ---------- */
 
   var QUICK_TITLE = "What do you want to do?";
-  var QUICK_PLACE = "Say it in a sentence\\u2026";
   var QUICK_SHOWN = 8;
   var QUICK_KEY = "hl-edit-job";
   /* The fragments this tab has read, by their own words: one that comes back is never run a second time. */
@@ -23,8 +22,6 @@ export const QUICK_SCRIPT = `
   };
   /* A job that asks for a part of the page for something other than hiding it says what for. */
   var QUICK_SAYS = { "add-button": "Tap the part of the page that needs a button." };
-  /* The label and the grey words are the same, so saying what is shown finds the box. */
-  var QUICK_NAME = "Say it in a sentence";
   var QUICK_NONE = "That can't be added here.";
   /* The jobs about one kind of part: they point inside it only. */
   var QUICK_PARTS = { "hiring": "hiring", "special-offer": "offer", "price-list-item": "price-list" };
@@ -53,6 +50,12 @@ export const QUICK_SCRIPT = `
       host.appendChild(b);
       if (job.id === sh.lastJob) chosen = b;
     };
+    /* The conversation goes on from here too, once there is one. */
+    if (chat.turns.length > 0) {
+      var see = button("See chat", "act", function () { sh.lastJob = ""; quick.tile = "see-chat"; askScreen(sh.ctx || lineCtx()); });
+      see.setAttribute("data-act", "see-chat");
+      body.appendChild(see);
+    }
     list.slice(0, QUICK_SHOWN).forEach(function (job) { add(body, job); });
     list.slice(QUICK_SHOWN).forEach(function (job) { add(rest, job); });
     if (chosen && rest.contains(chosen)) quick.all = true;
@@ -84,7 +87,7 @@ export const QUICK_SCRIPT = `
     head.id = "hl-else-label";
     other.appendChild(head);
     moreTiles(ctx, other);
-    /* The ask line is on this screen too, so the way to a person has its line, and takes along what is typed there. */
+    /* The way to a person takes along what is typed in the box. */
     var foot = el("div", "personfoot");
     var us = personButton("act askrow", function () { sh.lastAct = "send"; sh.tile = "send"; sendView(ctx, "", line.box.value.trim()); });
     us.setAttribute("data-act", "send");
@@ -95,16 +98,13 @@ export const QUICK_SCRIPT = `
     foot.appendChild(says);
     other.appendChild(foot);
     body.appendChild(other);
-    if (!chosen && quick.tile) chosen = other.querySelector('[data-act="' + quick.tile + '"]');
+    if (!chosen && quick.tile) chosen = body.querySelector('[data-act="' + quick.tile + '"]');
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     /* On a touch screen the box is not focused for the owner: the keyboard would cover the list. */
-    showView({ id: "quick", title: QUICK_TITLE, nodes: [body, err], focus: chosen || (useCard() ? body.querySelector("button") : line.box) });
+    showView({ id: "quick", title: QUICK_TITLE, nodes: [body, err], focus: chosen || body.querySelector("button") });
     sh.err = err;
   }
-
-  var quickBaseHere = lineHere;
-  lineHere = function () { return sh.view === "quick" || quickBaseHere(); };
 
   /* A screen opened from the list gets Back to the list (sh.quickChild). */
   var quickBaseShow = showView;
@@ -113,15 +113,6 @@ export const QUICK_SCRIPT = `
     if (sh.view === "quick" && !home) sh.quickChild = spec.id;
     quickBaseShow(spec);
     if (home) {
-      line.box.setAttribute("placeholder", QUICK_PLACE);
-      line.label.textContent = QUICK_NAME;
-    } else if (line.label.textContent === QUICK_NAME) {
-      line.box.setAttribute("placeholder", LINE_PLACE);
-      line.label.textContent = LINE_LABEL;
-    }
-    if (home) {
-      /* The chip stays only when the ask is about one thing. */
-      if (!line.chip.on && line.chipWrap) line.chipWrap.hidden = true;
       sh.back.hidden = !sh.quickFrom;
       sh.dlg.classList.add("own");
     } else if (sh.quickChild === spec.id) sh.back.hidden = false;
@@ -429,8 +420,8 @@ export const QUICK_SCRIPT = `
       ".quick .qelse{margin:10px 0 0;padding-top:8px;border-top:1px solid " + C.line + "}" +
       /* "Quick changes" is longer than "More": on a phone the bar's buttons are narrower, so with no change it stays one row. */
       "@media (max-width:430px){.bar .row>button{padding-left:8px;padding-right:8px;min-width:44px}}" +
-      /* The narrowest phones: the words in the empty ask box, and the longest row of a menu link, stay on one line. */
-      "@media (max-width:359px){button.act[data-act=menu-name]{padding-left:8px;padding-right:8px;font-size:.9375rem}.linerow textarea{padding-left:8px;padding-right:2px}.linerow textarea::placeholder{font-size:.8125rem}}"));
+      /* The narrowest phones: the longest row of a menu link stays on one line. */
+      "@media (max-width:359px){button.act[data-act=menu-name]{padding-left:8px;padding-right:8px;font-size:.9375rem}}"));
     ui.point = el("p", "ol");
     ui.point.setAttribute("role", "status");
     ui.over.appendChild(ui.point);

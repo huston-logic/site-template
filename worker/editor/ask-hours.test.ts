@@ -74,7 +74,7 @@ test("the ask: the tool and today's date are offered in the first call, and the 
   assert.match(userMessageOf(sent), new RegExp(`<today>\\{"date":"${TODAY}","weekday":"[A-Z][a-z]+"\\}</today>`));
   assert.match(userMessageOf(sent), new RegExp(`<calendar>\\["[A-Z][a-z]+ ${TODAY}","[A-Z][a-z]+ ${dayAfter(TODAY, 1)}"`));
   assert.deepEqual(done.body.changed?.map((item) => item.pointer), ["settings:business/specialHours"]);
-  assert.match(done.body.message, /^Changed: closed .+ to .+, not yet published\.$/);
+  assert.match(done.body.message, /^Changed: Closed .+ to .+, not yet published\.$/);
   const state = await stateOf(rig);
   assert.deepEqual(state.business?.facts.specialHours, [{ from: dayAfter(TODAY, 7), to: dayAfter(TODAY, 13), closed: true }]);
   assert.match(state.history.undo ?? "", /^closed .+ to /);

@@ -197,7 +197,7 @@ export function reachCases(mode: { open: (page: Page, browserName: string) => Pr
       expect(over).toEqual([]);
     }
     await byKey(page, price);
-    await sheet(page).getByRole("textbox").fill("9");
+    await sheet(page).getByRole("textbox").first().fill("9");
     await page.keyboard.press("Enter");
     const yes = sheet(page).getByRole("button", { name: /^Yes, / });
     if (await yes.isVisible()) await yes.press("Enter");

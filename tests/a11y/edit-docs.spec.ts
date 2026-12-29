@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { activate, assets, axeClean, BLOG_BUILT, changeWords, expectNoWrites, isTouch, OPTIONAL_LINE, OTHER_PAGE, ownerSession, pageFiles, startWords, support, watch, webkitHeaders, openAsk, fromChanges, changeFooterPhone } from "./edit-sheet-support";
+import { activate, assets, axeClean, BLOG_BUILT, changeWords, expectNoWrites, isTouch, OPTIONAL_LINE, OTHER_PAGE, ownerSession, pageFiles, startWords, support, watch, webkitHeaders, fromChanges, changeFooterPhone, openMore } from "./edit-sheet-support";
 
 // Edit mode's documents in a real browser (design E15), at phone width, as the sheet shows them since build 5: a post's title on the
 // post's own page, the phone in the footer, an optional line emptied and typed back, and the same in try-it mode. /owner/** is
@@ -36,9 +36,9 @@ test.describe("documents in Edit mode, at 390 wide", () => {
     await expect(phone).toHaveAttribute("tabindex", "0");
     await axeClean(page);
 
-    // A post page has no page file, so its Ask offers no suggestions.
-    const dlg = await openAsk(page, title, touch, "Title");
-    await expect(dlg.getByRole("group", { name: /^Or pick one/ })).toHaveCount(0);
+    // A post page has no page file, so its More offers no suggestions.
+    const dlg = await openMore(page, title, touch, "Title");
+    await expect(dlg.getByRole("group", { name: /^Have the AI write it/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
     await expect(title).not.toHaveAttribute("data-hl-target", /.*/);

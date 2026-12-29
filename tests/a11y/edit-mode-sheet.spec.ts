@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import type { AnyBlockDefinition } from "../../src/blocks/schema";
+import { exampleFor as heldExample, type AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
-import { assets, fromChanges, axeClean, headline, HEADLINE_LABEL, JPEG, makeRig, openScreen, order, pageFiles, press, routeOwner, sheet, startWords, tile, type OwnerRig, webkitHeaders, withHeadline, blocksHydrated, openAsk, openMore, openChooser } from "./edit-sheet-support";
+import { assets, fromChanges, axeClean, headline, HEADLINE_LABEL, JPEG, makeRig, openScreen, order, pageFiles, press, routeOwner, sheet, startWords, tile, type OwnerRig, webkitHeaders, withHeadline, blocksHydrated, openAsk, openMore, openChooser, askBox, editorHost, newestTurn, say, halfSheet, leaveChat } from "./edit-sheet-support";
 
 // Edit mode build 5 in a real browser (docs/superpowers/specs/2026-12-11-edit-mode-build-5-design.md), as the sheet shows it since
 // build 6 (big one-word tiles, a screen for each): one tap opens one sheet from the bottom; words are typed in a card at the top on a touch screen and in place with a mouse; photos, sections, the page and the
@@ -53,18 +53,18 @@ test.describe("the tap sheet on the home page", () => {
     await expect(node).toHaveAttribute("tabindex", "0");
     const dlg = await openMore(page, node, mobile, HEADLINE_LABEL);
     await expect(node).toHaveAttribute("data-hl-target", "");
-    // More is the tiles; the ask line is not on it.
+    // More is the tiles, with the box under them as under every screen.
     await expect(dlg.locator(".sbody :focus")).toHaveCount(1);
     for (const name of ["Switch page", "New", "Files", "Style", "Business"]) await expect(tile(dlg, name)).toBeVisible();
     for (const name of ["Text", "Button", "Image"]) await expect(tile(dlg, name)).toHaveCount(0);
-    await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
+    await expect(dlg.locator("#hl-line-box")).toBeVisible();
     await expect(dlg.getByRole("button", { name: "Close" })).toBeVisible();
     // The tapped thing sits above the sheet, not under it (beside the side panel on a wide screen), and the sheet is about half the screen at most.
     const box = await node.boundingBox();
     const sheetBox = await dlg.boundingBox();
     if (page.viewportSize()!.width >= 1024) expect(box!.x + box!.width).toBeLessThanOrEqual(sheetBox!.x + 1);
     else expect(box!.y + box!.height).toBeLessThanOrEqual(sheetBox!.y + 1);
-    if (mobile) expect(sheetBox!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
+    if (mobile) expect(sheetBox!.height).toBeLessThanOrEqual(halfSheet(844));
     await axeClean(page);
 
     // A tile opens its screen; Back returns to the tiles with focus on the tile, and Back from there closes the sheet.
@@ -79,7 +79,7 @@ test.describe("the tap sheet on the home page", () => {
     if (mobile) {
       const card = page.getByRole("dialog", { name: HEADLINE_LABEL });
       await expect(card).toBeVisible();
-      const ta = card.getByRole("textbox", { name: HEADLINE_LABEL });
+      const ta = card.getByRole("textbox", { name: HEADLINE_LABEL, exact: true });
       await expect(ta).toBeFocused();
       await axeClean(page);
       await ta.fill("Fresh words for the top");
@@ -124,10 +124,10 @@ test.describe("the tap sheet on the home page", () => {
     let dlg = sheet(page, "Part of the design");
     await expect(dlg).toBeVisible();
     await expect(dlg.getByText("This photo is part of the section's design, so it can't be changed here.")).toBeVisible();
-    // Nothing to change: one way to ask Huston Logic, then Ask and More.
+    // Nothing to change: one way to ask Huston Logic, then More; the box is under them.
     await expect(tile(dlg, "Choose a photo")).toHaveCount(0);
     await expect(dlg.getByRole("button", { name: "Send to a person" })).toBeFocused();
-    await expect(tile(dlg, "Ask")).toBeVisible();
+    await expect(dlg.locator("#hl-line-box")).toBeVisible();
     await axeClean(page);
     await press(tile(dlg, "More"), mobile);
     dlg = sheet(page, "More");
@@ -257,7 +257,7 @@ test.describe("the tap sheet on the home page", () => {
     const view = sheet(page, "This part of the page");
     await expect(view).toBeVisible();
     // The section's own screen: move, hide and remove, then Ask and More.
-    for (const name of ["Move up", "Move down", "Duplicate", "Hide", "Remove", "Ask", "More"]) await expect(tile(view, name)).toBeVisible();
+    for (const name of ["Move up", "Move down", "Duplicate", "Hide", "Remove", "More"]) await expect(tile(view, name)).toBeVisible();
     await expect(view.getByRole("button", { name: "Move up" })).toHaveAttribute("aria-disabled", "true");
     await axeClean(page);
   });
@@ -314,8 +314,8 @@ test.describe("the tap sheet on the home page", () => {
     test.skip(testInfo.project.name === "desktop", "the width is the phone's");
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
-    const ask = await openAsk(page, headline(page), true);
-    const chips = ask.locator("button.chip");
+    const more = await openMore(page, headline(page), true);
+    const chips = more.locator("button.chip");
     await expect(chips).toHaveCount(4);
     const boxes = await chips.evaluateAll((all) =>
       all.map((c) => {
@@ -332,27 +332,24 @@ test.describe("the tap sheet on the home page", () => {
     }
   });
 
-  test("Ask under the words is the free ask, in the sheet: a question back, then the change", async ({ page }, testInfo) => {
+  test("the box under the words: a question back in the conversation, then the change", async ({ page }, testInfo) => {
     const mobile = testInfo.project.name !== "desktop";
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     await openAsk(page, headline(page), mobile);
-    const ask = sheet(page);
-    await expect(ask.getByText(`About this ${HEADLINE_LABEL.toLowerCase()}`)).toBeVisible();
-    // On a touch screen the box waits for a tap, so the keyboard does not cover the screen.
-    if (mobile) await expect(ask.getByRole("textbox")).not.toBeFocused();
-    else await expect(ask.getByRole("textbox")).toBeFocused();
+    // The words are being typed; the box is there and does not take the keyboard from them.
+    await expect(askBox(page)).toBeVisible();
+    await expect(askBox(page)).not.toBeFocused();
+    await say(page, "which days", mobile);
+    await expect(newestTurn(page).getByText("Which days are you closed?")).toBeVisible();
+    // On a touch screen the box waits for a tap, so the keyboard does not cover the messages.
+    if (mobile) await expect(askBox(page)).not.toBeFocused();
     await axeClean(page);
-    await ask.getByRole("textbox").fill("which days");
-    await ask.getByRole("button", { name: "Ask AI", exact: true }).click();
-    await expect(sheet(page, "Something else").getByText(new RegExp(`^About this ${HEADLINE_LABEL.toLowerCase()}, in “.+”$`))).toBeVisible();
-    await expect(ask.getByText("Which days are you closed?")).toBeVisible();
-    await ask.getByRole("textbox").fill("Dec 24 and 25");
-    await ask.getByRole("button", { name: "Ask AI", exact: true }).click();
-    await expect(ask).toBeHidden();
+    await say(page, "Dec 24 and 25", mobile);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
-    await fromChanges(page, "Drop last ask", mobile);
+    await leaveChat(page, mobile);
+    await fromChanges(page, "Take back the AI's last change", mobile);
     await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 
@@ -368,16 +365,16 @@ test.describe("the tap sheet on the home page", () => {
     await page.goto("/");
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
-    const text = await openAsk(page, headline(page), mobile);
-    await expect(text.getByRole("group", { name: "Or pick one (each uses 1 ask):" })).toBeVisible();
+    const text = await openMore(page, headline(page), mobile);
+    await expect(text.getByRole("group", { name: "Have the AI write it (each uses 1 ask):" })).toBeVisible();
     await expect(text.getByRole("button", { name: "Punchier" })).toBeVisible();
     await press(text.getByRole("button", { name: "Friendlier" }), mobile);
     const refused = page.getByRole("dialog", { name: "Friendlier" });
     await expect(refused.getByText("This is already short.")).toBeVisible();
     await press(refused.getByRole("button", { name: "Back" }), mobile);
-    // Back returns to Ask, with focus on the suggestion that was tried.
-    await expect(tile(sheet(page, "Ask"), "Friendlier")).toBeFocused();
-    await press(sheet(page, "Ask").getByRole("button", { name: "Shorter" }), mobile);
+    // Back returns to More, with focus on the suggestion that was tried.
+    await expect(tile(sheet(page, "More"), "Friendlier")).toBeFocused();
+    await press(sheet(page, "More").getByRole("button", { name: "Shorter" }), mobile);
     const view = page.getByRole("dialog", { name: "Shorter" });
     await expect(view.getByText("Pick one")).toBeVisible();
     await expect(view.getByRole("button", { name: "Keep mine" })).toBeVisible();
@@ -405,8 +402,8 @@ test.describe("the tap sheet on the home page", () => {
     const first = WORDS.split(/\s+/).slice(0, 3).join(" ");
     const left = await creditsLeft(page);
 
-    const dlg = await openAsk(page, node, mobile);
-    await expect(dlg.getByRole("group", { name: "Or pick one (each uses 1 ask):" })).toBeVisible();
+    const dlg = await openMore(page, node, mobile);
+    await expect(dlg.getByRole("group", { name: "Have the AI write it (each uses 1 ask):" })).toBeVisible();
     await press(dlg.getByRole("button", { name: "Shorter" }), mobile);
     // The sheet is one dialog whose name follows its view: this one is "Shorter".
     const view = sheet(page, "Shorter");
@@ -433,14 +430,14 @@ test.describe("the tap sheet on the home page", () => {
     const node = headline(page);
     await changeWords(page, node, mobile, "A notypos headline");
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
-    const typos = await openAsk(page, node, mobile);
+    const typos = await openMore(page, node, mobile);
     await press(typos.getByRole("button", { name: "Fix typos" }), mobile);
     const view = sheet(page, "Fix typos");
     await expect(view.getByText("No typos found.")).toBeVisible();
     await expect(view.locator("button.opt2")).toHaveCount(0);
     await axeClean(page);
     await press(view.getByRole("button", { name: "Back" }), mobile);
-    await expect(sheet(page, "Ask")).toBeVisible();
+    await expect(sheet(page, "More")).toBeVisible();
     await expect(node).toHaveText("A notypos headline");
   });
 
@@ -480,29 +477,32 @@ test.describe("the sheet with the ask box off", () => {
     await routeOwner(page, rig);
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
-    const dlg = await openAsk(page, headline(page), mobile);
-    await expect(dlg.getByRole("group", { name: /^Or pick one/ })).toHaveCount(0);
+    const dlg = await openMore(page, headline(page), mobile);
+    await expect(dlg.getByRole("group", { name: /^Have the AI write it/ })).toHaveCount(0);
     await expect(dlg.getByRole("button", { name: "Shorter" })).toHaveCount(0);
     await axeClean(page);
-    await dlg.getByLabel("Ask for a change").fill("Please change this.");
-    await press(dlg.getByRole("button", { name: "Ask AI", exact: true }), mobile);
+    await askBox(page).fill("Please change this.");
+    await press(editorHost(page).getByRole("button", { name: "Send", exact: true }), mobile);
+    // More has the one way to a person, so the box says why and adds no second button.
+    await expect(editorHost(page).getByText("That needs the ask box, which isn't on for this site.").filter({ visible: true })).toBeVisible();
+    await expect(editorHost(page).getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
     await press(dlg.getByRole("button", { name: "Send to a person", exact: true }), mobile);
     await expect(sheet(page, "Send to a person")).toBeVisible();
     await axeClean(page);
     await press(sheet(page, "Send to a person").getByRole("button", { name: "Back", exact: true }), mobile);
-    // Back again leaves Ask, and a tap on the words goes straight to typing.
-    await press(sheet(page, "Ask").getByRole("button", { name: "Back", exact: true }), mobile);
+    // Back again leaves More, and a tap on the words goes straight to typing.
+    await press(sheet(page, "More").getByRole("button", { name: "Back", exact: true }), mobile);
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await press(headline(page), mobile);
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    if (mobile) await expect(page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox")).toBeFocused();
+    if (mobile) await expect(page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox").first()).toBeFocused();
     else await expect(page.locator("[contenteditable]")).toBeFocused();
   });
 });
 
 /** The showcase gives a repeated heading its block and variant; the first block to use a heading keeps it. */
 function exampleFor(def: AnyBlockDefinition, variantName: string, seen: Set<string>): Record<string, unknown> {
-  const content = def.example as Record<string, unknown>;
+  const content = heldExample(def, variantName) as Record<string, unknown>;
   if (typeof content.heading !== "string") return content;
   const heading = seen.has(content.heading) ? `${content.heading} (${def.type}, ${variantName})` : content.heading;
   seen.add(content.heading);

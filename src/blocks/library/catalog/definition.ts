@@ -14,8 +14,8 @@ export const catalogDefinition = defineBlock({
   },
   buttons: { none: "Each card is its own link, and the filters and Show more sit there already." },
   variants: [
-    { name: "grid", description: "Four cards across on wide screens and two on phones: a tall photo, the name and a price estimate." },
-    { name: "showcase", description: "Three larger cards across on wide screens and one on phones, with the name set larger and a quiet line of facts under it." },
+    { name: "grid", looks: "four smaller cards in a row", onPhone: "they stand two in a row", description: "Four cards across on wide screens and two on phones: a tall photo, the name and a price estimate." },
+    { name: "showcase", looks: "three larger cards in a row", onPhone: "they stand in one column", description: "Three larger cards across on wide screens and one on phones, with the name set larger and a quiet line of facts under it." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   notInPicker: "It needs the catalog set up first.",

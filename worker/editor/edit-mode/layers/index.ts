@@ -2,6 +2,7 @@
 // docs/EDITING.md, "Layers and shared rules".
 import { BUSINESS_SCRIPT } from "./business.ts";
 import { BUTTONS_SCRIPT } from "./buttons.ts";
+import { CHAT_SCRIPT } from "./chat.ts";
 import { FORMAT_SCRIPT } from "./format.ts";
 import { HOURS_SCRIPT } from "./hours.ts";
 import { LISTS_SCRIPT } from "./lists.ts";
@@ -13,6 +14,7 @@ import { POST_SCRIPT } from "./post.ts";
 import { QUICK_SCRIPT } from "./quick.ts";
 
 export const LAYERS = [
+  ["/*HL_CHAT*/", CHAT_SCRIPT],
   ["/*HL_FORMAT*/", FORMAT_SCRIPT],
   ["/*HL_QUICK*/", [QUICK_SCRIPT, MENU_SCRIPT].join("\n")],
   ["/*HL_HOURS*/", [HOURS_SCRIPT, BUSINESS_SCRIPT].join("\n")],

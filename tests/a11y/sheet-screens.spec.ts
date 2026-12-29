@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
-import type { AnyBlockDefinition } from "../../src/blocks/schema";
+import { exampleFor as heldExample, type AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { assets, brandFixedRefusal, chooseFile, headline, HEADLINE, HEADLINE_LABEL, JPEG, makeRig, openScreen, openSheet, ownerSession, pageFiles, PNG, routeOwner, sheet, tile, type OwnerRig, webkitHeaders, blocksHydrated, openAsk, openThing, startWords } from "./edit-sheet-support";
 
@@ -24,7 +24,7 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 function exampleFor(def: AnyBlockDefinition, variantName: string, seen: Set<string>): Record<string, unknown> {
-  const content = def.example as Record<string, unknown>;
+  const content = heldExample(def, variantName) as Record<string, unknown>;
   if (typeof content.heading !== "string") return content;
   const heading = seen.has(content.heading) ? `${content.heading} (${def.type}, ${variantName})` : content.heading;
   seen.add(content.heading);
@@ -244,8 +244,8 @@ test("the demo's tiles and screens, light and dark", async ({ page, browserName 
   await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
   // The ask box shows once the demo's status has come back.
   await expect.poll(async () => {
-    const dlg = await openAsk(page, targets(page, "light").words, true);
-    const there = await dlg.getByRole("group", { name: /^Or pick one/ }).count();
+    const dlg = await openSheet(page, targets(page, "light").words, true);
+    const there = await dlg.getByRole("group", { name: /^Have the AI write it/ }).count();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
     return there;
@@ -269,7 +269,7 @@ test("the owner's hint, the top card and the live celebration", async ({ page, c
   await shot(page, "00-hint.png");
   const hero = headline(page);
   await hero.tap();
-  const box = page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox");
+  const box = page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox").first();
   await expect(box).toBeFocused();
   await box.fill("Warm bread, every morning");
   await shot(page, "18-top-card-typing.png");

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { item, YOUTUBE } from "./build9-tapping-support";
-import { axeClean, DESIGNED, designName, isTouch, openSheet, ownerSession, press, SECOND_TEXT, sheet, tile, openThing, fromChanges } from "./edit-sheet-support";
+import { axeClean, DESIGNED, isTouch, openSheet, ownerSession, press, SECOND_TEXT, sheet, tile, openThing, fromChanges, halfSheet } from "./edit-sheet-support";
 
 // Edit mode build 9, PR 3 (T1, T2): add and take out collection items, a section's design and a video's address, by tapping.
 // Owner and demo run the same checks at 390 wide. Nothing is published; the demo writes nothing anywhere.
@@ -18,7 +18,7 @@ export function registerCases(mode: Mode): void {
     const bar = (page: Page): Locator => page.getByRole("region", { name: mode.bar });
     const within = async (page: Page): Promise<void> => {
       const box = await page.locator("dialog.sheet").boundingBox();
-      expect(box!.height).toBeLessThanOrEqual(844 * 0.56);
+      expect(box!.height).toBeLessThanOrEqual(halfSheet(844, 0.56));
     };
 
     test("New offers Add a team member with a short form; the item is one change, in the list with Take back, and Undo", async ({ page }, testInfo) => {
@@ -106,11 +106,11 @@ export function registerCases(mode: Mode): void {
         await axeClean(page);
         return;
       }
-      await expect(design.getByRole("button", { name: new RegExp(designName(DESIGNED.now)) })).toHaveAttribute("aria-pressed", "true");
+      await expect(design.getByRole("button", { name: DESIGNED.now })).toHaveAttribute("aria-pressed", "true");
       await expect(design.getByText("The page shows the new design once you publish.")).toBeVisible();
       await within(page);
       await axeClean(page);
-      await press(design.getByRole("button", { name: new RegExp(designName(DESIGNED.others[0])) }), touch);
+      await press(design.getByRole("button", { name: DESIGNED.others[0] }), touch);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(bar(page).getByText(mode.one)).toBeVisible();
     });

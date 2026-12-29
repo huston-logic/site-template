@@ -18,6 +18,16 @@ To add one:
 It then appears in the block catalog and on the `/blocks` showcase (with a row of buttons, on `/blocks/rows` too). `npm run check:content` and `npm run check:design`
 must pass for it like any library block.
 
+## What an owner calls a design
+
+An owner never reads a variant's `name`. With two or more, give each `looks`: the design as a person sees it, a few words that fit after "has" ("“Order ahead” has the photo on the right now"). Lower case, no period, at most 28 letters: one line of a small phone. The ask box, Your changes and **How this part looks** all use it; a design without one goes by its name in words. When it is true only of a wide screen, add `onPhone`, what a phone shows, to go after "On a phone": the answer then reads "On a computer, “Order ahead” has the photo on the right now. On a phone it stays above the words."
+
+```ts
+variants: [
+  { name: "photo-end", looks: "the photo on the right", onPhone: "it stays above the words", description: "The photo sits on the right on wide screens…" },
+],
+```
+
 ## A design that holds fewer
 
 A design (a variant) that has room for less than the section's list allows says so, and the editor changes to a design with room before it refuses an owner one more:

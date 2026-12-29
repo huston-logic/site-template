@@ -15,8 +15,8 @@ export const quoteBuilderDefinition = defineBlock({
   },
   buttons: { none: "The quote form's own button is the action; another would compete with it." },
   variants: [
-    { name: "panel", description: "One centred panel with the heading and introduction above the builder." },
-    { name: "beside", description: "The heading and introduction on the left, the builder panel on the right (stacked on phones)." },
+    { name: "panel", looks: "its words above the choices", onPhone: "its words stay above the choices", description: "One centred panel with the heading and introduction above the builder." },
+    { name: "beside", looks: "its words beside the choices", onPhone: "its words stay above the choices", description: "The heading and introduction on the left, the builder panel on the right (stacked on phones)." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   notInPicker: "It needs the catalog set up first.",

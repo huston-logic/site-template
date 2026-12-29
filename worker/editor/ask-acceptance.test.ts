@@ -89,7 +89,7 @@ test("a headline: one ask, one credit, one edit in the draft, nothing published"
   assert.equal(done.status, 200);
   assert.equal(done.body.ok, true, JSON.stringify(done.body));
   assert.equal(done.body.outcome, "done");
-  assert.equal(done.body.message, "Changed: headline on Home, not yet published.");
+  assert.equal(done.body.message, "Changed: Headline on Home is now “A shorter headline”, not yet published.");
   assert.equal(done.body.count, 1);
   assert.deepEqual(done.body.changed, [{ page: "/", pointer: TITLE, label: "Headline" }]);
   assert.deepEqual(done.body.credits, { left: 99, monthly: 100, dailyLeft: 29, daily: 30, renews: "tomorrow" });
@@ -380,7 +380,7 @@ test("a bad ask is refused before the AI and costs nothing", async () => {
   assert.equal((await get(rig, "/owner/edit/ask")).status, 405);
 });
 
-test("Drop last ask puts the words back while it is the newest step; after a tap edit it is Undo's", async () => {
+test("Taking back the AI's last change puts the words back while it is the newest step; after a tap edit it is Undo's", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
   await post(rig, "/owner/edit/draft", { page: "/", pointer: TITLE, value: "My own headline" });
   await ask(rig, { block: 0, ask: "say I'm away Dec 24 and 25" });

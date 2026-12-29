@@ -13,8 +13,8 @@ export const formDefinition = defineBlock({
   },
   buttons: { none: "The form's own send button is the action; another button would compete with it." },
   variants: [
-    { name: "stacked", description: "The heading and intro above the form panel, in one centred column." },
-    { name: "beside", description: "The heading and intro on the left, the form panel on the right (stacked on phones)." },
+    { name: "stacked", looks: "its words above the form", onPhone: "its words stay above the form", description: "The heading and intro above the form panel, in one centred column." },
+    { name: "beside", looks: "its words beside the form", onPhone: "its words stay above the form", description: "The heading and intro on the left, the form panel on the right (stacked on phones)." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "compact" },
   notInPicker: "It needs a form made first.",

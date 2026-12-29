@@ -138,7 +138,7 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await logo.getByLabel("Describe your logo").fill("x".repeat(201));
     await press(logo.getByRole("button", { name: "Use this logo" }), touch);
     await expect(logo.getByRole("alert").filter({ hasText: LOGO_WORDS.altTooLong })).toBeVisible();
-    await expect(logo.getByRole("button", { name: "Send to a person" }).or(logo.getByRole("textbox", { name: "Ask for a change" }))).toBeVisible();
+    await expect(logo.getByRole("button", { name: "Send to a person" })).toBeVisible();
   });
 
   test("a picked font shows on the page at once, and Show before takes it off", async ({ page }, testInfo) => {

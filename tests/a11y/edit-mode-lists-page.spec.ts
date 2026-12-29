@@ -34,8 +34,8 @@ test("a question and its answer: one Add, Next, Done, saved in one request and o
   await activate(page, add(page, "Add a question"), touch);
   await expect(card(page).locator("#hl-card-label")).toHaveText("Question");
   await expect(card(page)).toHaveAccessibleName("New question, step 1 of 2: Question");
-  await expect(card(page).getByRole("textbox")).toHaveAccessibleName("Question");
-  await expect(card(page).getByRole("textbox")).toBeFocused();
+  await expect(card(page).getByRole("textbox").first()).toHaveAccessibleName("Question");
+  await expect(card(page).getByRole("textbox").first()).toBeFocused();
   // The design's example words stand in until something is typed.
   await expect(page.locator("[data-hl-standin]")).toHaveCount(2);
   await axeClean(page);
@@ -77,7 +77,7 @@ test("Cancel takes the drawn item away, and a tap outside keeps an unfinished on
   if (touch) await page.touchscreen.tap(200, 700);
   else await page.mouse.click(200, 700);
   await expect(card(page).getByRole("alert")).toHaveText("Finish this question, or tap Cancel.");
-  await expect(card(page).getByRole("textbox")).toHaveText("Do you deliver?");
+  await expect(card(page).getByRole("textbox").first()).toHaveText("Do you deliver?");
   await activate(page, cardButton(page, "Cancel"), touch);
   await closed(page);
   await expect(page.locator('[data-hl-item="new"]')).toHaveCount(0);
@@ -198,7 +198,7 @@ test("an item's handle: Hide and Show again, Remove and Take back, and empty spa
   await activate(page, handle(1), touch);
   const one = sheet(page, "Item");
   await expect(one.locator(".ssub")).toHaveText(/^\u201c.+\u201d$/);
-  await expect(one.getByRole("button", { name: /^(Move up|Move down|Hide|Remove|Ask|More)$/ })).toHaveCount(6);
+  await expect(one.getByRole("button", { name: /^(Move up|Move down|Hide|Remove|More)$/ })).toHaveCount(5);
   await axeClean(page);
   // Moved twice without opening the sheet again.
   await activate(page, one.getByRole("button", { name: "Move down", exact: true }), touch);
@@ -281,7 +281,7 @@ test("a price: only its number is typed, a big change asks once, and words are r
   const price = block(page, "price-list").locator('[data-hl-f="/items/2/price"]');
   await activate(page, price, touch);
   await expect(card(page).getByText("from $", { exact: true })).toBeVisible();
-  const box = card(page).getByRole("textbox", { name: "Price" });
+  const box = card(page).getByRole("textbox", { name: "Price", exact: true });
   await expect(box).toBeFocused();
   await expect(box).toHaveValue("45");
   await expect(box).toHaveAttribute("inputmode", "decimal");
@@ -304,7 +304,7 @@ test("a price: only its number is typed, a big change asks once, and words are r
   await expect(price).toHaveText("from $48.50");
   await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
   await activate(page, price, touch);
-  await card(page).getByRole("textbox").fill("450");
+  await card(page).getByRole("textbox").first().fill("450");
   await press(cardButton(page, "Done"), touch);
   await activate(page, cardButton(page, "Yes, $450.00"), touch);
   await closed(page);

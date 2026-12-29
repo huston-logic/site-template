@@ -13,8 +13,8 @@ export const giftCardDefinition = defineBlock({
   },
   buttons: { none: "The buy button is the action; another button would compete with it." },
   variants: [
-    { name: "panel", description: "One centred column: the heading and introduction above the form panel, the redeem wording and terms below it." },
-    { name: "beside", description: "The heading, introduction, redeem wording and terms on the left, the form panel on the right (stacked on phones)." },
+    { name: "panel", looks: "its words above the form", onPhone: "its words stay above the form", description: "One centred column: the heading and introduction above the form panel, the redeem wording and terms below it." },
+    { name: "beside", looks: "its words beside the form", onPhone: "its words stay above the form", description: "The heading, introduction, redeem wording and terms on the left, the form panel on the right (stacked on phones)." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   notInPicker: "It needs payments set up first.",

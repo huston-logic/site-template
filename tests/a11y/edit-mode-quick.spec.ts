@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { activate, ADD_JOB, axeClean, comesBack, HAS_PHOTOS, headline, isTouch, openMore, OTHER_PAGE, otherPageUrl, SECOND_TEXT, openOwnerDemo, ownerSession, pageFiles, press, sheet, SITE, tile, typingBox } from "./edit-sheet-support";
+import { activate, ADD_JOB, axeClean, comesBack, HAS_PHOTOS, headline, isTouch, openMore, OTHER_PAGE, otherPageUrl, SECOND_TEXT, openOwnerDemo, ownerSession, pageFiles, press, sheet, SITE, tile, typingBox, askBox, ownButtons } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3: Quick changes, for the signed-in owner over the rig, on the site's own built pages. The demo's twin is
 // try-it-quick.spec.ts.
@@ -31,18 +31,17 @@ async function choose(page: Page, id: string, touch: boolean): Promise<void> {
 }
 
 // The accessibility scans are the slow part of these tests, so each test makes one, with time for a busy machine.
-test("the bar's Quick changes: the ask line and at most eight jobs", async ({ page, context, browserName }, testInfo) => {
+test("the bar's Quick changes: at most eight jobs, and the box under them", async ({ page, context, browserName }, testInfo) => {
   test.slow();
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
   await open(page, "/");
-  await expect(bar(page).getByRole("button").first()).toHaveText("Quick changes");
   const dlg = await openList(page, touch);
-  const box = dlg.getByRole("textbox", { name: "Say it in a sentence", exact: true });
-  await expect(box).toHaveAttribute("placeholder", "Say it in a sentence…");
-  await expect(dlg.getByRole("button", { name: "Speak your ask" })).toBeVisible();
-  if (touch) await expect(box).not.toBeFocused();
-  else await expect(box).toBeFocused();
+  // This rig has no uploads, so there is no Add photo.
+  for (const name of ["Microphone", "Send"]) await expect(dlg.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(askBox(page)).toBeVisible();
+  // The box waits for a tap: the keyboard would cover the list.
+  await expect(askBox(page)).not.toBeFocused();
   await expect(dlg.locator('[data-act^="job-"]')).toHaveCount(8);
   // Only what this site can do: no gallery, no review and no booking; "Change a photo" only where a page has one (the template has none).
   for (const id of ["gallery-photos", "add-review", "booking-days"]) await expect(job(page, id)).toHaveCount(0);
@@ -73,14 +72,14 @@ test("more jobs, then today's tiles on the same screen", async ({ page, context,
   await expect.poll(() => page.evaluate(() => document.getElementById("hl-edit-host")?.shadowRoot?.activeElement?.textContent)).toBe("Quick changes");
 });
 
-test("the bar is at most two rows and no job is cut off, at 390 and 320", async ({ page, context, browserName }, testInfo) => {
+test("the bar is at most two rows at 390 and three at 320, the ask box with it, and no job is cut off", async ({ page, context, browserName }, testInfo) => {
   test.skip(!isTouch(testInfo), "a phone's widths");
   await ownerSession(page, context, browserName);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await open(page, "/");
     const rows = await bar(page).getByRole("button").evaluateAll((nodes) => new Set(nodes.filter((n) => n.getClientRects().length > 0).map((n) => Math.round(n.getBoundingClientRect().top))).size);
-    expect(rows).toBeLessThanOrEqual(2);
+    expect(rows).toBeLessThanOrEqual(width === 390 ? 2 : 3);
     const dlg = await openList(page, true);
     expect(await dlg.locator(".sbody").evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
     for (const button of await dlg.locator('[data-act^="job-"]').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -330,7 +329,7 @@ for (const [name, fragment, title] of [["list", "#hl-job=list", TITLE], ["change
   });
 }
 
-test("Publish stays last and the one filled button, with Quick changes first", async ({ page, context, browserName }, testInfo) => {
+test("Publish stays last and the one filled button, with Quick changes first under the box", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
   await open(page, "/");
@@ -343,7 +342,7 @@ test("Publish stays last and the one filled button, with Quick changes first", a
     await page.keyboard.type("What we bake");
   }
   await box.press("Enter");
-  await expect(bar(page).getByRole("button")).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
+  await expect(ownButtons(bar(page))).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   if (touch) await press(bar(page).getByRole("button", { name: "Quick changes" }), touch);
 });
 

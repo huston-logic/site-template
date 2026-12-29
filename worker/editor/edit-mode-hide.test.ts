@@ -120,7 +120,7 @@ test("hiding an item is a set on its /hidden; the list shows it hidden; it publi
   assert.deepEqual(faq(s)?.hidden, [1]);
   assert.deepEqual(faq(s)?.fileHidden, []);
   assert.equal(s.draft.count, 1);
-  assert.equal(s.history.undo, "hid Question 2 on Help");
+  assert.equal(s.history.undo, "hid the question “Question 2?” on Help");
   const file = await publish(t);
   assert.deepEqual(file.blocks[1].content.items, [item(1), item(2, { hidden: true }), item(3)]);
 });
@@ -172,7 +172,7 @@ test("move-item swaps with the next item and publishes as remove_item and insert
   assert.deepEqual((moved.data as LayoutSaveData).list?.refs, [1, 0, 2]);
   const s = await state(t);
   assert.deepEqual(faq(s)?.refs, [1, 0, 2]);
-  assert.equal(s.history.undo, "moved question 1 down on Help");
+  assert.equal(s.history.undo, "moved the question “Question 1?” down on Help");
   const ops = operationsFor({ edits: [], layouts: {}, pages: {}, lists: { "/help": { "1|/items": { removed: [], added: [], base: [item(1), item(2), item(3)], order: [1, 0, 2] } } } });
   assert.deepEqual(ops, [
     { op: "remove_item", page: "/help", pointer: "/blocks/1/content/items", at: 2 },

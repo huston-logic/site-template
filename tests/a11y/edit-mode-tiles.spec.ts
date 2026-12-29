@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, demoHeadline, drawPhotoPage, fillNewItem, fromChanges, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openMore, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, startWords, tile, webkitHeaders, changeFooterPhone, openThing } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, changeWords, chooseFile, demoHeadline, drawPhotoPage, fillNewItem, fromChanges, headline, HEADLINE_LABEL, isTouch, JPEG, makeRig, openMore, openOwnerDemo, openScreen, openSheet, order, OTHER_PAGE, otherPageUrl, ownerSession, pageFiles, PDF, photoPage, press, routeOwner, sheet, startWords, tile, webkitHeaders, changeFooterPhone, openThing, halfSheet } from "./edit-sheet-support";
 
 // Edit mode build 6, the tile sheet, as the owner sees it at 390 wide (docs/superpowers/specs/2026-12-12-edit-mode-build-6-design.md,
 // the proof list): the tiles, each tile's screen, Back, the pages, the every-page line, Style and Send to a person. Every
@@ -18,17 +18,17 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     return bar;
   };
 
-  test("a headline is typed at once; its More is the tiles, without the ask line", async ({ page }, testInfo) => {
+  test("a headline is typed at once; its More is the tiles, with the box under them", async ({ page }, testInfo) => {
     const touch = isTouch(testInfo);
     const bar = await ready(page);
     const dlg = await openMore(page, headline(page), touch, HEADLINE_LABEL);
     await expect(dlg.locator(".sbody :focus")).toHaveCount(1);
     for (const name of ["Switch page", "New", "Files", "Style"]) await expect(tile(dlg, name)).toBeVisible();
     await expect(tile(dlg, "Files")).toBeVisible();
-    await expect(dlg.getByRole("textbox", { name: "Ask for a change" })).toHaveCount(0);
+    await expect(dlg.locator("#hl-line-box")).toBeVisible();
     await expect(dlg.getByText("About this headline", { exact: true })).toBeHidden();
     // The sheet is about half the screen at most; what does not fit scrolls, or shows with a tap on the handle.
-    expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.52 + 1);
+    expect((await dlg.boundingBox())!.height).toBeLessThanOrEqual(halfSheet(844));
     for (const name of ["Switch page", "New", "Style"]) expect((await tile(dlg, name).boundingBox())!.height).toBeGreaterThanOrEqual(64);
     await axeClean(page);
     // Back leaves More, and a tap on the words is typing.
@@ -36,7 +36,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await press(headline(page), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    if (touch) await expect(page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox")).toBeFocused();
+    if (touch) await expect(page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox").first()).toBeFocused();
     else await expect(page.locator("[contenteditable]")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(bar.getByText("No changes yet")).toBeVisible();

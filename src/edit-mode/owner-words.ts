@@ -201,8 +201,8 @@ export function partHeading(content: unknown): string {
   return line.length > PART_LETTERS ? `${line.slice(0, PART_LETTERS).trimEnd()}\u2026` : line;
 }
 
-/** A section in the middle of a sentence: 'this part of the page: \u201cWhat the bakery makes\u201d'. */
-export const partOfPage = (heading: string): string => (heading === "" ? PART.charAt(0).toLowerCase() + PART.slice(1) : `${PART.charAt(0).toLowerCase()}${PART.slice(1)}: \u201c${heading}\u201d`);
+/** A section in the middle of a sentence: 'this part of the page: \u201cWhat the bakery makes\u201d'. `which`: its whole name, where another one has the same heading. */
+export const partOfPage = (heading: string, which?: string): string => (heading === "" ? PART.charAt(0).toLowerCase() + PART.slice(1) : `${PART.charAt(0).toLowerCase()}${PART.slice(1)}: ${which ?? `\u201c${heading}\u201d`}`);
 
 /** What names a place that is not in the page list: an upload's name, and the words at the top of a page's section. */
 export type PlaceMore = { upload?: (src: string) => string | undefined; spot?: (path: string, anchor: string) => string | undefined };
@@ -319,7 +319,7 @@ export function distinctNames<T extends { label: string } & OwnerNames>(fields: 
 }
 
 /** Words cut back to a whole word, with one ellipsis and no stray stop before it. */
-function cutAtWord(text: string, letters: number): string {
+export function cutAtWord(text: string, letters: number): string {
   const line = plainText(text).replace(/\s+/g, " ").trim();
   if (line.length <= letters) return line;
   const head = line.slice(0, letters - 1);
@@ -329,7 +329,8 @@ function cutAtWord(text: string, letters: number): string {
 
 /** The same change named by the item it is in, by that item's own first words: "Item 1, price" in "Sourdough loaf" is "Sourdough loaf, price". An item with no words, and a thing in no item, keep the name they have. */
 export function byItsWords(name: string, words: string): string {
-  const own1 = cutAtWord(words, PART_LETTERS);
+  // A caption that is a sentence ("Lemon tart.") is a name here.
+  const own1 = cutAtWord(words, PART_LETTERS).replace(/\.$/, "");
   const found = /^(.+?) \d+(?:, (.+))?$/.exec(name);
   if (own1 === "" || !found) return name;
   const part = found[2] ?? found[1].toLowerCase();

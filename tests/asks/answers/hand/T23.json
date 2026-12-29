@@ -1,0 +1,21 @@
+[
+  {
+    "name": "add_section",
+    "input": {
+      "design": "prose/default",
+      "after": 4,
+      "words": [
+        {
+          "name": "heading",
+          "text": "Birthday cakes, made to order",
+          "target": ""
+        },
+        {
+          "name": "paragraphs/1/text",
+          "text": "Tell us who the cake is for, and we will make it for the day.",
+          "target": ""
+        }
+      ]
+    }
+  }
+]

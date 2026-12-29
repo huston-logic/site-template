@@ -52,6 +52,8 @@ export interface Turn {
   answers?: string;
   /** The stamp of its step of history, when it changed the draft. */
   step?: string;
+  /** What stands again once that step is taken back, in the editor's words. */
+  undone?: string;
   /** The stamp of the change it took back, when it did. */
   takes?: string;
   /** More was asked than one answer makes: this many lines of `did` were made first, by an older step than `step`. */
@@ -72,7 +74,7 @@ interface Stored {
 }
 
 /** A turn as the screens get it. */
-export type TurnView = Omit<Turn, "about" | "step" | "takes" | "first" | "tries" | "paid" | "answers">;
+export type TurnView = Omit<Turn, "about" | "undone" | "takes" | "first" | "tries" | "paid" | "answers">;
 
 export const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
 
@@ -151,7 +153,7 @@ export class Thread {
     const now = this.now();
     return (await this.turns()).map((turn) => {
       const shown: Partial<Turn> = { ...turn, waiting: isWaiting(turn, now) };
-      for (const own of ["about", "step", "takes", "first", "tries", "paid", "answers"] as const) delete shown[own];
+      for (const own of ["about", "undone", "takes", "first", "tries", "paid", "answers"] as const) delete shown[own];
       return shown as TurnView;
     });
   }
@@ -199,13 +201,13 @@ const OUTCOME_OF: Record<TurnState, AskOutcome> = { done: "done", "say-back": "s
 
 /** What a turn was answered, for a message that is sent again: the whole answer while it is kept, else what it said and did. */
 export function answerOf(turn: Turn): AskAnswer {
-  return turn.answer ?? { ok: turn.state !== "refused" && turn.state !== "failed", outcome: OUTCOME_OF[turn.state], message: turn.said, ...(turn.did.length > 0 ? { did: turn.did } : {}) };
+  return turn.answer ?? { ok: turn.state !== "refused" && turn.state !== "failed", outcome: OUTCOME_OF[turn.state], message: turn.said, ...(turn.did.length > 0 ? { did: turn.did } : {}), ...(turn.step === undefined ? {} : { step: turn.step }) };
 }
 
 /** What a reply said, whole: its line, then what it listed or asked. */
 export function saidIn(answer: AskAnswer): string {
   if (answer.outcome === "question") return [answer.question ?? answer.message, ...(answer.choices && answer.choices.length > 0 ? [answer.choices.join(" / ")] : []), ...(answer.chips && answer.chips.length > 0 ? [answer.chips.map((chip) => chip.label).join(" / ")] : [])].join("\n");
-  return [answer.message, ...(answer.lines ?? []), ...(answer.understood ?? []), ...(answer.blank ? [answer.blank.question] : []), ...(answer.left ?? []).map((part) => part.what), ...(answer.problems ?? [])].join("\n");
+  return [answer.message, ...(answer.lines ?? []), ...(answer.understood ?? []), ...(answer.blank ? [answer.blank.question] : []), ...(answer.left ?? []).flatMap((part) => [part.what, ...(part.button?.says ? [part.button.says] : [])]), ...(answer.problems ?? [])].join("\n");
 }
 
 /** The messages a new one answers, oldest first: a question may have been asked twice. */

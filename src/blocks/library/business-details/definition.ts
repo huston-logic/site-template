@@ -11,8 +11,8 @@ export const businessDetailsDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "columns", description: "Address, contact and hours side by side on wide screens, stacked on phones." },
-    { name: "compact", description: "Address, contact and hours in one narrow column." },
+    { name: "columns", looks: "the details side by side", onPhone: "they stay in one column", description: "Address, contact and hours side by side on wide screens, stacked on phones." },
+    { name: "compact", looks: "the details in one column", onPhone: "they stay in one column", description: "Address, contact and hours in one narrow column." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   motion: { entrance: "default" },

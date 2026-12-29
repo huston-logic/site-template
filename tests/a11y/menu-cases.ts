@@ -33,12 +33,12 @@ export function menuCases(mode: { open: (page: Page, path: string) => Promise<vo
     await activate(page, link, touch);
     const small = menuSheet(page, label);
     await expect(small).toBeVisible();
-    await expect(small.locator(".sbody button")).toHaveText(["Go to this page", CHANGE, "Ask", "More"]);
+    await expect(small.locator(".sbody button")).toHaveText(["Go to this page", CHANGE, "More"]);
     for (const button of await small.locator(".sbody button").all()) expect((await button.boundingBox())!.height).toBeLessThanOrEqual(56);
     await axeClean(page);
     await activate(page, small.getByRole("button", { name: CHANGE }), touch);
     const form = sheet(page, "Name in the menu");
-    const box = form.getByRole("textbox");
+    const box = form.getByRole("textbox").first();
     await expect(box).toHaveCount(1);
     await expect(box).toBeFocused();
     await expect(box).toHaveAccessibleName("Name in the menu");
@@ -86,7 +86,7 @@ export function menuCases(mode: { open: (page: Page, path: string) => Promise<vo
     await expect(bar(page)).toContainText("No changes yet");
     await link.scrollIntoViewIfNeeded();
     await activate(page, link, touch);
-    await expect(menuSheet(page, label).locator(".sbody button")).toHaveText([CHANGE, "Ask", "More"]);
+    await expect(menuSheet(page, label).locator(".sbody button")).toHaveText([CHANGE, "More"]);
     // Closed with Escape, the keyboard is back on the link.
     await page.keyboard.press("Escape");
     await closed(page);

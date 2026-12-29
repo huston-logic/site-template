@@ -12,7 +12,8 @@ export const CANT = {
   old: "This page is older than your site. Load it again, then try once more. Your changes are kept.",
   elsewhere: "That was sent from another address than your site's own. Open your site there and try again.",
   tooMuch: "That is too much to save in one go. Make the words shorter, or add fewer photos at a time.",
-  back: "You changed other things after it, so it can't be taken back on its own. Undo goes back one step at a time, and Your changes has Take back beside each change.",
+  back: "I can't take that back on its own from here. Your changes lists everything you changed, with Take back beside each one.",
+  noBack: "You have no changes that aren't published, so there is nothing to take back. Tap what you want to change, or say it here.",
   review: "It has been too long since these changes were checked. Close this and press Publish again. Your changes are kept.",
   queue: "GitHub didn't take the change just now, so it was stopped and nothing is live. Publish again in a minute.",
   answer: "Your answer wasn't saved, because the site was busy. Try again in a moment.",
@@ -62,6 +63,8 @@ export const PUT_LAST = "This part closes a page, so I put it at the end.";
 /** A part a page has once by its place: what to do in place of a copy. */
 export const ONE_TOP = "A page has one top section, so this one can't be duplicated. Add another part under it instead.";
 export const ONE_CLOSING = "A page has one closing section, so this one can't be duplicated. Add another part above it instead.";
+/** A review is somebody's own words about the shop: there is no second one of it. */
+export const NO_REVIEW_COPY = "A review is somebody's own words, so it isn't duplicated. Add another review with its own words instead.";
 
 /** A page with the most of one kind of section. `near`: the title of one that says the same kind of thing and still fits. */
 export const mostLine = (most: number, title: string, near: string | null): string =>

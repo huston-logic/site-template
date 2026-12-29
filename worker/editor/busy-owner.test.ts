@@ -1,7 +1,8 @@
 // The busy owner's quick stage: both sessions on this site's real files, in memory, through the editor's own draft methods, and the
 // whole-site validator on what each leaves. It asks one thing: whatever an owner taps, the editor either says no at once or publishes
 // something the build accepts. On GitHub the second stage follows (scripts/busy-owner.mjs): the real checks on a real copy of each,
-// all but the page scans, which need a browser and so run in the `a11y` job (scripts/test-a11y.mjs).
+// and, where the browser suite has too few shards to take them, the page scans too, with the Google Chrome GitHub's machines carry
+// (`scansInCheck` in scripts/busy-owner/run.mjs; with more shards they run in the `a11y` job, scripts/test-a11y.mjs).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { describe, test } from "node:test";
@@ -14,8 +15,8 @@ const inCopy = process.env.BUSY_OWNER_COPY === "1";
 /** The slow stage runs on GitHub, and not on an owner's own publish (a branch that starts change/): it proves the code, not their words. */
 const slow = process.env.GITHUB_ACTIONS === "true" && !(process.env.GITHUB_HEAD_REF ?? "").startsWith("change/");
 
-/** Seconds for the slow stage. The `check` job is stopped at 15 minutes and its own steps take about three. */
-const LIMIT = 540;
+/** The most seconds the slow stage gives itself (`--stage check-job` in scripts/busy-owner.mjs). */
+const LIMIT = 600;
 
 describe("the busy owner", { skip: inCopy }, () => {
   for (const session of SESSION_NAMES) {
@@ -30,10 +31,10 @@ describe("the busy owner", { skip: inCopy }, () => {
     });
   }
 
-  test("the site's own checks pass on a copy each session leaves", { skip: !slow }, async () => {
+  test("the site's own checks, and the page scans where they run here, pass on a copy each session leaves", { skip: !slow }, async () => {
     // The runner's own variable goes: with it, a test run inside would report to this one and print nothing.
     const env = { ...process.env, NODE_TEST_CONTEXT: undefined };
-    const args = ["--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/busy-owner.mjs", "--stage", "checks", "--limit", String(LIMIT)];
+    const args = ["--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/busy-owner.mjs", "--stage", "check-job"];
     const child = spawn(process.execPath, args, { cwd: root, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let said = "";
     // Each line as it comes, so the log of a run that is stopped still says how far it got.

@@ -26,8 +26,8 @@ export const hiringDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "list", description: "One row per job, divided by soft lines. On wide screens the headline and the button sit beside the rows; on phones the button is under them." },
-    { name: "cards", description: "The jobs are cards, two across on wide screens and tablets and one across on phones, with the button under them." },
+    { name: "list", looks: "the jobs as a list", description: "One row per job, divided by soft lines. On wide screens the headline and the button sit beside the rows; on phones the button is under them." },
+    { name: "cards", looks: "the jobs as cards", description: "The jobs are cards, two across on wide screens and tablets and one across on phones, with the button under them." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   motion: { entrance: "default" },

@@ -53,7 +53,7 @@ test("every draft-changing call pushes one step with a plain label and clears re
   ok(await layout(t, { action: "move", block: "2", direction: "up" }));
   assert.match((await state(t)).history.undo ?? "", /^moved .+ up$/);
   ok(await layout(t, { action: "remove-item", block: 1, list: "/items", index: 0 }));
-  assert.equal((await state(t)).history.undo, "took out question 1 on Help");
+  assert.equal((await state(t)).history.undo, "took out the question “Question 1?” on Help");
   ok(await t.editor.pageSave(owner, { name: "Pricing", title: "Pricing", description: "What the work costs and what you get for it, in plain words and numbers.", menu: true }));
   assert.equal((await state(t)).history.undo, "new page Pricing");
   ok(await t.editor.pageDrop(owner, "/pricing"));
@@ -153,10 +153,10 @@ test("an ask is one step, whatever it changes, named for what it changed and nev
   ok(await redo(t));
   const again = await state(t);
   assert.equal(again.draft.count, 2);
-  assert.equal(again.draft.lastAsk?.count, 2, "Drop last ask still has its record after a redo");
+  assert.equal(again.draft.lastAsk?.count, 2, "Take back the AI's last change still has its record after a redo");
 });
 
-test("Drop last ask and a look's take-back still work, and are steps that can be undone", async () => {
+test("Take back the AI's last change and a look's take-back still work, and are steps that can be undone", async () => {
   const t = make();
   ok(await save(t, "/blocks/0/content/eyebrow", "By hand"));
   ok(await t.editor.editApplyAsk(owner, "/help", [{ pointer: TITLE, value: "Asked" }]));

@@ -197,4 +197,30 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     const home = await openOn(page, heroHeading, touch, "Switch page");
     await expect(home.getByRole("button", { name: /^Our process/ })).toBeVisible();
   });
+
+  test("a new part taken out again leaves nothing behind: a line says Undo brings it back, and the keyboard is on the part after it", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    await page.goto("/?try-it");
+    const bar = page.getByRole("region", { name: "Edit mode demo" });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const before = await order(page);
+    let dlg = await newRows(page, secondOf(page), touch);
+    await press(dlg.getByRole("button", { name: "Section", exact: true }), touch);
+    await press(sheet(page, "Add a section").getByRole("button", { name: new RegExp(`^${ADD.title}`) }), touch);
+    const heading = page.locator('[data-hl-sect="new"] [data-hl-f="/heading"]').first();
+    await expect(heading).toHaveAttribute("tabindex", "0");
+    dlg = await sectionRows(page, heading, touch);
+    await press(dlg.getByRole("button", { name: "Remove", exact: true }), touch);
+    await expect(dlg).toBeHidden();
+    await expect(bar.getByRole("status").filter({ hasText: "Taken out. Undo brings it back." })).toBeVisible();
+    await expect(bar.getByText(`Removed ${ADD.part}, not published. Undo brings it back.`)).toBeAttached();
+    await expect(page.getByRole("group", { name: /^Section removed/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: new RegExp(`^Section ${SECOND_INDEX + 2} of ${before.filter((type) => type !== "").length}: `) })).toBeFocused();
+    expect(await order(page)).toEqual(before);
+    await expect(bar.getByText("No changes yet")).toBeAttached();
+    await axeClean(page);
+    await press(bar.getByRole("button", { name: `Undo: removed this part of the page: ${ADD.part} from Home` }), touch);
+    await expect(page.locator('[data-hl-sect="new"]')).toHaveCount(1);
+    await expect(bar.getByText("1 change", { exact: true })).toBeAttached();
+  });
 });

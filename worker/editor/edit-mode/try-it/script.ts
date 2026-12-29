@@ -16,6 +16,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var PAGE_RE = /^(?:\/|\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?)$/;
   var TRY_FLAG = "hl-try";
   var TRY_HINT = "hl-try-hint";
+  /* The demo's conversation is its own: a signed-in owner's, in the same tab, is never read or written here. */
+  CHAT_KEY = "hl-try-chat";
+  CHAT_LATER = "hl-try-later";
+  LINE_KEY = "hl-try-box";
   SAVED = "Saved in this demo. Your real site does not change.";
   /* The hint is kept per tab, so Reset brings it back. */
   hintSeen = function () {
@@ -128,6 +132,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var okRef = function (r) { return whole(r) || (typeof r === "string" && /^@[1-9][0-9]*$/.test(r)); };
         if (Array.isArray(it.order) && it.order.every(okRef)) { keptItem.order = it.order; }
         if (typeof it.word === "string") keptItem.word = it.word.slice(0, 60);
+        if (it.says && typeof it.says === "object") {
+          keptItem.says = {};
+          it.removed.forEach(function (i) {
+            var on = it.says[i];
+            if (on && ["words", "shows", "part"].every(function (f) { return typeof on[f] === "string"; })) keptItem.says[i] = { words: on.words.slice(0, 300), shows: on.shows.slice(0, 300), part: on.part.slice(0, 200) };
+          });
+        }
         T.items[k] = keptItem;
       });
     }
@@ -434,13 +445,26 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     doc.fields.concat(doc.body ? [Object.assign({ pointer: "/body" }, doc.body)] : [], doc.link ? [doc.link] : []).forEach(function (f) { if (/^\/[a-zA-Z]+$/.test(String(f.pointer))) out[f.pointer.slice(1)] = now(f.pointer, f.value); });
     if (typeof doc.order === "number") out.order = doc.order;
     if (/^item:(videos|episodes|posts)\//.test(doc.key)) out.date = tryToday();
+    /* An event whose day was changed ends when it does now, as the page shows it, unless its end was changed too. */
+    var began = doc.fields.filter(function (f) { return f.pointer === "/start"; })[0];
+    if (began && out.end && !T.edits[tryEditKey("/end", doc.key)]) out.end = HLWhen.movedEnd(String(began.value), String(out.start), String(out.end)) || out.end;
     return out;
+  }
+  /* Whether a page or a post of the site, or a post added in this tab, already has this title or summary: no two may share one. */
+  function tryUsed(site, docs) {
+    var plain = function (text) { return HLMarks.plainText(String(text || "")).replace(/\s+/g, " ").trim().toLowerCase(); };
+    var used = { title: new Set(), description: new Set() };
+    var add = function (one) { ["title", "description"].forEach(function (k) { if (one[k]) used[k].add(plain(one[k])); }); };
+    site.forEach(function (p) { add({ title: p.title, description: p.description }); add(["title", "description"].reduce(function (o, k) { var e = T.edits[tryEditKey("/" + k, p.path)]; if (e) o[k] = e.value; return o; }, {})); });
+    docs.forEach(function (d) { if (d && String(d.key).indexOf("item:posts/") === 0) add(tryDocWhole(d)); });
+    Object.keys(T.dx).forEach(function (k) { if (k.indexOf("posts/") === 0 && T.dx[k].added) add(T.dx[k].added); });
+    return function (text, field) { return used[field].has(plain(text)); };
   }
   /* Add, take out and take back a collection item in this tab only (build 9, T1): the same short forms and words the Worker uses (window.HLItems). */
   function tryDocAction(body) {
     var H = window.HLItems;
     if (!H) return Promise.resolve(tryRefuse("That can't be changed in the demo."));
-    return Promise.all([tryPage(), tryDocs()]).then(function (got) {
+    return Promise.all([tryPage(), tryDocs(), trySite()]).then(function (got) {
       var page = got[0];
       var docs = got[1];
       var cols = (page && page.collections ? page.collections.map(function (c) { return tryCollection(page, c); }) : []).concat(tryAddedCollections(pagePath));
@@ -469,12 +493,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (body.action === "duplicate-doc") {
         var from = String(body.item || "");
         var type = from.split("/")[0];
-        if (type === "testimonials") return tryRefuse(H.noReviewCopy);
+        if (type === "testimonials") return tryRefuse(HLLimits.NO_REVIEW_COPY);
         var doc = tryDocFor(docs, "item:" + from);
         var held = T.dx[from];
         if (!H.words[type] || (held ? !held.added : !doc)) return tryRefuse("That " + (H.words[type] || "item") + " isn't on the site.");
         if (Object.keys(touched).length >= 10) return tryRefuse(cap(H.words[type], "duplicate this"));
-        var copy = H.copyItem(type, held ? held.added : tryDocWhole(doc), tryToday(), tryTakenSlugs(docs, type));
+        var copy = H.copyItem(type, held ? held.added : tryDocWhole(doc), tryToday(), tryTakenSlugs(docs, type), tryUsed(got[2], docs));
         T.dx[type + "/" + copy.slug] = { added: copy.item };
         return answer(type + "/" + copy.slug, H.words[type]);
       }
@@ -588,8 +612,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       });
       if (body.action === "remove") {
         if (entry.keep) return tryRefuse(entry.keep);
-        e.removed = true;
-        return tryLayoutAnswer(path);
+        /* One that was never on the site leaves nothing behind, as the Worker has it: Undo brings it back. */
+        if (e.isNew) {
+          list.splice(at, 1);
+          Object.keys(T.edits).forEach(function (k) { if (k.indexOf(path + "|/blocks/" + e.key + "/") === 0) delete T.edits[k]; });
+          Object.keys(T.items).forEach(function (k) { if (k.indexOf(path + "|" + e.key + "|") === 0) delete T.items[k]; });
+        } else e.removed = true;
+        return tryLayoutAnswer(path, { was: entry.heading });
       }
       if (body.action === "move" && typeof body.to === "number") {
         if (body.to < 1 || body.to > live.length || Math.floor(body.to) !== body.to) return tryRefuse("There is no such place on this page.");
@@ -1814,6 +1843,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (typeof body.index !== "number" || body.index >= list.live) return tryRefuse("That item isn't on this page any more. Reload the page and try again.");
       if (d.removed.indexOf(body.index) >= 0) return tryRefuse("That " + one + " is already taken out.");
       if (visible <= tryHeld(list).min && !tryItemHidden(list, body.index)) return tryRefuse(tooFew, "few");
+      /* What was on it, for Your changes: its own page may not be open then. */
+      var out = itemOnIt(itemNode(list, body.index));
+      out.part = sectionName(wrapOf(String(list.block)), String(list.block));
+      d.says = d.says || {};
+      d.says[body.index] = out;
       d.removed.push(body.index);
       d.removed.sort(function (a, b) { return a - b; });
       return answer();
@@ -1830,6 +1864,22 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var one = HLMarks.plainText(String(v)).replace(/\s+/g, " ").trim();
     return one.length > 50 ? one.slice(0, 49).replace(/\s+$/, "") + "…" : one;
   }
+  /* The headline is the one at the top of a page; the heading of any other part is a section heading, as the Worker says it. */
+  function tryNameOn(label, page, ptr) {
+    var m = /^\/blocks\/([^\/]+)\//.exec(String(ptr));
+    if (!m || String(label).toLowerCase() !== "headline" || String(page).charAt(0) !== "/") return label;
+    var top = (T.lay[page] || []).filter(function (e) { return !e.removed; })[0];
+    return m[1] === (top ? top.key : "0") ? label : "Section heading";
+  }
+  /* What an ask changed on this page, in one line: one thing as it is now, several by name. */
+  function trySaidOf(changed) {
+    if (changed.length !== 1) return HLSteps.changedLine(changed.map(function (c) { return tryNameOn(c.label, pagePath, c.pointer); }), tryWhere(pagePath));
+    var one = changed[0];
+    var name = tryUpper(tryNameOn(one.label, pagePath, one.pointer)) + (one.photo !== undefined || typeof one.value === "string" ? "" : " description");
+    var are = /\b(?:words|lines|hours)$/i.test(name);
+    var words1 = typeof one.value === "string" ? one.value : (one.value && one.value.alt) || "";
+    return HLSteps.changedTo(name + " on " + tryWhere(pagePath) + (are ? " are" : " is") + (one.photo !== undefined ? " now your photo" + (one.photo ? " \u201c" + one.photo + "\u201d" : "") : words1 === "" ? " empty now" : " now \u201c" + tryQuote(words1) + "\u201d"));
+  }
   function tryWhere(target) {
     if (target === BRAND_PAGE) return "Your brand";
     if (target === VOICE_PAGE) return "Your voice";
@@ -1844,7 +1894,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return !!H && typeof v === "string" && /(?:\bdate|^ends)$/i.test(String(e.label)) && (H.isDay(v) || H.isDayAndTime(v));
   }
   function tryEditWords(kept) {
-    var e = kept.item ? Object.assign({}, kept, { label: HLWords.byItsWords(String(kept.label), String(kept.item)) }) : kept;
+    var e = Object.assign({}, kept, { label: kept.item ? HLWords.byItsWords(String(kept.label), String(kept.item)) : tryNameOn(kept.label, kept.page, kept.pointer) });
     var v = e.value;
     if (/^\/blocks\/\d+\/hidden$/.test(String(e.pointer))) return (v === true ? "Hid " : "Showed again ") + e.label;
     if (TRY_HIDDEN.test(String(e.pointer))) return v === true ? "Hidden: " + e.label : "Shown again: " + e.label;
@@ -1854,7 +1904,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (v === null) return e.label + ": removed";
     if (v && typeof v === "object" && typeof v.src === "string") {
       var was = e.before || {};
-      if (v.src !== was.src) return e.label + ": new photo";
+      if (v.src !== was.src) return e.label + ": new photo" + (String(v.alt || "").trim() ? " (" + tryQuote(v.alt) + ")" : "");
       return v.alt !== was.alt ? e.label + " description: " + tryQuote(v.alt) : e.label + ": shows another part";
     }
     return e.label + ": changed";
@@ -1868,13 +1918,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* The first words an added item shows, to tell two apart; "" for one with none, such as a photo. */
   function tryItemWords(parts, a) {
+    var shows = "";
     for (var i = 0; i < a.fields.length; i++) {
       var f = a.fields[i];
       var e = T.edits[tryEditKey("/blocks/" + parts[1] + "/content" + f.pointer, parts[0])];
       var v = e ? e.value : f.value;
       if (f.kind === "text" && typeof v === "string" && v.trim() !== "") return ": " + tryQuote(v);
+      if (f.kind === "image" && v && String(v.alt || "").trim()) shows = shows || ": " + tryQuote(v.alt);
     }
-    return "";
+    return shows;
   }
   /* The words that were there, cut at 120 letters: a text's, or a photo's description when only that changed; undefined when no words changed. */
   function tryWas(e) {
@@ -1884,6 +1936,26 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (tryIsDay(e, old) || HLWords.isEnding(String(e.label))) return HLWhen.whenWords(old, tryToday());
     var one = HLMarks.plainText(old).replace(/\s+/g, " ").trim();
     return one === "" ? undefined : one.length > 120 ? one.slice(0, 119).trimEnd() + "…" : one;
+  }
+  /* A list item in a row of Your changes: its place and its words; with none, its place, its part and what its photo shows. */
+  function tryTookOut(d, one, i) {
+    var on = d.says && d.says[i];
+    return !on ? one + " " + (i + 1) : on.words ? one + " " + (i + 1) + ": " + tryQuote(on.words) : HLNames.byItsPlace(one, i + 1, on.part, on.shows);
+  }
+  function tryFileNames(views) {
+    return HLNames.partNames(views.filter(function (v) { return !v.isNew; }).sort(function (a, b) { return Number(a.key) - Number(b.key); }).map(function (v) { return Object.assign({}, v, { removed: false }); }));
+  }
+  /* The same for a step of Undo: as the page stood before it. */
+  function tryNamesWas(was, path) {
+    var now = T.lay;
+    if (!was.lay || !was.lay[path]) return tryFileNames(tryEntries(path));
+    T.lay = was.lay;
+    try { return HLNames.partNames(tryEntries(path)); } finally { T.lay = now; }
+  }
+  /* A list item for Undo, by what is on it; the page still shows it as it stood before the step. */
+  function tryItemNamed(page, block, pointer, ref) {
+    var list = page === pagePath ? ((st && st.lists) || []).filter(function (l) { return String(l.block) === String(block) && l.pointer === pointer; })[0] : null;
+    return list && itemNode(list, ref) ? itemCalled(list, ref) : null;
   }
   function tryRows() {
     var rows = [];
@@ -1919,14 +1991,16 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (T.pages[path]) return;
       var list = T.lay[path];
       var views = tryEntries(path);
+      /* The page's own parts as its file has them: which one a row means, where two have one heading. */
+      var names = tryFileNames(views);
       views.forEach(function (v, i) {
         var e = list[i];
         var here = path === pagePath;
         var base = { id: "s:" + path + "|" + e.key, where: tryWhere(path), href: path };
         if (v.isNew) {
-          if (!v.removed) add(Object.assign(base, { text: "Added " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
-        } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
-        else if (v.moved) add(Object.assign(base, { text: "Moved " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
+          if (!v.removed) add(Object.assign(base, { text: "Added " + (e.copyOf ? "a copy of " : "") + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
+        } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading, names.get(v.key)), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
+        else if (v.moved) add(Object.assign(base, { text: "Moved " + partWords(v.heading, names.get(v.key)), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
       });
     });
     Object.keys(T.items).forEach(function (k) {
@@ -1938,7 +2012,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       (T.lay[parts[0]] || []).forEach(function (x) { if (x.key === parts[1] && x.removed) blockGone = true; });
       if (blockGone) return;
       var one = tryLower(d.word || "Item");
-      d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out " + one + " " + (i + 1), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
+      d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out " + tryTookOut(d, one, i), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
       d.added.forEach(function (a) { add(Object.assign({}, base, { id: "l:" + k + "|a" + a.id, text: "Added " + one + tryItemWords(parts, a), back: here ? { route: "layout", body: { page: parts[0], action: "remove-item", block: Number(parts[1]), list: parts[2], index: "@" + a.id } } : null })); });
       if (tryMoveCount(d) > 0) add(Object.assign({}, base, { id: "l:" + k + "|o", text: "Reordered the " + one + "s", back: here ? { route: "layout", body: { page: parts[0], action: "reset-order", block: Number(parts[1]), list: parts[2] } } : null }));
     });
@@ -2020,13 +2094,16 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (name === "draft" || name === "revert") {
       if (page === BRAND_PAGE && b.pointer === "/look") return name === "revert" ? "took back look " + (was.look ? was.look.name : "") : "look " + (T.look ? T.look.name : "");
       var e = edit(String(b.pointer)) || (b.pointer === "/start" ? edit("/end") : null);
-      var label = tryLower(e ? e.label : "text");
+      var label = tryLower(e ? tryNameOn(e.label, page, String(b.pointer)) : "text");
       var lead = name === "revert" ? "took back " : "";
+      var hidden = TRY_HIDDEN.exec(String(b.pointer));
+      var item = hidden && hidden[3] !== undefined ? tryItemNamed(page, hidden[1], hidden[2], Number(hidden[3])) : null;
+      if (res && res.hid && item) res.hid = item;
       if (res && res.hid) return b.value === true ? "hid " + res.hid + " on " + where : "showed " + res.hid + " again on " + where;
       if (res && res.design) return "design of " + res.design + " on " + where;
       if (res && res.out) return "took out a button on " + where;
       if (TRY_HIDDEN.test(String(b.pointer))) {
-        var shownLabel = e ? e.label : "section";
+        var shownLabel = item || (e ? e.label : "section");
         if (name === "revert") return "took back " + (b.value === true ? "hiding " : "showing ") + shownLabel + " on " + where;
         return b.value === true ? "hid " + shownLabel + " on " + where : "showed " + shownLabel + " again on " + where;
       }
@@ -2043,7 +2120,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         return (b.action === "duplicate-doc" ? "duplicated " : b.action === "remove-doc" ? "took out " : "put back ") + dword + " " + dname;
       }
       var one = tryLower((res && res.list && res.list.itemWord) || "Item");
-      var which = typeof b.index === "number" ? one + " " + (b.index + 1) : "the new " + one;
+      var which = tryItemNamed(page, b.block, b.list, b.index) || (typeof b.index === "number" ? one + " " + (b.index + 1) : "the new " + one);
       if (b.action === "add-item") return "added " + withA(one) + " on " + where;
       if (b.action === "duplicate-item") return "duplicated " + which + " on " + where;
       if (b.action === "remove-item") return "took out " + which + " on " + where;
@@ -2052,8 +2129,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (b.action === "reset-order") return "put the " + one + "s back in order on " + where;
       var entries = res && res.layout ? res.layout.entries : [];
       var key = b.action === "add" || b.action === "duplicate" ? res.id : b.block;
-      var title = partWords("");
-      entries.forEach(function (x) { if (x.key === key) title = partWords(x.heading); });
+      var title = partWords(b.action === "remove" && res && res.was || "");
+      var names = b.action === "add" || b.action === "duplicate" ? new Map() : tryNamesWas(was, page);
+      if (b.action === "remove" && res && res.was) title = partWords(res.was, names.get(key));
+      entries.forEach(function (x) { if (x.key === key) title = partWords(x.heading, names.get(key)); });
       if (b.action === "add") return "added " + title + " on " + where;
       if (b.action === "duplicate") return "duplicated " + title + " on " + where;
       if (b.action === "remove") return "removed " + title + " from " + where;
@@ -2066,7 +2145,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       /* The same words as the Worker's: the one change by name, or how many. */
       var one = res && Array.isArray(res.changed) ? res.changed[0] : b.sample && b.sample[0];
       var changedOne = changes === 1 && one ? edit(String(one.pointer)) : null;
-      return HLSteps.askStepLabel(changes, changedOne ? tryLower(changedOne.label) + " on " + where : "");
+      return HLSteps.askStepLabel(changes, changedOne ? tryLower(tryNameOn(changedOne.label, page, String(one.pointer))) + " on " + where : "");
     }
     return "dropped your last ask";
   }
@@ -2545,7 +2624,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     if (method === "POST" && name === "request") return Promise.resolve(tryRequest(body));
     if (method === "POST" && name === "history") return Promise.resolve(tryHistory(body && body.action));
-    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.dx = {}; T.cat = {}; T.pr = { table: {}, amounts: {}, exact: {} }; T.look = null; T.lastAsk = null; T.question = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
+    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.dx = {}; T.cat = {}; T.pr = { table: {}, amounts: {}, exact: {} }; T.look = null; T.lastAsk = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
     if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
     if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") return tryPage().then(function (page) {
       var no = page && body.page === pagePath ? tryOwnBack(page, body) : null;
@@ -2675,6 +2754,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* ---------- leaving ---------- */
 
   exitEdit = function () {
+    chatForget();
     try {
       sessionStorage.removeItem(TRY_FLAG);
       sessionStorage.removeItem(TRY_HINT);
@@ -2691,6 +2771,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* Reset: nothing of value is lost, so no question; a fresh load is the page as it was. */
   askDiscard = function () {
     tryClearDraft();
+    chatForget();
     try { sessionStorage.removeItem(TRY_HINT); } catch (e) { /* no storage */ }
     loadAgain();
   };
@@ -2703,6 +2784,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     ui.heading.textContent = "Demo";
     ui.bar.setAttribute("aria-label", "Edit mode demo");
     ui.heading.classList.remove("sr");
+    /* On a phone Reset and Exit stand beside the word Demo; the count is there to see from the first change on, and as a button while there is something to redo. */
+    ui.countText.classList.add("quiet");
     ui.row.insertBefore(ui.heading, ui.row.firstChild);
     ui.discard.textContent = "Reset";
     ui.reset = button("Reset", "", function () { askDiscard(); });
@@ -2791,7 +2874,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     return T.ts;
   }
-  /* The widget sits in the page (slotted into the ask dialog); it is shown only if Cloudflare needs the visitor to do something. */
+  /* The widget sits in the page (slotted into the ask box, wherever that is); it is shown only if Cloudflare needs the visitor to do something. */
   function tryToken() {
     return tryScript().then(function () {
       return new Promise(function (resolve, reject) {
@@ -2804,15 +2887,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         function finish(next, value) {
           if (done) return;
           done = true;
-          T.pending = null;
           if (T.tsHint) T.tsHint.hidden = true;
           window.clearTimeout(timer);
           if (id !== null) { try { window.turnstile.remove(id); } catch (e) { /* gone already */ } }
           box.remove();
           next(value);
         }
-        /* Closing the ask box stops the check: its widget would have nowhere to show. */
-        T.pending = function () { finish(reject, new Error("closed")); };
         id = window.turnstile.render(box, {
           sitekey: tryKey(),
           action: TRY_ACTION,
@@ -2840,20 +2920,28 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return { pointer: T.edits[k].pointer, value: typeof v === "string" || v === null ? v : { alt: v.alt } };
     });
   }
+  /* The visitor has gone on to another page: nothing said about the old one is written on this. */
+  function tryElsewhere(body) {
+    if (body.page === pagePath) return null;
+    var page = pageList().filter(function (p) { return p.path === body.page; })[0];
+    return tryAskFail("That was about " + (page ? "your " + page.name + " page" : "another page") + ", so nothing was changed here. Open that page and ask there.");
+  }
   function tryAskSend(body) {
-    var earlier = body.answering && T.question ? { ask: T.question.ask, question: T.question.question } : null;
+    if (body.page !== pagePath) return tryPromise(tryElsewhere(body));
     return Promise.all([tryPage(), tryDocs()]).then(function (got) {
       var page = got[0];
       return tryToken().then(function (token) {
+        if (body.page !== pagePath) return tryElsewhere(body);
         return fetch(TRY_ASK_URL, {
           method: "POST",
           credentials: "same-origin",
           headers: { accept: "application/json", "content-type": "application/json" },
-          body: JSON.stringify(Object.assign({ page: body.page, block: body.block, ask: body.ask, earlier: earlier, edits: tryEditsToSend(), token: token }, tryContext(got[1])))
+          body: JSON.stringify(Object.assign({ page: body.page, block: body.block, ask: body.ask, earlier: body.earlier || null, turns: body.turns || [], edits: tryEditsToSend(), token: token }, tryContext(got[1])))
         }).then(function (response) {
           return response.json().catch(function () { return null; });
         }).then(function (answer) {
-          return tryAnswer(page, answer, body.ask);
+          if (answer && answer.status) tryTake(answer.status);
+          return tryElsewhere(body) || tryAnswer(page, answer);
         });
       }, function () {
         return tryAskFail("The check that you are a person did not finish. Try again.");
@@ -2900,14 +2988,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return out;
   }
   /* Applies an answer's changes in this tab and turns the Worker's answer into the ask box's own. */
-  function tryAnswer(page, a, text) {
+  function tryAnswer(page, a) {
     if (!a || typeof a.outcome !== "string") return tryAskFail("Asking is not available right now. Try again later.");
     if (a.status) tryTake(a.status);
     var out = { ok: !!a.ok, outcome: a.outcome, message: typeof a.message === "string" ? a.message : "", credits: tryCredits() };
-    if (a.outcome !== "question") T.question = null;
     if (a.outcome === "question") {
-      T.question = { ask: text, question: typeof a.question === "string" ? a.question : "" };
-      out.question = T.question.question;
+      out.question = typeof a.question === "string" ? a.question : "";
     } else if (a.outcome === "cannot") {
       /* The same screen as the owner's: what could not be done, and the one way to a person. */
       out.outcome = "nothing";
@@ -2929,12 +3015,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (checked.problems) return;
         items.push({ pointer: c.pointer, prior: T.edits[tryEditKey(c.pointer)] || null, set: checked.value });
         tryKeep(c.pointer, field, checked.value);
-        changed.push({ pointer: c.pointer, label: changeName(field) });
+        changed.push({ pointer: c.pointer, label: changeName(field), value: checked.value });
       });
       T.lastAsk = items.length ? { items: items } : null;
       out.count = tryCount();
       out.changed = changed;
-      out.message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : HLSteps.changedLine(changed.map(function (c) { return c.label; }), tryWhere(pagePath));
+      out.message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : trySaidOf(changed);
     } else if (Array.isArray(a.problems)) {
       out.problems = a.problems.filter(function (p) { return typeof p === "string"; });
     }
@@ -2968,7 +3054,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       body.sample.slice(0, 5).forEach(function (s) {
         if (s && typeof s.pointer === "string" && trySave(page, { page: pagePath, pointer: s.pointer, value: s.value }).ok) n += 1;
       });
-      return n > 0 ? { ok: true, outcome: "done", count: tryCount(), changed: n } : tryRefuse("That can't be changed on this page.");
+      return n > 0 ? { ok: true, outcome: "done", count: tryCount() } : tryRefuse("That can't be changed on this page.");
     });
   }
   /* The events sample (build 10, V2): a new Events page with an events list and three sample events, in this tab only, as one step. */
@@ -3019,6 +3105,77 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       { label: "Drop it", run: function () { tourUndo(); } }
     ];
   };
+  /* What a prepared answer brings goes with its tour. */
+  var tryBaseExtra = askExtra;
+  askExtra = function (res) { return res.extra ? Object.assign({ chat: true }, res.extra) : tryBaseExtra(res); };
+
+  /* ---------- photos in the demo's conversation: they stay in this tab, and no AI looks at them ---------- */
+
+  var TRY_PLACES = 6;
+  function tryPhotoPlaces() {
+    var seen = {};
+    return slots.filter(function (s) {
+      return s.field.kind === "image" && s.target === pagePath && !isDoc(s) && isShowable(s.node);
+    }).slice(0, TRY_PLACES).map(function (s) {
+      var wrap = s.node.closest("[data-hl-b]");
+      var name = wrap ? sectionName(wrap, wrap.getAttribute("data-hl-b")) : "";
+      var label = "The photo" + (name ? " in " + name : " on this page");
+      seen[label] = (seen[label] || 0) + 1;
+      return { label: label + (seen[label] > 1 ? " (" + seen[label] + ")" : ""), ask: "Put this in " + label.charAt(0).toLowerCase() + label.slice(1), place: s.full };
+    });
+  }
+  function tryPhotoAsk(body, turn) {
+    if (turn.place) return { ok: true, outcome: "question", question: "What does the photo show? A few words, for people who can't see it.", photoWords: true, held: "photo" };
+    var places = tryPhotoPlaces();
+    var many = turn.photos.length > 1;
+    if (places.length === 0) return { ok: true, outcome: "nothing", message: (many ? "They're" : "It's") + " in your files. This page has no photo to swap, so tap a page that has one.", count: 0 };
+    return { ok: true, outcome: "question", question: (many ? "They're in your files. Where should the first one go?" : "It's in your files. Where should it go?"), chips: places };
+  }
+  function tryPhotoPlace(turn, words1) {
+    var slot = slots.filter(function (s) { return s.full === turn.place; })[0];
+    var label = slot ? changeName(slot.field) : "Photo";
+    return api("POST", "/edit/draft", { page: pagePath, pointer: turn.place, value: { src: "upload:" + turn.photos[0].id, alt: words1 } }).then(function (res) {
+      if (!res || res.ok === false) return { ok: false, outcome: "refused", held: "photo", message: whyNot(res, "That wasn't placed") };
+      return { ok: true, outcome: "done", count: tryCount(), changed: [{ pointer: turn.place, label: label }], message: trySaidOf([{ pointer: turn.place, label: label, photo: tryQuote(String(turn.photos[0].name || "").replace(/\.[a-z0-9]{2,5}$/i, "")) }]) };
+    });
+  }
+
+  /* ---------- who answers in the demo's conversation: this tab, or the demo's AI (layers/chat.ts, CHATHOOK) ---------- */
+
+  function tryPromise(res) { return Promise.resolve(res); }
+  /* Nothing in the demo is ever published. */
+  function tryOnly(res) {
+    if (res && typeof res.message === "string") res.message = res.message.replace(", not yet published.", ", in this demo only.");
+    return res;
+  }
+  /* The visitor's own last messages, cut to what the demo's Worker takes. A photo stays in this tab, its file's name too. */
+  function tryTurns(turn) {
+    return chat.turns.filter(function (t) { return t !== turn && t.said && t.state !== "sending" && t.state !== "failed"; }).slice(-6).map(function (t) { return { ask: (t.ask || "(photos)").slice(0, 500), reply: t.place && t.state === "done" && !t.undone ? "The photo was put in." : t.said.slice(0, 400) }; });
+  }
+  var tryAsked = CHATHOOK;
+  CHATHOOK = {
+    ask: function (body, turn) {
+      if (turn.photos.length > 0) return tryPromise(tryPhotoAsk(body, turn));
+      if (!tryAsked) return tryPromise(tryPrepared(turn)).then(tryOnly);
+      var asked = turn.answers ? chat.turns.filter(function (t) { return t.id === turn.answers; })[0] : null;
+      return tryAsked.ask(Object.assign({}, body, { turns: tryTurns(turn), earlier: asked ? { ask: asked.ask, question: asked.said.split("\n")[0] } : null })).then(tryOnly, function () { return tryAskFail(NETWORK); });
+    },
+    /* Each time a message is sent counts as one of the visitor's asks, so none is sent again by itself. */
+    once: true,
+    act: function (turn, answer) { return (turn.place ? tryPhotoPlace(turn, answer) : trySampleAct(turn, answer)).then(tryOnly); },
+    build: function (turn) { return trySampleBuild(turn).then(tryOnly); },
+    cancel: function () { return tryPromise({ ok: true, count: 0, message: "Cancelled. Nothing was changed." }); },
+    clear: function () { return tryPromise({ ok: true }); },
+    note: function () {},
+    offer: function () { return tryPromise({ ok: false, message: "That can't be built in the demo." }); },
+    person: function (words1, what) { return sendRequest(words1, what, ""); },
+    heard: function (res) { if (tryAsked) tryAsked.heard(res); }
+  };
+  function tryPrepared() { return tryAskFail("Asking is not available right now."); }
+  function trySampleAct() { return tryPromise({ ok: false, message: "That can't be played now." }); }
+  function trySampleBuild(turn) { return trySampleAct(turn); }
+  EXTRA.hello = "Say what you want to change, in your own words. Your changes and photos stay in this browser.";
+
   /* Set below (without the demo ask) to the function that plays the first sample; ?try-it=sample runs it. */
   var trySample = null;
   if (!BOOT.ask) {
@@ -3132,24 +3289,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (total >= SAMPLE_PRICE_WARN_AT) lines.push(SAMPLE_PRICE_WARN);
       return { edits: edits, lines: lines, total: total, word: total === 1 ? word.singular : word.plural };
     }
-    function samplePriceSay(sample) {
-      tryCatalog().then(function (file) {
+    function sampleOver() { return { ok: false, outcome: "unusable", message: "That sample doesn't fit this page any more. Try another." }; }
+    function samplePricePlay(sample) {
+      return tryCatalog().then(function (file) {
         var plan = file ? samplePricePlan(file) : null;
-        if (!plan) { announce(whyNot(null, "That wasn't played")); return; }
-        sample.lines = plan.lines;
-        sampleSayBack(sample);
-      });
-    }
-    function samplePricePlay(sample, open) {
-      if (open) closeSheet({});
-      tryCatalog().then(function (file) {
-        var plan = file ? samplePricePlan(file) : null;
-        if (!plan) { announce(whyNot(null, "That wasn't played")); return null; }
+        if (!plan) return sampleOver();
         return api("POST", "/edit/catalog/save", { edits: plan.edits, ask: sample.ask }).then(function (res) {
-          if (!res || res.ok === false) { announce(whyNot(res, "That wasn't played")); return null; }
-          return refresh().then(function () {
-            announce("Sample answer played: the price of " + plan.total + " " + plan.word + " changed in this tab, nothing saved. Undo takes it back.");
-          });
+          if (!res || res.ok === false) return sampleOver();
+          return { ok: true, outcome: "done", count: tryCount(), did: ["The price of " + plan.total + " " + plan.word], message: HLSteps.changedTo("The price of " + plan.total + " " + plan.word + " is up " + SAMPLE_PRICE.percent + "%") };
         });
       });
     }
@@ -3160,108 +3307,89 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         lines: ["I can build the events page now.", "Connecting your calendar needs a one-time setup with Huston Logic."]
       };
     }
-    /* A line shown and also spoken: results are announced in the editor's live region. */
-    function samplePlay(sample, open) {
-      if (sample.events) { samplePlayEvents(sample, open); return; }
-      if (sample.prices) { samplePricePlay(sample, open); return; }
-      var targets = [];
-      (sample.edits || []).forEach(function (e) {
-        var label = "words";
-        slots.forEach(function (s) { if (s.full === e.pointer) label = fieldName(s).name; });
-        targets.push({ page: pagePath, pointer: e.pointer, label: label });
-      });
-      if (open) closeSheet({});
-      if (showBefore) toggleBefore();
-      /* The first change is scrolled to and outlined before anything changes (A1). */
-      tourPlay(targets, function () {
-        return api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sample: sample.edits }).then(function (res) {
-          if (!res || res.ok === false) { announce(whyNot(res, "That wasn't played")); return null; }
-          return refresh().then(function () {
-            announce("Sample answer played: " + plural(res.changed, "change") + " in this tab, nothing saved. Undo takes it back.");
-          });
+    function samplePlay(sample) {
+      return api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sample: sample.edits }).then(function (res) {
+        if (!res || res.ok === false) return sampleOver();
+        var changed = sample.edits.map(function (e) {
+          var slot = slots.filter(function (s) { return s.full === e.pointer; })[0];
+          return { pointer: e.pointer, label: slot ? changeName(slot.field) : "Words", value: e.value };
         });
-      }, null);
-    }
-    function samplePlayEvents(sample, open) {
-      api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sampleEvents: true }).then(function (res) {
-        if (!res || res.ok === false) { announce(whyNot(res, "That wasn't played")); return; }
-        if (open) closeSheet({});
-        if (showBefore) toggleBefore();
-        refresh().then(function () {
-          announce("Sample answer played: a new Events page with three sample events, in this tab, nothing saved. Undo takes it back.");
-          return tourPlay([{ page: res.path, section: res.section, label: "A new Events page with three sample events" }], function () { return Promise.resolve(); }, { choices: "events" });
-        });
+        return { ok: true, outcome: "done", count: res.count, changed: changed, message: trySaidOf(changed) };
       });
     }
-    function sampleSayBack(sample) {
-      /* As the owner's: focus goes to the heading, read with what will change and what it costs. */
-      var heading = el("p", "snote sayhead", "Here is what I think you want:");
-      heading.id = "hl-sample-head";
-      heading.setAttribute("tabindex", "-1");
-      heading.setAttribute("aria-describedby", "hl-sample-lines hl-sample-cost");
-      var ul = el("ul", "");
-      ul.id = "hl-sample-lines";
-      var warning = null;
-      sample.lines.forEach(function (line) {
-        if (line === SAMPLE_PRICE_WARN) warning = line;
-        else ul.appendChild(el("li", "", line));
+    function samplePlayEvents(sample) {
+      return api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sampleEvents: true }).then(function (res) {
+        if (!res || res.ok === false) return sampleOver();
+        return { ok: true, outcome: "done", count: res.count, tour: [{ page: res.path, section: res.section, label: "A new Events page with three sample events" }], extra: { choices: "events" }, message: "Changed: a new Events page with three sample events, in this demo only." };
       });
-      var nodes = [heading, ul];
-      if (warning) {
-        var warn = el("div", "warnbox");
-        warn.appendChild(icon("warn"));
-        warn.appendChild(el("p", "", warning));
-        nodes.push(warn);
-        setTimeout(function () { announce(warning); }, 0);
-      }
-      var acts = el("div", "acts");
-      /* The reach (build 10, E2): this page or the whole site, switched before Build. The demo plays this page's words either way; on a real site the plan's outline follows the choice. */
-      var reach = "page";
-      var reachLine = el("p", "snote", "");
-      reachLine.setAttribute("aria-live", "polite");
-      var reachNote = el("p", "help", "");
-      var reachSwitch = button("", "", function () {
-        reach = reach === "site" ? "page" : "site";
-        paintReach();
-        reachSwitch.focus();
-      });
-      var paintReach = function () {
-        reachLine.textContent = reach === "site" ? "Reach: the whole site" : "Reach: this page";
-        reachSwitch.textContent = reach === "site" ? "Switch to this page" : "Switch to the whole site";
-        reachNote.textContent = reach === "site" ? "On your own site the plan would look at every page. In this demo the sample still plays on this page only." : "";
-      };
-      paintReach();
-      nodes.push(reachLine, reachSwitch, reachNote);
-      var cost = el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your asks. Build it?");
-      cost.id = "hl-sample-cost";
-      nodes.push(cost);
-      acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
-      acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
-      acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
-      nodes.push(acts);
-      sampleShow(sample, nodes, heading);
     }
-    /* The sample asks under the line on the Ask screen: first the ones about the thing that was tapped (each says what it fits), then the ones about the whole page. */
-    function samplesNode(ctx) {
-      var slot = ctx && ctx.slot;
-      var isA = ctx && ctx.piece ? "piece" : slot && ctx.kind === "text" ? fieldName(slot).kind : ctx ? ctx.kind : "";
-      var small = isA === "headline" ? sampleSmall(slot) : null;
+    /* A medium sample, said back as the owner's is. Its reach can be switched; the demo plays on this page either way, and says so. */
+    function sampleSay(lines) {
+      return { ok: true, outcome: "say-back", understood: lines, cost: SAMPLE_CREDITS, reach: "page", siteNote: "On your own site the plan would look at every page. Here it plays on this page only." };
+    }
+    /* Every prepared answer: when it fits, what is asked, what comes back and what a yes does. */
+    function sampleAll(ctx) {
+      var slot = ctx && ctx.slot && ctx.kind === "text" && fieldName(ctx.slot).kind === "headline" ? ctx.slot : null;
+      var small = sampleSmall(slot);
       var medium = sampleMedium();
       var named = tryNamedSample();
       var hide = tryHideSample();
       var clock = tryLeftSample();
       var events = sampleEvents();
       var prices = samplePrices();
-      var all = [
-        { sample: small, key: "sample-small", fits: ["headline"], run: function () { samplePlay(small, true); } },
-        { sample: prices, key: "sample-prices", fits: ["piece"], run: function () { samplePriceSay(prices); } },
-        { sample: medium, key: "sample-medium", fits: ["whole"], run: function () { sampleSayBack(medium); } },
-        { sample: named, key: "sample-named", fits: ["whole"], run: function () { trySayHeld(named); } },
-        { sample: hide, key: "sample-hide", fits: ["whole"], run: function () { trySayHeld(hide); } },
-        { sample: clock, key: "sample-left", fits: ["whole"], run: function () { trySayLeft(clock); } },
-        { sample: events, key: "sample-events", fits: ["whole"], run: function () { sampleSayBack(events); } }
+      var held = function (sample) { return function () { return Object.assign({ ok: true, outcome: "say-back", held: "sample" }, sample.held); }; };
+      var steps = function (sample) { return function (answer) { return api("POST", "/edit/ask/do", { steps: sample.steps(answer) }).then(function (res) { return res && res.ok !== false ? res : sampleOver(); }); }; };
+      return [
+        { sample: small, key: "sample-small", fits: ["headline"], say: function () { return samplePlay(small); } },
+        { sample: prices, key: "sample-prices", fits: ["piece"], say: function () {
+          return tryCatalog().then(function (file) {
+            var plan = file ? samplePricePlan(file) : null;
+            return plan ? sampleSay(plan.lines) : sampleOver();
+          });
+        }, yes: function () { return samplePricePlay(prices); } },
+        { sample: medium, key: "sample-medium", fits: ["whole"], say: function () { return sampleSay(medium.lines); }, yes: function () { return samplePlay(medium); } },
+        { sample: named, key: "sample-named", fits: ["whole"], say: named && held(named), yes: named && steps(named) },
+        { sample: hide, key: "sample-hide", fits: ["whole"], say: hide && held(hide), yes: hide && steps(hide) },
+        { sample: clock, key: "sample-left", fits: ["whole"], say: function () { return { ok: true, outcome: "nothing", left: clock.left }; } },
+        { sample: events, key: "sample-events", fits: ["whole"], say: function () { return sampleSay(events.lines); }, yes: function () { return samplePlayEvents(events); } }
       ].filter(function (x) { return !!x.sample; });
+    }
+    function sampleKeyed(key) { return sampleAll(line.ctx).filter(function (x) { return x.key === key; })[0] || null; }
+    /* With the demo's AI off: a sample's own words get its prepared answer; a sentence that names a job gets that job; anything else gets the samples. */
+    tryPrepared = function (turn) {
+      var said = turn.ask.trim().toLowerCase();
+      var found = turn.sample ? sampleKeyed(turn.sample) : sampleAll(line.ctx).filter(function (x) { return x.sample.ask.toLowerCase() === said; })[0];
+      if (found) {
+        turn.sample = found.key;
+        return found.say();
+      }
+      if (turn.sample) return sampleOver();
+      var job = HLJobWords.jobIn(turn.ask, quickList().map(function (j) { return j.id; }));
+      if (job && quickJob(job)) return { ok: true, outcome: "nothing", message: "On your own site, this asks the AI. You can also do it yourself:", job: job };
+      return { ok: true, outcome: "nothing", message: "On your own site, this asks the AI. Here, try a sample:", samples: true };
+    };
+    trySampleAct = function (turn, answer) {
+      var found = sampleKeyed(turn.sample);
+      return Promise.resolve(found && found.yes ? found.yes(answer) : sampleOver());
+    };
+    /* The sample asks under the messages: first the ones about the thing that was tapped, then the ones about the whole page. Once there are messages they wait behind one quiet button, unless the last answer points at them. */
+    function samplesNode(ctx, talked) {
+      var slot = ctx && ctx.slot;
+      var isA = ctx && ctx.piece ? "piece" : slot && ctx.kind === "text" ? fieldName(slot).kind : ctx ? ctx.kind : "";
+      var last = chatNewest();
       var wrap = el("div", "samples");
+      if (talked && !(last && last.answer && last.answer.samples)) {
+        var more = button("Try a sample ask", "linkbtn", function () {
+          var full = samplesNode(ctx, false);
+          wrap.parentNode.replaceChild(full, wrap);
+          full.querySelector("button").focus({ preventScroll: true });
+          sh.body.scrollTop += full.getBoundingClientRect().top - sh.body.getBoundingClientRect().top;
+        });
+        more.setAttribute("data-act", "samples");
+        wrap.appendChild(more);
+        return wrap;
+      }
+      var all = sampleAll(ctx);
       var group = function (words, id, list) {
         if (list.length === 0) return;
         var label = el("p", "cl", words);
@@ -3271,9 +3399,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         row.setAttribute("aria-labelledby", id);
         wrap.appendChild(label);
         list.forEach(function (x) {
-          var b = button(x.sample.ask, "samplechip", function () { sh.lastAct = x.key; sh.tile = x.key; x.run(); });
+          var b = button(x.sample.ask, "samplechip", function () { chatSay(x.sample.ask, [], { sample: x.key }); });
           b.setAttribute("data-act", x.key);
           b.setAttribute("data-sample", "1");
+          b.appendChild(document.createTextNode(" "));
           b.appendChild(el("span", "sampletag", "Sample"));
           row.appendChild(b);
         });
@@ -3294,11 +3423,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var fit = plain.length <= max ? plain : (at > 0 ? cut.slice(0, at) : plain.slice(0, max)).replace(/[\s,;:.\u2013\u2014-]+$/, "");
       return Promise.resolve({ ok: true, outcome: "options", options: [fit], sample: true });
     };
-    /* The line is live: a free command runs in this tab, and anything else is answered with the samples under it. */
-    EXTRA.noAsk = "On your own site, this asks the AI. Try a sample below.";
+    /* The box is live: a free command runs in this tab, and anything else gets a prepared answer. */
+    EXTRA.noAsk = "On your own site, this asks the AI.";
     trySample = function () {
       var small = sampleSmall();
-      if (small) samplePlay(small, false);
+      if (small) chatSay(small.ask, [], { sample: "sample-small", silent: true });
     };
   }
 
@@ -3353,20 +3482,21 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   };
 
 
-  /* The ask box is in the sheet. Its credits are the demo's own, read fresh each time; the Turnstile widget is slotted into whatever view waits on the server. */
+  /* The ask box is in the sheet. Its credits are the demo's own, read fresh each time; the Turnstile widget is slotted into the ask box, which is on every screen. */
   if (BOOT.ask) {
     ASKHOOK.credits = function () { return T.status ? tryCredits() : null; };
     EXTRA.fileOnly = true;
-    EXTRA.nodes = function () {
+    var tryAiBuildUi = buildUi;
+    buildUi = function () {
+      tryAiBuildUi();
       var hint = el("p", "help", "Cloudflare needs you to confirm you are a person. Complete the check below, then wait.");
       hint.hidden = true;
       T.tsHint = hint;
       var slot = document.createElement("slot");
       slot.setAttribute("name", "hl-try-ts");
-      return [hint, slot];
+      line.wrap.insertBefore(hint, line.strip);
+      line.wrap.insertBefore(slot, line.strip);
     };
-    /* Leaving the view (Back, close) stops a check that has no widget to show it in. */
-    EXTRA.leave = function () { if (T.pending) T.pending(); };
     var tryBaseAskRender = askRender;
     askRender = function () {
       if (T.status) ask.credits = tryCredits();

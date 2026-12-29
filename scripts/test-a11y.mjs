@@ -6,12 +6,12 @@
 // spec in a copy of the site with the snapshot laid over the content, built first. The editor's specs then see the same pages in the
 // browser, on disk and in the fake GitHub, and none of it is anything the owner can change (docs/PROCESS.md rule 21).
 //
-// On GitHub, for code, the first two shards then each scan the pages of one of the busy owner's two copies (scripts/busy-owner.mjs, --stage scans).
+// On GitHub, for code, with four shards or more, the first two then each scan the pages of one of the busy owner's two copies (scripts/busy-owner.mjs, --stage scans); with fewer the `check` job does.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { onGitHubForCode } from "./busy-owner/run.mjs";
+import { onGitHubForCode, scansInCheck } from "./busy-owner/run.mjs";
 import { hasSnapshot, SNAPSHOT_DIR, SNAPSHOT_PLACES } from "./site-snapshot.mjs";
 import { cleanEnv, copyFolder, makeCopy } from "./site-copy.mjs";
 
@@ -36,8 +36,25 @@ export const argsIn = (args, from, to) => args.map((arg) => (arg.startsWith(from
 /** The arguments without the shard: what is asked is whether a part has any test, in whichever shard. */
 export const withoutShard = (args) => args.filter((arg, at) => !arg.startsWith("--shard=") && arg !== "--shard" && args[at - 1] !== "--shard");
 
+/** The `n/total` a run was asked for, or undefined. */
+export function shardOf(args) {
+  const at = args.indexOf("--shard");
+  return at === -1 ? args.find((arg) => arg.startsWith("--shard="))?.slice("--shard=".length) : args[at + 1];
+}
+
+/**
+ * How many of every so many tests each shard takes, for this number of shards (tests/a11y/shards.json: measured, not guessed). Playwright
+ * gives each shard the same number of tests, and a phone's tests take longer than a computer's, so one shard ran out of the job's time
+ * while another stood still. Every test still runs in exactly one shard. A number of shards the file does not name is shared evenly.
+ */
+export function shardEnv(args, env, weights) {
+  const share = weights[shardOf(args)?.split("/")[1] ?? ""];
+  return share === undefined ? env : { ...env, PWTEST_SHARD_WEIGHTS: share.join(":") };
+}
+const WEIGHTS = JSON.parse(readFileSync(join(repo, "tests", "a11y", "shards.json"), "utf8"));
+
 const PLAYWRIGHT = ["--no-install", "playwright", "test"];
-const playwright = (cwd, args, env) => spawnSync("npx", [...PLAYWRIGHT, ...args], { cwd, env, stdio: "inherit" }).status ?? 1;
+const playwright = (cwd, args, env) => spawnSync("npx", [...PLAYWRIGHT, ...args], { cwd, env: shardEnv(args, env, WEIGHTS), stdio: "inherit" }).status ?? 1;
 
 /**
  * What Playwright's list says of a part: how many tests it has, or, when the list itself failed, `error` with what it printed. Playwright
@@ -106,12 +123,11 @@ function suite(args) {
  * Which of the busy owner's two copies this run scans afterwards: none unless it is on GitHub, for code (never an owner's own publish)
  * and the whole suite was asked for. The two are shared between the first two shards, one copy each (the spare one, the lighter, with
  * the first shard, which is the longest): with both in the first shard it took 13 min 54 s of the job's 15 (pull request 152's own
- * run). A run with no shard, or a suite of one shard, scans both. They run in this job because it is the one with a browser.
+ * run). A suite with too few shards for that scans none here: the `check` job does (`scansInCheck`).
  */
-export function copiesToScan(args, env) {
-  if (!onGitHubForCode(env) || env.A11Y_GROUP || choosesTests(args)) return [];
-  const at = args.indexOf("--shard");
-  const shard = at === -1 ? args.find((arg) => arg.startsWith("--shard="))?.slice("--shard=".length) : args[at + 1];
+export function copiesToScan(args, env, inCheck = scansInCheck()) {
+  if (inCheck || !onGitHubForCode(env) || env.A11Y_GROUP || choosesTests(args)) return [];
+  const shard = shardOf(args);
   if (shard === undefined || shard === "1/1") return ["busy", "spare"];
   if (shard.startsWith("1/")) return ["spare"];
   if (shard.startsWith("2/")) return ["busy"];

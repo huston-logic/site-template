@@ -56,9 +56,9 @@ const SHORT: [string, Input, Input][] = [
   ["section", { section: 2, do: "hide", words: "", after: 0, closed: false, items: [], target: null }, { section: 2, do: "hide", to: 0, side: "none", design: "" }],
   ["change_text", { changes: [{ field: "f1", text: "Hi", reason: "Shorter." }] }, { changes: [{ field: "f1", text: "Hi" }] }],
   // These three change nothing, so what they say is kept whatever comes with it.
-  ["leave_out", { what: "A shop.", kind: "build", why: "It is big." }, { what: "A shop.", kind: "build", page: "" }],
-  ["leave_out", { what: "A shop." }, { what: "A shop.", kind: "person", page: "" }],
-  ["leave_out", { what: "A shop.", kind: "huston" }, { what: "A shop.", kind: "person", page: "" }],
+  ["leave_out", { what: "A shop.", kind: "build", why: "It is big." }, { what: "A shop.", name: "", kind: "build", page: "", instead: "" }],
+  ["leave_out", { what: "A shop." }, { what: "A shop.", name: "", kind: "person", page: "", instead: "" }],
+  ["leave_out", { what: "A shop.", kind: "huston" }, { what: "A shop.", name: "", kind: "person", page: "", instead: "" }],
   ["ask_owner", { question: "Which day?", why: "Two fit." }, { question: "Which day?", choices: [] }],
   ["ask_owner", { question: "Which day?" }, { question: "Which day?", choices: [] }],
 ];
@@ -278,7 +278,7 @@ test("an announcement with new words keeps its last day unless the call says it 
   };
   assert.match(await change({ text: "Open late on Friday" }), /“Open late on Friday”, until Sunday, January 4, 2099/);
   assert.match(await change({ text: "Open late on Friday", last_day: null }), /until Sunday, January 4, 2099/);
-  assert.match(await change({ text: "Open late on Friday", last_day: "" }), /"did":\["The announcement at the top: “Open late on Friday”"\]/);
+  assert.match(await change({ text: "Open late on Friday", last_day: "" }), /"did":\["The announcement at the top is now “Open late on Friday”"\]/);
   assert.match(await change({ text: "Open late on Friday", last_day: "2099-02-01" }), /until Sunday, February 1, 2099/);
 });
 

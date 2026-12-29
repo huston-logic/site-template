@@ -407,7 +407,8 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     return e && !e.removed && !e.hidden && !hideWhyOf(e) ? e : null;
   }
   function ownCall(route, body, done, fail) {
-    if (lay.busy || lay.frozen) return Promise.resolve(false);
+    var turn = waits(Object.assign({ route: route }, body), function () { return ownCall(route, body, done, fail); });
+    if (turn) return turn;
     lay.busy = true;
     fail("");
     return api("POST", "/owner/edit/" + route, body).then(function (res) {
@@ -468,7 +469,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     return out;
   }
   freeButton = function (name, asked) {
-    var ctx = line.chip.on ? sh.ctx : null;
+    var ctx = line.chip.on ? line.ctx : null;
     var all = pageButtons();
     var tapped = ctx && ctx.slot ? all.filter(function (b) { return b.slot && b.slot.full === ctx.slot.full; }) : [];
     var found = name === "" ? tapped : all.filter(function (b) { return freeWords(b.says) === name; });
@@ -496,7 +497,8 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   addItem = function (list) {
     if (!list.row) { baseAddItem(list); return; }
     if (session) { afterWords(function () { openButton(list, null); }); return; }
-    if (!lay.busy && !lay.frozen) openButton(list, null);
+    if (lay.busy) { inTurn(function () { if (!lay.busy) addItem(freshList(list) || list); }); return; }
+    if (!lay.frozen) openButton(list, null);
   };
   var baseAddLabel = addLabel;
   addLabel = function (list) { return list.row ? "Add a button" : baseAddLabel(list); };
