@@ -11,6 +11,7 @@ import type { Edit, EditorField, OutlineSite, PlanOutline, PlanOutlinePage, Sect
 import { ASK_LIMITS } from "./contract.ts";
 import type { Need, Take } from "./new-words.ts";
 import { safe } from "./prompt.ts";
+import { designsOf, needsOf, roomFor, sectionChoices, takesOf } from "./room.ts";
 import type { Offer } from "./tools.ts";
 
 /** Something whose words a step may write: a field on a page, or one of a document. */
@@ -103,6 +104,8 @@ export interface AskMap {
   shows: Map<string, string>;
   /** What the owner tapped: the section, and the thing in it, as a target a step can be compared with and by its id. */
   tapped: { section: string | null; target: string | null; id: string | null };
+  /** The newest message whose change is still the newest step of the draft, which `take_back` puts back: its stamp and what it did. Null when there is none. */
+  last: { step: string; says: string } | null;
 }
 
 export interface BuiltContext {
@@ -153,6 +156,7 @@ export function buildContext(input: ContextInput): BuiltContext {
   const map: AskMap = {
     page: input.page, pages: new Map(), fields: new Map(), photos: new Map(), buttons: new Map(), lists: new Map(), docs: new Map(), places: new Map(), files: new Map(), looks: new Map(), choices, site, shows: new Map(),
     tapped: { section: block === null ? null : String(block), target: null, id: null },
+    last: null,
   };
   // The announcement and the hours are settings with no id of their own: a tap on one is still a tap.
   if (input.tapped !== undefined && /^settings:notice\//.test(input.tapped)) map.tapped.target = input.tapped.replace("/", "|/");
@@ -208,7 +212,7 @@ export function buildContext(input: ContextInput): BuiltContext {
       const entry = ordered[at];
       const before = { ...made };
       const json: Record<string, unknown> = { section: ref.number, kind: entry.title, ...(entry.heading === "" ? {} : { heading: ref.says }), ...(ref.hidden ? { hidden: true } : {}), ...(ref.out ? { taken_out: true } : {}), ...(ref.key === map.tapped.section && page.path === input.page ? { tapped: true } : {}) };
-      if (ref.designs.length > 1) Object.assign(json, { design: ref.design, designs: ref.designs });
+      Object.assign(json, designsOf(ref));
       if (!ref.out) Object.assign(json, partsOf(page, ref.key));
       const ids = (["f", "p", "b", "l"] as const).flatMap((letter) => Array.from({ length: made[letter] - before[letter] }, (_, n) => `${letter}${before[letter] + n + 1}`));
       return { json, ids };
@@ -237,8 +241,7 @@ export function buildContext(input: ContextInput): BuiltContext {
     json.room_for_buttons = row?.room ?? 0;
     if (lists.length > 0) json.lists = lists.map((list) => {
       const id = next("l");
-      const takes = list.fields.map((field): Take => ({ name: field.name, kind: field.kind === "image" ? "photo" : field.kind === "date" ? "day" : "text", ...(field.max === undefined ? {} : { max: field.max }), ...(field.required || (field.kind === "image" && list.needsPhoto) ? { required: true as const } : {}), ...(field.format ? { marks: field.format } : {}) }));
-      const ref: ListRef = { page: page.path, where: page.name, section: key, block: list.block, pointer: list.pointer, word: list.itemWord, items: [], takes, needs: list.fields.filter((field) => field.required || (field.kind === "image" && list.needsPhoto)).map((field): Need => ({ name: field.name, label: field.box ?? field.word, kind: field.kind === "image" ? "photo" : field.kind === "date" ? "day" : "text", ...(field.max === undefined ? {} : { max: field.max }), ...(field.format ? { marks: field.format } : {}) })) };
+      const ref: ListRef = { page: page.path, where: page.name, section: key, block: list.block, pointer: list.pointer, word: list.itemWord, items: [], takes: takesOf(list), needs: needsOf(list) };
       map.lists.set(id, ref);
       const items = list.refs.map((item, at) => {
         const prefix = `${list.pointer}/${item}/`;
@@ -255,7 +258,7 @@ export function buildContext(input: ContextInput): BuiltContext {
         ref.items.push({ ref: index, says: plainName(first), out: true });
         return { item: ref.items.length, taken_out: true, was: first };
       });
-      return { list: id, each_item: list.itemLabel, room_for: Math.max(0, list.canAdd ? list.max - list.refs.length : 0), takes, items: [...items, ...out] };
+      return { list: id, each_item: list.itemLabel, room_for: roomFor(list), takes: ref.takes, items: [...items, ...out] };
     });
     const collection = page.shows[key];
     if (collection) {
@@ -381,11 +384,6 @@ export function buildContext(input: ContextInput): BuiltContext {
     if (file.kind === "pdf") map.places.set(file.id, { href: `upload:${file.id}`, says: `the file ${file.name}` });
   }
   const files = uploads.slice(0, ASK_LIMITS.maxFiles).map((file) => ({ id: file.id, name: file.name, kind: file.kind, ...(file.description ? { description: file.description } : {}), ...(file.usedOn && file.usedOn.length > 0 ? { used_on: file.usedOn } : {}) }));
-  const types = [...new Set(choices.map((choice) => choice.type))];
-  const designs = types.map((type) => {
-    const mine = choices.filter((choice) => choice.type === type);
-    return { designs: mine.map((choice) => `${choice.type}/${choice.variant}`), is: `${mine[0].title}. ${mine[0].description}`.slice(0, 160), takes: mine[0].takes };
-  });
 
   const tags: [string, string][] = [
     ["today", safe({ date: site.today, weekday: weekdayName(site.today) })],
@@ -394,7 +392,7 @@ export function buildContext(input: ContextInput): BuiltContext {
     ["items", docsJson],
     ["site", safe(siteJson)],
     ["places", safe(places)],
-    ["section_choices", safe(designs)],
+    ["section_choices", safe(sectionChoices(choices))],
     ...(outline.uploads === null ? [] : [["files", safe(files)] as [string, string]]),
     ...(input.catalog === undefined ? [] : [["catalog_prices", safe(input.catalog)] as [string, string]]),
   ];
