@@ -36,12 +36,33 @@ export interface AskMark {
   did: LandedStep[];
 }
 
+export type LandedAsk = AskMark & { step: string; count: number };
+
+/** An ask as the draft saves it. Its own check stands in the same place as the save, so a message that runs a second time never changes the draft again. */
+export interface AskSave<V> {
+  /** The message's own id; "" for one that has none, which is never taken for another. */
+  id: string;
+  /** The stamp of the part of it that was made before, when this is the rest. */
+  after: string | null;
+  said: (done: { value: V; count: number; label: string }) => Omit<AskMark, "id">;
+  /** What stands in for running it, when the draft holds it already. */
+  again: (made: LandedAsk) => V;
+}
+
+/** What the draft holds of a message's change, newer than the part named by `after`. */
+export const madeBefore = (marks: { last?: LandedAsk | null; before?: readonly LandedAsk[] }, id: string, after: string | null): LandedAsk | undefined =>
+  id === "" ? undefined : [...(marks.before ?? []), ...(marks.last ? [marks.last] : [])].findLast((made) => made.id === id && (after === null || made.step > after));
+
 /** What the draft knows of the asks that changed it. */
 export interface AskMarks {
   /** Kept until another ask changes the draft, or it is discarded. Undo and publishing leave it. `step` is the stamp of its step of history. */
-  last: (AskMark & { step: string; count: number }) | null;
+  last: LandedAsk | null;
+  /** The few asks that changed the draft before that one, oldest first: another screen's message may be sent again after it. */
+  before?: LandedAsk[];
   /** The stamps of the steps Undo can still take, oldest first. */
   steps: string[];
+  /** The newest step Undo dropped for room, or let go with all the others: its change still stands. Any newer one that is not in `steps` was undone. */
+  trimmed?: string;
   /** When the draft was last published, as the stamps are written: publishing clears the steps, so an older one was not taken back. */
   published: string | null;
 }

@@ -190,6 +190,11 @@ export interface AskRequest {
    * ("item:posts/<slug>/title", "settings:business/phone"). Used only when it is a field offered for this ask.
    */
   tapped?: string;
+  /**
+   * True when `block` or `tapped` was tapped since the last message was sent, false when the browser only names it again. Absent, the same place
+   * as the newest message's counts as the old tap: "it" is then what that message was about.
+   */
+  tappedNow?: boolean;
   /** Ids of the owner's uploaded photos sent with the message, in order, at most 12. With photos `ask` may be "". */
   photos?: string[];
 }

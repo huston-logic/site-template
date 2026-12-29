@@ -45,6 +45,27 @@ test("part here and part there: what is here is done, and the button carries onl
   assert.equal(all.body.left?.[0].button?.ask, "Change the heading “How it started” to “Our story”.");
 });
 
+test("the button never sends an address, a number or a page's name the owner did not give: the owner's own words go in their place", async () => {
+  const guesses = ["Add the Facebook page https://facebook.com/some-guess.", "Add the Facebook page some-guess.", "Link it to some-guess.com/menu.", "Link it to [the menu](some-guess.example).", "Write to hello at some guess dot com.", "Put the number (555) 010-4477 there.", "Put five five five oh one oh four four double seven there.", "Raise the prices by 12."];
+  const words = "move the breads down and on about add our facebook page";
+  for (const guess of guesses) {
+    const r = await rigOf();
+    r.queue.push(() => toolsReply([callOf.section({ section: 2, do: "move", to: 3, side: "after" }), away(guess, "/about")]));
+    const said = await ask(r, words);
+    const all = said.body.outcome === "say-back" ? await send(r, "ask/do", { held: said.body.held }) : said;
+    assert.equal(all.body.left?.[0].button?.ask, words, guess);
+  }
+});
+
+test("what the owner gave, in this message or an earlier one, goes along", async () => {
+  const r = await rigOf();
+  r.queue.push(() => toolsReply([callOf.left("That needs a person.")]), () => toolsReply([callOf.section({ section: 2, do: "move", to: 3, side: "after" }), away("Link the menu to https://www.example.com/menu, and say “20 years”. Call 555 010 4477.", "/about")]));
+  await ask(r, "our menu is at example.com/menu");
+  const said = await ask(r, "move the breads down, and on about link the menu, say 20 years, and put (555) 010-4477");
+  const all = said.body.outcome === "say-back" ? await send(r, "ask/do", { held: said.body.held }) : said;
+  assert.equal(all.body.left?.[0].button?.ask, "Link the menu to https://www.example.com/menu, and say “20 years”. Call 555 010 4477.");
+});
+
 test("a step that names another page is not made on this one", async () => {
   const r = await rigOf();
   const [name, input] = callOf.section({ section: 2, do: "move", to: 1, side: "after" });

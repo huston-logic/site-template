@@ -68,7 +68,7 @@ test("the draft remembers the ask that changed it: past Undo and publishing, not
   assert.deepEqual(await marksOf(t), { last: null, steps: [], published: null });
   const first = await runCalls(t, words(TITLE, "Asked for"));
   const marks = await marksOf(t);
-  assert.deepEqual(marks.last, { id: "message-1", said: marks.last?.said, did: marks.last?.did, step: first.step, count: 1 });
+  assert.deepEqual(marks.last, { id: marks.last?.id, said: marks.last?.said, did: marks.last?.did, step: first.step, count: 1 });
   assert.deepEqual(marks.steps, [first.step]);
   await t.editor.editHistory(OWNER, "undo");
   assert.deepEqual(await marksOf(t), { last: marks.last, steps: [], published: null });

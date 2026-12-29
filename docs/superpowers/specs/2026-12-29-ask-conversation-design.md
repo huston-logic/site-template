@@ -152,7 +152,7 @@ section that holds two; "put the hours at the very top"; closing the sheet and s
 
 ## 10. Decisions after a fresh read (they win over the sections above)
 
-1. **An ask cut off half way.** Before the AI is called the Worker writes `askrun:<ownerKey>` `{id, attempt, until, charged}` once, straight to KV, and
+1. **An ask cut off half way.** Before the AI is called the Worker writes `askrun:<ownerKey>:<id>` `{attempt, until, charged}` once, straight to KV, and
    lets it expire (never a second write in the same request). A change made by an ask saves the ask's id, its message and its landed lines in the draft
    in the same put. The ask runs inside `ctx.waitUntil` and the browser sends it with `keepalive`; that covers a small ask, but a Build can still be cut.
    A repeat looks in the draft, then the thread, then `askrun`: before `until` it answers "still running" and the browser asks again every 5 seconds;

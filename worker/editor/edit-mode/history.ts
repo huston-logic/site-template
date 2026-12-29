@@ -56,6 +56,9 @@ export function trimmedHistory(history: History, limit = HISTORY_MAX_BYTES): His
   return out;
 }
 
+/** The stamp of the newest step that gave way for room, when `kept` is what is left of `all`; undefined when every one was kept. */
+export const gaveWay = (all: readonly HistoryStep[], kept: readonly HistoryStep[]): string | undefined => all.at(-kept.length - 1)?.at;
+
 /** What the draft keeps of its history, so a state read never parses the steps: the words and the stamp of the newest step each way. */
 export interface HistoryTop {
   undo?: { label: string; at: string };
@@ -78,11 +81,6 @@ export function parseTop(value: unknown): HistoryTop | undefined {
   const undo = parseTopStep(value.undo);
   const redo = parseTopStep(value.redo);
   return undo || redo ? { ...(undo ? { undo } : {}), ...(redo ? { redo } : {}) } : undefined;
-}
-
-/** A step pushed on a stack that keeps at most HISTORY_CAP; the oldest drops. */
-export function pushed(stack: readonly HistoryStep[], step: HistoryStep): HistoryStep[] {
-  return [...stack, step].slice(-HISTORY_CAP);
 }
 
 /** The next label each way (what Undo and Redo would do now), or null. */

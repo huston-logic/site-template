@@ -62,9 +62,9 @@ import { RETRY_MS, TICK_MS, moments } from "../../../src/timed/moments.ts";
 import { NUDGE_SITE_KEY, withPhotoDay, type NudgeSite } from "./nudges.ts";
 import type { Snapshot } from "../site-reader.ts";
 import { GITHUB_DOWN, type ChangeView, type Owner, type ToolResult } from "../types.ts";
-import type { About, AskMark, AskMarks, LandedStep } from "./ask/about.ts";
+import { madeBefore, type About, type AskMarks, type AskSave, type LandedAsk, type LandedStep } from "./ask/about.ts";
 import { factsOf, parseSent, SENT_MAX, type SentFacts, type SentRequest } from "./again.ts";
-import { emptyHistory, lowerFirst, nextLabels, parseHistory, parseStamps, parseTop, pushed, quote, topOf, trimmedHistory, upperFirst, wasWords, type ChangeRow, type History, type HistoryLabels, type HistoryTop } from "./history.ts";
+import { emptyHistory, gaveWay, lowerFirst, nextLabels, parseHistory, parseStamps, parseTop, quote, topOf, trimmedHistory, upperFirst, wasWords, HISTORY_CAP, type ChangeRow, type History, type HistoryLabels, type HistoryStep, type HistoryTop } from "./history.ts";
 import {
   applyLayoutAction,
   countChanges,
@@ -138,6 +138,8 @@ import {
 } from "./lists.ts";
 
 const DRAFT_TTL = 2_592_000;
+/** How many of the newest asks the draft remembers: a reply can be lost while other screens go on asking. */
+const ASKED_MAX = 6;
 const POINTER_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/.*)$/;
 const NAME_MAX = 60;
 const PUBLISHING = "Wait until your last publish is live, then change the sections.";
@@ -215,8 +217,10 @@ interface Draft {
   stamps?: Record<string, number>;
   /** The last requests that changed this draft, so one sent again is answered and not made twice (again.ts). No step of Undo holds it, and a discard or a publish leaves it. */
   sent?: SentRequest[];
-  /** The newest ask whose change this draft took, saved in the same write as the change. Undo and publishing leave it; a discard clears it. */
-  asked?: NonNullable<AskMarks["last"]>;
+  /** The newest asks whose change this draft took, oldest first, each saved in the same write as its change. Undo and publishing leave them; a discard clears them. */
+  asked?: LandedAsk[];
+  /** The newest step the history dropped for room, or let go with all the others: its change still stands. No step of Undo holds it. */
+  trimmed?: string;
   /** When it was last published, as the stamps of the steps are written. */
   publishedAt?: string;
 }
@@ -983,7 +987,7 @@ export interface DraftMethods {
    * "last ask". `run` says how many steps landed; with none, the draft and its history are left as they were and `step` is null, else it is
    * the new step's stamp. `mark` makes what the draft keeps of the ask, saved in the same write as its change.
    */
-  planApply<V>(owner: Owner, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, mark?: (done: { value: V; count: number; label: string }) => AskMark): Promise<ToolResult<{ value: V; count: number; label?: string; step: string | null } | null>>;
+  planApply<V>(owner: Owner, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, mark?: AskSave<V>): Promise<ToolResult<{ value: V; count: number; label?: string; step: string | null } | null>>;
   /** What the draft knows of the asks that changed it: the newest one's own mark, the steps Undo can still take, and when it was last published. */
   askMarks(owner: Owner): Promise<AskMarks>;
   /** The same run on a copy: what each step would do, with nothing stored and nothing of the draft's review touched. */
@@ -1075,7 +1079,7 @@ function parseEdits(value: unknown): Edit[] | null {
 const emptyDraft = (): Draft => ({ edits: [], layouts: {}, base: {}, pages: {}, lists: {}, items: {} });
 
 /** The mark is written by the ask box and read back as it is; one cut short is no mark. */
-function parseAsked(value: unknown): Draft["asked"] | null {
+function parseAsked(value: unknown): LandedAsk | null {
   if (!isObject(value) || typeof value.id !== "string" || typeof value.said !== "string" || !Array.isArray(value.did) || typeof value.step !== "string" || typeof value.count !== "number") return null;
   const did = value.did.filter((step): step is LandedStep => isObject(step) && typeof step.line === "string" && Array.isArray(step.about));
   return { id: value.id, said: value.said, did, step: value.step, count: value.count };
@@ -1115,8 +1119,9 @@ function parseDraft(value: unknown): Draft {
   if (top) draft.top = top;
   const stamps = parseStamps(value.stamps);
   if (Object.keys(stamps).length > 0) draft.stamps = stamps;
-  const asked = parseAsked(value.asked);
-  if (asked) draft.asked = asked;
+  const asked = (Array.isArray(value.asked) ? value.asked : []).map(parseAsked).filter((made) => made !== null);
+  if (asked.length > 0) draft.asked = asked;
+  if (typeof value.trimmed === "string") draft.trimmed = value.trimmed;
   if (typeof value.publishedAt === "string") draft.publishedAt = value.publishedAt;
   const sent = parseSent(value.sent);
   if (sent.length > 0) draft.sent = sent;
@@ -2167,6 +2172,13 @@ function restoreSnap(draft: Draft, snap: Draft): void {
   else delete draft.stamps;
 }
 
+/** The steps are let go while what they changed stands. */
+function forgetSteps(draft: Draft): void {
+  draft.trimmed = draft.top?.undo?.at ?? draft.trimmed;
+  if (draft.trimmed === undefined) delete draft.trimmed;
+  delete draft.top;
+}
+
 const isLastDay = (edit: Edit): boolean => edit.page === NOTICE_KEY && edit.pointer === "/endsOn";
 /**
  * A last day written while the announcement was being taken down was compared with no day at all, though the site still has the
@@ -2203,7 +2215,7 @@ function putBack(draft: Draft, kept: Draft, liveDay?: unknown): void {
   if (!draft.look && kept.look) draft.look = kept.look;
   if (!draft.lastAsk && kept.lastAsk) draft.lastAsk = kept.lastAsk;
   if (kept.stamps || draft.stamps) draft.stamps = { ...kept.stamps, ...draft.stamps };
-  delete draft.top;
+  forgetSteps(draft);
 }
 
 /** A page's or document's name in the owner's words. `names` are the live pages' menu names or titles, when the site was read. */
@@ -2485,7 +2497,7 @@ function build(deps: DraftDeps): Built {
     dropUnusedSpots(draft);
     const key = await keyFor(owner);
     const empty = draft.edits.length === 0 && Object.keys(draft.layouts).length === 0 && Object.keys(draft.pages).length === 0 && Object.keys(draft.lists).length === 0 && Object.keys(draft.items).length === 0 && draft.look === undefined;
-    if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined && draft.top === undefined && draft.sent === undefined && draft.asked === undefined && draft.publishedAt === undefined) await kv.delete(key);
+    if (empty && draft.published === undefined && draft.review === undefined && draft.lastAsk === undefined && draft.top === undefined && draft.sent === undefined && draft.asked === undefined && draft.trimmed === undefined && draft.publishedAt === undefined) await kv.delete(key);
     else await kv.put(key, JSON.stringify(draft), { expirationTtl: DRAFT_TTL });
   }
 
@@ -3560,9 +3572,8 @@ function build(deps: DraftDeps): Built {
         // A later change leaves a plan's step behind: Drop last ask no longer reaches it (Undo still does).
         if (after.lastAsk?.plan && contentKey({ ...after, lastAsk: undefined }) !== contentKey({ ...before, lastAsk: undefined })) delete after.lastAsk;
         const history = await scoped.loadHistory(owner, before);
-        history.undo = pushed(history.undo, { label: labelOf(before, after, result, namesFor(seen, after)).slice(0, 120), page, at: new Date(at).toISOString(), snapshot: snapOf(before) });
-        history.redo = [];
-        const kept = trimmedHistory(history);
+        const all = [...history.undo, { label: labelOf(before, after, result, namesFor(seen, after)).slice(0, 120), page, at: new Date(at).toISOString(), snapshot: snapOf(before) }];
+        const kept = keptSteps(after, all, []);
         after.top = topOf(kept);
         await scoped.saveHistory(owner, kept);
         await scoped.write(owner, after);
@@ -3697,6 +3708,14 @@ function build(deps: DraftDeps): Built {
     return `moved ${title} ${input.direction === "up" ? "up" : input.direction === "down" ? "down" : `on ${where}`}`;
   }
 
+  /** The steps there is room for, with the newest one that gave way noted in the draft. */
+  function keptSteps(draft: Draft, undo: readonly HistoryStep[], redo: readonly HistoryStep[]): History {
+    const kept = trimmedHistory({ undo: undo.slice(-HISTORY_CAP), redo: redo.slice(-HISTORY_CAP) });
+    const gone = gaveWay(undo, kept.undo);
+    if (gone !== undefined) draft.trimmed = gone;
+    return kept;
+  }
+
   const STEP_GONE = "That step can't be undone now: the page changed since.";
   const MOVED_ON = "Your changes moved on in another window. Here they are now.";
 
@@ -3716,22 +3735,16 @@ function build(deps: DraftDeps): Built {
       const check: Draft = { ...restored, ...(draft.published ? { published: draft.published } : {}) };
       const stale = staleProblems(snapshot, check);
       if (stale.length > 0) {
-        delete draft.top;
+        forgetSteps(draft);
         await write(owner, draft);
         await saveHistory(owner, null);
         return fail(STEP_GONE, null);
       }
       await dropReview(draft);
-      const back = { label: step.label, page: step.page, at: new Date().toISOString(), snapshot: current };
-      if (action === "undo") {
-        history.undo = history.undo.slice(0, -1);
-        history.redo = pushed(history.redo, back);
-      } else {
-        history.redo = history.redo.slice(0, -1);
-        history.undo = pushed(history.undo, back);
-      }
+      // It keeps its own stamp both ways: the ask that made it is found by it.
+      const back = { label: step.label, page: step.page, at: step.at, snapshot: current };
       restoreSnap(draft, restored);
-      const kept = trimmedHistory(history);
+      const kept = action === "undo" ? keptSteps(draft, history.undo.slice(0, -1), [...history.redo, back]) : keptSteps(draft, [...history.undo, back], history.redo.slice(0, -1));
       const top = topOf(kept);
       if (top) draft.top = top;
       else delete draft.top;
@@ -4617,6 +4630,7 @@ function build(deps: DraftDeps): Built {
       delete draft.asked;
       delete draft.look;
       delete draft.top;
+      delete draft.trimmed;
       delete draft.stamps;
       draft.edits = [];
       draft.layouts = {};
@@ -4703,6 +4717,7 @@ function build(deps: DraftDeps): Built {
       delete draft.look;
       delete draft.review;
       delete draft.top;
+      delete draft.trimmed;
       delete draft.stamps;
       if (lost) putBack(draft, lost);
       await saveHistory(owner, null);
@@ -4825,7 +4840,7 @@ function build(deps: DraftDeps): Built {
   }
 
   /** Runs `run` over one read of the site and makes what it landed one step of history. With `asAsk` it is also the "last ask". A null `label` is an ask's: the step is named for what it changed. */
-  async function applyAsOne<V>(owner: Owner, label: string | null, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean, mark?: (done: { value: V; count: number; label: string }) => AskMark): Promise<ToolResult<{ value: V; count: number; label?: string; step: string | null } | null>> {
+  async function applyAsOne<V>(owner: Owner, label: string | null, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, asAsk: boolean, mark?: AskSave<V>): Promise<ToolResult<{ value: V; count: number; label?: string; step: string | null } | null>> {
     let snapshot: Snapshot;
     try {
       snapshot = await deps.readSite();
@@ -4840,6 +4855,8 @@ function build(deps: DraftDeps): Built {
     const stale = new Set<string>();
     const scoped = build({ ...deps, kv: buffer as unknown as DraftKv, readSite: async () => snapshot, discardProposal: async (id) => void stale.add(id) });
     const start = await scoped.load(owner);
+    const made = mark && madeBefore({ before: start.asked }, mark.id, mark.after);
+    if (made) return { text: countText(start), data: { value: mark.again(made), count: made.count, step: made.step } };
     const startSnap = snapOf(start);
     const history = await scoped.loadHistory(owner, start);
     const whole: PlanOps["whole"] = async (several) => {
@@ -4851,7 +4868,7 @@ function build(deps: DraftDeps): Built {
     const takeBack: PlanOps["takeBack"] = async (step) => {
       const { lastAsk, top, asked } = await scoped.load(owner);
       if (lastAsk?.plan?.step !== step || top?.undo?.at !== step) return fail(CANT.back, null);
-      return { ...(await scoped.methods.editDropAsk(owner)), about: asked?.step === step ? asked.did.flatMap((done) => done.about) : [] };
+      return { ...(await scoped.methods.editDropAsk(owner)), about: asked?.find((ask) => ask.step === step)?.did.flatMap((done) => done.about) ?? [] };
     };
     const done = await run({ ...scoped.methods, whole, takeBack });
     const after = await scoped.load(owner);
@@ -4864,11 +4881,13 @@ function build(deps: DraftDeps): Built {
     // One step keeps the name its own tap would have given it; several are counted.
     const only = done.landed === 1 ? (await scoped.loadHistory(owner, after)).undo.at(-1)?.label : undefined;
     const named = label ?? (only === undefined ? planLabel(start, after, done.landed, snapshot) : askStepLabel(1, only));
-    const kept = trimmedHistory({ undo: pushed(history.undo, { label: named.slice(0, 120), page: "/", at, snapshot: startSnap }), redo: [] });
+    // What the steps' own entries dropped is nothing of the history that is kept.
+    delete after.trimmed;
+    if (start.trimmed !== undefined) after.trimmed = start.trimmed;
+    const kept = keptSteps(after, [...history.undo, { label: named.slice(0, 120), page: "/", at, snapshot: startSnap }], []);
     after.top = topOf(kept);
     if (asAsk) after.lastAsk = { items: [], plan: { step: at, count: done.landed } };
-    delete after.asked;
-    if (mark) after.asked = { ...mark({ value: done.value, count: countOf(after), label: named }), step: at, count: countOf(after) };
+    if (mark) after.asked = [...(start.asked ?? []), { id: mark.id, ...mark.said({ value: done.value, count: countOf(after), label: named }), step: at, count: countOf(after) }].slice(-ASKED_MAX);
     const flat = new BufferedKv(kv);
     const out = build({ ...deps, kv: flat as unknown as DraftKv, readSite: async () => snapshot });
     await out.saveHistory(owner, kept);
@@ -5068,7 +5087,8 @@ function build(deps: DraftDeps): Built {
     planApply: (owner, run, mark) => applyAsOne(owner, null, run, true, mark),
     async askMarks(owner) {
       const draft = await load(owner);
-      return { last: draft.asked ?? null, steps: (await loadHistory(owner, draft)).undo.map((step) => step.at), published: draft.publishedAt ?? null };
+      const { asked = [], trimmed } = draft;
+      return { last: asked.at(-1) ?? null, ...(asked.length > 1 ? { before: asked.slice(0, -1) } : {}), ...(trimmed === undefined ? {} : { trimmed }), steps: (await loadHistory(owner, draft)).undo.map((step) => step.at), published: draft.publishedAt ?? null };
     },
     planTry: async (owner, run) => {
       const tried = await applyAsOne(owner, null, async (ops) => ({ landed: 0, value: await run(ops) }), true);

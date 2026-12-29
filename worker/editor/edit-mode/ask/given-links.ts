@@ -1,7 +1,7 @@
 // Which outside addresses the assistant may put in a link in words: only one that is already in the words it was shown, or one the owner
 // gave. The prompt says so too (MARKS_RULE); this is the check. A page, a file or a spot on the site is judged by own-rules.ts linkRefusal.
 import { linksInWords, plainText } from "../../../../src/lib/marks.ts";
-import { hostMatches, isEmail } from "../../../../src/settings/business-facts.ts";
+import { hostMatches, isEmail, SOCIAL_NETWORKS } from "../../../../src/settings/business-facts.ts";
 
 /** Said when a small ask's words hold an address nobody gave; nothing is changed. */
 export const STRAY_LINK = "The assistant linked to an address you didn't give. Put the whole address in your ask, like example.com/menu, or tap the words and use Link.";
@@ -93,6 +93,24 @@ export function strayAddress(given: GivenLinks): (href: string) => boolean {
 
 /** Whether what the owner typed holds a phone number, or an email address, written out: one said aloud may have been misheard, so it is asked for again when it is not the one the step gives. */
 export const givesOne = (said: string, kind: "phone" | "email"): boolean => (kind === "phone" ? (said.match(NUMBER) ?? []).some((number) => digits(number).length >= 7) : pieces(said).some((piece) => isEmail(piece)));
+
+const ADDRESS = /@|:\/\/|^www\.|[a-z0-9-]\.[a-z]{2,}/i;
+const SOCIAL = new RegExp(`\\b(?:${SOCIAL_NETWORKS.map((network) => network.label).join("|")}|Twitter)\\b`, "i");
+const AMOUNT = /\d+(?:\.\d+)?/g;
+/**
+ * Whether the assistant's own sentence may be sent on as if the owner had said it. What the owner says counts as given ever after, so every
+ * address, number and amount in it must be one the owner said, and a sentence about a social page never may: its name alone is enough there.
+ */
+export function onlyGiven(text: string, said: string): boolean {
+  if (SOCIAL.test(text)) return false;
+  const known = new Set([...linksInWords(said), ...pieces(said), ...spokenEmails(said)].map(bare));
+  const numbers = new Set([...(said.match(NUMBER) ?? []), ...spokenNumbers(said)].map(digits));
+  const amounts = new Set(said.match(AMOUNT) ?? []);
+  const addresses = [...linksInWords(text), ...pieces(text).filter((piece) => ADDRESS.test(piece)), ...spokenEmails(text)];
+  const called = [...(text.match(NUMBER) ?? []), ...spokenNumbers(text)].map(digits).filter((number) => number.length >= 7);
+  const rest = text.replace(NUMBER, (number) => (digits(number).length >= 7 ? " " : number));
+  return addresses.every((address) => known.has(bare(address))) && called.every((number) => numbers.has(number)) && (rest.match(AMOUNT) ?? []).every((amount) => amounts.has(amount));
+}
 
 /** The first such address in a text's links, or null. */
 export function strayLinks(given: GivenLinks): (text: string) => string | null {

@@ -9,6 +9,7 @@ import { askTools, wholeInput } from "./edit-mode/ask/tools.ts";
 import type { PlanOutline } from "./edit-mode/drafts.ts";
 import type { TestEditor } from "./test-support.ts";
 
+let asks = 0;
 export const OWNER = { email: "owner@example.test" };
 
 export interface Ran {
@@ -51,7 +52,7 @@ export async function runCalls(t: TestEditor, calls: (map: AskMap, outline: Plan
       const run = await runSteps(ops, OWNER, read.steps, outline);
       return { landed: run.count, value: run };
     },
-    ({ value, label }) => ({ id: "message-1", said: label, did: value.landed }),
+    { id: `message-${(asks += 1)}`, after: null, said: ({ value, label }) => ({ said: label, did: value.landed }), again: () => assert.fail("made before") },
   );
   assert.ok(applied.data, applied.text);
   return { run: applied.data.value, lines: read.steps.map((step) => stepLine(step, outline.site.today)), left: [...read.left, ...applied.data.value.left], question: read.question, back: saidBack(read.steps, map), step: applied.data.step, map };
