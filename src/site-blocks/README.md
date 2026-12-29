@@ -18,6 +18,22 @@ To add one:
 It then appears in the block catalog and on the `/blocks` showcase (with a row of buttons, on `/blocks/rows` too). `npm run check:content` and `npm run check:design`
 must pass for it like any library block.
 
+## A design that holds fewer
+
+A design (a variant) that has room for less than the section's list allows says so, and the editor changes to a design with room before it refuses an owner one more:
+
+```ts
+fields: { photos: { kind: "list", label: "Photos", min: 1, max: 4, of: ... } },
+variants: [
+  { name: "pair", description: "Two photos side by side.", holds: { photos: { max: 2 } } },
+  { name: "four", description: "Three or four photos in a grid.", holds: { photos: { min: 3 } } },
+],
+```
+
+The list's own `min` and `max` are the widest any design takes; `holds` only narrows them, and what it leaves out is the list's own.
+Leave no number of items without a design that takes it. The `example` needs as many items as the design that needs the most
+(`npm run check:content` says so); a design that holds fewer shows the first of them.
+
 ## Photos in your own sections
 
 Two ways to show a photo, and which to use:

@@ -895,10 +895,10 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
           if (!onShow()) {
             /* The screen was left: what the asks paid for is there when it is opened again. */
             if (res.ok && res.post) lateKept({ title: res.post.title, summary: res.post.summary, auto: false, nodes: HLPost.nodesFromBody(res.post.body).concat(fixed), before: was });
-            else late(res.message || "That could not be done.");
+            else late(whyNot(res, "That wasn't done"));
             return;
           }
-          if (!res.ok || !res.post) { said.textContent = ""; err.textContent = res.message || "That could not be done."; return; }
+          if (!res.ok || !res.post) { said.textContent = ""; err.textContent = whyNot(res, "That wasn't done"); return; }
           before = was;
           title.value = res.post.title;
           summary.value = res.post.summary;
@@ -912,7 +912,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
           sh.body.scrollTop = 0;
           title.focus({ preventScroll: true });
         }).catch(function (e) {
-          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) { said.textContent = ""; err.textContent = NETWORK; } else late(NETWORK);
+          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) { said.textContent = ""; err.textContent = lostWords(e); } else late(lostWords(e));
         }).then(function () { tidying = false; hold(false); cost.textContent = postAskNote(); });
         function hold(on) {
           [title, summary].forEach(function (n) { n.readOnly = on; });
@@ -1097,7 +1097,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
         var post = { title: v.title, description: v.summary };
         if (photo) post.image = photo;
         api("POST", "/owner/edit/draft", { page: o.doc.key, pointer: "/body", value: v.body, post: post }).then(function (res) {
-          if (!res.ok) { over(); refuse(words(res.problems, res.message || "That could not be saved.")); return null; }
+          if (!res.ok) { over(); refuse(whyNot(res, "That wasn't saved")); return null; }
           return refresh().then(function () {
             var node = document.querySelector('[data-hl-doc="' + o.doc.key + '"] [data-hl-f="/body"]');
             over();
@@ -1106,7 +1106,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
           });
         }).catch(function (e) {
           over();
-          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) err.textContent = NETWORK; else late(NETWORK);
+          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) err.textContent = lostWords(e); else late(lostWords(e));
         });
         return;
       }

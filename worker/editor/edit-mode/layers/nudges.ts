@@ -167,7 +167,7 @@ export const NUDGES_SCRIPT = `
       pressed.scrollIntoView({ block: "nearest" });
     };
     api("POST", "/owner/edit/nudge", { id: ask.id, answer: answer }).then(function (res) {
-      if (!res.ok && !res.settled) { refuse(words(res.problems, res.message || "That could not be saved.")); return null; }
+      if (!res.ok && !res.settled) { refuse(whyNot(res, "That wasn't saved")); return null; }
       var saved = res.ok && typeof res.count === "number" && res.count > 0;
       /* The answer is in: a page that cannot be read again does not undo that. */
       return (saved ? refresh().catch(function (err) { if (isSignin(err)) throw err; }) : Promise.resolve()).then(function () {
@@ -175,14 +175,14 @@ export const NUDGES_SCRIPT = `
         nudgeKeep("");
         nudge.now = null;
         nudgeDraw();
-        if (!res.ok) { nudgeSay(res.message); nudgeFocus(); return; }
+        if (!res.ok) { nudgeSay(whyNot(res, "That wasn't done")); nudgeFocus(); return; }
         if (res.go) { nudgeGo(res.go); return; }
         if (saved) { nudgeSaved(ask, res); return; }
         nudgeSay(HLNudges.NUDGE_SAID[answer] || "");
         nudgeFocus();
       });
     }).catch(function (err) {
-      if (isSignin(err)) { free(); signedOut(); } else refuse(NETWORK);
+      if (isSignin(err)) { free(); signedOut(); } else refuse(lostWords(err));
     });
   }
 

@@ -1,0 +1,12 @@
+[
+  {
+    "name": "section",
+    "input": {
+      "section": 12,
+      "do": "hide",
+      "to": 0,
+      "side": "before",
+      "design": ""
+    }
+  }
+]

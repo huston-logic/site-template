@@ -187,7 +187,7 @@ test("options are filtered by the field's limits; if none is left it is unusable
   assert.equal(none.status, 200);
   assert.equal(none.body.ok, false);
   assert.equal(none.body.outcome, "unusable");
-  assert.equal(none.body.message, "That didn't work, and nothing changed. Try again.");
+  assert.equal(none.body.message, "The assistant gave no words that fit here, so nothing changed. Try again, or type the words yourself.");
   assert.equal(none.body.options, undefined);
   assert.equal(await left(rig), 97, "each answer kept its credit");
 });
@@ -231,13 +231,12 @@ test("credits: one per suggestion however many options, and the per-minute cap i
   const rig = await makeOwnerRig(pages, { ai: {}, strictKv: true });
   assert.equal((await suggest(rig, {})).body.credits?.left, 99);
   assert.equal((await post<AskAnswer>(rig, "/owner/edit/ask", { page: "/", block: null, ask: "make this shorter" })).status, 200);
-  assert.equal((await suggest(rig, {})).status, 200);
-  assert.equal((await suggest(rig, {})).status, 200);
+  for (let i = 0; i < 6; i++) assert.equal((await suggest(rig, {})).status, 200);
   const fast = await suggest(rig, {});
   assert.equal(fast.status, 429);
   assert.equal(fast.body.outcome, "too-fast");
-  assert.equal(fast.body.credits?.left, 96);
-  assert.equal(rig.requests.length, 4);
+  assert.equal(fast.body.credits?.left, 92);
+  assert.equal(rig.requests.length, 8);
   const ask = await post<AskAnswer>(rig, "/owner/edit/ask", { page: "/", block: null, ask: "make this shorter" });
   assert.equal(ask.body.outcome, "too-fast");
   rig.clock.advance(60_000);

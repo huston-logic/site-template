@@ -1,0 +1,10 @@
+[
+  {
+    "name": "leave_out",
+    "input": {
+      "what": "Change the heading “How it started” to “Our story”.",
+      "kind": "person",
+      "page": "/about"
+    }
+  }
+]

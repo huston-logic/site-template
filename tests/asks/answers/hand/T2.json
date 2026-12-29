@@ -1,0 +1,15 @@
+[
+  {
+    "name": "take_back",
+    "input": {}
+  },
+  {
+    "name": "set_photo",
+    "input": {
+      "photo": "p3",
+      "file": "up000003",
+      "description": "The shop's counter",
+      "shows": "same"
+    }
+  }
+]

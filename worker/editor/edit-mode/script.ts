@@ -80,6 +80,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function panelMode() { return !!(window.matchMedia && window.matchMedia(PANEL_QUERY).matches); }
   var marks = {};
   var NETWORK = "Couldn't reach the site. Check your connection and try again.";
+  var SLOW = "That took too long. Try again.";
+  var SLOW_SAVE = "That took too long to save. Try again.";
+  var OURS = "Something went wrong on our side. Try again.";
   var SAVED = "Saved. It goes on your site when you tap Publish.";
   var GOING = "Going live. About five minutes. You can close this.";
   var LIVE = "It's live.";
@@ -125,13 +128,21 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return problems && problems.length ? problems.join(" ") : fallback;
   }
 
+  /* Why an answer said no: its own reason. One that brought none still says which thing it was, and what to do. The Worker always sends one, so this is for the day it does not. */
+  function whyNot(res, what) {
+    return words(res && res.problems, (res && res.message) || what + ", and the site didn't say why. Try again, or send to a person.");
+  }
+
   function isSignin(err) {
     return !!err && err.message === "signin";
   }
-  /* A reply that is not JSON is Access's sign-in page; a fetch that throws is the network. */
+  /* What an answer that never came says: the server's time limit, another fault of its own, or no connection. */
+  function lostWords(err) { return (err && err.said) || NETWORK; }
+  function isLostWords(text) { return text === NETWORK || text === SLOW || text === SLOW_SAVE || text === OURS; }
+  /* A reply that is not JSON is Access's sign-in page, unless it is a server error (cutOff). */
   function failed(err, report) {
     if (isSignin(err)) signedOut();
-    else (report || say)(NETWORK);
+    else (report || say)(lostWords(err));
   }
   /* Loads the page again (or another one). A closed sheet's step back in the browser's history can still be on its way, and one that lands
      while a page is loading puts an end to that load: then it is asked for once more. */
@@ -152,16 +163,54 @@ export const RAW_SCRIPT = String.raw`"use strict";
     showSaved();
     showAlso();
   }
+  /* A server error with a page of its own: Cloudflare stopped the request (error 1102 is its time limit; 522 and 524 are no answer in time). */
+  function cutOff(status, page, saving) {
+    var err = new Error("cut");
+    err.said = /\b1102\b/.test(page) || status === 522 || status === 524 ? (saving ? SLOW_SAVE : SLOW) : OURS;
+    return err;
+  }
+  function requestId() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    return "r" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+  /* The routes that save in the draft, and the asks: the asks count, so they are never sent again by themselves. */
+  var SAVES = /\/owner\/edit\/(draft|revert|layout|page|page\/drop|history|discard|closure|nudge|catalog\/(new|status|save))$/;
+  var ASKS = /\/owner\/edit\/ask(\/|$)/;
+  /* Long enough for the first try to have ended, and for the store, which takes one write a second. */
+  var AGAIN_MS = 1200;
+  /* Requests that were stopped twice, by what they asked: the same one pressed again keeps its id, so what was saved after all is not saved twice. */
+  var stoppedIds = {};
   function api(method, url, body) {
+    var posting = method === "POST";
     var init = { method: method, credentials: "same-origin", headers: { accept: "application/json" } };
-    if (method === "POST") {
+    var what = "";
+    var id = "";
+    if (posting) {
       init.headers["content-type"] = "application/json";
       init.body = JSON.stringify(body || {});
+      what = url + "\n" + init.body;
+      id = stoppedIds[what] || requestId();
+      init.headers["x-hl-request"] = id;
     }
-    return fetch(url, init).then(function (response) {
-      if ((response.headers.get("content-type") || "").indexOf("application/json") < 0) throw new Error("signin");
-      return response.json();
-    }).then(function (res) { noteHistory(res); if (method === "POST") noteSaved(String(url).split("/edit/")[1], body, res); return res; });
+    function once() {
+      return fetch(url, init).then(function (response) {
+        if ((response.headers.get("content-type") || "").indexOf("application/json") >= 0) return response.json();
+        if (response.status < 500) throw new Error("signin");
+        return response.text().catch(function () { return ""; }).then(function (page) { throw cutOff(response.status, page, SAVES.test(url)); });
+      });
+    }
+    return once().catch(function (err) {
+      if (!posting || isSignin(err) || ASKS.test(url)) throw err;
+      return new Promise(function (go) { window.setTimeout(go, AGAIN_MS); }).then(once).catch(function (second) {
+        if (!isSignin(second)) stoppedIds[what] = id;
+        throw second;
+      });
+    }).then(function (res) {
+      if (posting) stoppedIds = {};
+      noteHistory(res);
+      if (posting) noteSaved(String(url).split("/edit/")[1], body, res);
+      return res;
+    });
   }
   /* A change was kept: one line says so and says what happens next. A step that leaves nothing to publish, and Undo, say their own words. */
   function noteSaved(name, body, res) {
@@ -320,8 +369,25 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function paintSame(slot) {
     slots.forEach(function (s) { if (s.full === slot.full) paint(s); });
   }
+  /* A new section whose heading is that of one above it is no landmark of its own, as the published page has it (src/blocks/sequence.ts). */
+  function nameRegions() {
+    if (!pageEl) return;
+    var seen = {};
+    pageEl.querySelectorAll("section[aria-labelledby],section[data-hl-named]").forEach(function (n) {
+      var id = n.getAttribute("data-hl-named") || n.getAttribute("aria-labelledby");
+      var head = document.getElementById(id);
+      var says = head ? head.textContent.trim() : "";
+      if (n.closest('[data-hl-b^="@"]')) {
+        n.setAttribute("data-hl-named", id);
+        if (says !== "" && seen["=" + says]) n.removeAttribute("aria-labelledby");
+        else n.setAttribute("aria-labelledby", id);
+      }
+      seen["=" + says] = true;
+    });
+  }
   function paintAll() {
     slots.forEach(paint);
+    nameRegions();
     slots.forEach(paintHref);
     slots.forEach(paintLook);
     paintLists();
@@ -793,7 +859,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (st.page) st.page.blocks.forEach(function (b) { typeOf[b.index] = b.type; });
     (st.lists || []).forEach(function (l) {
       l.added.forEach(function (a) {
-        a.fields.forEach(function (f) { byKey[l.block + "|" + typeOf[l.block] + "|" + f.pointer.replace(/^\/blocks\/\d+\/content/, "")] = f; });
+        a.fields.forEach(function (f) { byKey[l.block + "|" + typeOf[l.block] + "|" + f.pointer.replace(/^\/blocks\/(?:\d+|@[a-z0-9]{6})\/content/, "")] = f; });
       });
     });
     var docFields = {};
@@ -822,15 +888,28 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (field.value === "") clear(node);
         else renderText(node, arrow2 ? field.value.slice(0, -1).trimEnd() : field.value);
       }
-      if (index.charAt(0) === "@" && field.kind === "text" && typeof field.value === "string" && field.value !== "") {
-        formatBox(node, field);
-        var arrow = node.getAttribute("data-hl-arrow") || "";
-        renderText(node, arrow ? field.value.slice(0, -1).trimEnd() : field.value);
-      }
+      if (index.charAt(0) === "@") fillNew(node, field);
       var full = "/blocks/" + index + "/content" + pointer;
       addSlot(node, field, full, pagePath, full);
     });
     tieLinks();
+  }
+  /* A new section's button, photo or words as the draft holds them: the example it is drawn from has its own. */
+  function fillNew(node, field) {
+    if (field.kind === "image") {
+      var img = node.querySelector("img");
+      if (img && field.value && typeof field.value === "object" && (img.getAttribute("src") !== field.value.src || img.getAttribute("alt") !== field.value.alt)) fillClone(node, field);
+      return;
+    }
+    if (field.kind !== "text" || typeof field.value !== "string") return;
+    formatBox(node, field);
+    if (field.value !== "") fillClone(node, field);
+    var a = field.href ? node.closest("a[href]") : null;
+    if (!a) return;
+    a.setAttribute("href", field.href);
+    var look = field.style || "";
+    var known = looks();
+    if (look && known[look] && a.hasAttribute("data-hl-look")) { a.className = known[look]; a.setAttribute("data-hl-look", look); }
   }
   function docKeys() {
     var seen = {};
@@ -1026,6 +1105,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       /* The screen a tap opens is as tall as what it holds, in whatever font the owner's device has: only one taller than the screen scrolls. */
       "dialog.sheet.own{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}",
       ".pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
+      ".roomfor:not(:empty){margin-bottom:12px}",
+      ".pair .act:only-child{grid-column:1/-1}",
       ".pair button.act,.pair~button.act[data-act=add-buttons]{justify-content:center;text-align:center;margin:0}",
       "button.act.mid{justify-content:center;text-align:center}",
       "button.act.primary{background:" + A + ";border-color:" + A + ";color:" + C.white + "}",
@@ -1717,7 +1798,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* more: what goes with the value (an event's end, the tick for a review's words). */
   function commitTextOne(slot, posted, more) {
     return api("POST", "/owner/edit/draft", Object.assign({ page: slot.target, pointer: slot.ptr, value: posted }, more || {})).then(function (res) {
-      if (!res.ok) return { ok: false, message: words(res.problems, res.message || "That could not be saved.") };
+      if (!res.ok) return { ok: false, message: whyNot(res, "That wasn't saved") };
       /* The words as they were kept: a link to a section comes back with that section's address. */
       if (typeof res.value === "string") posted = res.value;
       var before = beforeOf(slot);
@@ -1926,7 +2007,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       place();
     }).catch(function (err) {
       if (!end()) return;
-      if (isSignin(err)) signedOut(); else tell(NETWORK);
+      if (isSignin(err)) signedOut(); else tell(lostWords(err));
     });
   }
   /* What stands beside Done and Cancel: Format between them where the field takes marks (layers/format.ts), or, for a button, a row of its own that says where it goes. */
@@ -2179,7 +2260,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (next) next();
     }).catch(function (err) {
       s.saving = false;
-      if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = NETWORK;
+      if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = lostWords(err);
     });
   }
 
@@ -2303,9 +2384,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }, { passive: false });
     ui.root.appendChild(d);
   }
+  /* A screen that asks something opens tall when its answers would be under the fold. The next screen starts at its own height again. */
+  function growSheet() {
+    if (sh.dlg.classList.contains("tall") || sh.body.scrollHeight <= sh.body.clientHeight + 1) return;
+    sh.dlg.classList.add("tall");
+    sh.grown = true;
+    if (sh.open) grabState();
+  }
   /* A tap on the handle: a sheet whose content is cut off grows, and the next tap puts it back. */
   function sheetTall() {
     var cls = sh.dlg.classList;
+    sh.grown = false;
     if (cls.contains("tall")) cls.remove("tall");
     else if (sh.body.scrollHeight > sh.body.clientHeight + 1) cls.add("tall");
     else return;
@@ -2627,6 +2716,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     clear(sh.body);
     sh.body.classList.toggle("slide", !again);
     sh.dlg.classList.remove("own");
+    if (sh.grown) sh.dlg.classList.remove("tall");
+    sh.grown = false;
     sh.back.hidden = main || (spec.id === "more" && !!sh.ctx.bare) || (sh.base === "goes" && spec.id === "goes");
     sh.title.textContent = spec.title;
     sh.sub.textContent = spec.sub || "";
@@ -2640,6 +2731,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       sh.dlg.classList.add("own");
       if (sh.body.scrollHeight > sh.body.clientHeight + 1) sh.dlg.classList.remove("own");
     }
+    if (spec.tall) growSheet();
     sh.body.scrollTop = 0;
     if (!again) announce(spec.title);
     reveal();
@@ -3183,20 +3275,19 @@ export const RAW_SCRIPT = String.raw`"use strict";
     partPairs(body, e);
     dayRow(body, ctx);
   }
-  /* The four things every part of the page can do, each off with its reason where it cannot. */
+  /* The five things every part of the page can do, each off with its reason where it cannot. */
   function partPairs(body, e) {
     var why = lay.frozen ? FROZEN : "";
     pairs(body, [
       [["Move up", "up", function () { moveSection(e, "up"); }, why || e.up], ["Move down", "down", function () { moveSection(e, "down"); }, why || e.down]],
+      [["Duplicate", "copy", function () { duplicateSection(e); }, why || e.dup]],
       [["Hide", "hide", function () { toggleSection(e, true, true); }, why || hideWhyOf(e)], ["Remove", "remove", function () { removeSection(e); }, why || e.keep]]
     ]);
   }
-  /* The first thing in More: the part of the page the tapped thing sits in, by the words at its top, with its four buttons and its design. From the part's own sheet, which has the four, only its design. */
+  /* The first thing in More: the part of the page the tapped thing sits in, by the words at its top, with its five buttons and its design. From the part's own sheet, which has the five, only its design. */
   function partGroup(body, ctx) {
     var e = ctx.sectionKey !== null && !ctx.bare ? entryByKey(ctx.sectionKey) : null;
     if (!e || e.removed || !st || !st.layout) return;
-    var designs = /^\d+$/.test(String(ctx.sectionKey));
-    if (ctx.kind === "section" && !designs) return;
     var group = el("div", "grp");
     group.setAttribute("role", "group");
     group.setAttribute("aria-labelledby", "hl-part-label");
@@ -3205,12 +3296,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     group.appendChild(head);
     if (ctx.sectionName) group.appendChild(el("p", "partsub", ctx.sectionName));
     if (ctx.kind !== "section") { partPairs(group, e); dayRow(group, ctx); }
-    if (designs) addAct(group, DESIGN_ROW, function () { sh.tile = "design"; designView(ctx); }, lay.frozen ? FROZEN : "", "design");
+    addAct(group, DESIGN_ROW, function () { sh.tile = "design"; designView(ctx); }, lay.frozen ? FROZEN : "", "design");
     body.appendChild(group);
   }
   var DESIGN_ROW = "How this part looks";
   function hideWhyOf(e) {
-    return e.isNew ? "This new section isn't published yet, so it can't be hidden. Remove it instead." : e.keep;
+    return e.keep;
   }
   /* A photo: as it shows, one big button, and its two smaller ones. After a pick the screen asks whether the old description still fits. */
   function photoMain(body, ctx) {
@@ -3787,8 +3878,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     Promise.resolve(p).then(function (ok) {
       line.mute = false;
       if (ok) freeDone(what);
-      else if (!line.status.textContent) lineSay("That could not be changed.");
-    }, function () { line.mute = false; lineSay("That could not be changed."); });
+      else if (!line.status.textContent) lineSay(whyNot(null, "That wasn't done"));
+    }, function (err) { line.mute = false; if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else lineSay(lostWords(err)); });
     return true;
   }
   /* Runs the editor's own action and answers true; false hands the words on to the ask box. Never an API call of its own beyond what the button makes. */
@@ -3838,10 +3929,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
         var why = moveWhy(list, ref, name);
         return why ? freeWhy(why) : freeAct(function () { return moveItem(list, ref, name); }, "Moved " + thing + " " + name + ".");
       }
-      if (!list.canRemove) return freeWhy("This section needs at least " + list.min + " " + (list.min === 1 ? itemOne(list) : itemMany(list)) + ", so this one can't be taken out.");
+      if (name === "duplicate") {
+        if (list.row) return freeWhy("A button isn't duplicated. Add another with its own words and where it goes.");
+        return list.canAdd ? freeAct(function () { return duplicateItem(list, ref); }, "Duplicated " + thing + ".") : freeWhy(HLLimits.fullLine(mostOf(list), listWord(list)));
+      }
+      if (!list.canRemove) return freeWhy(fewWhy(list, "taken out"));
       return freeAct(function () { return removeItem(list, ref); }, "Took out " + thing + ".");
     }
     if (t.doc) {
+      if (name === "duplicate" && t.doc.kind !== "testimonials" && t.doc.kind !== "catalog") return freeAct(function () { return duplicateDoc(t.doc); }, "Duplicated the " + t.doc.word + ".");
       if (name !== "remove") return freeWhy("That only works on a section or a list item. Use Remove to take this out.");
       return freeAct(function () { return takeOutDoc(t.doc, t.sectionKey); }, "Took out the " + t.doc.word + ".");
     }
@@ -3851,6 +3947,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var hideWhy = hideWhyOf(e);
       return hideWhy ? freeWhy(hideWhy) : freeAct(function () { return toggleSection(e, true, true); }, "Hid the section: " + sname + ".");
     }
+    if (name === "duplicate") return e.dup ? freeWhy(e.dup) : freeAct(function () { return duplicateSection(e); }, "Duplicated the section: " + sname + ".");
     if (name === "up" || name === "down") return e[name] ? freeWhy(e[name]) : freeAct(function () { return moveSection(e, name); }, "Moved the section " + sname + " " + name + ".");
     return e.keep ? freeWhy(e.keep) : freeAct(function () { return removeSection(e); }, "Took out the section: " + sname + ".");
   }
@@ -3922,7 +4019,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var cur = lookNow(slot);
       var explicit = slot.lookSet || (edits[sp] ? edits[sp].value !== "" : false) || (!edits[sp] && !!pubs[sp] && pubs[sp].value !== "");
       api("POST", "/owner/edit/draft", { page: slot.target, pointer: sp, value: post }).then(function (res) {
-        if (!res.ok) { fail(words(res.problems, res.message || "That could not be saved.")); return; }
+        if (!res.ok) { fail(whyNot(res, "That wasn't saved")); return; }
         if (same(post, before)) delete edits[sp];
         else edits[sp] = { page: slot.target, pointer: sp, value: post, before: before, label: changeName(slot.field) + " look" };
         st.draft.count = res.count;
@@ -3930,7 +4027,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (explicit && cur !== name) offerSame({ page: slot.target, pointer: sp }, cur, name);
       }).catch(function (e) {
         control.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else if (errBox.n) errBox.n.textContent = NETWORK;
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else if (errBox.n) errBox.n.textContent = lostWords(e);
       });
     };
     Object.keys(looks()).forEach(function (name) {
@@ -3981,8 +4078,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var lists = listsOf(ctx.sectionKey).filter(function (l) { return !l.row; });
     lists.forEach(function (l) {
       var label = lists.length === 1 ? "Item in this list" : "New " + itemOne(l);
-      var noItems = why || (l.canAdd ? "" : "This section can show at most " + l.max + " " + itemMany(l) + ". Take one out before adding another.");
-      addAct(host, label, function () { addItem(l); }, noItems, "item-" + l.pointer.slice(1));
+      addAct(host, label, function () { if (l.canAdd) addItem(l); else fullView(l); }, why, "item-" + l.pointer.slice(1));
+      if (!why && bendNote(l, 1)) host.appendChild(el("p", "why", bendNote(l, 1)));
     });
     newAdds(host, ctx, true);
     var nodes = screenNodes(host);
@@ -4024,7 +4121,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return edit && typeof edit.value === "string" ? Object.assign({}, found, { value: edit.value }) : found;
   }
   function catFail(e) {
-    if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else sheetSay(NETWORK);
+    if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else sheetSay(lostWords(e));
   }
   /* A group with its own heading, as the Business screen's parts. */
   function catPart(nodes, id, title) {
@@ -4205,7 +4302,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (busyBtn) busyBtn.setAttribute("aria-disabled", "true");
     return api("POST", DRAFT_URL, { page: pieceKey(slug), pointer: pointer, value: value }).then(function (res) {
       if (busyBtn) busyBtn.removeAttribute("aria-disabled");
-      if (!res.ok) { sheetSay(words(res.problems, res.message || "That could not be saved.")); return false; }
+      if (!res.ok) { sheetSay(whyNot(res, "That wasn't saved")); return false; }
       return refresh().then(function () {
         announce(said || CHANGED);
         if (sh.open) showPiece(slug, "", focusAct);
@@ -4216,7 +4313,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function pieceStatus(slug, status, note) {
     sheetSay("");
     api("POST", CAT_URL + "/status", { slug: slug, status: status }).then(function (res) {
-      if (!res.ok) { sheetSay(words(res.problems, res.message || "That could not be changed.")); return; }
+      if (!res.ok) { sheetSay(whyNot(res, "That wasn't changed")); return; }
       return Promise.all([refresh(), loadCatalog()]).then(function () {
         announce(note);
         if (sh.open) showPiece(slug, note, "status");
@@ -4479,7 +4576,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         add.setAttribute("aria-disabled", "true");
         api("POST", CAT_URL + "/new", { name: nm, description: ds, photo: { src: "upload:" + chosen.id, alt: text }, price: price, filters: chosenFilters, options: optBoxes.length > 0 ? optBoxes.filter(function (ob) { return ob.checked; }).map(function (ob) { return ob.value; }) : undefined }).then(function (res) {
           add.removeAttribute("aria-disabled");
-          if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be added."); return; }
+          if (!res.ok) { err.textContent = whyNot(res, "That wasn't added"); return; }
           announce("Added as a draft. Choose Show on the site, then publish, when it's ready.");
           loadCatalog().catch(function () {});
           pieceView(res.slug, "Added as a draft. Choose Show on the site, then publish, when it's ready.", "status");
@@ -4643,7 +4740,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         finish([]);
         return;
       }
-      var list = res.problems && res.problems.length ? res.problems : res.ok === false ? [res.message || "That could not be checked."] : [];
+      var list = res.problems && res.problems.length ? res.problems : res.ok === false ? [whyNot(res, "Your changes weren't checked")] : [];
       var items = list.map(function (t) {
         if (typeof t !== "string") return t;
         var hit = null;
@@ -5173,7 +5270,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         return api("POST", "/owner/edit/draft", { page: one ? one.page : pagePath, pointer: t.r.f.pointer, value: t.v }).then(function (res) {
           if (!res.ok) {
             save.removeAttribute("aria-disabled");
-            hrRefuse(err, t.r.input, words(res.problems, res.message || "That could not be saved."));
+            hrRefuse(err, t.r.input, whyNot(res, "That wasn't saved"));
             return refresh();
           }
           if (st) st.draft.count = res.count;
@@ -5182,7 +5279,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       };
       next().catch(function (e) {
         save.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
       });
     });
     var bar = el("div", "savebar");
@@ -5259,7 +5356,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (control) control.removeAttribute("aria-disabled");
       if (!res.ok) {
         if (refused && Object.prototype.hasOwnProperty.call(res, "nearest")) { refused(res); return null; }
-        err.textContent = words(res.problems, res.message || "That could not be saved.");
+        err.textContent = whyNot(res, "That wasn't saved");
         if (err.scrollIntoView) err.scrollIntoView({ block: "nearest" });
         return null;
       }
@@ -5267,7 +5364,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       return refresh().then(function () { if (sh.open && sh.view === from) after(); else announce("Saved, not published."); });
     }).catch(function (e) {
       if (control) control.removeAttribute("aria-disabled");
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
     });
   }
   /* A swatch is named by a plain color word, so a screen reader (or anyone who can't tell the colors apart) knows which it is. */
@@ -5503,12 +5600,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (back.getAttribute("aria-disabled") === "true") return;
         back.setAttribute("aria-disabled", "true");
         api("POST", "/owner/edit/revert", { page: "settings:brand", pointer: "/look" }).then(function (res) {
-          if (!res.ok) { back.removeAttribute("aria-disabled"); err.textContent = words(res.problems, res.message || "That could not be taken back."); return null; }
+          if (!res.ok) { back.removeAttribute("aria-disabled"); err.textContent = whyNot(res, "That wasn't taken back"); return null; }
           if (st) st.draft.count = res.count;
           return refresh().then(function () { sh.lastAct = "look-now"; styleView(ctx, "look-now"); showChange("look", "Your look is back as it was", "look-now"); announce("Your look is back as it was."); });
         }).catch(function (e) {
           back.removeAttribute("aria-disabled");
-          if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+          if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
         });
       });
       back.appendChild(el("span", "", "Take it back"));
@@ -6005,11 +6102,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
         done();
         if (res && res.ok) { sent(res.message); return; }
         status.textContent = "";
-        err.textContent = (res && words(res.problems, res.message)) || "That could not be sent. Try again.";
+        err.textContent = whyNot(res, "That wasn't sent");
       }).catch(function (e) {
         done();
         status.textContent = "";
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
       });
     });
     acts.appendChild(go);
@@ -6020,7 +6117,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* ---------- the same words elsewhere (build 10, E1; since build 12 an offer after the save, never a question before it) ---------- */
 
   var SAME_MAX = 40;
-  var SAME_ERR = "That could not be changed everywhere. Try again.";
+  var SAME_ERR = "Those words weren't changed everywhere";
   /* waiting: an offer not shown yet goes too. A tap takes away only one that shows. */
   function dropAlso(waiting) {
     if (waiting) ui.alsoWaits = null;
@@ -6082,7 +6179,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function changeOthers(places, old, next) {
     var body = { targets: places.map(function (x) { return { page: x.page, pointer: x.pointer }; }), value: next, was: old };
     return api("POST", "/owner/edit/draft", body).then(function (res) {
-      if (!res.ok) return words(res.problems, res.message || SAME_ERR);
+      if (!res.ok) return whyNot(res, SAME_ERR);
       st.draft.count = res.count;
       return refresh().then(function () { return ""; });
     });
@@ -6145,7 +6242,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var mineView = sh.view;
     ASKHOOK.suggest(slot, style).then(function (res) {
       if (!sh.open || sh.view !== mineView || sh.ctx !== ctx) return;
-      status.textContent = res && res.message ? res.message : "That did not work. Try again.";
+      status.textContent = whyNot(res, "That wasn't done");
       if (!res || res.outcome !== "options" || !Array.isArray(res.options)) return;
       var opts = [];
       var now = String(visible(slot, shown(slot))).trim();
@@ -6173,7 +6270,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
             announce(CHANGED);
           }).catch(function (e2) {
             b.removeAttribute("aria-disabled");
-            if (isSignin(e2)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+            if (isSignin(e2)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e2);
           });
         });
         list.appendChild(b);
@@ -6183,7 +6280,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (first) first.focus({ preventScroll: true });
     }).catch(function (e3) {
       if (!sh.open || sh.view !== mineView) return;
-      if (isSignin(e3)) { closeSheet({ noFocus: true }); signedOut(); } else status.textContent = NETWORK;
+      if (isSignin(e3)) { closeSheet({ noFocus: true }); signedOut(); } else status.textContent = lostWords(e3);
     });
   }
 
@@ -6446,7 +6543,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     dropAlso(true);
     var gone = row.back.route === "page/drop" && row.back.body.path === pagePath;
     api("POST", "/owner/edit/" + row.back.route, row.back.body).then(function (res) {
-      if (!res.ok) { btn.removeAttribute("aria-disabled"); sheetSay(words(res.problems, res.message || "That could not be taken back.")); return null; }
+      if (!res.ok) { btn.removeAttribute("aria-disabled"); sheetSay(whyNot(res, "That wasn't taken back")); return null; }
       if (tour && tour.targets.some(function (t) { return tourFind(t) !== "" && tourFind(t) === row.target; })) tourOver();
       if (gone) { try { sessionStorage.setItem("hl-edit-note", "Took back: " + row.text + "."); } catch (e) { /* no storage */ } if (lay.inPlace) location.reload(); else location.assign("/"); return null; }
       var items = btn.closest ? btn.closest("ul") : null;
@@ -6463,7 +6560,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         announce("Took back: " + row.text + ".");
         sheetSay("");
       });
-    }).catch(function (err) { btn.removeAttribute("aria-disabled"); if (isSignin(err)) { closeSheet({}); signedOut(); } else sheetSay(NETWORK); });
+    }).catch(function (err) { btn.removeAttribute("aria-disabled"); if (isSignin(err)) { closeSheet({}); signedOut(); } else sheetSay(lostWords(err)); });
   }
   function changesView() {
     var rows = changeRows();
@@ -6513,7 +6610,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var asks = !!tour && !tour.own && action === "undo" && !!tour.at && tour.at === hist.undoAt;
     var here = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
     return api("POST", "/owner/edit/history", expect ? { action: action, expect: expect } : { action: action }).then(function (res) {
-      if (!res.ok) { result.message = res.message || "That could not be changed."; say(result.message); return refresh().then(function () { afterStep(pressed); }); }
+      if (!res.ok) { result.message = whyNot(res, "That wasn't changed"); say(result.message); return refresh().then(function () { afterStep(pressed); }); }
       var text = HLSteps.stepSentence(action === "undo" ? "Undid" : "Redid", res.label);
       if (asks) tourOver();
       return refresh().then(function () {
@@ -6529,7 +6626,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         say(text, true);
         afterStep(pressed);
       });
-    }).catch(function (err) { if (!isSignin(err)) result.message = NETWORK; failed(err); }).then(function () { ui.stepping = false; tourPaint(); return result; });
+    }).catch(function (err) { if (!isSignin(err)) result.message = lostWords(err); failed(err); }).then(function () { ui.stepping = false; tourPaint(); return result; });
   }
   /* Redo is pressed in Your changes: the list is drawn again there, and what happened is said there too, where the owner is looking. */
   function redone(result) {
@@ -6542,7 +6639,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function undoLast() {
     say("");
     api("POST", "/owner/edit/undo").then(function (res) {
-      if (!res.ok) { say(res.message); return; }
+      if (!res.ok) { say(whyNot(res, "That wasn't done")); return; }
       openReview(res, "This takes back your last published change.");
     }).catch(function (err) { failed(err); });
   }
@@ -6551,7 +6648,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ctl.error("");
     api("POST", "/owner/edit/publish", { proposal: id }).then(function (res) {
       ctl.busy(false);
-      if (!res.ok) { ctl.error(res.message || "That could not be published."); return; }
+      if (!res.ok) { ctl.error(whyNot(res, "Your changes weren't published")); return; }
       ctl.close();
       publishedOnce();
       var sectionsMoved = layoutChanged();
@@ -6578,7 +6675,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       startPolling();
     }).catch(function (err) {
       ctl.busy(false);
-      if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(NETWORK);
+      if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(lostWords(err));
     });
   }
 
@@ -6589,7 +6686,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         ctl.busy(true);
         api("POST", "/owner/edit/discard").then(function () { location.reload(); }).catch(function (err) {
           ctl.busy(false);
-          if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(NETWORK);
+          if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(lostWords(err));
         });
       } },
       { label: "Keep them", cls: "", first: true, run: function (ctl) { ctl.close(); } }
@@ -6719,7 +6816,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: value }).then(function (res) {
       busy(false);
       if (!res.ok) {
-        var no = words(res.problems, res.message || "That could not be saved.");
+        var no = whyNot(res, "That wasn't saved");
         if (!then || !then.refused(no)) tell(no);
         return;
       }
@@ -6740,7 +6837,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (then) then.done();
     }).catch(function (e) {
       busy(false);
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(NETWORK);
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(lostWords(e));
     });
   }
   function busyOf(button2) {
@@ -6814,10 +6911,21 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var form = new FormData();
     form.append("file", file);
     ctl.busy(true);
+    var id = requestId();
+    var tries = 0;
+    /* Stopped on the way: once more by itself, with the same id, so the photo is added once. */
+    var stopped = function (said) {
+      tries += 1;
+      if (tries < 2) { window.setTimeout(function () { if (!ctl.stopped || !ctl.stopped()) send(); }, AGAIN_MS); return; }
+      ctl.busy(false);
+      note.textContent = "";
+      ctl.error(said);
+    };
     var send = function () {
       var xhr = new XMLHttpRequest();
       xhr.open("POST", "/owner/uploads");
       xhr.setRequestHeader("accept", "application/json");
+      xhr.setRequestHeader("x-hl-request", id);
       xhr.upload.onprogress = function (e) {
         if (e.lengthComputable) note.textContent = "Uploading " + Math.round((e.loaded / e.total) * 100) + "%";
       };
@@ -6832,9 +6940,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
           window.setTimeout(function () { if (!ctl.stopped || !ctl.stopped()) send(); }, res.wait * 1000);
           return;
         }
+        if (!res && xhr.status >= 500) { stopped(cutOff(xhr.status, xhr.responseText, true).said); return; }
         ctl.busy(false);
         if (!res) { note.textContent = ""; ctl.close(); signedOut(); return; }
-        if (!res.ok || !res.upload) { note.textContent = ""; ctl.error(res.message || "That photo could not be added."); return; }
+        if (!res.ok || !res.upload) { note.textContent = ""; ctl.error(whyNot(res, "That photo wasn't added")); return; }
         chosen.id = res.upload.id;
         chosen.record = res.upload;
         if (res.upload.kind !== "pdf") prev.setAttribute("src", input.view || "/owner/uploads/" + res.upload.id + "/preview");
@@ -6842,7 +6951,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         noteUpload(res.upload);
         if (ctl.done) ctl.done(res.upload);
       };
-      xhr.onerror = function () { ctl.busy(false); note.textContent = ""; ctl.error(NETWORK); };
+      xhr.onerror = function () { stopped(NETWORK); };
       xhr.send(form);
     };
     send();
@@ -6852,9 +6961,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   var RHYTHM = { hero: { full: "pt-18 pb-16", bottom: "pb-16" }, section: { full: "py-16 md:py-24", bottom: "pb-16 md:pb-24" }, compact: { full: "py-12 md:py-16", bottom: "pb-12 md:pb-16" } };
   var PADDING = ["pt-18", "pb-16", "py-16", "md:py-24", "md:pb-24", "py-12", "md:py-16", "pb-12", "md:pb-16"];
-  var lay = { pieces: null, loading: null, wraps: {}, bars: {}, busy: false, frozen: false, published: false, sheet: null, newFocus: null, home: null, shell: null, inPlace: false };
+  var lay = { pieces: null, loading: null, wraps: {}, sigs: {}, bars: {}, busy: false, frozen: false, published: false, sheet: null, newFocus: null, home: null, shell: null, inPlace: false };
   var LAYOUT_URL = "/owner/edit/layout";
-  var NEW_PAGE_PROBLEM = "The new page could not be made.";
+  var NEW_PAGE_PROBLEM = "The new page wasn't made";
 
   function entries() {
     return st && st.layout && Array.isArray(st.layout.entries) ? st.layout.entries : [];
@@ -6946,17 +7055,88 @@ export const RAW_SCRIPT = String.raw`"use strict";
       gone.remove();
     });
   }
+  /* Whether this list is in a section that is not on the site yet: it is held whole, so each item is named by its place, and one taken out is gone (Undo brings it back). */
+  function inNew(list) { return String(list.block).charAt(0) === "@"; }
+  function pointerIn(n, pointer, from, to) {
+    var p = n.getAttribute("data-hl-f") || "";
+    var head = pointer + "/" + from;
+    if (p === head || p.indexOf(head + "/") === 0) n.setAttribute("data-hl-f", pointer + "/" + to + p.slice(head.length));
+  }
+  /* The example holds its own number of items: one is drawn for each the draft holds, with a place for every line it has. */
+  function fitLists(node, key) {
+    var held = {};
+    ((st.page && st.page.blocks) || []).forEach(function (b) { if (b.index === key) b.fields.forEach(function (f) { held[f.pointer] = true; }); });
+    ((st && st.lists) || []).forEach(function (list) {
+      if (list.block !== key) return;
+      var found = itemEls(node, list.pointer);
+      var template = listTemplate(found);
+      if (!template) return;
+      var from = found.order.filter(function (k) { return found.els[k] === template; })[0];
+      /* Taken before any is changed. */
+      template = plainCopy(template, "t");
+      var els = found.order.map(function (k) { return found.els[k]; }).filter(Boolean);
+      var last = null;
+      for (var i = 0; i < Math.max(els.length, list.live); i++) {
+        var n = els[i];
+        if (i >= list.live) { n.remove(); continue; }
+        var has = n ? Array.prototype.map.call([n].concat(Array.prototype.slice.call(n.querySelectorAll("[data-hl-f]"))), function (x) { return x.getAttribute("data-hl-f") || ""; }) : [];
+        var head = list.pointer + "/" + i;
+        var short = Object.keys(held).some(function (p) { return (p === head || p.indexOf(head + "/") === 0) && has.indexOf(p) < 0; });
+        if (!n || (short && n.querySelectorAll("[data-hl-f]").length < template.querySelectorAll("[data-hl-f]").length)) {
+          var c = template.cloneNode(true);
+          [c].concat(Array.prototype.slice.call(c.querySelectorAll("[data-hl-f]"))).forEach(function (x) { pointerIn(x, list.pointer, from, i); });
+          renumber(c, i + 1);
+          uniqueIds(c, String(i));
+          if (n) n.parentNode.replaceChild(c, n);
+          else last.parentNode.insertBefore(c, last.nextSibling);
+          n = c;
+        }
+        last = n;
+      }
+    });
+  }
+  /* What a new section is drawn from: drawn again when the draft holds other content for it, or another design. Words typed over it are painted, as anywhere. */
+  function newSig(e) {
+    var blocks = ((st.page && st.page.blocks) || []).filter(function (b) { return b.index === e.key; });
+    var own = ((st && st.lists) || []).filter(function (l) { return l.block === e.key; });
+    return JSON.stringify([e.variant, blocks.map(function (b) { return b.fields.map(function (f) { return [f.pointer, f.value, f.href, f.style]; }); }), own.map(function (l) { return [l.pointer, l.live]; })]);
+  }
+  /* A copy of a part that shows a collection (the team, the posts) is drawn from that part, with the people and the posts it shows: the design's piece has only examples. Null for any other, whose words, photos and lists the piece takes from the draft. */
+  function copyNode(e) {
+    var from = e.copyOf ? wrapOf(e.copyOf) : null;
+    var source = from ? entryByKey(e.copyOf) : null;
+    if (!source || source.type !== e.type || source.variant !== e.variant || !from.querySelector('[data-hl-doc^="item:"]')) return null;
+    var marksOf = function (n) { return Array.prototype.slice.call(n.querySelectorAll("[data-hl-f]")); };
+    var was = marksOf(from);
+    var c = plainCopy(from, "c");
+    var now = marksOf(c);
+    /* As the site has it: what the draft says is painted over both. */
+    slots.forEach(function (s) {
+      var n = s.field.kind === "text" && s.orig ? now[was.indexOf(s.node)] : null;
+      if (!n) return;
+      clear(n);
+      s.orig.forEach(function (x) { n.appendChild(x.cloneNode(true)); });
+    });
+    Array.prototype.forEach.call(c.querySelectorAll("[data-hl-newdoc]"), function (n) { n.remove(); });
+    c.setAttribute("data-hl-copied", "");
+    ["data-hl-sect", "data-hl-hid", "data-hl-remapped"].forEach(function (a) { c.removeAttribute(a); });
+    return c;
+  }
   function newWrap(e) {
     var id = e.key.slice(1);
-    if (lay.wraps[id]) return lay.wraps[id];
+    var sig = newSig(e);
+    if (lay.wraps[id] && lay.sigs[id] === sig) return lay.wraps[id];
+    if (lay.wraps[id]) lay.wraps[id].remove();
+    lay.sigs[id] = sig;
     var piece = pieceFor(e.type, e.variant);
-    var node = piece ? pieceNode(piece) : null;
+    var node = copyNode(e) || (piece ? pieceNode(piece) : null);
     if (!node) {
       node = el("div", "relative");
       node.setAttribute("data-block", e.type);
       node.style.padding = "32px 16px";
       node.appendChild(el("p", "", "This new section can't be shown here. It will appear when it is published."));
     }
+    fitLists(node, e.key);
     dropUnheld(node, e.key);
     node.setAttribute("data-hl-b", e.key);
     node.removeAttribute("data-motion");
@@ -7099,14 +7279,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (e.isNew) wanted[e.key.slice(1)] = true;
       var item = { entry: e, wrap: wrap, strip: null };
       if (wrap) {
-        var kind = e.removed ? "removed" : e.isNew ? "new" : e.moved ? "moved" : e.hidden && !e.fileHidden ? "hidden" : "";
+        var kind = e.removed ? "removed" : e.isNew && e.hidden ? "hidden" : e.isNew ? "new" : e.moved ? "moved" : e.hidden && !e.fileHidden ? "hidden" : "";
         if (kind) wrap.setAttribute("data-hl-sect", kind);
         else wrap.removeAttribute("data-hl-sect");
         if (!e.removed) {
           var info = pieceFor(e.type, e.isNew ? e.variant : null);
           if (info) setSpacing(wrap, info, info.joinsHero === true && prev !== null && rhythmOf(prev.type) === "hero");
           if (!e.hidden) prev = e;
-          if (!e.isNew && (e.hidden || e.fileHidden)) {
+          if (e.hidden || e.fileHidden) {
             item.strip = makeHideBar(e);
             lay.bars[e.key] = item.strip;
           }
@@ -7142,7 +7322,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* The documents the page shows are asked for again, or their edits would stop showing after any other change. */
     var keys = docKeys();
     return api("GET", stateUrl(pagePath) + (keys.length ? "&docs=" + encodeURIComponent(keys.join(",")) : "")).then(function (res) {
-      if (!res.ok) { say(res.message); return; }
+      if (!res.ok) { say(whyNot(res, "That wasn't done")); return; }
       ingest(res);
       applyLayout();
       applyLists();
@@ -7159,13 +7339,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lay.busy = true;
     report("");
     return api("POST", LAYOUT_URL, Object.assign({ page: pagePath }, body)).then(function (res) {
-      if (!res.ok) { lay.busy = false; update(); report(words(res.problems, res.message || "That could not be changed.")); return false; }
+      if (!res.ok) { lay.busy = false; update(); report(whyNot(res, "That wasn't changed")); return false; }
       return kept(res, done);
     }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
   }
   /* The change is in: only drawing it is left. When the page cannot be asked for, it is asked again, and never sent a second time. Answers "kept" when it is in and not drawn yet. */
   function kept(res, done) {
-    var drawn = function () { lay.busy = false; update(); done(res); return true; };
+    var drawn = function () { lay.busy = false; update(); done(res); tellInstead(res); return true; };
     return refresh().then(drawn, function (err) {
       if (isSignin(err)) throw err;
       return new Promise(function (go) { window.setTimeout(go, 1500); }).then(refresh).then(drawn, function (again) {
@@ -7176,6 +7356,96 @@ export const RAW_SCRIPT = String.raw`"use strict";
         return "kept";
       });
     });
+  }
+  /* What was done in place of what was asked: another design that has the room, or the nearest place there is. A live part's design shows once it is published. */
+  function tellInstead(res) {
+    var words1 = res.bent ? res.bent + (String(res.block || (res.list || {}).block || "").charAt(0) === "@" ? "" : " The page shows the new design once you publish.") : res.said || "";
+    if (!words1) return;
+    announce(words1);
+    if (!line.mute) say(words1, true);
+  }
+  function listWord(list) { return { one: itemOne(list), many: itemMany(list) }; }
+  /* The design a list's part changes to when it has this many more (or fewer): null while the one it has will do, or none does. */
+  function bendOf(list, by) {
+    var all = list.refs.length + by;
+    var shows = all - list.refs.filter(function (r) { return typeof r === "number" && (list.hidden || []).indexOf(r) >= 0; }).length;
+    if (!list.designs || (by > 0 ? all <= list.max : shows >= list.min)) return null;
+    return HLLimits.designThatHolds(list.designs, all, shows);
+  }
+  /* Said before the button is pressed: adding or taking one out changes the design too. "" when it does not. */
+  function bendNote(list, by) {
+    var to = bendOf(list, by);
+    return to ? HLLimits.willBendLine({ min: list.min, max: list.max }, to, listWord(list)) : "";
+  }
+  /* The most any design of the part holds. */
+  function mostOf(list) {
+    return (list.designs || []).reduce(function (most, d) { return Math.max(most, d.max); }, list.max);
+  }
+  function fewWhy(list, done) {
+    return list.canRemove ? "" : HLLimits.fewLine(list.min, listWord(list), done);
+  }
+  /* A new version of a part, for a list that is full: the layer big-build.ts fills this place where a build could start. */
+  function bigPlace() {}
+  /* A full list, and what can be done: a version of the part that holds more, a second part beside it, or a person. */
+  function fullView(list) {
+    var key = String(list.block);
+    var wrap = wrapOf(key);
+    if (!sh.open) openSheet(sectionCtx(wrap, key));
+    var ctx = sh.ctx;
+    var e = entryByKey(key);
+    var host = el("div", "");
+    var line1 = HLLimits.fullLine(mostOf(list), listWord(list));
+    host.appendChild(el("p", "snote", line1));
+    var place = el("div", "roomfor");
+    host.appendChild(place);
+    if (e && !e.removed && !e.dup) {
+      addAct(host, "Duplicate this part", function () { duplicateSection(e); }, lay.frozen ? FROZEN : "", "part-copy");
+      host.appendChild(el("p", "help", "A second one goes right under it. Take out what you don't want in each."));
+    }
+    host.appendChild(personButton("act", function () { sendView(ctx, null, "I need room for more " + itemMany(list) + " here. " + line1); }));
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    showView({ id: "full", title: "Room for more", sub: wrap ? sectionName(wrap, key) : "", tall: true, nodes: [host, err] });
+    sh.err = err;
+    bigPlace(place, list);
+  }
+
+  /* ---------- Duplicate: a copy right after the original, as it looks now ---------- */
+
+  function duplicateSection(e) {
+    var name = nameOf(e);
+    return layoutCall({ action: "duplicate", block: e.key }, function (res) {
+      closeSheet({ noFocus: true });
+      announce("Duplicated " + name + ", not published. The copy is right under it.");
+      var wrap = wrapOf(String(res.id));
+      if (wrap) {
+        afterPop(function () { if (wrap.isConnected) bringTo(wrap); });
+        pop(wrap);
+      }
+      focusMark(res.id);
+      if (!line.mute && !res.said && !res.bent) say("Here is the copy. Change what you like in it.", true);
+    }, sheetSay);
+  }
+  /* The thing a tap opens, once the page is drawn again: in view, outlined, with the keyboard on it. */
+  function showCopy(thing, words1) {
+    closeSheet({ noFocus: true });
+    announce("Duplicated " + words1 + (thing && thing.total ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
+    if (!thing) return;
+    afterPop(function () { if (thing.el.isConnected) bringTo(thing.el); });
+    pop(thing.el);
+    thing.btn.focus({ preventScroll: true });
+  }
+  function duplicateItem(list, ref) {
+    if (!list.canAdd) { fullView(list); return Promise.resolve(false); }
+    return layoutCall({ action: "duplicate-item", block: list.block, list: list.pointer, index: ref }, function (res) {
+      var at = inNew(list) ? Number(res.id) : res.id;
+      showCopy(thingOf(function (t) { return t.list && t.list.block === list.block && t.list.pointer === list.pointer && t.ref === at; }), "this " + itemOne(list));
+    }, sheetSay);
+  }
+  function duplicateDoc(item) {
+    return layoutCall({ action: "duplicate-doc", item: item.key }, function (res) {
+      showCopy(thingOf(function (t) { return t.fresh && t.fresh.key === res.item; }), "this " + item.word);
+    }, sheetSay);
   }
   function moveSection(e, dir) {
     return layoutCall({ action: "move", block: e.key, direction: dir }, function (res) {
@@ -7206,14 +7476,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* ---------- list items: add, take out, take back (build 6, PR 2) ---------- */
 
   var ITEM_F = /^(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+|@\d+)(\/.*)?$/;
-  var FIELD_ITEM = /^\/blocks\/(\d+)\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+|@\d+)(\/.*)?$/;
+  var FIELD_ITEM = /^\/blocks\/(\d+|@[a-z0-9]{6})\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+|@\d+)(\/.*)?$/;
   lay.clones = {};
   lay.itemBars = {};
 
   function listsOf(sectionKey) {
-    if (sectionKey === null || sectionKey === undefined || !/^\d+$/.test(String(sectionKey)) || !st || !Array.isArray(st.lists)) return [];
-    var n = parseInt(sectionKey, 10);
-    return st.lists.filter(function (l) { return l.block === n; });
+    if (sectionKey === null || sectionKey === undefined || !st || !Array.isArray(st.lists)) return [];
+    return st.lists.filter(function (l) { return String(l.block) === String(sectionKey); });
   }
   function listsChanged() {
     return !!st && Array.isArray(st.lists) && st.lists.some(function (l) { return l.removed.length > 0 || l.added.length > 0 || l.moved === true; });
@@ -7225,7 +7494,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!m) return null;
     for (var i = 0; i < st.lists.length; i++) {
       var l = st.lists[i];
-      if (l.block === Number(m[1]) && l.pointer === m[2]) return { list: l, ref: m[3].charAt(0) === "@" ? m[3] : Number(m[3]) };
+      if (String(l.block) === m[1] && l.pointer === m[2]) return { list: l, ref: m[3].charAt(0) === "@" ? m[3] : Number(m[3]) };
     }
     return null;
   }
@@ -7393,8 +7662,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lay.busy = true;
     report("");
     return api("POST", "/owner/edit/draft", { page: pagePath, pointer: pointer, value: value }).then(function (res) {
-      if (!res.ok) { lay.busy = false; update(); report(words(res.problems, res.message || "That could not be changed.")); return false; }
-      return refresh().then(function () { lay.busy = false; update(); done(res); return true; });
+      if (!res.ok) { lay.busy = false; update(); report(whyNot(res, "That wasn't changed")); return false; }
+      return refresh().then(function () { lay.busy = false; update(); done(res); tellInstead(res); return true; });
     }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
   }
   /* One thin bar: what is hidden, and one button to show it again (or hide it again). It stands where the hidden thing was. */
@@ -7469,6 +7738,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (target) target.focus();
       else if (m && m.btn.isConnected) m.btn.focus({ preventScroll: true });
     }, fromSheet ? sheetSay : say);
+  }
+  /* One item's element on the page, by how its list names it. */
+  function itemNode(list, ref) {
+    if (typeof ref === "string" && ref.charAt(0) === "@") return lay.clones[list.block + "|" + list.pointer + "|" + ref.slice(1)] || null;
+    var wrap = wrapOf(String(list.block));
+    return wrap ? itemEls(wrap, list.pointer).els[ref] || null : null;
   }
   /* The items on the page in the owner's order: the nodes that show now swap places until they read in the order the list says. */
   function placeInOrder(list, found) {
@@ -7577,7 +7852,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function removeItem(list, ref) {
     return layoutCall({ action: "remove-item", block: list.block, list: list.pointer, index: ref }, function () {
       closeSheet({ noFocus: true });
-      announce("Took out " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + ", not published." + (typeof ref === "number" ? " Take back is where it was." : ""));
+      announce("Took out " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + ", not published." + (inNew(list) ? " Undo brings it back." : typeof ref === "number" ? " Take back is where it was." : ""));
       var strip = typeof ref === "number" ? lay.itemBars[list.block + list.pointer + "|" + ref] : null;
       var target = strip ? strip.restore || strip.label : null;
       var m = marks[String(list.block)];
@@ -7657,14 +7932,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function designView(ctx) {
     var e = entryByKey(ctx.sectionKey);
     if (!e || e.removed) return;
-    var n = parseInt(ctx.sectionKey, 10);
-    var ptr = "/blocks/" + n + "/variant";
+    var ptr = "/blocks/" + e.key + "/variant";
     loadPieces().then(function (pieces) {
       if (!sh.open) return;
       var offered = pieces.filter(function (p) { return p.type === e.type; });
       if (offered.length < 2) { showView({ id: "design", title: DESIGN_ROW, sub: ctx.sectionName, nodes: [el("p", "snote", "This section has only one design here.")] }); return; }
       var now = edits[ptr] ? edits[ptr].value : e.variant;
-      var intro = el("p", "help", "Choose how this section looks. The page shows the new design once you publish.");
+      var intro = el("p", "help", "Choose how this section looks." + (e.isNew ? "" : " The page shows the new design once you publish."));
       var ul = el("ul", "picks");
       var err = el("p", "err");
       err.setAttribute("role", "alert");
@@ -7684,12 +7958,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
           if (isNow) { announce("That design is already chosen."); return; }
           err.textContent = "";
           api("POST", "/owner/edit/draft", { page: pagePath, pointer: ptr, value: p.variant }).then(function (res) {
-            if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return null; }
+            if (!res.ok) { err.textContent = whyNot(res, "That wasn't saved"); return null; }
             return refresh().then(function () {
               closeSheet({ noFocus: true });
-              announce("Changed this section's design, not published. The page shows it once you publish.");
+              announce("Changed this section's design, not published." + (e.isNew ? "" : " The page shows it once you publish."));
             });
-          }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK; });
+          }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(x); });
         });
         li.appendChild(pick);
         ul.appendChild(li);
@@ -7729,12 +8003,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       inp.removeAttribute("aria-invalid");
       inp.setAttribute("aria-describedby", hint.id);
       api("POST", "/owner/edit/draft", { page: key, pointer: link.pointer, value: inp.value }).then(function (res) {
-        if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); inp.setAttribute("aria-invalid", "true"); inp.setAttribute("aria-describedby", hint.id + " " + err.id); inp.focus({ preventScroll: true }); return null; }
+        if (!res.ok) { err.textContent = whyNot(res, "That wasn't saved"); inp.setAttribute("aria-invalid", "true"); inp.setAttribute("aria-describedby", hint.id + " " + err.id); inp.focus({ preventScroll: true }); return null; }
         return refresh().then(function () {
           closeSheet({ noFocus: true });
           announce("Changed the address, not published. It plays from the new address once you publish.");
         });
-      }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK; });
+      }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(x); });
     });
     var acts = el("div", "acts");
     acts.appendChild(save);
@@ -7777,8 +8051,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var variants = {};
       liveEntries().forEach(function (e) { counts[e.type] = (counts[e.type] || 0) + 1; });
       offered.forEach(function (p) { variants[p.type] = (variants[p.type] || 0) + 1; });
-      var live = liveEntries();
-      var atEnd = live.length > 0 && live[live.length - 1].key === after.key;
+      if (liveEntries().length >= HLLimits.MAX_SECTIONS) {
+        var full = el("div", "");
+        full.appendChild(el("p", "snote", HLLimits.pageFullLine(HLLimits.MAX_SECTIONS)));
+        addAct(full, "New page", function () { newPageView(); }, "", "page");
+        showView({ id: "picker", title: "Add a section", nodes: [full] });
+        return;
+      }
       var intro = el("p", "help", "Choose a section to add after " + nameOf(after) + ". It starts as a draft; nothing is live until you publish.");
       var ul = el("ul", "picks");
       var err = el("p", "err");
@@ -7794,8 +8073,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
         pick.appendChild(el("span", "ptitle", p.title + (variants[p.type] > 1 ? " (" + p.variant + ")" : "")));
         pick.appendChild(el("span", "pdesc", p.description));
         var reason = "";
-        if (typeof p.maxPerPage === "number" && (counts[p.type] || 0) >= p.maxPerPage) reason = "This page already has the most of this section it can hold.";
-        else if (p.position === "last" && !atEnd) reason = "This section closes the page, so it can only go at the end.";
+        var fits = function (x) { return typeof x.maxPerPage !== "number" || (counts[x.type] || 0) < x.maxPerPage; };
+        if (!fits(p)) reason = HLLimits.mostLine(p.maxPerPage, p.title, HLLimits.nearestTo(p.type, offered.filter(fits)));
         if (reason) {
           pick.appendChild(el("span", "why", reason));
           pick.setAttribute("aria-disabled", "true");
@@ -7821,13 +8100,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var known = {};
     entries().forEach(function (e) { known[e.key] = true; });
     api("POST", LAYOUT_URL, { page: pagePath, action: "add", after: after.key, type: piece.type, variant: piece.variant }).then(function (res) {
-      if (!res.ok) { lay.busy = false; err.textContent = words(res.problems, res.message || "That section could not be added."); return null; }
+      if (!res.ok) { lay.busy = false; err.textContent = whyNot(res, "That section wasn't added"); return null; }
       return refresh().then(function () {
         lay.busy = false;
         var key = typeof res.id === "string" ? (res.id.charAt(0) === "@" ? res.id : "@" + res.id) : "";
         if (!key) entries().forEach(function (e) { if (!known[e.key]) key = e.key; });
         closeSheet({ noFocus: true });
         announce("Added " + (entryByKey(key) ? nameOf(entryByKey(key)) : "this part of the page") + ", not published");
+        tellInstead(res);
         var wrap = lay.wraps[key.slice(1)];
         if (wrap) {
           afterPop(function () { if (wrap.isConnected) bringTo(wrap); });
@@ -7838,7 +8118,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       });
     }).catch(function (e) {
       lay.busy = false;
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
     });
   }
 
@@ -7915,7 +8195,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (desc.length < 50 || desc.length > 160) { fail("The line under the title needs 50 to 160 characters. It has " + desc.length + ".", descIn); return; }
       make.setAttribute("aria-disabled", "true");
       api("POST", "/owner/edit/page", { name: name, title: title, description: desc, menu: !BOOT.fixedMenu }).then(function (res) {
-        if (!res.ok) { make.removeAttribute("aria-disabled"); fail(words(res.problems, res.message || NEW_PAGE_PROBLEM), nameIn); return null; }
+        if (!res.ok) { make.removeAttribute("aria-disabled"); fail(whyNot(res, NEW_PAGE_PROBLEM), nameIn); return null; }
         if (st) st.draft.count = res.count;
         return Promise.resolve(gotoNewPage(res.path)).then(function () {
           closeSheet({ noFocus: true });
@@ -7923,7 +8203,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         });
       }).catch(function (e) {
         make.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else fail(NETWORK, null);
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else fail(lostWords(e), null);
       });
     });
     var bar = el("div", "savebar");
@@ -7988,6 +8268,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (lay.shell) { lay.shell.remove(); lay.shell = null; }
     removeBars();
     lay.wraps = {};
+    lay.sigs = {};
     if (lay.home.page) lay.home.page.hidden = false;
     pageEl = lay.home.page;
     pagePath = lay.home.path;
@@ -8001,11 +8282,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
         c.busy(true);
         api("POST", "/owner/edit/page/drop", { path: np.path }).then(function (res) {
           c.busy(false);
-          if (!res.ok) { c.error(words(res.problems, res.message || "That page could not be discarded.")); return; }
+          if (!res.ok) { c.error(whyNot(res, "That page wasn't dropped")); return; }
           if (lay.inPlace) { c.close(); dropped(np); } else location.assign("/");
         }).catch(function (err) {
           c.busy(false);
-          if (isSignin(err)) { c.close(); signedOut(); } else c.error(NETWORK);
+          if (isSignin(err)) { c.close(); signedOut(); } else c.error(lostWords(err));
         });
       } },
       { label: "Keep it", cls: "", first: true, run: function (c) { c.close(); } }

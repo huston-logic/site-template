@@ -64,7 +64,7 @@ interface StateJson {
   ok: boolean;
   page: { blocks: { index: number; fields: { pointer: string; value: unknown }[] }[] };
   draft: { count: number; edits: { pointer: string; value: unknown }[]; lastAsk: { count: number } | null };
-  ask?: { credits: { left: number; monthly: number; dailyLeft: number; daily: number; renews: string }; lastAsk: { count: number } | null };
+  ask?: { thread?: unknown[]; credits: { left: number; monthly: number; dailyLeft: number; daily: number; renews: string }; lastAsk: { count: number } | null };
 }
 const stateOf = async (rig: OwnerRig, path = "/"): Promise<StateJson> => (await (await get(rig, `/owner/edit/state?path=${encodeURIComponent(path)}`)).json()) as StateJson;
 const draftOf = async (rig: OwnerRig): Promise<{ count: number; edits: { pointer: string; value: unknown }[] }> => (await stateOf(rig)).draft;
@@ -97,7 +97,7 @@ test("a headline: one ask, one credit, one edit in the draft, nothing published"
   assert.equal(sent(rig).model, "claude-haiku-5-5");
   const state = await stateOf(rig);
   assert.deepEqual(state.draft.edits.map((edit) => [edit.pointer, edit.value]), [[TITLE, "A shorter headline"]]);
-  assert.deepEqual(state.ask, { credits: done.body.credits, lastAsk: { count: 1 } });
+  assert.deepEqual({ ...state.ask, thread: state.ask?.thread?.length }, { credits: done.body.credits, lastAsk: { count: 1 }, thread: 1, running: null });
   assert.equal(rig.t.github.pulls.length, 0);
 });
 
@@ -160,14 +160,14 @@ test("a question back, then the answer: both cost a credit, and the answer carri
   assert.equal(answer.body.outcome, "done");
   assert.equal(answer.body.credits?.left, 98);
   const message = sent(rig, 1).messages[0].content;
-  assert.match(message, /<earlier>/);
+  assert.match(message, /<conversation>.*answers your last question/s);
   assert.match(message, /Tell people which days I am away/);
   assert.match(message, /Which days are you closed\?/);
   assert.equal((await draftOf(rig)).edits[0].value, "Closed on the days you named");
 
-  const again = await ask(rig, { ask: "December 24 and 25", answering: true });
-  assert.equal(again.status, 400, "a question is answered once");
-  assert.equal(again.body.credits?.left, 98);
+  // With no question waiting, an answer is a message like any other: never "say the whole thing again".
+  await ask(rig, { ask: "December 24 and 25", answering: true });
+  assert.doesNotMatch(sent(rig, 2).messages[0].content, /answers your last question/);
 });
 
 test("nothing but a part no step can do: what it needs, then Send opens one issue through GitHub, once", async () => {
@@ -224,14 +224,14 @@ test("out of credits for the day: tomorrow, and they come back tomorrow", async 
   assert.equal(next.body.credits?.left, 2);
 });
 
-test("too fast: the fifth ask in a minute is refused and costs nothing", async () => {
+test("too fast: the ninth ask in a minute is refused and costs nothing", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
-  for (let i = 0; i < 4; i++) assert.equal((await ask(rig, { ask: "make this shorter" })).status, 200);
+  for (let i = 0; i < 8; i++) assert.equal((await ask(rig, { ask: "make this shorter" })).status, 200);
   const fast = await ask(rig, { ask: "make this shorter" });
   assert.equal(fast.status, 429);
   assert.equal(fast.body.outcome, "too-fast");
-  assert.equal(fast.body.credits?.left, 96);
-  assert.equal(rig.requests.length, 4);
+  assert.equal(fast.body.credits?.left, 92);
+  assert.equal(rig.requests.length, 8);
   rig.clock.advance(60_000);
   assert.equal((await ask(rig, { ask: "make this shorter" })).status, 200);
 });
@@ -242,7 +242,7 @@ test("an unusable answer changes nothing and keeps the credit", async () => {
   assert.equal(unusable.status, 200);
   assert.equal(unusable.body.ok, false);
   assert.equal(unusable.body.outcome, "unusable");
-  assert.equal(unusable.body.message, "That didn't work, and nothing changed. Try saying it another way.");
+  assert.equal(unusable.body.message, "I couldn't turn that into a change, so nothing changed. It used one ask. Say which words or which part you mean, or ask for one thing at a time.");
   assert.equal(unusable.body.credits?.left, 99);
   assert.equal((await draftOf(rig)).count, 0);
 });
@@ -348,7 +348,7 @@ test("the tap is a hint and not a fence: the whole page is there, and an ask abo
   rig.queue.push((body) => toolReply("change_text", { changes: [{ field: heading(body), text: "Come and say hello" }] }));
   const other = await ask(rig, { block: 1, ask: "make the bottom heading say Come and say hello" });
   assert.equal(other.body.outcome, "say-back", JSON.stringify(other.body));
-  assert.deepEqual(other.body.lines, ["Headline on Home: “Come and say hello”"]);
+  assert.deepEqual(other.body.lines, ["Section heading on Home: “Come and say hello”"]);
   assert.equal((await draftOf(rig)).count, 0, "nothing changes before Do it");
   const done = await doIt(rig);
   assert.equal(done.body.outcome, "done");
@@ -366,7 +366,6 @@ test("a bad ask is refused before the AI and costs nothing", async () => {
     await ask(rig, { ask: "x" }),
     await ask(rig, { ask: "y".repeat(501) }),
     await ask(rig, { page: "/nope", ask: "change it" }),
-    await ask(rig, { ask: "December 24", answering: true }),
   ];
   for (const refused of refusals) {
     assert.equal(refused.status, 400);
@@ -465,9 +464,9 @@ test("with the ask box off, or no key, every ask route is a 404, the state has n
 test("with the ask box on, the state and status carry credits, the boot line carries the limit and the marker is gone", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
   const state = await stateOf(rig);
-  assert.deepEqual(state.ask, { credits: { left: 100, monthly: 100, dailyLeft: 30, daily: 30, renews: "tomorrow" }, lastAsk: null });
+  assert.deepEqual(state.ask, { credits: { left: 100, monthly: 100, dailyLeft: 30, daily: 30, renews: "tomorrow" }, lastAsk: null, thread: [], running: null });
   const status = (await (await get(rig, "/owner/edit/status")).json()) as { ask?: unknown };
-  assert.deepEqual(status.ask, state.ask);
+  assert.deepEqual({ ...(status.ask as object), thread: [], running: null }, state.ask, "the status has no conversation");
   const script = await (await get(rig, "/owner/edit/editor.js")).text();
   assert.doesNotMatch(script, /\/\*HL_ASK\*\//);
   assert.deepEqual(JSON.parse(script.split("\n")[0].slice("var HL_EDIT_BOOT = ".length, -1)).ask, { maxAskChars: 500 });
@@ -494,9 +493,8 @@ test("an answer to a question can be sent again after the AI could not be reache
   assert.equal(failed.body.outcome, "unavailable");
   const retried = await ask(rig, { ask: "December 24 and 25", answering: true });
   assert.equal(retried.body.outcome, "done");
-  assert.match(userMessageOf(rig.requests[2]), /<earlier>/);
+  assert.match(userMessageOf(rig.requests[2]), /answers your last question/);
   assert.equal(retried.body.credits?.left, 98, "the question and the answer each used one; the failed call was given back");
-  assert.equal((await ask(rig, { ask: "December 24", answering: true })).body.outcome, "refused", "a done answer ends the question");
 });
 
 test("asks refused before the AI do not count toward the per-minute cap", async () => {

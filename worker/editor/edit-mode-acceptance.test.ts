@@ -128,7 +128,7 @@ test("a headline and a photo: save, reload the draft, review, publish, go live, 
     r.ctx,
   );
   const upload = ((await uploaded.json()) as { ok: boolean; upload: { id: string } }).upload;
-  assert.match(upload.id, /^up\d{6}$/);
+  assert.match(upload.id, /^[a-z0-9]{8}$/);
   assert.equal((await r.get(`/owner/uploads/${upload.id}/preview`)).status, 200);
 
   const photo = await r.json("/owner/edit/draft", { page: "/about", pointer: "/blocks/1/content/image", value: { src: `upload:${upload.id}`, alt: "The team on the steps", focus: "top" } });

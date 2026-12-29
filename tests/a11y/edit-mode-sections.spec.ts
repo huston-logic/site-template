@@ -97,6 +97,8 @@ test.describe("sections and new pages in Edit mode, at 390 wide", () => {
       const gone = page.getByRole("group", { name: `Section removed, not published: ${SECOND_PART}` });
       await expect(gone.getByRole("button", { name: `Take back: ${SECOND_PART}` })).toBeFocused();
       await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(1);
+      // The new part clear of the site's own header, which stays at the top: a button that has half scrolled under it is not there to press.
+      await page.locator('[data-hl-b^="@"]').evaluate((node) => window.scrollBy({ top: node.getBoundingClientRect().top - 90, behavior: "instant" }));
       await axeClean(page);
       await press(gone.getByRole("button", { name: `Take back: ${SECOND_PART}` }), touch);
       await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(0);

@@ -1,7 +1,8 @@
 // The rules for adding, moving and removing sections in Edit mode, and for naming a new page. Import-free apart from the
 // block schema, so the Worker, the build and the browser share one copy.
-import { PAGE_PATH_RE, RESERVED_FIRST_SEGMENTS } from "../blocks/schema.ts";
+import { MAX_BLOCKS, PAGE_PATH_RE, RESERVED_FIRST_SEGMENTS } from "../blocks/schema.ts";
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
+import { ONE_CLOSING, ONE_TOP, mostHereLine, mostLine, nearestTo, pageFullLine, staysLine, type LimitName } from "./limits.ts";
 
 /** The longest address a new page may get from its name. */
 export const PATH_MAX = 40;
@@ -19,24 +20,43 @@ type KeepInput = { page: string; type: string; index: number; contactPath: strin
 
 /** The reason a section must stay on its page, in plain words, or null when the owner may remove it. */
 export function mustKeep(input: KeepInput): string | null {
-  if (input.index === 0) return "This is the top of the page. It holds the page's main heading, so it has to stay.";
-  if (input.type === "contact-form" && input.page === input.contactPath) return "This is the contact form. The contact page needs it so people can reach you.";
-  if (input.type === "catalog" && input.catalogPath !== null && input.page === input.catalogPath) return "This is your catalog. The catalog page needs it.";
-  if (input.type === "post-index" && input.page === "/blog") return "This is the list of your posts. The blog page needs it.";
+  if (input.index === 0) return staysLine("This is the top of the page. It holds the page's main heading, so it has to stay.");
+  if (input.type === "contact-form" && input.page === input.contactPath) return staysLine("This is the contact form. The contact page needs it so people can reach you.");
+  if (input.type === "catalog" && input.catalogPath !== null && input.page === input.catalogPath) return staysLine("This is your catalog. The catalog page needs it.");
+  if (input.type === "post-index" && input.page === "/blog") return staysLine("This is the list of your posts. The blog page needs it.");
   return null;
 }
 
 const CLOSES = "This section closes the page, so it stays last.";
 
-/** Why a section of this type cannot go in at `at` (its place once it is in) among the sections a page shows, in plain words, or null when it can. The page's own check refuses the same (src/blocks/validate.ts). */
-export function addLimit(types: readonly string[], at: number, type: string, registry: readonly AnyBlockDefinition[]): string | null {
-  const placement = (name: string | undefined) => registry.find((def) => def.type === name)?.placement;
-  const most = placement(type)?.maxPerPage;
-  if (at === 0 && types.length > 0) return "Nothing can go above the top section.";
-  if (typeof most === "number" && types.filter((name) => name === type).length >= most) return "This page already has the most of that section it can hold.";
-  if (at > 0 && placement(types[at - 1])?.position === "last") return "This section closes the page, so nothing can go after it.";
-  if (placement(type)?.position === "last" && at < types.length) return "This section closes the page, so it can only go at the end.";
-  return null;
+export type Limited = { problem: string; limit: LimitName };
+
+/** The limit a section of this type meets on a page with these sections, or null when there is room. `here`: for one that is on the page, not one picked by its title. The page's own check refuses the same (src/blocks/validate.ts). */
+export function roomLimit(types: readonly string[], type: string, registry: readonly AnyBlockDefinition[], liveKinds: ReadonlySet<string>, here = false): Limited | null {
+  const def = registry.find((entry) => entry.type === type);
+  const most = def?.placement.maxPerPage;
+  if (types.length >= MAX_BLOCKS) return { problem: pageFullLine(MAX_BLOCKS), limit: "page" };
+  const has = (name: string): number => types.filter((entry) => entry === name).length;
+  if (!def || typeof most !== "number" || has(type) < most) return null;
+  if (here) return { problem: mostHereLine(most), limit: "most" };
+  const fitting = registry.filter((entry) => pickable(entry, liveKinds) && (entry.placement.maxPerPage === undefined || has(entry.type) < entry.placement.maxPerPage));
+  return { problem: mostLine(most, def.title, nearestTo(type, fitting)), limit: "most" };
+}
+
+/** Where a section of this type goes in when it is asked to stand at `at`: below the top section, above the closing one, and a closing one last. */
+export function placeFor(types: readonly string[], at: number, type: string, registry: readonly AnyBlockDefinition[]): number {
+  const position = (name: string | undefined) => registry.find((def) => def.type === name)?.placement.position;
+  const closing = types.length > 0 && position(types[types.length - 1]) === "last";
+  if (position(type) === "last") return types.length;
+  return Math.min(types.length === 0 ? 0 : Math.max(at, 1), closing ? types.length - 1 : types.length);
+}
+
+/** Why the section at `at` can't be duplicated, or null when a copy can stand right after it. */
+export function copyLimit(types: readonly string[], at: number, registry: readonly AnyBlockDefinition[], liveKinds: ReadonlySet<string>): Limited | null {
+  const placement = registry.find((def) => def.type === types[at])?.placement;
+  if (at === 0 || placement?.position === "first") return { problem: ONE_TOP, limit: "most" };
+  if (placement?.position === "last") return { problem: ONE_CLOSING, limit: "most" };
+  return roomLimit(types, types[at], registry, liveKinds, true);
 }
 
 export type MoveLimit = { up: string | null; down: string | null };

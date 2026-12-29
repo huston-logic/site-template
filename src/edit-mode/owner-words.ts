@@ -257,7 +257,7 @@ export const neededButton = (canHide: boolean): string => `This part's design al
 /** A section's own button cannot come back beside a row that has taken its place. */
 export const OWN_BUTTON_FULL = "This part has two buttons already. Take one of them out, then take this one back.";
 /** What the owner reads when a check refuses a change in words meant for the people who build the site. */
-export const UNFIT = "Something in this change doesn't fit. Send to a person.";
+export const UNFIT = "Your site's own rules didn't take that change, so nothing was changed. Try it another way, or send to a person.";
 
 /** The field a pointer names in a definition: through objects, the items of lists, and an action's own parts. */
 function fieldAt(fields: Fields, pointer: string): Field | undefined {

@@ -13,8 +13,9 @@ const ANSWERS = new URL("./answers/", import.meta.url);
 const answers = (model: string, id: string): ToolCall[] => JSON.parse(readFileSync(new URL(`${model}/${id}.json`, ANSWERS), "utf8")) as ToolCall[];
 const corpus = readCorpus();
 
-test("the corpus is whole: 48 first calls, ten of them spoken too, and 5 plans, each with a check and a good answer", () => {
-  assert.equal(corpus.filter((entry) => entry.kind === "first" && entry.id === entry.check).length, 48);
+test("the corpus is whole: 48 first calls, ten of them spoken too, a conversation of five, fourteen short messages in one, and 5 plans, each with a check and a good answer", () => {
+  assert.equal(corpus.filter((entry) => entry.kind === "first" && entry.id === entry.check && /^\d/.test(entry.id)).length, 48);
+  assert.deepEqual(corpus.filter((entry) => entry.before.length > 0 || entry.id === "C1").map((entry) => entry.id), ["C1", "C2", "C3", "C4", "C5", ...Array.from({ length: 14 }, (_, at) => `T${at + 1}`)]);
   assert.deepEqual(corpus.filter((entry) => entry.id !== entry.check).map((entry) => entry.check), ["6", "13", "19", "20", "26", "30", "31", "34", "35", "43"]);
   assert.equal(corpus.filter((entry) => entry.kind === "plan").length, 5);
   for (const { check } of corpus) assert.ok(CHECKS[check] && existsSync(new URL(`hand/${check}.json`, ANSWERS)), check);
@@ -35,6 +36,11 @@ for (const model of readdirSync(ANSWERS).filter((name) => name !== "hand")) {
     for (const entry of corpus.filter((item) => existsSync(new URL(`${model}/${item.id}.json`, ANSWERS)))) test(entry.id, async () => assert.deepEqual((await judge(entry, answers(model, entry.id))).problems, []));
   });
 }
+
+test("the same answer without the conversation is wrong: what was said before is what decides", async () => {
+  const find = (id: string) => corpus.find((entry) => entry.id === id) ?? assert.fail(id);
+  for (const [id, other] of [["T2", "T9"], ["T4", "T8"], ["T7", "T5"], ["T10", "T5"], ["C4", "T1"]]) assert.notDeepEqual((await judge(find(id), answers("hand", other))).problems, [], id);
+});
 
 test("a wrong answer fails its check: the check is not a rubber stamp", async () => {
   const find = (id: string) => corpus.find((entry) => entry.id === id) ?? assert.fail(id);

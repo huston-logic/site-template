@@ -9,7 +9,7 @@ import { ownerKey } from "../../worker/editor/owner-id.ts";
 import { registry } from "../../src/blocks/definitions.ts";
 import { exampleSentences } from "../../worker/editor/edit-mode/ask/new-words.ts";
 import { makeBakery } from "./bakery.ts";
-import type { AskCase } from "./corpus.ts";
+import type { AskCase, Earlier } from "./corpus.ts";
 import { CHECKS } from "./checks.ts";
 
 export interface ToolCall { name: string; input: unknown }
@@ -27,10 +27,10 @@ export interface Judged {
   /** The answer to Do it, when the ask was said back. */
   done: AskAnswer | null;
   calls: readonly ToolCall[];
-  /** How many times the AI was asked, and how many asks it cost. */
+  /** How many times the AI was asked for this message, and how many asks it cost. */
   asked: number;
   spent: number;
-  /** Whether one Undo empties the draft. */
+  /** Whether one Undo leaves the draft as it was before this message. */
   undone: boolean;
 }
 
@@ -40,19 +40,39 @@ export async function send(rig: OwnerRig, path: string, body: unknown): Promise<
 }
 
 /** Where a case's tap was, as the browser sends it. */
-export function tapOf(rig: OwnerRig, entry: AskCase): { block: number | null; tapped?: string } {
+export function tapOf(rig: OwnerRig, entry: Pick<AskCase, "tapped">): { block: number | null; tapped?: string } {
   if (entry.tapped === null) return { block: null };
   const home = JSON.parse(rig.t.github.filesOn("main")["src/content/pages/home.json"]) as { blocks: { type: string }[] };
   const block = home.blocks.findIndex((item) => item.type === entry.tapped?.section);
-  if (block === -1) throw new Error(`Case ${entry.id}: the page has no ${entry.tapped.section} section.`);
+  if (block === -1) throw new Error(`The page has no ${entry.tapped.section} section.`);
   const tapped = entry.tapped.doc ?? (entry.tapped.field === undefined ? undefined : `/blocks/${block}/content${entry.tapped.field}`);
   return { block, ...(tapped === undefined ? {} : { tapped }) };
 }
 
+const answered = (calls: readonly ToolCall[]): Response => anthropicReply(calls.map((call, at) => ({ type: "tool_use", id: `toolu_${at}`, name: call.name, input: call.input })), "tool_use");
+
+/** One message, as the browser sends it. After a question it is the answer to it. */
+function message(rig: OwnerRig, turn: Pick<Earlier, "tapped" | "ask" | "photos">, last: AskAnswer | null): Promise<AskAnswer> {
+  return send(rig, "/owner/edit/ask", { page: "/", ask: turn.ask, ...tapOf(rig, turn), ...(turn.photos.length > 0 ? { photos: turn.photos } : {}), ...(last?.outcome === "question" ? { answering: true, held: last.held } : {}) });
+}
+
+/** Plays the conversation before a case, and answers its last reply. Each of its messages has to come out as it is meant to. */
+async function playBefore(rig: OwnerRig, entry: AskCase): Promise<AskAnswer | null> {
+  let last: AskAnswer | null = null;
+  for (const turn of entry.before) {
+    rig.queue.push(() => answered(turn.calls));
+    last = await message(rig, turn, last);
+    if (last.outcome === "say-back" && !turn.waits) last = await send(rig, "/owner/edit/ask/do", { held: last.held });
+    if (!["done", "question", turn.waits ? "say-back" : "done"].includes(last.outcome)) throw new Error(`Case ${entry.id}: "${turn.ask}" before it came out as "${last.outcome}": ${last.message} ${JSON.stringify(last.left ?? "")}`);
+    rig.clock.advance(60_000);
+  }
+  return last;
+}
+
 /** Sends a case's ask, with `reply` as the AI; a plan's say-back is put there first, as the first call would have left it. */
-async function askWith(rig: OwnerRig, entry: AskCase, reply: (body: unknown) => Response): Promise<AskAnswer> {
+async function askWith(rig: OwnerRig, entry: AskCase, last: AskAnswer | null, reply: (body: unknown) => Response): Promise<AskAnswer> {
   rig.queue.push(reply);
-  if (entry.kind === "first") return send(rig, "/owner/edit/ask", { page: "/", ask: entry.ask, ...tapOf(rig, entry) });
+  if (entry.kind === "first") return message(rig, entry, last);
   await rig.t.kv.asNamespace().put(`asksize:${await ownerKey(OWNER)}`, JSON.stringify({ sid: "case0001", page: "/", ask: entry.ask, understood: entry.understood, photos: entry.photos, reach: entry.reach }));
   return send(rig, "/owner/edit/ask/build", {});
 }
@@ -61,11 +81,14 @@ async function askWith(rig: OwnerRig, entry: AskCase, reply: (body: unknown) => 
 export async function requestOf(entry: AskCase): Promise<AskRequestBody> {
   resetAccessKeyCache();
   const rig = await makeBakery(entry.states);
-  await askWith(rig, entry, () => anthropicReply([], "end_turn"));
-  if (rig.requests.length !== 1) throw new Error(`Case ${entry.id} made ${rig.requests.length} requests.`);
-  return rig.requests[0] as AskRequestBody;
+  const last = await playBefore(rig, entry);
+  const were = rig.requests.length;
+  await askWith(rig, entry, last, () => anthropicReply([], "end_turn"));
+  if (rig.requests.length !== were + 1) throw new Error(`Case ${entry.id} made ${rig.requests.length - were} requests.`);
+  return rig.requests[were] as AskRequestBody;
 }
 
+const countOf = async (rig: OwnerRig): Promise<number> => (await rig.t.editor.editState({ email: OWNER }, null)).data?.draft.count ?? 0;
 const filesOf = (rig: OwnerRig): Files => Object.fromEntries(Object.entries(rig.t.github.filesOn("main")).flatMap(([path, text]) => (path.startsWith("src/content/") && path.endsWith(".json") ? [[path.slice("src/content/".length), JSON.parse(text) as Json]] : [])));
 
 /** Publishes the draft, so a check reads the files the site would have. Null when there is nothing to publish. */
@@ -92,8 +115,11 @@ export async function judge(entry: AskCase, calls: readonly ToolCall[]): Promise
   const rig = await makeBakery(entry.states);
   const before = filesOf(rig);
   const problems: string[] = [];
-  const answer = await askWith(rig, entry, () => anthropicReply(calls.map((call, at) => ({ type: "tool_use", id: `toolu_${at}`, name: call.name, input: call.input })), "tool_use"));
-  const request = rig.requests[0] as AskRequestBody;
+  const last = await playBefore(rig, entry);
+  const were = rig.requests.length;
+  const held = await countOf(rig);
+  const answer = await askWith(rig, entry, last, () => answered(calls));
+  const request = rig.requests[were] as AskRequestBody;
   for (const call of calls) {
     if (schemaOf(request.tools, call.name) === undefined) problems.push(`"${call.name}" is not one of the tools`);
     // size_up is read more loosely than its shape (`parseSize`), and what it comes to is judged by the case.
@@ -104,17 +130,16 @@ export async function judge(entry: AskCase, calls: readonly ToolCall[]): Promise
   // From here on the calls are several requests' worth, made straight to the editor.
   rig.t.kv.strict = false;
   // One Undo takes the whole ask back, and Redo brings it again before it is published.
-  const state = async (): Promise<number> => (await rig.t.editor.editState({ email: OWNER }, null)).data?.draft.count ?? 0;
   let undone = true;
-  if ((await state()) > 0) {
+  if ((await countOf(rig)) > held) {
     await rig.t.editor.editHistory({ email: OWNER }, "undo");
-    undone = (await state()) === 0;
+    undone = (await countOf(rig)) === held;
     await rig.t.editor.editHistory({ email: OWNER }, "redo");
   }
   const failed = await publish(rig);
   if (failed) problems.push(failed);
   const after = filesOf(rig);
-  const known = new Set(numbers([entry.ask, entry.answer ?? "", ...Object.values(before).flatMap(texts)].join(" ")));
+  const known = new Set(numbers([entry.ask, entry.answer ?? "", ...entry.before.map((turn) => turn.ask), ...Object.values(before).flatMap(texts)].join(" ")));
   const was = new Set(Object.values(before).flatMap(texts));
   // Settings and addresses are judged by the case; a number in words a visitor reads has to come from somewhere.
   if (entry.check !== "35") for (const text of Object.entries(after).flatMap(([path, file]) => (path === "brand.json" ? [] : texts(file)))) {
@@ -126,7 +151,7 @@ export async function judge(entry: AskCase, calls: readonly ToolCall[]): Promise
   const examples = new Set(registry.flatMap((definition) => exampleSentences(definition.example)));
   for (const text of Object.values(after).flatMap(texts)) if (!was.has(text) && examples.has(text.trim())) problems.push(`it put a design's example words on the site: "${text}"`);
   const credits = answer.credits;
-  const judged: Judged = { before, after, answer, done, calls, asked: rig.requests.length, spent: credits ? credits.monthly - (done?.credits ?? credits).left : 0, undone };
+  const judged: Judged = { before, after, answer, done, calls, asked: rig.requests.length - were, spent: credits ? (last?.credits?.left ?? credits.monthly) - (done?.credits ?? credits).left : 0, undone };
   const check = CHECKS[entry.check];
   if (!check) problems.push("this case has no check in checks.ts");
   else problems.push(...check(judged));
@@ -135,5 +160,5 @@ export async function judge(entry: AskCase, calls: readonly ToolCall[]): Promise
 
 /** A time or a date the editor itself writes ("open Saturday, January 2, 9 am to 2 pm"). */
 const SHOWN = /^(?:Open|Closed) /;
-const WORDS: Record<string, string> = { "30": "thirty", "7": "seven", "07:00": "seven", "5": "five" };
+const WORDS: Record<string, string> = { "9.50": "nine fifty", "30": "thirty", "7": "seven", "07:00": "seven", "5": "five" };
 const spelled = (number: string, ask: string): boolean => WORDS[number] !== undefined && ask.toLowerCase().includes(WORDS[number]);

@@ -325,7 +325,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     /* A photo that brings a phone copy takes two of the places one publish has; "why" says so wherever the number is said. */
     var why = (st && st.files && st.files.why) || "";
     if (list.filesWhy && why.indexOf(list.filesWhy) < 0) why = (list.filesWhy + " " + why).trim();
-    return { list: list.max - list.refs.length, files: Math.floor((st && st.files ? Math.max(0, most - st.files.held) : most) / (list.filesEach || 1)), most: most, over: !!(st && st.files) && st.files.held > most, why: why ? " " + why : "" };
+    return { list: mostOf(list) - list.refs.length, files: Math.floor((st && st.files ? Math.max(0, most - st.files.held) : most) / (list.filesEach || 1)), most: most, over: !!(st && st.files) && st.files.held > most, why: why ? " " + why : "" };
   }
   function choosePhotos(ctx) {
     chooseFile("image/*", function (input) {
@@ -338,7 +338,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
   /* Why not every chosen photo went in, and what to do about it. */
   function photosCut(why, list, n) {
     if (why === "files") { var room = photoRoom(list); return "One publish can carry " + room.most + " new photos." + room.why + " " + photoCount(n) + " Publish, then add the rest."; }
-    return "This gallery holds " + list.max + " photos. " + photoCount(n);
+    return "This gallery holds " + mostOf(list) + " photos. " + photoCount(n);
   }
   function photosHere(ctx) { return sh.open && sh.ctx === ctx; }
   var photosMain = renderMain;
@@ -502,7 +502,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       var step = function (at) {
         if (at >= todo.length || !photosHere(ctx)) return Promise.resolve();
         return photosAskSend(todo.slice(at, at + 6).map(function (p) { return p.id; })).then(function (res) {
-          if (!res.ok) { wrong = res.message || "That could not be done."; return null; }
+          if (!res.ok) { wrong = whyNot(res, "That wasn't done"); return null; }
           said = res.message || said;
           (res.descriptions || []).forEach(function (d) {
             todo.forEach(function (p) {
@@ -516,7 +516,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
         });
       };
       step(0).catch(function (e) {
-        if (isSignin(e)) { if (photosHere(ctx)) closeSheet({ noFocus: true }); signedOut(); } else wrong = NETWORK;
+        if (isSignin(e)) { if (photosHere(ctx)) closeSheet({ noFocus: true }); signedOut(); } else wrong = lostWords(e);
       }).then(function () {
         ctx.asking = false;
         if (!photosHere(ctx) || !ctx.fill) return;
@@ -631,7 +631,8 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
         return item;
       }) }, function (res) {
         var went = typeof res.added === "number" ? res.added : sent.length;
-        var ids = (res.list ? res.list.added : []).slice(-went);
+        /* In a new section the last places, else the last items added. */
+        var ids = !res.list ? [] : inNew(list) ? res.list.refs.slice(-went) : res.list.added.slice(-went).map(function (a) { return "@" + a.id; });
         ctx.sending = false;
         /* Cut while it was on its way (another window added some): what did not fit is still waiting. */
         ctx.photos = sent.slice(went);
@@ -640,7 +641,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
         var open = photosHere(ctx);
         if (open) closeSheet({ noFocus: true });
         announce("Added " + plural(went, "new photo") + ", not published.");
-        var nodes = ids.map(function (a) { return lay.clones[list.block + "|" + list.pointer + "|" + a.id]; }).filter(Boolean);
+        var nodes = ids.map(function (id) { return itemNode(list, id); }).filter(Boolean);
         if (res.left > 0 || ctx.why) say(photosCut(res.left > 0 ? res.why : ctx.why, list, went), true);
         ctx.why = "";
         if (!open) return;

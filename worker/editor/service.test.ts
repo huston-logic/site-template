@@ -1,3 +1,4 @@
+import { CANT } from "../../src/edit-mode/limits.ts";
 import type { CheckRun } from "./github.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -117,9 +118,10 @@ test("publish opens one pull request with the change list, the owner's words and
   assert.ok(pull.body.endsWith("\n````"));
   assert.match(t.github.filesOn(pull.headRef)["src/content/pages/hours.json"] ?? "", /``` call @someone at 3/);
   assert.equal(t.kv.store.has("proposal:p0000001"), false);
+  // The same yes again (the first answer may never have arrived): it says what it said, and opens nothing more.
   const again = await t.editor.publish(id, "Yes", OWNER);
-  assert.equal(again.text, "That proposal has expired or does not exist. Propose it again.");
-  assert.equal(again.isError, true);
+  assert.equal(again.text, result.text);
+  assert.deepEqual(again.data, { change: 1 });
   assert.equal(t.github.pulls.length, 1);
 });
 
@@ -535,7 +537,7 @@ test("GitHub failures become plain errors that carry no detail", async () => {
   const v = makeTestEditor({ github: withOverrides(seedSite(), { enableAutoMerge: async () => Promise.reject(down) }) });
   const unqueued = await v.editor.publish(await propose(v), "Yes", OWNER);
   assert.equal(unqueued.isError, true);
-  assert.equal(unqueued.text, "The change was opened but could not be queued, so it was stopped. Nothing is live.");
+  assert.equal(unqueued.text, CANT.queue);
   assert.equal(v.github.pulls[0].state, "closed");
   assert.throws(() => v.github.filesOn("change/owner-p0000001"), "the stopped change's branch is deleted");
 });
@@ -587,6 +589,14 @@ test("a repository with no required checks is never merged by the editor", async
   assert.equal(t.github.pulls[0].state, "open");
   assert.equal(t.github.pulls[0].merged, false);
   assert.match(t.github.filesOn("main")["src/content/pages/hours.json"] ?? "", /Friday: 9 to 5/);
+  const id = t.github.pulls[0].headRef.slice("change/owner-".length);
+  const again = await t.editor.publish(id, "Yes", OWNER);
+  assert.deepEqual([again.isError, again.text, again.data], [true, result.text, result.data], "sent again, it is still not published");
+  t.github.autoMergeClean = false;
+  assert.match((await t.editor.publish(id, "Yes", OWNER)).text, /^Published as change 1\./, "and it is once the checks are set up");
+  t.github.merge(1);
+  t.github.autoMergeClean = true;
+  assert.match((await t.editor.publish(id, "Yes", OWNER)).text, /^Published as change 1\./, "and when it is live");
 });
 
 test("a repository with auto-merge switched off has its pull request stopped", async () => {

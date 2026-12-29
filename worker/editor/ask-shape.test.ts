@@ -29,7 +29,7 @@ const SHORT: [string, Input, Input][] = [
   ["button", { do: "change", button: "b1", words: "Call us" }, { do: "change", section: 0, button: "b1", words: "Call us", goes_to: "", look: "same" }],
   ["button", { do: "remove", button: "b1" }, { do: "remove", section: 0, button: "b1", words: "", goes_to: "", look: "same" }],
   ["button", { do: "add", section: 1, words: "Call us", goes_to: "/contact" }, { do: "add", section: 1, button: "", words: "Call us", goes_to: "/contact", look: "same" }],
-  ["add_doc", { kind: "team", name: "Sam", role: "Baker" }, { kind: "team", name: "Sam", start: "", end: "", place: "", role: "Baker", url: "", description: "", body: "" }],
+  ["add_doc", { kind: "team", name: "Sam", role: "Baker" }, { kind: "team", name: "Sam", start: "", end: "", place: "", role: "Baker", url: "", description: "", body: "", photo: "", photo_shows: "" }],
   ["set_announcement", { do: "take_down" }, { do: "take_down", text: "", last_day: "same" }],
   ["set_announcement", { do: "put_up", text: "Open late on Friday.", last_day: null }, { do: "put_up", text: "Open late on Friday.", last_day: "same" }],
   ["set_announcement", { do: "put_up", text: "Open late on Friday.", last_day: "" }, { do: "put_up", text: "Open late on Friday.", last_day: "" }],
@@ -56,9 +56,9 @@ const SHORT: [string, Input, Input][] = [
   ["section", { section: 2, do: "hide", words: "", after: 0, closed: false, items: [], target: null }, { section: 2, do: "hide", to: 0, side: "none", design: "" }],
   ["change_text", { changes: [{ field: "f1", text: "Hi", reason: "Shorter." }] }, { changes: [{ field: "f1", text: "Hi" }] }],
   // These three change nothing, so what they say is kept whatever comes with it.
-  ["leave_out", { what: "A shop.", kind: "build", why: "It is big." }, { what: "A shop.", kind: "build" }],
-  ["leave_out", { what: "A shop." }, { what: "A shop.", kind: "person" }],
-  ["leave_out", { what: "A shop.", kind: "huston" }, { what: "A shop.", kind: "person" }],
+  ["leave_out", { what: "A shop.", kind: "build", why: "It is big." }, { what: "A shop.", kind: "build", page: "" }],
+  ["leave_out", { what: "A shop." }, { what: "A shop.", kind: "person", page: "" }],
+  ["leave_out", { what: "A shop.", kind: "huston" }, { what: "A shop.", kind: "person", page: "" }],
   ["ask_owner", { question: "Which day?", why: "Two fit." }, { question: "Which day?", choices: [] }],
   ["ask_owner", { question: "Which day?" }, { question: "Which day?", choices: [] }],
 ];
@@ -71,7 +71,7 @@ test("a call that leaves out what it does not use, writes a number as text or ad
     // What is whole already stays as it is, and what was given is never written over.
     assert.deepEqual(inputOf(first, name, made), made, name);
   }
-  assert.deepEqual(inputOf(plan, "new_page", { name: "Catering", words: [{ name: "title", text: "Catering" }] }), { name: "Catering", title: "", description: "", menu: false, words: [{ name: "title", text: "Catering", target: "" }] });
+  assert.deepEqual(inputOf(plan, "new_page", { name: "Catering", words: [{ name: "title", text: "Catering" }] }), { name: "Catering", title: "", description: "", menu: false, words: [{ name: "title", text: "Catering", target: "" }], photo: "", photo_shows: "" });
   assert.deepEqual(inputOf(plan, "button", { do: "remove", button: "b1" }), { do: "remove", page: "", section: 0, button: "b1", words: "", goes_to: "", look: "same" });
 });
 
@@ -154,7 +154,9 @@ test("a call without a thing it cannot go without stays refused, whatever else i
 });
 
 test("every tool says what its call may leave out, and with nothing in it none is a call", () => {
-  for (const tool of [...first, ...plan] as { name: string }[]) {
+  // take_back is whole by its name: there is one last answer to take back.
+  assert.deepEqual(inputOf(first, "take_back", {}), {});
+  for (const tool of ([...first, ...plan] as { name: string }[]).filter(({ name }) => name !== "take_back")) {
     assert.notEqual(wholeInput([tool], tool.name, {}), undefined, `${tool.name} is in the list`);
     assert.equal(inputOf([tool], tool.name, {}), undefined, `${tool.name} with nothing in it`);
   }
@@ -240,7 +242,8 @@ test("a page said beside a change of this page is dropped, and a change of anoth
     const said = await ask(r, "shorten the headline, and change the services page");
     assert.deepEqual([said.outcome, said.count], ["partial", 1], JSON.stringify(said));
     assert.equal(said.left?.length, 1);
-    assert.match(said.left?.[0].what ?? "", /^A change on “Services”, which is another page\. Open that page and ask there\.$/);
+    assert.match(said.left?.[0].what ?? "", /^A change on your Services page\.$/);
+    assert.deepEqual([said.left?.[0].button?.go, said.left?.[0].button?.page], ["open-page", "/services"]);
     assert.equal(said.left?.[0].kind, undefined, "the owner does it there, so there is nothing to send");
   }
   // Alone it is still told: the owner knows where to go.

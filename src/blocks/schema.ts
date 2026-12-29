@@ -248,7 +248,15 @@ export type Motion = ({ entrance: "default" } | { entrance: "none"; reason: stri
   signature?: { keyframes: string; reason: string };
 };
 
-export type Variant = { name: string; description: string };
+/** The most sections a page takes. */
+export const MAX_BLOCKS = 20;
+
+/**
+ * How many entries a design shows, where it takes fewer than the section's own list allows (a layout made for two photos). A list left out
+ * takes what its field says. When a list is full and another design holds more, the editor changes the design (docs/EDITING.md).
+ */
+export type Holds = Readonly<Record<string, { readonly min?: number; readonly max?: number }>>;
+export type Variant = { name: string; description: string; holds?: Holds };
 
 /**
  * Whether a section takes its own row of buttons under its words (`ButtonRow`), or why it takes none. Every library section
@@ -297,6 +305,52 @@ export function rowRoom(fields: Fields, content: unknown, isOut: (name: string) 
   const has = typeof content === "object" && content !== null ? (content as Readonly<Record<string, unknown>>) : {};
   const own = Object.keys(fields).some((name) => fields[name]?.kind === "action" && has[name] !== undefined && !isOut(name));
   return own ? ROW_BUTTONS_MAX - 1 : ROW_BUTTONS_MAX;
+}
+
+/** Entries that show: a hidden one takes a place in the list, and is not counted towards the fewest it needs. */
+const countIn = (value: unknown): { all: number; shown: number } =>
+  Array.isArray(value) ? { all: value.length, shown: value.filter((entry) => !(typeof entry === "object" && entry !== null && (entry as { hidden?: unknown }).hidden === true)).length } : { all: 0, shown: 0 };
+
+type Designed = { readonly fields: Fields; readonly variants: readonly Variant[] };
+/** The design a section has: the first is the one it has with none named. */
+const variantOf = (definition: Designed, variant: unknown): Variant | undefined => definition.variants.find((entry) => entry.name === variant) ?? definition.variants[0];
+
+/** The fewest and the most entries of a list in one design; null for a field that is no list. */
+export function heldBy(definition: Designed, variant: unknown, list: string): { min: number; max: number } | null {
+  const field = Object.prototype.hasOwnProperty.call(definition.fields, list) ? definition.fields[list] : undefined;
+  if (field?.kind !== "list") return null;
+  const holds = variantOf(definition, variant)?.holds;
+  const own = holds !== undefined && Object.prototype.hasOwnProperty.call(holds, list) ? holds[list] : undefined;
+  return { min: own?.min ?? field.min, max: own?.max ?? field.max };
+}
+
+/** The lists of a content that a design has no room for, or too few entries of, with how many it takes and how many there are. */
+export function unheld(definition: Designed, variant: unknown, content: unknown): { list: string; min: number; max: number; all: number; shown: number }[] {
+  const has = typeof content === "object" && content !== null ? (content as Readonly<Record<string, unknown>>) : {};
+  return Object.keys(variantOf(definition, variant)?.holds ?? {}).flatMap((list) => {
+    const held = heldBy(definition, variant, list);
+    if (held === null || !Array.isArray(has[list])) return [];
+    const { all, shown } = countIn(has[list]);
+    return all > held.max || shown < held.min ? [{ list, ...held, all, shown }] : [];
+  });
+}
+
+export type HeldDesign = { name: string; min: number; max: number };
+
+/** A section's other designs that have room for the rest of its content, with how many of this list each takes. Empty when no design says. */
+export function designsBeside(definition: Designed, variant: unknown, content: unknown, list: string): HeldDesign[] {
+  if (!definition.variants.some((entry) => entry.holds?.[list] !== undefined)) return [];
+  const now = variantOf(definition, variant)?.name;
+  return definition.variants
+    .filter((entry) => entry.name !== now && unheld(definition, entry.name, content).every((wrong) => wrong.list === list))
+    .map((entry) => ({ name: entry.name, ...(heldBy(definition, entry.name, list) ?? { min: 0, max: 0 }) }));
+}
+
+/** The section's example as one design shows it: a list is cut to what the design holds. */
+export function exampleFor<T>(definition: Designed & { readonly example: T }, variant: unknown): T {
+  const over = unheld(definition, variant, definition.example).filter((entry) => entry.all > entry.max);
+  if (over.length === 0) return definition.example;
+  return { ...definition.example, ...Object.fromEntries(over.map(({ list, max }) => [list, (definition.example as Record<string, unknown[]>)[list].slice(0, max)])) };
 }
 
 type WithRow<F extends Fields, B> = B extends "row" ? F & { readonly buttons: ButtonsField } : F;

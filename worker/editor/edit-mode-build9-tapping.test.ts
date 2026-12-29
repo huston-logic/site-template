@@ -148,7 +148,7 @@ test("a publish holds at most ten items", async () => {
   const t = make();
   for (let n = 0; n < 10; n += 1) ok(await add(t, "team", { name: `Person ${n}`, role: "Maker" }));
   const refused = await add(t, "team", { name: "One more", role: "Maker" });
-  assert.match(problems(refused)[0], /at most 10 items/);
+  assert.match(problems(refused)[0], /^One publish carries changes to 10 items, .* then add the next team member\.$/);
 });
 
 test("the operations are add_item then set_item_status archived, nothing new", () => {
@@ -223,7 +223,7 @@ test("taking out counts toward the ten-item cap like adding", async () => {
   const t = make();
   for (let n = 0; n < 10; n += 1) ok(await add(t, "team", { name: `Person ${n}`, role: "Maker" }));
   const refused = await out(t, "team/ann");
-  assert.match(problems(refused)[0], /at most 10 items\. Publish these first, then take out team member\./);
+  assert.match(problems(refused)[0], /^One publish carries changes to 10 items, .* then take out this team member\.$/);
 });
 
 test("the summary counts items added or taken out", async () => {

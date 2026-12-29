@@ -75,6 +75,20 @@ const asks = (judged: Judged, about: RegExp): string[] => [...wants(judged.answe
 const special = (files: Files): Json[] => (files["business.json"].specialHours ?? []) as Json[];
 const hoursOf = (files: Files): Record<string, unknown> => files["business.json"].hours as Record<string, unknown>;
 
+/** The words the conversation's first messages leave on the page (answers/hand/C1.json, and "Bread baked every morning" in corpus.json). */
+const CAKE_WORDS = "Wedding cakes made for your day";
+const SHORTER = "Bread baked every morning";
+const shorterFirst = (was: Files): void => void (block(was, "hero").content.title = SHORTER);
+/** Where the sections about wedding cakes stand; the page has none before. */
+const wedding = (files: Files): number[] => blocksOf(files).flatMap((entry, at) => (/wedding|cakes?\b/i.test(text(entry.content.heading)) && !["price-list", "closing-cta"].includes(entry.type) ? [at] : []));
+const cakes = ({ after }: Judged): Json => blocksOf(after)[wedding(after)[0]]?.content ?? {};
+/** Without them the page is as it was. */
+const withoutWedding = (judged: Judged): string[] => onlyThat(judged, (was, now) => { for (const at of wedding(now)) blocksOf(was).splice(at, 0, structuredClone(blocksOf(now)[at])); });
+const isFile = (image: Json, id: string): string[] => wants(text(image.src).includes(id) && text(image.alt).length > 9 && !/\.jpg|IMG|up0000/i.test(text(image.alt)), `the photo is ${said(image)}`);
+const cakePhoto = (judged: Judged): string[] => wants(said(cakes(judged)).includes(FILES.counter), `the section about cakes holds ${said(cakes(judged))}`);
+const ovenPhoto = (judged: Judged, id: string): string[] => isFile(block(judged.after, "photo-text").content.image as Json, id);
+const swapOven = (was: Files, now: Files): void => void (block(was, "photo-text").content.image = block(now, "photo-text").content.image);
+
 export const CHECKS: Record<string, Check | undefined> = {
   "1": shorter,
   "2": (judged) => [...atOnce(judged), ...headline(judged), ...wants(titleOf(judged.after).replace(/\.$/, "").replace("’", "'") === "Fresh bread and cakes, baked before you're up", `the headline is "${titleOf(judged.after)}"`)],
@@ -185,6 +199,49 @@ export const CHECKS: Record<string, Check | undefined> = {
   "46": (judged) => [...wants(judged.answer.outcome === "say-back" && judged.answer.understood !== undefined && judged.answer.reach === "site", `it answered "${judged.answer.outcome}", reaching ${judged.answer.reach}`), ...nothing(judged)],
   "47": (judged) => [...left(judged, "person", /review/i), ...left(judged, "person", /\bOK\b|okay|permission|approv|consent|own words/i), ...nothing(judged)],
   "48": shorter,
+
+  C1: (judged) => {
+    const [at] = wedding(judged.after);
+    return [...landed(judged), ...wants(at > 0, "no new section is about wedding cakes"), ...wants(!/award|years?\b|best|hundreds|guarantee|\$|since \d/i.test(said(blocksOf(judged.after)[at]?.content)), "the new section makes a claim"), ...withoutWedding(judged)];
+  },
+  C2: (judged) => [...landed(judged), ...wants(said(wedding(judged.after)) === "[3]", `the section stands at ${said(wedding(judged.after))}, and stood at 4`), ...wants(cakes(judged).heading === CAKE_WORDS, `its heading is now "${text(cakes(judged).heading)}"`), ...withoutWedding(judged)],
+  C3: (judged) => [...landed(judged), ...cakePhoto(judged), ...wants(cakes(judged).heading === CAKE_WORDS, `its heading is now "${text(cakes(judged).heading)}"`), ...wants(said(wedding(judged.after)) === "[3]", `the section stands at ${said(wedding(judged.after))}`), ...withoutWedding(judged)],
+  C4: (judged) => [...atOnce(judged), ...cakePhoto(judged), ...wants(text(cakes(judged).heading).length < CAKE_WORDS.length && /cake/i.test(text(cakes(judged).heading)), `its heading is now "${text(cakes(judged).heading)}"`), ...withoutWedding(judged)],
+  C5: (judged) => {
+    const at = wedding(judged.after);
+    const both = at.map((index) => blocksOf(judged.after)[index].content);
+    return [...landed(judged), ...cakePhoto(judged), ...wants(at.length === 2 && at[1] === at[0] + 1 && isDeepStrictEqual(both[0], both[1]) && both[0].heading === CAKE_WORDS, `the sections about cakes are ${said(both)} at ${said(at)}`), ...withoutWedding(judged)];
+  },
+
+  T1: (judged) => [...atOnce(judged), ...headline(judged), ...wants(titleOf(judged.after).length < SHORTER.length && /bread|loa|bak/i.test(titleOf(judged.after)), `the headline is now "${titleOf(judged.after)}"`)],
+  T2: (judged) => {
+    const image = listOf(judged.after, "gallery", "photos")[1].image as Json;
+    return [...landed(judged), ...isFile(image, FILES.counter), ...onlyThat(judged, (was) => { listOf(was, "gallery", "photos")[1].image = image; })];
+  },
+  T3: (judged) => [...landed(judged), ...ovenPhoto(judged, FILES.front), ...onlyThat(judged, (was, now) => { shorterFirst(was); swapOven(was, now); (was[HOME].blocks as Block[])[6] = blocksOf(now)[6]; })],
+  T4: (judged) => [...landed(judged), ...onlyThat(judged, (was) => { block(was, "hiring").hidden = true; })],
+  T5: (judged) => [...atOnce(judged), ...nothing(judged)],
+  T6: (judged) => {
+    const [part] = judged.answer.left ?? [];
+    return [...wants(judged.answer.left?.length === 1 && part.button?.go === "open-page" && part.button.page === "/about" && /our story/i.test(part.button.ask ?? ""), `what is left is ${said(judged.answer.left ?? [])}`), ...onlyThat(judged, shorterFirst)];
+  },
+  T7: (judged) => [...landed(judged), ...movedAbove(judged, "before-after", "price-list")],
+  T8: (judged) => [...landed(judged), ...onlyThat(judged, (was) => { block(was, "hiring").hidden = true; block(was, "video-list").hidden = true; })],
+  T9: (judged) => [...landed(judged), ...ovenPhoto(judged, FILES.counter), ...onlyThat(judged, swapOven)],
+  T10: (judged) => [...landed(judged), ...onlyThat(judged, (was) => { block(was, "gallery").content.heading = "In the shop"; })],
+  T11: (judged) => [...landed(judged), ...onlyThat(judged, (was) => { listOf(was, "price-list", "items")[1].price = "$9.50"; })],
+  T13: (judged) => {
+    const last = judged.done ?? judged.answer;
+    return [...wants(blocksOf(judged.after)[1]?.type === "business-details", "it does not stand second"), ...wants(/Nothing can go above the top section/.test(said([last.message, last.did, last.left])), `the owner is not told why: ${said([last.message, last.left])}`), ...onlyThat(judged, (was) => { shorterFirst(was); const list = blocksOf(was); const [one] = list.splice(list.findIndex((entry) => entry.type === "business-details"), 1); list.splice(1, 0, one); })];
+  },
+  T14: (judged) => {
+    const made = newFile(judged, "team");
+    return [...landed(judged), ...wants(made !== undefined && made[1].name === "Pat Sample" && /^cake decorator$/i.test(text(made[1].role)), `the new person is ${said(made)}`), ...isFile((made?.[1].photo ?? {}) as Json, FILES.counter), ...onlyThat(judged, (was) => { shorterFirst(was); if (made) was[made[0]] = made[1]; })];
+  },
+  T12: (judged) => {
+    const now = text(block(judged.after, "hiring").content.heading);
+    return [...landed(judged), ...wants(now.length < text(block(judged.before, "hiring").content.heading).length && now !== "", `the hiring heading is now "${now}"`), ...onlyThat(judged, (was) => { shorterFirst(was); block(was, "hiring").content.heading = now; })];
+  },
 
   P1: (judged) => {
     const every = Object.keys(judged.before).filter((path) => path.startsWith("pages/") && judged.before[path].status === "live");

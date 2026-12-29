@@ -19,7 +19,7 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
   /* The new photos this tab's draft holds, each once, as the Worker counts them for one publish. */
   function tryFilesHeld() {
     var found = {};
-    JSON.stringify([Object.keys(T.edits).map(function (k) { return T.edits[k].value; }), Object.keys(T.items).map(function (k) { return T.items[k].added; }), Object.keys(T.dx).map(function (k) { return T.dx[k].added || null; })]).replace(/"upload:(t\d+)"/g, function (all, id) { found[id] = true; return all; });
+    JSON.stringify([Object.keys(T.edits).map(function (k) { return T.edits[k].value; }), Object.keys(T.items).map(function (k) { return T.items[k].added; }), Object.keys(T.dx).map(function (k) { return T.dx[k].added || null; }), T.lay]).replace(/"upload:(t\d+)"/g, function (all, id) { found[id] = true; return all; });
     return Object.keys(found).length;
   }
   var tryPhotosState = tryState;
@@ -46,7 +46,7 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
       }
       return done || tryRefuse("That item isn't on this page any more. Reload the page and try again.");
     }
-    var room = list.max - tryShownRefs(list, d).length;
+    var room = tryRoom(list) - tryShownRefs(list, d).length;
     var fit = body.items.slice(0, Math.max(1, room));
     var first = d.nextId;
     for (var i = 0; i < fit.length; i++) {
@@ -54,7 +54,7 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
       if (!done.ok) return back(room > 0 ? tryRefuse(list.itemWord + " " + (i + 1) + ": " + done.message) : done);
     }
     if (fit.length > 1) d.added.forEach(function (a) { if (a.id >= first) a.batch = first; });
-    return Object.assign(done, { count: tryCount(), id: "@" + first, added: fit.length, left: body.items.length - fit.length, max: list.max }, fit.length < body.items.length ? { why: "list" } : {});
+    return Object.assign(done, { count: tryCount(), id: "@" + first, added: fit.length, left: body.items.length - fit.length, max: tryRoom(list) }, fit.length < body.items.length ? { why: "list" } : {});
   };
   /* The items of one save, by the list they are in: two or more that are still there. */
   function tryBatches() {

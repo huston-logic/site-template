@@ -101,6 +101,24 @@ test("bold and accent are drawn as they are typed, say their state, and are kept
   expectNoWrites(seen);
 });
 
+test("the demo's welcome never speaks over what the visitor is doing", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  // The welcome is said 400 ms after the demo opens; on a slow machine that is after the first press.
+  await page.addInitScript(() => {
+    const later = window.setTimeout.bind(window);
+    window.setTimeout = ((run: () => void, wait?: number) => later(run, wait === 400 ? 2500 : wait)) as typeof window.setTimeout;
+  });
+  await openSample(page, browserName);
+  const editor = await startWords(page, heading(page), touch);
+  const open = HAS_SECOND_VOICE ? await openRow(page, touch) : toolbar(page, touch);
+  await pick(editor, "Fresh");
+  await press(open.getByRole("button", { name: "Bold" }), touch);
+  await expect(page.getByText("Bold on.").first()).toBeAttached();
+  await page.waitForTimeout(3000);
+  await expect(page.getByText("Bold on.").first()).toBeAttached();
+  await expect(page.getByText("Demo. Tap anything on the page to change it. Nothing is saved.")).toHaveCount(0);
+});
+
 test("a long text takes new lines and a list of three lines, and a changed word keeps them; nothing is asked of the AI", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const seen = watch(page);

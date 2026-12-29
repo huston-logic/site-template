@@ -60,7 +60,7 @@ test("a section shows Move, Hide and Remove, and More the tiles", async ({ page,
   const at = { position: { x: 4, y: 4 } };
   await (touch ? wrap.tap(at) : wrap.click(at));
   const dlg = sheet(page, "This part of the page");
-  await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Add a button", "Ask", "More"]);
+  await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Duplicate", "Hide", "Remove", "Add a button", "Ask", "More"]);
   await axeClean(page);
   await press(tile(dlg, "More"), touch);
   for (const name of ["Switch page", "New", "Files", "Style", "Business"]) await expect(tile(sheet(page, "More"), name)).toBeVisible();

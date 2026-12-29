@@ -22,7 +22,8 @@ export interface UploadStoreDeps {
 }
 
 export interface UploadStore {
-  add(bytes: Uint8Array, fileName: string): Promise<UploadResult>;
+  /** `key` names the request the file came with: the same key again answers the upload it made, and counts nothing. */
+  add(bytes: Uint8Array, fileName: string, key?: string): Promise<UploadResult>;
   /** Newest first, expired ones hidden (and swept). */
   list(): Promise<UploadRecord[]>;
   get(id: string): Promise<UploadRecord | null>;
@@ -52,6 +53,12 @@ const keysOf = (id: string): string[] => [fileKey(id), previewKey(id), cardKey(i
 function newId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
   return Array.from(bytes, (byte) => ALPHABET[byte % ALPHABET.length]).join("");
+}
+
+/** The upload id a request's file gets, the same every time that request is sent. */
+async function idFrom(key: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
+  return Array.from(digest.slice(0, 8), (byte) => ALPHABET[byte % ALPHABET.length]).join("");
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -159,7 +166,10 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
   }
 
   const store: UploadStore = {
-    async add(bytes, fileName) {
+    async add(bytes, fileName, key) {
+      const keyed = key === undefined ? undefined : await idFrom(key);
+      const there = keyed === undefined ? null : await load(keyed);
+      if (there) return { ok: true, upload: there };
       const at = now();
       const counterKey = `uploads:${at.toISOString().slice(0, 10)}`;
       // The daily cap and the inbox total are soft limits: they are read, then written, with no lock, so uploads that
@@ -220,8 +230,8 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
       // The phone copy never costs the owner the photo: with no room for it, the photo is saved without one.
       if (small && total + small.length > config.maxTotalBytes) small = null;
 
-      let id = deps.randomId ? deps.randomId() : newId();
-      if (!deps.randomId) {
+      let id = keyed ?? (deps.randomId ? deps.randomId() : newId());
+      if (keyed === undefined && !deps.randomId) {
         for (let tries = 0; tries < 5 && (await bucket.head(fileKey(id))); tries += 1) id = newId();
       }
       const upload: UploadRecord = {

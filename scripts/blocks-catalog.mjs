@@ -149,6 +149,11 @@ function describeField(name, field) {
   return out;
 }
 
+/** What a design holds of the section's lists, where it holds less than the list itself allows: by list, the fewest and the most. */
+const designHolds = (def, variant) =>
+  Object.fromEntries(Object.entries(variant.holds ?? {}).map(([list, held]) => [list, { min: held.min ?? def.fields[list].min, max: held.max ?? def.fields[list].max }]));
+const holdsWords = (holds) => Object.entries(holds ?? {}).map(([list, { min, max }]) => ` Holds ${min === max ? min : `${min} to ${max}`} in \`${list}\`.`).join("");
+
 /** The row of buttons a section takes (how many), why it takes none, or null for a site's section that says neither. */
 function buttonsChoice(def) {
   if (def.buttons === "row") return { row: def.fields.buttons.max };
@@ -161,7 +166,7 @@ export function buildBlock(def) {
     title: def.title,
     description: def.description,
     source: def.source,
-    variants: def.variants.map((v, i) => ({ name: v.name, description: v.description, default: i === 0 })),
+    variants: def.variants.map((v, i) => ({ name: v.name, description: v.description, default: i === 0, ...(v.holds ? { holds: designHolds(def, v) } : {}) })),
     placement: {
       position: def.placement.position,
       maxPerPage: def.placement.maxPerPage,
@@ -411,7 +416,7 @@ function blockMarkdown(b) {
   if (b.buttons?.row) lines.push(`**Buttons of its own:** up to ${b.buttons.row}, in \`buttons\`, under the section's words or beside its own button. Leave it out for none.`, "");
   if (b.buttons?.none) lines.push(`**Buttons of its own:** none. ${b.buttons.none}`, "");
   lines.push("**Variants** (set with `variant`; the first is used when it is left out):", "");
-  for (const v of b.variants) lines.push(`- \`${v.name}\`${v.default ? " (default)" : ""}: ${v.description}`);
+  for (const v of b.variants) lines.push(`- \`${v.name}\`${v.default ? " (default)" : ""}: ${v.description}${holdsWords(v.holds)}`);
   lines.push("", "**Fields** (inside `content`):", "", "| Field | What it is | Required | Limits |", "| --- | --- | --- | --- |");
   for (const f of b.fields) lines.push(...fieldRows(f, f.name));
   lines.push("", `**Motion:** ${motionWords(b.motion)}`, "", "**Example:**", "", "```json", JSON.stringify(b.example, null, 2), "```", "");

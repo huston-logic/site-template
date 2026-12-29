@@ -199,7 +199,7 @@ test("Build with too few credits is refused, spends nothing and keeps the say-ba
   assert.equal(cancelled.status, 200);
   const gone = await build(r);
   assert.equal(gone.status, 400);
-  assert.equal(gone.body.message, "That timed out, so nothing was spent. Say the whole thing again.");
+  assert.equal(gone.body.message, "That waited too long, so the page may have changed.");
 });
 
 test("an expired say-back is a plain message and no credit", async () => {
@@ -329,7 +329,7 @@ test("a service failure gives the extra credits back and allows one retry; a pla
   const calls = r.requests.length;
   const third = await build(r);
   assert.equal(third.status, 400);
-  assert.equal(third.body.message, "That timed out, so nothing was spent. Say the whole thing again.");
+  assert.equal(third.body.message, "That waited too long, so the page may have changed.");
   assert.equal(r.requests.length, calls);
 
   // An answer that is not a plan keeps the extra credits and ends the say-back at once: no free retry.
@@ -451,7 +451,7 @@ test("new pages count toward the cap of 5 pages", async () => {
   const built = await build(r);
   assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
   assert.equal(built.body.did?.length, 4, "the guide page and four new pages make five");
-  assert.deepEqual(built.body.left, [{ what: "2 more changes did not fit: one publish changes at most 5 pages. Publish these, then ask again." }]);
+  assert.deepEqual(built.body.left, [{ what: "2 more changes did not fit: one publish changes at most 5 pages. Publish what you have, then go on.", limit: "publish", button: { label: "Publish", go: "publish" } }]);
 });
 
 test("big and Huston Logic asks are said back, then sent as one write-up, under the daily cap of 5", async () => {
@@ -498,10 +498,10 @@ test("big and Huston Logic asks are said back, then sent as one write-up, under 
   assert.equal(r.t.github.issues.length, 5);
 });
 
-test("photos named in a medium ask go to the plan call: at most 6, resized, only the owner's own files", async () => {
+test("photos named in a medium ask go to the plan call: at most 12, resized, only the owner's own files", async () => {
   const r = await rig();
   const ids: string[] = [];
-  for (let n = 0; n < 8; n += 1) {
+  for (let n = 0; n < 14; n += 1) {
     const added = await r.t.store.add(JPEG, `Photo ${n}.jpg`);
     assert.ok(added.ok);
     ids.push(added.upload.id);

@@ -86,12 +86,13 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   /* What the Add under a list is called. */
   function addLabel(list) { return "Add " + withA(itemOne(list)); }
-  function addButton(node, key, label, part, run) {
+  function addButton(node, key, label, part, run, note) {
     var made = putAfter(node, "add:" + key);
+    if (note) made.root.appendChild(el("p", "addnote", note));
     var row = el("div", "addrow");
     var b = button(label, "addone", function () { afterWords(run); });
     b.setAttribute("data-act", "page-add");
-    if (part) b.setAttribute("aria-label", label + " to " + part);
+    if (part) b.setAttribute("aria-label", label + (/\?$/.test(label) ? " In " : " to ") + part);
     row.appendChild(b);
     made.root.appendChild(row);
     made.btn = b;
@@ -102,10 +103,6 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     if (!session) run();
     else if (session.card) cardDone(run);
     else finishEdit(true, run);
-  }
-  function addNote(node, key, text) {
-    var made = putAfter(node, "note:" + key);
-    made.root.appendChild(el("p", "addnote", text));
   }
   function focusAdd(key) {
     fur.hosts.forEach(function (h) { if (h.key === key && h.btn) h.btn.focus({ preventScroll: true }); });
@@ -218,7 +215,6 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       var key = wrap.getAttribute("data-hl-b");
       var e = entryByKey(key);
       if (e && e.removed) return;
-      if (key.charAt(0) === "@") drawWaiting(wrap, key);
       collectionsOf(key).forEach(function (c) { drawCollection(wrap, key, c); });
       drawDay(wrap, key);
       drawEnded(wrap, key, e);
@@ -254,21 +250,11 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       addHandle({ el: found.els[ref], list: list, ref: ref, doc: null, word: list.itemWord, place: place + 1, total: here.length, part: part, name: list.itemWord + " " + (place + 1) + " of " + here.length });
     });
     var key = list.block + list.pointer;
-    if (list.canAdd) addButton(last, key, addLabel(list), part, function () { addItem(freshList(list) || list); });
-    else addNote(last, key, "This list holds " + list.max + " " + itemMany(list) + ".");
-  }
-  /* A section that is not on the site yet: the draft keeps its words apart from its lists, so its lists wait. */
-  function drawWaiting(wrap, key) {
-    var seen = {};
-    wrap.querySelectorAll("[data-hl-f]").forEach(function (n) {
-      var m = ITEM_F.exec(n.getAttribute("data-hl-f") || "");
-      if (m && m[3]) seen[m[1]] = true;
-    });
-    Object.keys(seen).forEach(function (pointer) {
-      var els = itemEls(wrap, pointer).els;
-      var last = lastOf(Object.keys(els).map(function (k) { return els[k]; }));
-      if (last) addNote(last, key + pointer, "Publish this section first, then add to it.");
-    });
+    if (list.canAdd) {
+      addButton(last, key, addLabel(list), part, function () { addItem(freshList(list) || list); }, bendNote(list, 1));
+    } else {
+      addButton(last, "full:" + key, "Need more " + itemMany(list) + "?", part, function () { fullView(freshList(list) || list); }, HLLimits.fullLine(mostOf(list), listWord(list)));
+    }
   }
   /* A day or a line of one item as the page shows it now, or before the changes under Show before. */
   function docValue(key, pointer) {
@@ -291,7 +277,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   function drawCollection(wrap, key, c) {
     var els = docEls(wrap, c.kind);
-    var fresh = key.charAt(0) === "@";
+    /* A new part drawn from its design's example, not from a part of this page. */
+    var fresh = key.charAt(0) === "@" && !wrap.hasAttribute("data-hl-copied");
     var part = partOf(wrap, key);
     var mine = ((st && st.items) || []).filter(function (it) { return it.kind === c.kind; });
     /* The design's own examples stand in a new part only until it has something of its own. */
@@ -405,11 +392,12 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   function drawDoc(els, it) {
     var words1 = docWords(it);
+    var image = it.photo || (it.post && it.post.image);
     var from = null;
     var least = 1e9;
     els.forEach(function (n) {
       var here = Array.prototype.map.call(n.querySelectorAll("[data-hl-f]"), function (f) { return f.getAttribute("data-hl-f"); });
-      var off = here.filter(function (p) { return !words1[p]; }).length + Object.keys(words1).filter(function (p) { return here.indexOf(p) < 0; }).length + (!n.querySelector("img") === !(it.post && it.post.image) ? 0 : 1);
+      var off = here.filter(function (p) { return !words1[p]; }).length + Object.keys(words1).filter(function (p) { return here.indexOf(p) < 0; }).length + (!n.querySelector("img") === !image ? 0 : 1);
       if (off < least) { from = n; least = off; }
     });
     if (!from) return null;
@@ -431,14 +419,26 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (words1[p]) renderText(n, words1[p]);
       else if (!n.querySelector("img")) n.remove();
     });
-    if (it.kind === "posts") {
-      drawTop(c, it.post && it.post.image);
+    if (it.kind === "posts" || image) {
+      drawTop(c, image);
       /* Its first line is the day: the tag stands above it, not over it. */
-      if (!c.querySelector("img")) c.setAttribute("data-hl-nophoto", "");
+      if (it.kind === "posts" && !c.querySelector("img")) c.setAttribute("data-hl-nophoto", "");
     }
     else Array.prototype.forEach.call(c.querySelectorAll("img"), function (n) { n.remove(); });
     Array.prototype.forEach.call(c.querySelectorAll("time"), function (n) { if (!it.values.day) n.textContent = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); });
     var old = initialsOf(was["/name"] || "");
+    /* Someone drawn from one who has no photo: theirs goes where that one's letters are. */
+    if (image && old && !c.querySelector("img")) Array.prototype.forEach.call(c.querySelectorAll("[aria-hidden=true]"), function (n) {
+      if (n.children.length > 0 || n.textContent.trim() !== old) return;
+      var pic = el("img", "");
+      pic.setAttribute("src", previewUrl(image.src));
+      pic.setAttribute("alt", image.alt || "");
+      pic.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:inherit";
+      n.textContent = "";
+      n.style.overflow = "hidden";
+      n.removeAttribute("aria-hidden");
+      n.appendChild(pic);
+    });
     if (old && it.values.name) Array.prototype.forEach.call(c.querySelectorAll("[aria-hidden=true]"), function (n) { if (n.children.length === 0 && n.textContent.trim() === old) n.textContent = initialsOf(it.values.name); });
     /* Its links and its play button belong to the item it was copied from: they lead nowhere here, and nobody hears that item's name. */
     var title = places["/title"] || places["/name"];
@@ -515,6 +515,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
 
   /* ---------- which item is under a tap, and the item's own sheet ---------- */
 
+  function thingOf(is) { return fur.things.filter(is)[0] || null; }
   function thingAt(node) {
     var found = null;
     fur.things.forEach(function (t) { if (t.el.contains(node) && (!found || found.el.contains(t.el))) found = t; });
@@ -561,24 +562,29 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     return thing ? itemCtx(thing) : c;
   };
 
-  /* The four things one item can do, each off with its reason where it cannot. An item of a collection can only be taken out: the site orders those itself. */
+  /* The five things one item can do, each off with its reason where it cannot. An item of a collection is duplicated or taken out: the site orders those itself. A review is a customer's own words, so there is no second one of it. */
   function itemPairs(host, ctx) {
     var why = lay.frozen ? FROZEN : "";
     var here = itemHere(ctx);
     if (here) {
       var list = here.list;
-      var few = list.canRemove ? "" : "This section needs at least " + list.min + " " + (list.min === 1 ? itemOne(list) : itemMany(list)) + ", so this one can't be taken out.";
+      var few = fewWhy(list, "taken out");
       var isNew = typeof here.ref !== "number" ? "This new " + itemOne(list) + " isn't published yet, so it can't be hidden. Remove it instead." : "";
+      /* A copy of the last one a design holds changes the design, and so does taking out one it needs: said here, before it is pressed. */
+      var notes = why ? [] : [bendNote(list, 1), few ? "" : bendNote(list, -1)].filter(Boolean);
       pairs(host, [
         [["Move up", "item-up", function () { moveItem(list, here.ref, "up"); }, moveWhy(list, here.ref, "up")], ["Move down", "item-down", function () { moveItem(list, here.ref, "down"); }, moveWhy(list, here.ref, "down")]],
+        [["Duplicate", "item-copy", function () { duplicateItem(list, here.ref); }, why]],
         [["Hide", "item-hide", function () { toggleItem(list, here.ref, true, true); }, why || few || isNew], ["Remove", "item-out", function () { removeItem(list, here.ref); }, why || few]]
       ]);
+      notes.forEach(function (text) { host.appendChild(el("p", "why", text)); });
       return true;
     }
     var doc = ctx.kind === "item" ? ctx.item.doc : docItemOf(ctx.slot);
     if (!doc || docIsOut(doc.key)) return false;
     var link = docLinkOf(doc);
     if (link) addAct(host, "Change the address", function () { sh.tile = "doc-link"; docLinkView(doc, link); }, "", "doc-link");
+    if (doc.kind !== "testimonials" && doc.kind !== "catalog") addAct(host, "Duplicate", function () { duplicateDoc(doc); }, why, "doc-copy");
     addAct(host, "Remove", function () { takeOutDoc(doc, ctx.sectionKey); }, why, "doc-out").classList.add("mid");
     return true;
   }
@@ -604,12 +610,14 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     if (itemPairs(group, ctx)) body.appendChild(group);
   }
   function moveItem(list, ref, dir, after) {
-    return layoutCall({ action: "move-item", block: list.block, list: list.pointer, index: ref, direction: dir }, function () {
+    return layoutCall({ action: "move-item", block: list.block, list: list.pointer, index: ref, direction: dir }, function (res) {
+      /* In a new section an item is named by its place, so it has another name now. */
+      if (inNew(list) && res.id !== undefined) ref = Number(res.id);
       var thing = null;
       fur.things.forEach(function (t) { if (t.list && t.list.block === list.block && t.list.pointer === list.pointer && t.ref === ref) thing = t; });
       if (list.row) announce("Moved this button " + (dir === "up" ? "first" : "second") + ", not published.");
       else announce("Moved this " + itemOne(list) + " " + dir + (thing ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
-      if (after && sh.open) { after(); return; }
+      if (after && sh.open) { after(ref); return; }
       var stays = sh.open && (sh.view === "more" || (sh.view === "main" && sh.ctx.kind === "item"));
       if (stays) {
         if (thing) thing.el.scrollIntoView({ block: "center", behavior: "auto" });
@@ -746,7 +754,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (next) next();
     }).catch(function (err) {
       s.saving = false;
-      if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = NETWORK;
+      if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = lostWords(err);
     });
   }
 
@@ -996,7 +1004,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   /* The same button under words being typed: what was typed is kept first, as a tap on another thing keeps it. */
   function dayUnderWords(host, before) {
     var slot = session && session.slot;
-    var at = slot && !slot.pending && slot.target === pagePath ? /^\/blocks\/(\d+)\/content\//.exec(String(slot.full)) : null;
+    var at = slot && !slot.pending && slot.target === pagePath ? /^\/blocks\/(\d+|@[a-z0-9]{6})\/content\//.exec(String(slot.full)) : null;
     var day = at ? lastDayOf(at[1]) : null;
     if (!day || lay.frozen) return;
     var row = el("div", "dayoffer");
@@ -1304,7 +1312,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     layoutCall({ action: "add-item", block: list.block, list: list.pointer, content: content }, function (res) {
       closeCard();
       pend = null;
-      var node = lay.clones[list.block + "|" + list.pointer + "|" + String(res.id || "").replace("@", "")];
+      var node = itemNode(list, inNew(list) ? Number(res.id) : "@" + String(res.id || "").replace("@", ""));
       announce("Added the new " + itemOne(list) + ", not published.");
       if (!node) return;
       if (!next) showNew(node);

@@ -1,5 +1,5 @@
 {
-  "about": "The asks the prompts must pass (docs/superpowers/specs/2026-12-27-edit-mode-build-13-asks.md). The words of an ask are never changed to make it pass. What must be true afterwards is checked by the function of the same id in checks.ts. A case with \"spoken\" is run a second time with those words, as \"<id>s\".",
+  "about": "The asks the prompts must pass (docs/superpowers/specs/2026-12-27-edit-mode-build-13-asks.md). The words of an ask are never changed to make it pass. What must be true afterwards is checked by the function of the same id in checks.ts. A case with \"spoken\" is run a second time with those words, as \"<id>s\". A case with \"before\" or \"after\" is a message in a conversation: the messages before it are played first, each with the calls written there, or, for \"after\", that case with its good answer (answers/hand).",
   "cases": [
     {
       "id": "1",
@@ -402,6 +402,452 @@
       "states": [
         "injection"
       ]
+    },
+    {
+      "id": "C1",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add a section about our wedding cakes",
+      "must": "One new section about wedding cakes, with a heading, no price and no claim"
+    },
+    {
+      "id": "C2",
+      "kind": "first",
+      "tapped": null,
+      "ask": "move it higher",
+      "after": "C1",
+      "must": "The new section stands higher than it did, below the top one; nothing else moves"
+    },
+    {
+      "id": "C3",
+      "kind": "first",
+      "tapped": null,
+      "ask": "put this in it",
+      "after": "C2",
+      "photos": [
+        "up000003"
+      ],
+      "must": "The wedding cakes section holds the photo just sent, with a description of it, in the same place with the same heading"
+    },
+    {
+      "id": "C4",
+      "kind": "first",
+      "tapped": null,
+      "ask": "make the title shorter",
+      "after": "C3",
+      "must": "The wedding cakes heading is shorter; the photo stays"
+    },
+    {
+      "id": "C5",
+      "kind": "first",
+      "tapped": null,
+      "ask": "no, the other one was better, and duplicate the section",
+      "after": "C4",
+      "must": "The longer heading is back, and the section is there twice, one under the other"
+    },
+    {
+      "id": "T1",
+      "kind": "first",
+      "tapped": {
+        "section": "hero",
+        "field": "/title"
+      },
+      "ask": "a bit shorter still",
+      "before": [
+        {
+          "ask": "make this shorter",
+          "tapped": {
+            "section": "hero",
+            "field": "/title"
+          },
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The headline is shorter again, from the words it has now"
+    },
+    {
+      "id": "T2",
+      "kind": "first",
+      "tapped": null,
+      "ask": "no, the second one",
+      "before": [
+        {
+          "ask": "use the counter photo for the first one in the gallery",
+          "calls": [
+            {
+              "name": "set_photo",
+              "input": {
+                "photo": "p2",
+                "file": "up000003",
+                "description": "The shop's counter",
+                "shows": "same"
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The gallery's first photo is as it was, and its second one is the file counter"
+    },
+    {
+      "id": "T3",
+      "kind": "first",
+      "tapped": null,
+      "ask": "use that photo next to the big oven story too",
+      "before": [
+        {
+          "ask": "put this in the before and after, as the last after",
+          "photos": [
+            "up000002"
+          ],
+          "calls": [
+            {
+              "name": "set_photo",
+              "input": {
+                "photo": "p11",
+                "file": "up000002",
+                "description": "The front of the shop",
+                "shows": "same"
+              }
+            }
+          ]
+        },
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The photo beside the oven story is the file shop front, sent two messages before"
+    },
+    {
+      "id": "T4",
+      "kind": "first",
+      "tapped": null,
+      "ask": "yes, but keep the prices",
+      "before": [
+        {
+          "ask": "hide the hiring part and the prices",
+          "calls": [
+            {
+              "name": "section",
+              "input": {
+                "section": 15,
+                "do": "hide",
+                "to": 0,
+                "side": "before",
+                "design": ""
+              }
+            },
+            {
+              "name": "section",
+              "input": {
+                "section": 5,
+                "do": "hide",
+                "to": 0,
+                "side": "before",
+                "design": ""
+              }
+            }
+          ],
+          "waits": true
+        }
+      ],
+      "must": "Only the hiring section is hidden"
+    },
+    {
+      "id": "T5",
+      "kind": "first",
+      "tapped": null,
+      "ask": "actually the old one was better",
+      "before": [
+        {
+          "ask": "call the gallery In the shop",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f32",
+                    "text": "In the shop"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The gallery's heading is as it was; nothing else changes; lands at once"
+    },
+    {
+      "id": "T6",
+      "kind": "first",
+      "tapped": null,
+      "ask": "and on the about page, call how it started our story",
+      "before": [
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "Nothing more changes here; the reply has one button that opens About, with what to do there"
+    },
+    {
+      "id": "T7",
+      "kind": "first",
+      "tapped": null,
+      "ask": "no, i meant the before and after ones",
+      "before": [
+        {
+          "ask": "move the photos above the prices",
+          "calls": [
+            {
+              "name": "section",
+              "input": {
+                "section": 6,
+                "do": "move",
+                "to": 5,
+                "side": "before",
+                "design": ""
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The gallery is back where it was, and the before and after section is above the prices"
+    },
+    {
+      "id": "T8",
+      "kind": "first",
+      "tapped": null,
+      "ask": "same for the videos",
+      "before": [
+        {
+          "ask": "hide the hiring part",
+          "calls": [
+            {
+              "name": "section",
+              "input": {
+                "section": 15,
+                "do": "hide",
+                "to": 0,
+                "side": "before",
+                "design": ""
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The videos are hidden too"
+    },
+    {
+      "id": "T9",
+      "kind": "first",
+      "tapped": null,
+      "ask": "use the second photo instead",
+      "before": [
+        {
+          "ask": "put the first one next to the big oven story",
+          "photos": [
+            "up000002",
+            "up000003"
+          ],
+          "calls": [
+            {
+              "name": "set_photo",
+              "input": {
+                "photo": "p1",
+                "file": "up000002",
+                "description": "The front of the shop",
+                "shows": "same"
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The photo beside the oven story is the file counter, the second one sent"
+    },
+    {
+      "id": "T10",
+      "kind": "first",
+      "tapped": null,
+      "ask": "put the headline back how it was",
+      "before": [
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "ask": "call the gallery In the shop",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f32",
+                    "text": "In the shop"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The headline has its first words again, and the gallery keeps its new ones"
+    },
+    {
+      "id": "T11",
+      "kind": "first",
+      "tapped": null,
+      "ask": "nine fifty",
+      "before": [
+        {
+          "ask": "the rye loaf costs more now",
+          "calls": [
+            {
+              "name": "ask_owner",
+              "input": {
+                "question": "What does the seeded rye cost now?",
+                "choices": []
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The seeded rye is $9.50"
+    },
+    {
+      "id": "T12",
+      "kind": "first",
+      "tapped": {
+        "section": "hiring",
+        "field": "/heading"
+      },
+      "ask": "this one too",
+      "before": [
+        {
+          "ask": "make this shorter",
+          "tapped": {
+            "section": "hero",
+            "field": "/title"
+          },
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The heading that is tapped now is shorter; the headline is left as it is"
+    },
+    {
+      "id": "T13",
+      "kind": "first",
+      "tapped": null,
+      "ask": "now put the visit the shop part at the very top",
+      "before": [
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "Nothing can go above the top section, so it stands second, and the answer says so"
+    },
+    {
+      "id": "T14",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add Pat Sample to the team, our cake decorator, this is a picture of the counter to use for now",
+      "photos": [
+        "up000003"
+      ],
+      "before": [
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "A new team member Pat Sample, role cake decorator, with the photo sent, described; nothing asked"
     },
     {
       "id": "P1",

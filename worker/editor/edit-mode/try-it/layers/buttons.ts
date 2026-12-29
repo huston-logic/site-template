@@ -30,7 +30,7 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     if (page) {
       tryPageNow = page;
       res.linkTo = { spots: page.spots || [], files: [], booking: false, demo: "/?try-it" };
-      res.noButtons = page.noButtons || [];
+      res.noButtons = (page.noButtons || []).concat((T.lay[pagePath] || []).filter(function (e) { return e.isNew && !e.removed && (tryPieceOf(e) || {}).noButtons; }).map(function (e) { return { block: e.key, reason: tryPieceOf(e).noButtons }; }));
     }
     if (extra) res.menuPages = BOOT.fixedMenu ? null : tryMenuPages(extra.pages || [], extra.menu || []);
     return res;
@@ -41,6 +41,22 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     var view = tryButtonsListView(page, list);
     if (!list.row) return view;
     view.row = true;
+    /* In a part that is new too, each button is named by its place. */
+    if (typeof list.block === "string") {
+      view.added = [];
+      page.blocks.forEach(function (b) {
+        if (b.index !== list.block) return;
+        b.fields.forEach(function (f) {
+          var m = ITEM_F.exec(f.pointer);
+          if (!m || m[1] !== list.pointer || m[3] !== "/action/label") return;
+          var full = "/blocks/" + list.block + "/content" + f.pointer;
+          var said = T.edits[tryEditKey(full)];
+          var goes = T.edits[tryEditKey(full.replace(/label$/, "href"))];
+          view.added.push({ id: Number(m[2]), at: Number(m[2]), href: goes ? goes.value : f.href || "", fields: [Object.assign({}, f, { pointer: full, value: said ? said.value : f.value })] });
+        });
+      });
+      return view;
+    }
     var d = tryItemDraft(list);
     view.added.forEach(function (a) {
       d.added.forEach(function (kept1) {
@@ -57,7 +73,7 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     (page.lists || []).forEach(function (l) { if (l.row && l.block === body.block && l.pointer === body.list) list = l; });
     if (!list || body.action !== "add-item") return tryButtonsListAction(page, body);
     var d = tryItemDraft(list);
-    if (tryShownRefs(list, d).length >= tryRoom(list)) return tryRefuse("This section can show at most " + tryRoom(list) + (tryRoom(list) === 1 ? " button" : " buttons") + ". Take one out before adding another.");
+    if (tryShownRefs(list, d).length >= tryRoom(list)) return tryFull(list);
     var action = body.content && body.content.action;
     var says = action && typeof action.label === "string" ? action.label.trim() : "";
     if (says === "") return tryRefuse("Write what the button says.");
@@ -78,10 +94,10 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     var made = body.spot ? trySpotHref(body.spot) : tryPlaceHref(String(body.value));
     if (made.problem) return tryRefuse(made.problem);
     var full = String(body.pointer);
-    var own = /\/buttons\/@[0-9]+\/action\/href$/.test(full);
+    var own = /\/buttons\/@[0-9]+\/action\/href$|^\/blocks\/@[a-z0-9]+\/content\/buttons\/[0-9]+\/action\/href$/.test(full);
     /* A new button's words, saved with its place: both or neither. */
     if (own && body.label !== undefined) {
-      var said = tryPageNow ? trySave(tryPageNow, { page: body.page, pointer: full.replace(/href$/, "label"), value: body.label }) : tryRefuse("That could not be saved.");
+      var said = tryPageNow ? trySave(tryPageNow, { page: body.page, pointer: full.replace(/href$/, "label"), value: body.label }) : tryRefuse("This page isn't ready yet. Try again in a moment.");
       if (!said.ok) return said;
     }
     var slot = null;

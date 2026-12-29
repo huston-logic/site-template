@@ -74,7 +74,7 @@ test("what is wrong is named by the owner's word", () => {
   assert.equal(problem(faq.list, "Question", { question: "Do you deliver?" }), "This line can't be empty.");
   assert.equal(problem(faq.list, "Question", { question: "  ", answer: "Yes." }), "This line can't be empty.");
   assert.equal(problem(faq.list, "Question", { question: 5, answer: "Yes." }), "This question only takes words.");
-  for (const content of [null, "words", ["a"], { question: "A?", answer: "B.", extra: 1 }, { question: "A?", answer: "B.", hidden: true }]) assert.match(problem(faq.list, "Question", content), /^Something in this change doesn't fit\./);
+  for (const content of [null, "words", ["a"], { question: "A?", answer: "B.", extra: 1 }, { question: "A?", answer: "B.", hidden: true }]) assert.match(problem(faq.list, "Question", content), /^Your site's own rules didn't take that change/);
 });
 
 test("a photo needs a real description, a known place and one of the parts to keep", () => {

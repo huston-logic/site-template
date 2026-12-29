@@ -22,7 +22,7 @@ const HOUR = 3_600_000;
 /** Publishes this far apart stay inside the ten a day an owner has. */
 const BETWEEN = 3 * HOUR;
 /** What the editor says when one publish is full: the owner publishes, then goes on. */
-const FULL = /^(?:You have \d+ unpublished changes|One publish can (?:change|carry) )/;
+const FULL = /^One publish (?:can carry|carries) /;
 const UPLOADS_KEPT = 48;
 
 export interface Tap {

@@ -52,7 +52,7 @@ export interface UploadsEditor extends TestEditor {
   r2: FakeR2;
 }
 
-export function makeUploadsEditor(options: { github?: FakeGitHub; images?: FakeImagesOptions; uploads?: Partial<UploadsConfig>; config?: Partial<EditorConfig>; timedAuto?: boolean; /** Sections added to the real registry. */ sections?: AnyBlockDefinition[] } = {}): UploadsEditor {
+export function makeUploadsEditor(options: { github?: FakeGitHub; images?: FakeImagesOptions; uploads?: Partial<UploadsConfig>; config?: Partial<EditorConfig>; timedAuto?: boolean; /** Sections added to the real registry. */ sections?: AnyBlockDefinition[]; /** Stands in for the whole registry. */ registry?: readonly AnyBlockDefinition[] } = {}): UploadsEditor {
   const r2 = createFakeR2();
   const images = createFakeImages({ webpSizes: [100 * 1024], ...options.images });
   let counter = 0;
@@ -65,7 +65,7 @@ export function makeUploadsEditor(options: { github?: FakeGitHub; images?: FakeI
     now: () => (held.test as TestEditor).now.value,
     randomId: () => `up${String(++counter).padStart(6, "0")}`,
   });
-  const test = (held.test = makeTestEditor({ ...(options.github ? { github: options.github } : {}), ...(options.config ? { config: options.config } : {}), deps: { ...(options.sections ? { registry: [...registry, ...options.sections] } : {}), ...(options.timedAuto ? { timedAuto: true } : {}), uploads: store, cardReader: (id: string) => store.card(id) } }));
+  const test = (held.test = makeTestEditor({ ...(options.github ? { github: options.github } : {}), ...(options.config ? { config: options.config } : {}), deps: { ...(options.registry ? { registry: options.registry } : options.sections ? { registry: [...registry, ...options.sections] } : {}), ...(options.timedAuto ? { timedAuto: true } : {}), uploads: store, cardReader: (id: string) => store.card(id) } }));
   return { ...test, store, r2 };
 }
 

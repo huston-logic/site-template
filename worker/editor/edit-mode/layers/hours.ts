@@ -110,7 +110,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       if (yes.getAttribute("aria-disabled") === "true") return;
       yes.setAttribute("aria-disabled", "true");
       api("POST", "/owner/edit/closure", { entry: offer.entry, until: true }).then(function (res) {
-        if (!res.ok) { dropAlso(); say(words(res.problems, res.message || "That could not be changed.")); return null; }
+        if (!res.ok) { dropAlso(); say(whyNot(res, "That wasn't changed")); return null; }
         /* Said only of a save that changed the hours and left something to publish. The saved line shows after this, never before. */
         var hoursToo = (res.changed || []).some(function (c) { return c.pointer === "/specialHours"; });
         hr.done = hoursToo && res.count !== 0 ? offer.done : "";
@@ -231,7 +231,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     err.textContent = hrStays(text);
     hrFit();
     if (!input) return;
-    if (text !== NETWORK) input.setAttribute("aria-invalid", "true");
+    if (!isLostWords(text)) input.setAttribute("aria-invalid", "true");
     setToken(input, err.id, true);
     input.focus({ preventScroll: true });
     showNear(input);
@@ -253,7 +253,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     api("POST", "/owner/edit/" + name, body).then(function (res) {
       if (!res.ok) {
         free();
-        var why = words(res.problems, res.message || "That could not be saved.");
+        var why = whyNot(res, "That wasn't saved");
         if (!here()) sheetSay(why);
         else if (refused) refused(why);
         else err.textContent = why;
@@ -264,9 +264,9 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       free();
       if (hrLeaving()) hr.hold.lost = true;
       if (isSignin(e)) { hr.hold = null; closeSheet({ noFocus: true }); signedOut(); }
-      else if (here() && refused && hrLeaving()) refused(NETWORK);
-      else if (here()) { if (!hrLast(NETWORK)) err.textContent = hrStays(NETWORK); }
-      else sheetSay(NETWORK);
+      else if (here() && refused && hrLeaving()) refused(lostWords(e));
+      else if (here()) { if (!hrLast(lostWords(e))) err.textContent = hrStays(lostWords(e)); }
+      else sheetSay(lostWords(e));
     }).then(function () {
       var after = hr.after;
       if (!after || hr.busy) return;
@@ -386,7 +386,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   /* The last try on the way out was in vain too: it leaves when the site still cannot be reached, or for a reason that was already said. A reason heard for the first time keeps the screen. */
   function hrLast(text) {
-    if (!hrLeaving() || !hr.hold.last || (text !== NETWORK && text !== hr.hold.said)) return false;
+    if (!hrLeaving() || !hr.hold.last || (!isLostWords(text) && text !== hr.hold.said)) return false;
     hr.hold.out();
     return true;
   }
@@ -397,7 +397,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     hr.hold.leaving = false;
     hr.hold.stuck = hrTyped();
     hr.hold.said = text;
-    if (text === NETWORK) return LEAVE_LOST;
+    if (isLostWords(text)) return LEAVE_LOST;
     return ((text || "") + " " + (words1 || LEAVE_AGAIN)).trim();
   }
   /* Everything the open screen holds, to tell a second way out from a new try. */
@@ -643,7 +643,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       var bad = null;
       var refuse = function (input, text, on) {
         if (!bad) bad = { input: input, text: text };
-        if (leaving && text !== NETWORK) on();
+        if (leaving && !isLostWords(text)) on();
         else hrRefuse(err, bad.input, bad.text);
       };
       var end = function (res) { if (bad) hrRefuse(err, bad.input, bad.text); else next(res); };
@@ -979,7 +979,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   function hrFailed(err) {
     if (session) session.saving = false;
-    if (isSignin(err)) { if (session && session.card) closeCard(); else endEdit(); signedOut(); } else hrSessionErr(NETWORK);
+    if (isSignin(err)) { if (session && session.card) closeCard(); else endEdit(); signedOut(); } else hrSessionErr(lostWords(err));
   }
   /* What was typed is let go: the announcement goes, its link and its last day with it. */
   function hrTakeDown() {
@@ -987,7 +987,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     session.saving = true;
     api("POST", "/owner/edit/draft", { page: NOTICE, pointer: "/text", value: "" }).then(function (res) {
       if (session) session.saving = false;
-      if (!res.ok) { hrSessionErr(words(res.problems, res.message || "That could not be saved.")); return null; }
+      if (!res.ok) { hrSessionErr(whyNot(res, "That wasn't saved")); return null; }
       if (session && session.card) closeCard(); else endEdit();
       return refresh().then(function () { announce(TAKEN_DOWN); });
     }).catch(hrFailed);
@@ -1003,7 +1003,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     if (hrNewDay() && posted !== "") body.endsOn = session.day.value || null;
     return api("POST", "/owner/edit/draft", body).then(function (res) {
       if (!res.ok) {
-        var why = words(res.problems, res.message || "That could not be saved.");
+        var why = whyNot(res, "That wasn't saved");
         /* The words' own refusal is written first; one about the day then moves to its box. */
         if (/^Pick /.test(why)) window.setTimeout(function () { hrDayErr(why); }, 0);
         return { ok: false, message: why };
@@ -1023,7 +1023,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       session.saving = true;
       api("POST", "/owner/edit/draft", { page: NOTICE, pointer: "/endsOn", value: session.day.value || null }).then(function (res) {
         if (session) session.saving = false;
-        if (!res.ok) { hrSessionErr(words(res.problems, res.message || "That could not be saved.")); return; }
+        if (!res.ok) { hrSessionErr(whyNot(res, "That wasn't saved")); return; }
         base(function () { refresh().then(function () { announce(CHANGED); if (next) next(); }); });
       }).catch(hrFailed);
     };
@@ -1090,7 +1090,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     lineBusy(true);
     var was = hrShowing();
     api("POST", "/owner/edit/closure", { entry: entry }).then(function (res) {
-      if (!res.ok) { lineBusy(false); lineSay(words(res.problems, res.message || "That could not be changed.")); return null; }
+      if (!res.ok) { lineBusy(false); lineSay(whyNot(res, "That wasn't changed")); return null; }
       return refresh().then(function () {
         lineBusy(false);
         if (!sh.open) return;
@@ -1111,6 +1111,6 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
         if (!useCard()) line.box.focus({ preventScroll: true });
         else if (picked) hr.undo.focus({ preventScroll: true });
       });
-    }).catch(function (e) { lineBusy(false); if (isSignin(e)) { closeSheet({}); signedOut(); } else lineSay(NETWORK); });
+    }).catch(function (e) { lineBusy(false); if (isSignin(e)) { closeSheet({}); signedOut(); } else lineSay(lostWords(e)); });
     return true;
   }`;

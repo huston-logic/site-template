@@ -107,7 +107,7 @@ test("more than fit: the first that fit are added, and the answer says how many"
 
 test("a full list refuses the batch as it refuses one item, and nothing is added", async () => {
   const t = make(12);
-  const full = "This section can show at most 12 photos. Take one out before adding another.";
+  const full = "This part holds 12 photos, and it is full.";
   assert.equal(problem(await addAll(t, photos(13, 14))), full);
   assert.equal(problem(await layout(t, { content: photo(13) })), full);
   assert.equal((await state(t)).draft.count, 0);
@@ -128,7 +128,7 @@ test("content with items, too many, none and a wrong shape are refused", async (
   const t = make();
   assert.equal(problem(await layout(t, { content: photo(3), items: [photo(4)] })), "Send one new item or a list of them, not both.");
   assert.equal(problem(await addAll(t, photos(1, 25))), "You can add at most 24 photos at once.");
-  const unfit = "Something in this change doesn't fit. Send to a person.";
+  const unfit = "Your site's own rules didn't take that change, so nothing was changed. Try it another way, or send to a person.";
   for (const items of [[], null, "photo", { 0: photo(3) }]) assert.equal(problem(await addAll(t, items)), unfit, JSON.stringify(items));
   for (const batch of [0, "1", 1.5]) assert.equal(problem(await layout(t, { action: "remove-item", batch })), "Say which item to take out.");
   assert.equal(problem(await layout(t, { action: "remove-item", batch: 7 })), "That item isn't on this page any more. Reload the page and try again.");

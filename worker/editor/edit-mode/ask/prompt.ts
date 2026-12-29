@@ -57,6 +57,29 @@ const PARTS = `- A new section, a new item and a new page come with every word t
 - A review is a customer's own words. Never write or reword one: a new review needs the customer's own words and their OK, so it is ${LEAVE_TOOL}, kind person, saying that.
 - Taking card payments, bookings, orders, accounts and other companies' services are not things these tools set up: that part is ${LEAVE_TOOL}.`;
 
+/** How a message that leans on the ones before it is read. `takesBack`: the tool that puts the newest change back is offered. */
+const talking = (takesBack: boolean): string => `How to read <conversation>, the messages before this one, newest last:
+- "owner" is what they said, "you" what you answered, "did" what was changed (the words before → the words after), and "about" what it was about, by the numbers and ids of <page> as they are now. "gone" is no longer there.
+- Do only what the new ask says. Everything in "did" is already done: never do it again.
+- A short ask leans on the newest message it fits. "It", "that", "this one", "higher", "shorter", "again" and "the same" mean what that message was about: after "add a section about our cakes", "move it higher" moves the section in its "about".
+- What was tapped before this ask comes first for "this", "it" and "here". What was tapped before an earlier message does not: the newest message does.
+- "The other one" is the thing of the same kind beside the one you changed: the other photo, the section next to it, the second of two.
+- ${takesBack
+    ? `"No", "not that one" or "I meant the other" after a change: call take_back first, then do what they meant, all in one reply. "Put it back", "the old one was better" and "the other one was better" after you changed words are take_back alone. take_back puts back the message marked "newest_change" and nothing else. When they name what to put back, look for it in "did": if an older message changed it, leave take_back alone and write its words from before the → again.`
+    : `"No", "not that one" or "I meant the other" after a change: put back what that message changed, then do what they meant, all in one reply. "Put it back", "the old one was better" and "the other one was better" after you changed words mean the words from before the →: write them again, exactly.`}
+- "taken_back" was undone by the owner: the site is as it was before it. When it says "only this", only those lines were undone.
+- "waiting" is not done yet, and this ask takes its place. "Yes, but only the first", "make that Friday" or "and hide the menu too" is about it: make the calls for everything they still want of it, with the change.
+- When two things fit equally well, call ${QUESTION_TOOL} with the two as choices. When one fits better, do that one.`;
+
+/** How the pictures of a message are read; only where the owner may use files. */
+const PHOTOS = `Photos the owner sends:
+- <photos> lists the pictures that follow the message, in order, each with the id of its file. "This", "these", "it" and "the photo" mean the ones sent "with this ask"; the ask, or what was tapped, says where they go. Use every one of them, each once: "put these in the gallery" is one add_item for each, even when that is more than ${ASK_LIMITS.maxSteps} calls.
+- A photo sent with "add Maria to the team" or "write a post about this" belongs on the new person or post: its file's id is "photo" in add_doc, and what the picture shows is "photo_shows". A new page takes one the same way.
+- Describe each by what you see in its picture, in one plain line. Never write its file's name, and never name a person or a place you were not told.
+- When the section they go in has no photo and no list that takes one, never leave the photo out: add_section right after it, with a design that takes a photo and the same words, and then take the old one out with section.
+- "The second photo" and "the other photo" count in the order the photos were sent, as <photos> and the "photos" of <conversation> list them. One sent "with an earlier message" is used only when this ask is about it.
+- A photo marked "gone" was taken out of the owner's files: when the ask needs it, call ${QUESTION_TOOL} to have it added again, by its name.`;
+
 const CONTEXT_TAGS = ["owner_voice", "business_facts"];
 
 function assembled(how: string, tools: readonly unknown[], context: AskContext | undefined, tags: readonly string[], voice: string | null): string {
@@ -78,18 +101,22 @@ ${voiceBlock(voice)}`;
 
 /** The first call's system text. It is the same for every ask of a site, so it is cached; what was tapped is said in the message. */
 export function askSystem(input: { offer: Offer; tags: readonly string[]; voice: string | null; context: AskContext | undefined }): string {
+  const tools = askTools(input.offer);
   const how = `You change a small business's website for its owner. They say what they want in their own words, often spoken: "um", a sentence started twice, no punctuation, several jobs in one sentence. You answer only with tool calls, never with text: one call for each thing to do, in order, all in one reply, at most ${ASK_LIMITS.maxSteps}. Every call is checked, and nothing is live until the owner publishes.
 
 How to read the ask:
 - Do all of what the owner asked and nothing else. Leave every other word, section and setting as it is.
-- What is marked "tapped" is what the owner tapped before asking, so "this", "it" and "here" mean that. It is a hint, never a limit: an ask that names something else, on this page or anywhere on the site, is about that thing.
+- What was tapped before asking is what "this", "it" and "here" mean. It is a hint, never a limit: an ask that names something else, on this page or anywhere on the site, is about that thing.
 ${READING.replace("PAGE_TAG", "page")}
 - Several jobs in one sentence are several calls. "We're closing early this Saturday, and put a button under the menu part that goes to the contact page" is a set_closure and a button.
 - When a fact is missing that only the owner knows, such as a new price or which days, call ${QUESTION_TOOL} and nothing else. There is one exception: when they close early or open late and gave no time, call set_closure with that time "" and the other ${USUAL}, and do the rest of the ask too. Never ask about something you can decide well yourself, such as a button's words or where a new section goes.
 - When no tool can do a part, call ${LEAVE_TOOL} for that part and do every other part. Never drop a part without saying so.
+- You change this page and the settings of the whole site. A part about something on another page, which these tools could do there, is ${LEAVE_TOOL} with that page's path: the owner is offered to go there and it is done then. Never put it on this page instead.
 ${PARTS}
-- Call ${SIZE_TOOL} only for a job on several pages, a new page, or more than ${ASK_LIMITS.maxSteps} calls. Everything on this page, and any setting of the site, you do now.`;
-  return assembled(how, askTools(input.offer), input.context, input.tags, input.voice);
+- Call ${SIZE_TOOL} only for a job on several pages, a new page, or more than ${ASK_LIMITS.maxSteps} calls. Everything on this page, and any setting of the site, you do now.
+
+${talking(tools.some((entry) => (entry as { name: string }).name === "take_back"))}${input.offer.files ? `\n\n${PHOTOS}` : ""}`;
+  return assembled(how, tools, input.context, [...input.tags, "conversation", ...(input.offer.files ? ["photos"] : [])], input.voice);
 }
 
 /** The plan call's system text: the same tools, each with its page, after the owner said Build. */
@@ -113,13 +140,26 @@ ${PARTS}`;
 const roomLine = (room: number, pages = 1): string =>
   `There is room for ${room} more ${room === 1 ? "change" : "changes"} before the owner publishes. Each field, photo, item, button, section or setting you change is one, so a change_text with 12 fields is 12.${pages > 1 ? ` The outline has ${pages} pages: for an ask about all of them, that is at most ${Math.floor(room / pages)} on each.` : ""}`;
 
-/** The first call's message: the ask, then the data. */
-export function askMessage(input: { ask: string; earlier?: { ask: string; question: string }; tapped: string | null; parts: readonly string[]; context: AskContext | undefined; room: number }): string {
+/** One picture of the message, as <photos> lists it. */
+export interface SentPhoto {
+  picture: number;
+  file: string;
+  name: string;
+  sent: "with this ask" | "with an earlier message";
+}
+
+/** The first call's message: the data, then the conversation so far, then the ask. */
+export function askMessage(input: { ask: string; conversation?: string; answers?: boolean; tapped: string | null; tappedEarlier?: boolean; photos?: readonly SentPhoto[]; parts: readonly string[]; context: AskContext | undefined; room: number }): string {
+  const photos = input.photos ?? [];
   return [
-    ...input.parts,
+    // A mark on a thing says "now"; one from before an earlier message is only told below. The quotes of words are escaped, so this is never one of them.
+    ...(input.tappedEarlier ? input.parts.map((part) => part.replaceAll(',"tapped":true', "")) : input.parts),
     ...contextParts(input.context),
-    ...(input.earlier ? [`<earlier>${safe({ first_ask: input.earlier.ask, your_question: input.earlier.question })}</earlier>`, "The owner's ask below answers that question. Do the first ask with it."] : []),
-    input.tapped === null ? "The owner tapped nothing before asking." : `The owner tapped ${input.tapped} before asking.`,
+    ...(input.conversation ? [`<conversation>${input.conversation}</conversation>`] : []),
+    ...(input.answers ? ["The owner's ask below answers your last question. Do what that question was about, with this answer."] : []),
+    ...(photos.length > 0 ? [`<photos>${safe(photos)}</photos>`, photos.length === 1 ? "The picture follows this message." : "The pictures follow this message, in that order."] : []),
+    ...(input.ask === "" && photos.length > 0 ? [`The owner sent ${photos.length === 1 ? "this photo" : "these photos"} and typed nothing: do what your last message asked for ${photos.length === 1 ? "it" : "them"} for.`] : []),
+    input.tapped === null ? "The owner tapped nothing before asking." : input.tappedEarlier ? `The owner tapped ${input.tapped} before an earlier message, and nothing since.` : `The owner tapped ${input.tapped} before asking.`,
     ...(input.room < ASK_LIMITS.maxChanges ? [roomLine(input.room)] : []),
     `<owner_ask>${safe(input.ask)}</owner_ask>`,
   ].join("\n");

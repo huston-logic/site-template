@@ -6,7 +6,7 @@ import { SITE, makeTestEditor, registry, seedSite } from "./test-support.ts";
 import { makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
-const UNFIT = "Something in this change doesn't fit. Send to a person.";
+const UNFIT = "Your site's own rules didn't take that change, so nothing was changed. Try it another way, or send to a person.";
 const page = {
   path: "/help",
   title: "Help",
@@ -176,7 +176,18 @@ test("list changes name the item and show its first words", async () => {
   assert.equal((await state(t)).history.undo, "moved question 2 up on Help");
   await list({ action: "remove-item", index: 0 });
   assert.equal((await state(t)).history.undo, "took out question 1 on Help");
-  assert.deepEqual(await rows(t), ["Took out question 1: How much is it?", "Reordered the questions", "Added question: How long does it take?"]);
+  assert.deepEqual(await rows(t), ["Took out question 1: How much is it?", "Added question: How long does it take?"], "what is left stands in its own order");
+});
+
+test("a list's new order has its own row while what is left stands out of order", async () => {
+  const items = ["One?", "Two?", "Three?"].map((question) => ({ question, answer: "Yes." }));
+  const three = { ...page, blocks: [page.blocks[0], { type: "faq", content: { heading: "Questions", items } }] };
+  const t = makeUploadsEditor({ github: seedSite({ "src/content/pages/help.json": JSON.stringify(three, null, 2) + "\n" }) });
+  const list = (more: { action: string; index: number; direction?: string }) => t.editor.layoutSave(owner, { page: "/help", block: 1, list: "/items", ...more } as Parameters<UploadsEditor["editor"]["layoutSave"]>[1]);
+  await list({ action: "move-item", index: 1, direction: "up" });
+  assert.deepEqual(await rows(t), ["Reordered the questions"]);
+  await list({ action: "remove-item", index: 2 });
+  assert.deepEqual(await rows(t), ["Took out question 3: Three?", "Reordered the questions"]);
 });
 
 test("the everywhere places are named by their words", async () => {

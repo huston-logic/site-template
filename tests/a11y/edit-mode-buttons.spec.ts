@@ -49,6 +49,39 @@ test("a button is added under a section's words, sent to a spot on a page, and t
   noAsks(seen);
 });
 
+for (const size of [null, { width: 320, height: 480 }]) {
+  test(`a third button asks which of the two it replaces, before they are published too, and both are on screen${size ? `, at ${size.width} by ${size.height}` : ""}`, async ({ page, browserName }, testInfo) => {
+    test.slow();
+    if (size) await page.setViewportSize(size);
+    const touch = isTouch(testInfo);
+    await openOwnerDemo(page, browserName, ["faq", "steps"], {});
+    const heading = block(page, "faq").locator('[data-hl-f="/heading"]');
+    const start = async (): Promise<void> => {
+      const more = await openMore(page, heading, touch);
+      await activate(page, more.getByRole("button", { name: "Add a button", exact: true }), touch);
+    };
+    for (const [words, number] of [["Call the shop", "555 555 0100"], ["Call the bakery", "555 555 0101"]]) {
+      await start();
+      const form = sheet(page, "New button");
+      await form.getByRole("textbox", { name: "What the button says" }).fill(words);
+      await activate(page, form.getByRole("button", { name: "Where it goes", exact: true }), touch);
+      await activate(page, sheet(page, "Where it goes").getByRole("button", { name: /^Call a(nother)? number$/ }), touch);
+      await page.getByLabel("Phone number", { exact: true }).fill(number);
+      await activate(page, page.getByRole("button", { name: "Use this number", exact: true }), touch);
+      await activate(page, sheet(page, "New button").getByRole("button", { name: "Save", exact: true }), touch);
+      await expect(page.getByRole("button", { name: `New button, not published: ${words}` })).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+    await start();
+    const which = sheet(page, "Add a button");
+    await expect(which.getByText("This part has two buttons already. Which one should it replace?")).toBeVisible();
+    for (const words of ["Call the shop", "Call the bakery"]) await expect(which.getByRole("button", { name: words, exact: true })).toBeInViewport({ ratio: 1 });
+    await axeClean(page);
+    await activate(page, which.getByRole("button", { name: "Call the bakery", exact: true }), touch);
+    await expect(sheet(page, "This button").getByRole("textbox", { name: "What the button says" })).toHaveValue("Call the bakery");
+  });
+}
+
 test("a post's title is typed where the post is listed, and the card says it changes everywhere", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const files = (await support()).blogFiles();

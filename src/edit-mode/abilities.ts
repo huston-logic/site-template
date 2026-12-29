@@ -66,6 +66,7 @@ export const ABILITIES: readonly Ability[] = [
   // Sections
   { id: "add-section", does: "Add a section", tap: ["layout add"], busy: both("sections"), ask: tool("add_section") },
   { id: "move-section", does: "Move a section", tap: ["layout move"], busy: busy("moves"), ask: tool("section", "move") },
+  { id: "duplicate-section", does: "Duplicate a section", tap: ["layout duplicate"], busy: busy("moves"), ask: tool("section", "duplicate") },
   { id: "remove-section", does: "Remove a section", tap: ["layout remove"], busy: spare("bare-pages"), ask: tool("section", "remove") },
   { id: "restore-section", does: "Take a removed section back", tap: ["layout restore"], busy: busy("moves"), ask: tool("section", "put_back") },
   { id: "section-design", does: "Change how a section looks", tap: ["set section variant"], busy: busy("designs"), ask: tool("section", "design") },
@@ -74,6 +75,7 @@ export const ABILITIES: readonly Ability[] = [
   // Lists inside a section
   { id: "add-list-item", does: "Add an item to a list", tap: ["layout add-item"], busy: busy("lists"), ask: tool("add_item") },
   { id: "move-list-item", does: "Move an item in a list", tap: ["layout move-item"], busy: busy("lists"), ask: tool("item", "move") },
+  { id: "duplicate-list-item", does: "Duplicate an item in a list", tap: ["layout duplicate-item"], busy: busy("lists"), ask: tool("item", "duplicate") },
   { id: "reset-list-order", does: "Put a list back in order", tap: ["layout reset-order"], busy: busy("lists"), ask: tool("item", "move") },
   { id: "remove-list-item", does: "Remove an item from a list", tap: ["layout remove-item"], busy: spare("short-lists"), ask: tool("item", "remove") },
   { id: "restore-list-item", does: "Take a removed item back", tap: ["layout restore-item"], busy: busy("lists"), ask: tool("item", "put_back") },
@@ -89,6 +91,7 @@ export const ABILITIES: readonly Ability[] = [
   // Posts, events, people, videos, episodes and reviews
   { id: "add-item", does: "Add a post, an event, a person, a video, an episode or a review", tap: ["layout add-doc"], busy: busy("new-items"), ask: tool("add_doc") },
   { id: "change-added-item", does: "Change one just added", tap: ["layout change-doc"], busy: busy("new-items"), ask: tool("change_text") },
+  { id: "duplicate-item", does: "Duplicate a post, an event, a person, a video or an episode", tap: ["layout duplicate-doc"], busy: busy("new-items"), ask: tool("doc", "duplicate") },
   { id: "remove-item", does: "Take one off the site", tap: ["layout remove-doc"], busy: spare("no-items"), ask: tool("doc", "take_out") },
   { id: "restore-item", does: "Take it back", tap: ["layout restore-doc"], busy: busy("new-items"), ask: tool("doc", "put_back") },
   { id: "put-back-item", does: "Put back one taken out in an earlier publish", tap: ["item put back"], busy: busy("put-back"), ask: tool("doc", "put_back") },
@@ -118,7 +121,7 @@ export const ABILITIES: readonly Ability[] = [
   { id: "piece-words", does: "Change a piece's words, photos and filters", tap: ["set catalog /name", "set catalog /description", "set catalog /photos", "set catalog /filters", "set catalog /available", "set catalog /options"], busy: busy("catalog"), ask: never(CATALOG_NEVER) },
   { id: "prices", does: "Change a piece's price and the pricing table", tap: ["catalog/save", "set catalog /price", "set pricing /groups", "set pricing /exact", "set pricing /amounts", "set pricing /perPerson", "set pricing /rounding", "set pricing /spread", "set pricing /note", "set pricing /amounts/<piece>", "set pricing /exact/<piece>"], busy: busy("catalog"), ask: tool("size_up") },
   // Taking changes back
-  { id: "take-back", does: "Take one change back", tap: ["revert"], busy: busy("second-thoughts"), ask: { free: "undo that" } },
+  { id: "take-back", does: "Take one change back", tap: ["revert"], busy: busy("second-thoughts"), ask: { tool: "take_back" } },
   { id: "undo-redo", does: "Undo and Redo", tap: ["history"], busy: busy("second-thoughts"), ask: { free: "undo" } },
   { id: "discard", does: "Discard every change", tap: ["discard"], busy: { none: "It empties the draft, so nothing of it is ever published." }, ask: never("It throws every change away at once, so it takes the owner's own tap and a yes.") },
   { id: "answer-question", does: "Answer the site's question", tap: ["nudge"], busy: { none: "Each answer runs a closure, takes an event out, hides a section or takes the announcement down: each has its own recipe here." }, ask: never("The site asks and the owner answers with one tap; the same change can be asked for in words.") },

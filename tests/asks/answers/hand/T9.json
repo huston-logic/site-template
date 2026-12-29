@@ -1,0 +1,11 @@
+[
+  {
+    "name": "set_photo",
+    "input": {
+      "photo": "p1",
+      "file": "up000003",
+      "description": "The shop's counter",
+      "shows": "same"
+    }
+  }
+]

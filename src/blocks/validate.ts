@@ -29,6 +29,7 @@ import {
   GENERIC_ALT_WORDS,
   IMAGE_FOCUS,
   IMAGE_SHAPES,
+  MAX_BLOCKS,
   MENU_PLACES,
   PAGE_PATH_RE,
   REQUIRED_LIVE,
@@ -36,11 +37,13 @@ import {
   RESERVED_PATHS,
   THANKS_PATH,
   VAGUE_LINK_TEXT,
+  exampleFor,
   fileForPath,
   pathForFile,
   presetMarks,
   rowRoom,
   textPreset,
+  unheld,
 } from "./schema.ts";
 import type { AnyBlockDefinition, BodyField, Field, Fields, TextField } from "./schema.ts";
 
@@ -75,7 +78,7 @@ export const MAX_HEADER_LINKS = 6;
 export const TITLE_MAX = 70;
 export const DESCRIPTION_MAX = 170;
 export const MENU_LABEL_MAX = 24;
-export const MAX_BLOCKS = 20;
+export { MAX_BLOCKS };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -640,6 +643,17 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
       if (variant.name.trim() === "") out.push(`${name}: a variant has no name.`);
       else if (names.has(variant.name)) out.push(`${name}: the variant "${variant.name}" is listed twice.`);
       names.add(variant.name);
+      for (const [list, held] of Object.entries(variant.holds ?? {})) {
+        const field = def.fields[list];
+        const says = `${name}: the variant "${variant.name}" says how many "${list}" it holds`;
+        if (field?.kind !== "list") out.push(`${says}, but the block has no list of that name.`);
+        else {
+          const min = held.min ?? field.min;
+          const max = held.max ?? field.max;
+          if (!Number.isInteger(min) || !Number.isInteger(max) || min > max || min < field.min || max > field.max) out.push(`${says}, but it needs whole numbers inside the list's own ${field.min} to ${field.max}.`);
+        }
+      }
+      for (const short of unheld(def, variant.name, exampleFor(def, variant.name))) out.push(`${name}: the example has ${count(short.shown, "entry", "entries")} in "${short.list}", and the variant "${variant.name}" needs at least ${short.min}.`);
     }
     if (def.fixedAnchor !== undefined && !ANCHOR_RE.test(def.fixedAnchor)) out.push(`${name}: the fixed anchor "${def.fixedAnchor}" must be lowercase letters, numbers and hyphens.`);
     if (def.motion.entrance === "none" && (def.motion.reason ?? "").trim().length < 20) out.push(`${name}: motion "none" needs a reason of at least 20 characters.`);
@@ -709,7 +723,7 @@ function checkString(data: Record<string, unknown>, key: string, min: number, ma
 export type SeoEntry = { file: string; title: unknown; description: unknown };
 
 /** Compared as they are published: without marks (metadata.ts). */
-const seoKey = (text: string) => plainText(text).trim().replace(/\s+/g, " ").toLowerCase();
+export const seoKey = (text: string) => plainText(text).trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
  * Titles and descriptions that repeat one from `earlier` or from an earlier entry in `entries`. The problem lands on the
@@ -810,6 +824,11 @@ function checkBlocks(file: string, path: string, blocks: unknown, defs: Map<stri
     const variant = block["variant"];
     if (variant !== undefined && (typeof variant !== "string" || !def.variants.some((v) => v.name === variant))) {
       out.push(`${where}: variant ${JSON.stringify(variant)} does not exist; this block has: ${def.variants.map((v) => v.name).join(", ")}.`);
+    } else {
+      for (const wrong of unheld(def, variant, block["content"])) {
+        const design = `the design "${variant ?? def.variants[0]?.name}"`;
+        out.push(wrong.all > wrong.max ? `${where}: "${wrong.list}" has ${count(wrong.all, "entry", "entries")}; ${design} takes at most ${wrong.max}.` : `${where}: "${wrong.list}" has ${count(wrong.shown, "entry", "entries")}; ${design} needs at least ${wrong.min}.`);
+      }
     }
     const anchor = block["anchor"];
     if (def.fixedAnchor !== undefined) {

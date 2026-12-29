@@ -27,25 +27,26 @@ test("an eleventh item changed in one draft: the line says to publish first, and
   const t = makeUploadsEditor({ github: seedSite({ ...people, ...page([{ type: "team", content: { heading: "Who we are" } }]) }) });
   const rename = (n: number, name: string) => t.editor.editSave(owner, { page: `item:team/person-${n}`, pointer: "/name", value: name });
   for (let n = 0; n < 10; n += 1) assert.equal((await rename(n, `Baker ${n}`)).isError, undefined, String(n));
-  assert.deepEqual(said(await rename(10, "Baker 10")), ["One publish can change at most 10 items, such as posts, events and people. Publish these first, then make this change."]);
+  assert.deepEqual(said(await rename(10, "Baker 10")), ["One publish carries changes to 10 items, such as posts, events and people, and you have that many. Publish what you have, then go on."]);
   assert.equal((await rename(3, "Baker three")).isError, undefined);
   assert.equal((await t.editor.editReview(owner)).isError, undefined);
 });
 
-test("a closing section is never offered a move, and one is never put in the middle or added after", async () => {
+test("a closing section is never offered a move, and what is added after it, or a closing one in the middle, goes to the nearest place it can have", async () => {
   const t = makeUploadsEditor({ github: seedSite(page([prose, closing])) });
   const last = (await state(t)).layout?.entries[2];
   assert.deepEqual([last?.up, last?.down], ["This section closes the page, so it stays last.", "This section closes the page, so it stays last."]);
   assert.deepEqual(said(await layout(t, { action: "move", block: "2", direction: "up" })), ["This section closes the page, so it stays last."]);
-  assert.deepEqual(said(await layout(t, { action: "add", after: "2", type: "faq" })), ["This section closes the page, so nothing can go after it."]);
+  const above = (await layout(t, { action: "add", after: "2", type: "faq" })).data as { said?: string; position?: number };
+  assert.deepEqual([above.said, above.position], ["Nothing can go below the closing section, so I put it just above that.", 3]);
   const open = makeUploadsEditor({ github: seedSite(page([prose])) });
-  assert.deepEqual(said(await layout(open, { action: "add", after: "0", type: "closing-cta" })), ["This section closes the page, so it can only go at the end."]);
-  assert.equal((await layout(open, { action: "add", after: "1", type: "closing-cta" })).isError, undefined);
+  const end = (await layout(open, { action: "add", after: "0", type: "closing-cta" })).data as { said?: string; position?: number };
+  assert.deepEqual([end.said, end.position], ["This part closes a page, so I put it at the end.", 3]);
 });
 
 test("a closing section taken out is not put back beside a new one", async () => {
   const t = makeUploadsEditor({ github: seedSite(page([prose, closing])) });
   assert.equal((await layout(t, { action: "remove", block: "2" })).isError, undefined);
   assert.equal((await layout(t, { action: "add", after: "1", type: "closing-cta" })).isError, undefined);
-  assert.deepEqual(said(await layout(t, { action: "restore", block: "2" })), ["This page already has the most of that section it can hold."]);
+  assert.deepEqual(said(await layout(t, { action: "restore", block: "2" })), ["A page takes one part like this, and this page has it. Add a different part here, or put this one on a new page."]);
 });

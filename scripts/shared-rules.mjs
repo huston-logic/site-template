@@ -13,6 +13,7 @@ export const SHARED_FILE = "worker/editor/edit-mode/shared.generated.ts";
 /** `global` is the variable inside the editor, `exports` what it offers: only what a script uses. */
 export const SHARED_RULES = [
   { global: "HLWords", entry: "src/edit-mode/owner-words.ts", exports: ["AREAS", "EMPTY_BUTTON", "OWN_BUTTON_FULL", "PART", "PAST_DAY", "aThing", "byItsWords", "comesDownLine", "endsNote", "endsRow", "isEnding", "itemWords", "neededButton", "partHeading", "partOfPage", "placeName", "thisThing", "whyShort"] },
+  { global: "HLLimits", entry: "src/edit-mode/limits.ts", exports: ["CANT", "MAX_SECTIONS", "ONE_CLOSING", "ONE_TOP", "PUT_ABOVE_CLOSING", "PUT_LAST", "PUT_UNDER_TOP", "bentLine", "clampLine", "designLine", "designThatHolds", "fewLine", "fullLine", "itemsFullLine", "mostHereLine", "mostLine", "nearestTo", "pageFullLine", "twoButtonsLine", "willBendLine"] },
   { global: "HLPristine", entry: "src/pristine/browser.ts", exports: ["checkable", "exampleWarnings", "fitWarning", "isEmail", "isPhone", "nameOnlyWarning", "tidyWords", "wordsWarnings"] },
   { global: "HLMarks", entry: "src/lib/marks.ts", exports: ["linksInWords", "markProblems", "plainText", "tokenize", "visibleLength"] },
   { global: "HLPrice", entry: "src/pristine/price.ts", exports: ["bigChange", "formatPrice", "newPrice", "parsePrice", "readTyped", "withCents"] },

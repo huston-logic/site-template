@@ -590,11 +590,11 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     if (own) own.focus({ preventScroll: true });
     var undo = function (text) { clear(host); lgLock(false); err.textContent = text; if (own && own.isConnected) own.focus({ preventScroll: true }); };
     api("POST", "/owner/edit/draft", { page: w.page, pointer: w.pointer, value: value }).then(function (res) {
-      if (!res.ok) { if (run === LG.run) undo(words(res.problems, res.message || "That could not be saved.")); return null; }
+      if (!res.ok) { if (run === LG.run) undo(whyNot(res, "That wasn't saved")); return null; }
       return refresh().then(function () { return run === LG.run ? lgLook(run, null, i, true) : null; });
     }).catch(function (e) {
       if (run !== LG.run) return;
-      if (isSignin(e)) lgStop("", e); else undo(NETWORK);
+      if (isSignin(e)) lgStop("", e); else undo(lostWords(e));
     });
   }
   /* Up to three shorter versions under the warning; the one picked is the change. */
@@ -633,7 +633,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
       if (over()) return;
       clear(host);
       btn.removeAttribute("aria-disabled");
-      if (isSignin(e)) lgStop("", e); else err.textContent = NETWORK;
+      if (isSignin(e)) lgStop("", e); else err.textContent = lostWords(e);
     });
   }
   /* The warnings as a list, each with its sentence and its buttons. firsts gets each row's Show me. */

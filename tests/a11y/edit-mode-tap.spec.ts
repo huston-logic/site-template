@@ -122,7 +122,7 @@ test.describe("one tap on everything else, signed in", () => {
     await expect(dlg.getByText("Does the description still fit?")).toBeVisible();
     await expect(dlg.getByText(alt.slice(0, 20))).toBeVisible();
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
-    await expect(holder.locator("img")).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
+    await expect(holder.locator("img")).toHaveAttribute("src", /\/owner\/uploads\/[a-z0-9]{8}\/preview$/);
     await expect(holder.locator("img")).toHaveAttribute("alt", alt);
     if (touch) await allShown(dlg);
     await axeClean(page);
@@ -148,7 +148,7 @@ test.describe("one tap on everything else, signed in", () => {
     // Its own heading, never the design's title.
     await expect(dlg.locator(".ssub")).toHaveText(/^\u201c.+\u201d$/);
     await expect(dlg.getByText("Questions and answers")).toHaveCount(0);
-    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Hide", "Remove", "Add a button", "Ask", "More"]);
+    await expect(dlg.locator("[data-act]").filter({ visible: true })).toHaveText(["Move up", "Move down", "Duplicate", "Hide", "Remove", "Add a button", "Ask", "More"]);
     if (touch) await allShown(dlg);
     await axeClean(page);
     await press(tile(dlg, "Hide"), touch);

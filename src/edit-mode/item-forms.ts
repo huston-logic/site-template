@@ -3,6 +3,7 @@
 // `window.HLItems`) and the tests share one set of rules. Single-line imports only: the flattening drops them.
 import type { BodyPart } from "../blocks/schema.ts";
 import { parseAudioUrl, parseVideoUrl } from "../blocks/embeds.ts";
+import { CANT } from "./limits.ts";
 import { bodyProblems } from "./post-body.ts";
 
 export type ItemKindWord = "posts" | "team" | "videos" | "episodes" | "testimonials" | "events";
@@ -158,7 +159,7 @@ function eventParts(given: Record<string, unknown>, kept: Record<string, string>
  */
 export function newItemFor(kind: string, values: unknown, today: string, nextOrder: number, taken: ReadonlySet<string>, options: AddOptions = {}): NewItem {
   const form = addFormFor(kind, options);
-  if (!form) return { ok: false, problems: kind === "testimonials" ? [TESTIMONIAL_WHY] : ["That kind of item can't be added here."] };
+  if (!form) return { ok: false, problems: kind === "testimonials" ? [TESTIMONIAL_WHY] : [CANT.kind] };
   const given = isRecord(values) ? values : {};
   const wholeStart = kind === "events" && typed(given.start) !== "" && typed(given.day) === "";
   const problems: string[] = [];
@@ -195,9 +196,36 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
     return { ok: true, slug, item: { status, title: kept.title, ...line, date: today, ...(given.image === undefined || given.image === null ? {} : { image: given.image }), body } };
   }
   if (kind === "events") return { ok: true, slug, item: { status, name: kept.name, ...event, ...line } };
-  if (kind === "team") return { ok: true, slug, item: { status, name: kept.name, role: kept.role, order: nextOrder } };
+  if (kind === "team") return { ok: true, slug, item: { status, name: kept.name, role: kept.role, ...(isRecord(given.photo) ? { photo: given.photo } : {}), order: nextOrder } };
   if (kind === "testimonials") return { ok: true, slug, item: { status, quote: kept.quote, name: kept.name, ...(kept.role === undefined ? {} : { role: kept.role }), order: nextOrder } };
   return { ok: true, slug, item: { status, title: kept.title, url: kept.url, date: today } };
+}
+
+/** A review is somebody's own words about the shop: there is no second one of it. */
+export const NO_REVIEW_COPY = "A review is somebody's own words, so it isn't duplicated. Add another review with its own words instead.";
+const copied = (text: unknown, max: number, mark: string): string => { const said = typed(text); return `${said.length + mark.length > max ? said.slice(0, max - mark.length).trimEnd() : said}${mark}`; };
+const MOST_COPIES = 200;
+/**
+ * A second one of an item as it is now, with an address of its own. It carries what its own screen can change before it is published, so nobody's
+ * photo or story is left on somebody else: a person's name, role and place in the order, all of an event, all of a post. What goes by the day it was
+ * added starts today, and a post's title and summary say "(copy)", then "(copy 2)" and
+ * so on, because no two pages of a site may have the same ones: `isUsed` says whether a page or a post of the site has this one.
+ */
+export function copyItem(kind: string, was: unknown, today: string, taken: ReadonlySet<string>, isUsed: (text: string, field: "title" | "description") => boolean = () => false): { slug: string; item: Record<string, unknown> } {
+  const own = new Set(["order", "image", ...(ITEM_ADD[kind]?.fields ?? []).map((field) => (field.name === "day" || field.name === "time" ? "start" : field.name))]);
+  const item: Record<string, unknown> = { status: "live" };
+  for (const [name, value] of Object.entries(isRecord(was) ? structuredClone(was) : {})) if (own.has(name) && value !== null && value !== "") item[name] = value;
+  if (isRecord(was) && was.date !== undefined) item.date = today;
+  if (kind === "posts") {
+    const { title, description } = item;
+    for (let n = 1; n <= MOST_COPIES; n++) {
+      const mark = n === 1 ? " (copy)" : ` (copy ${n})`;
+      item.title = copied(title, 90, mark);
+      if (description !== undefined) item.description = copied(description, 170, mark);
+      if (!isUsed(String(item.title), "title") && (description === undefined || !isUsed(String(item.description), "description"))) break;
+    }
+  }
+  return { slug: slugFrom(typed(item[nameFieldOf(kind)]), kind, taken), item };
 }
 
 /** A body's first paragraph of plain words, the one the short form shows. */

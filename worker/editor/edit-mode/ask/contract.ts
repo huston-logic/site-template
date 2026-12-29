@@ -32,7 +32,14 @@ export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claud
 
 /** Hard caps on one ask (A10). */
 export const ASK_LIMITS = {
+  /** How often one message may be run on the ask it took: a run that was cut off left nothing to answer with. */
+  maxTries: 3,
   minAskChars: 2,
+  /** The photos one message may carry, and how many of an earlier message's are shown again to one that carries none. */
+  maxPhotos: 12,
+  maxEarlierPhotos: 4,
+  /** The places offered for a photo sent with no words, beside a new part. */
+  maxPlaces: 5,
   maxAskChars: 500,
   /** The demo's page data; an owner's ask is shortened to `maxPageChars` instead. */
   maxPageDataChars: 20_000,
@@ -53,12 +60,12 @@ export const ASK_LIMITS = {
   planTimeoutMs: 120_000,
   /** Build is tried at most this many times for one say-back; after that the say-back is gone and the owner asks again. */
   maxBuildAttempts: 2,
-  asksPerMinute: 4,
+  asksPerMinute: 8,
   maxChanges: 20,
   maxQuestionChars: 300,
   maxReasonChars: 300,
   /** How long a question back, or a "needs Huston Logic" answer waiting for Send, is kept. */
-  holdSeconds: 900,
+  holdSeconds: 3600,
   /** A plan has at most this many steps, on at most `maxPlanPages` pages (build 9, A3). */
   maxPlanSteps: 40,
   maxPlanPages: 5,
@@ -66,10 +73,10 @@ export const ASK_LIMITS = {
   /** The page outline the plan call gets is cut to this many characters. */
   maxOutlineChars: 40_000,
   /** At most this many of the owner's photos go to the plan call, each downsized to `planPhotoPx` on its long side. */
-  maxPlanPhotos: 6,
+  maxPlanPhotos: 12,
   planPhotoPx: 768,
   /** How long a say-back waits for Build. */
-  sayBackHoldSeconds: 900,
+  sayBackHoldSeconds: 3600,
   /** Longest line of "what I understood", and of "what would need building". */
   maxUnderstoodChars: 200,
   maxNeedsChars: 300,
@@ -107,6 +114,22 @@ export const ASK_DOC_KINDS = ["events", "posts", "team", "videos", "episodes"] a
 export interface LeftPart {
   what: string;
   kind?: "build" | "person";
+  /** The limit that stopped it, by the name of its row in src/edit-mode/limits.ts. */
+  limit?: string;
+  /** The one thing to press about it, in place of a person. */
+  button?: LeftButton;
+}
+
+/** What a button beside a part that was not done does. The screens have one handler for each `go`. */
+export interface LeftButton {
+  label: string;
+  go: "publish" | "new-page" | "duplicate" | "build" | "add-photo" | "open-page";
+  /** What it is about: the page, the section's key and the list's pointer, where the handler needs them. */
+  page?: string;
+  section?: string;
+  list?: string;
+  /** open-page: the message to send once that page is open, with the same photos and a new id. */
+  ask?: string;
 }
 
 /** The one detail a say-back asks for in place of Do it: a time. `choices` are written HH:MM, as the answer is. */
@@ -154,6 +177,8 @@ export interface AskCredits {
 
 /** POST /owner/edit/ask */
 export interface AskRequest {
+  /** The message's own id, made by the browser (12 to 64 letters, digits and dashes). The same id is the same message. */
+  id?: string;
   page: string;
   /** The page file's block index the ask is aimed at (`data-hl-b`), or null for the whole page. */
   block: number | null;
@@ -165,14 +190,22 @@ export interface AskRequest {
    * ("item:posts/<slug>/title", "settings:business/phone"). Used only when it is a field offered for this ask.
    */
   tapped?: string;
+  /**
+   * True when `block` or `tapped` was tapped since the last message was sent, false when the browser only names it again. Absent, the same place
+   * as the newest message's counts as the old tap: "it" is then what that message was about.
+   */
+  tappedNow?: boolean;
+  /** Ids of the owner's uploaded photos sent with the message, in order, at most 12. With photos `ask` may be "". */
+  photos?: string[];
 }
 
-export type AskOutcome = "done" | "question" | "nothing" | "say-back" | "big" | "partial" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";
+export type AskOutcome = "done" | "question" | "nothing" | "say-back" | "big" | "partial" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable" | "running";
 
 /**
  * The answer to POST /owner/edit/ask. HTTP 200 for done, question, say-back, partial, nothing and unusable (the ask reached the
  * AI); 400 for a bad ask (refused before the AI, no credit used);
- * 429 for no-credits and too-fast; 502 for unavailable (the credit was given back). `message` is always plain words
+ * 202 for running (the same message is still being worked on: ask again in a few seconds, with the same id);
+ * 429 for no-credits and too-fast; 502 for unavailable (the credit was given back, or is kept for the same message sent again). `message` is always plain words
  * for the owner, shown as text.
  */
 export interface AskAnswer {
@@ -188,6 +221,10 @@ export interface AskAnswer {
   question?: string;
   /** question: up to four short answers the owner can tap. */
   choices?: string[];
+  /** question: places to tap where a photo sent with no words can go. `ask` is sent as the owner's next message, with the same photos and `answering`. */
+  chips?: { label: string; ask: string }[];
+  /** question: what the owner does to answer it, when that is not words: Add photo. */
+  button?: LeftButton;
   /** question: it asks what a photo shows, so the screen gives it a box of its own for the description, and the answer makes no AI call. */
   photoWords?: true;
   /** say-back of a held ask (build 13): what will change, one line per step, in the editor's words. A medium ask's say-back has `understood` in its place. */
@@ -196,6 +233,8 @@ export interface AskAnswer {
   blank?: AskBlank;
   /** say-back of a held ask, and question: the id it is held under, which Do it, an answer and Cancel send back. On a refusal: that ask is still held, so its question stays up. */
   held?: string;
+  /** refused: what waited is gone; these words sent as a new message ask for it again. */
+  again?: string;
   /** say-back, partial and nothing: the parts no step can do. */
   left?: LeftPart[];
   /** nothing, partial and big: the owner's words the held write-up carries, for the request screen's box. */
@@ -231,6 +270,41 @@ export interface AskDoRequest {
 }
 
 /** POST /owner/edit/ask/build takes no body and answers an AskAnswer; POST /owner/edit/ask/cancel takes the say-back's `held`, when it has one. */
+
+/** A message that is being worked on, for a page opened meanwhile: it shows the words and asks again with the same id until there is an answer. */
+export interface RunningAsk {
+  id: string;
+  ask: string;
+  page: string;
+  photos: string[];
+}
+/** GET /owner/edit/ask/thread answers { ok, thread: TurnView[], running: RunningAsk | null } (ask/thread.ts), oldest first; POST /owner/edit/ask/clear and /ask/note answer this. */
+export interface AskThreadAnswer {
+  ok: boolean;
+  message: string;
+}
+/** POST /owner/edit/ask/note: a free command, after it ran. */
+export interface AskNoteRequest {
+  id: string;
+  page: string;
+  ask: string;
+  /** What was done, in the editor's words. */
+  said: string;
+}
+
+/**
+ * POST /owner/edit/ask/offer: Build it for me by a tap, on a list that is full and has no design that holds more. It answers an AskAnswer: `big`
+ * with the month's allowance, or `ok` false where nothing can be built (Duplicate and Send to a person are what is left).
+ */
+export interface AskOfferRequest {
+  page: string;
+  /** The section's key: its index in the page file, or "@<id>". */
+  block: number | string;
+  /** The list's pointer in the section's content. */
+  list: string;
+  /** How many it holds. */
+  limit: number;
+}
 
 /** POST /owner/edit/ask/drop answers { ok, count, message }; POST /owner/edit/ask/send answers { ok, message, request? }. */
 export interface AskDropAnswer {

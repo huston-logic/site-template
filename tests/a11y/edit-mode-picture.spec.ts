@@ -19,7 +19,7 @@ const wrap = (page: Page): Promise<void> =>
   }, OLD);
 const shows = (img: Locator, what: RegExp): Promise<void> => expect.poll(() => img.evaluate((node: HTMLImageElement) => node.currentSrc)).toMatch(what);
 const FILE = { name: "team.png", mimeType: "image/png", buffer: makePng(1200, 900) };
-const PICKED = /\/owner\/uploads\/up\d{6}\/preview$|^data:image\/(?:png|jpeg)|^blob:/;
+const PICKED = /\/owner\/uploads\/[a-z0-9]{8}\/preview$|^data:image\/(?:png|jpeg)|^blob:/;
 
 test.beforeEach(async ({ page }, testInfo) => {
   await page.setViewportSize(isTouch(testInfo) ? { width: 390, height: 844 } : { width: 1280, height: 800 });
