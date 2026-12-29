@@ -330,6 +330,27 @@ test("a new part with only its heading asks what goes under it, and never shows 
   assert.doesNotMatch(held, EXAMPLE);
 });
 
+test("a section asked for above the top or past the end goes to the nearest place, and says so", async () => {
+  const part = (after: number) => addSection("prose/default", after, ["heading", "Wedding cakes"], ["paragraphs/1/text", "Baked to order."]);
+  for (const above of [0, -1]) {
+    const r = await rig();
+    r.queue.push(() => toolsReply([part(above)]));
+    const done = await ask(r, "add a section about our wedding cakes at the top");
+    assert.equal(done.body.outcome, "done", JSON.stringify(done.body));
+    assert.match(JSON.stringify(done.body), /Nothing can go above the top section, so I put it right under it\./);
+    assert.equal((await state(r)).draft.count, 1);
+  }
+  const last = await rig();
+  last.queue.push(() => toolsReply([part(99)]));
+  assert.equal((await ask(last, "add a section about our wedding cakes at the end")).body.outcome, "done");
+
+  const up = await rig();
+  up.queue.push(() => toolsReply([["section", { section: 2, do: "move", to: 0, side: "before", design: "" }]]));
+  const moved = await ask(up, "put that at the very top");
+  // The second section is as high as it goes already: that is said, never that the ask made no sense.
+  assert.match(JSON.stringify(moved.body), /Nothing can go above the top section, and this one is right under it already\./);
+});
+
 test("each line that is missing is asked for in turn, by what stands above it; an example's own sentence counts as missing", async () => {
   const r = await rig();
   r.queue.push(() => toolsReply([addSection("faq/default", 2, ["heading", "Questions"], ["items/1/question", "Do you deliver?"]), addSection("prose/default", 2, ["heading", "Our flour"], ["paragraphs/1/text", "A paragraph of plain text that describes itself."])]));
