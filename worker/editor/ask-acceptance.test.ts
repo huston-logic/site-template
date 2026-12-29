@@ -224,14 +224,14 @@ test("out of credits for the day: tomorrow, and they come back tomorrow", async 
   assert.equal(next.body.credits?.left, 2);
 });
 
-test("too fast: the fifth ask in a minute is refused and costs nothing", async () => {
+test("too fast: the ninth ask in a minute is refused and costs nothing", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
-  for (let i = 0; i < 4; i++) assert.equal((await ask(rig, { ask: "make this shorter" })).status, 200);
+  for (let i = 0; i < 8; i++) assert.equal((await ask(rig, { ask: "make this shorter" })).status, 200);
   const fast = await ask(rig, { ask: "make this shorter" });
   assert.equal(fast.status, 429);
   assert.equal(fast.body.outcome, "too-fast");
-  assert.equal(fast.body.credits?.left, 96);
-  assert.equal(rig.requests.length, 4);
+  assert.equal(fast.body.credits?.left, 92);
+  assert.equal(rig.requests.length, 8);
   rig.clock.advance(60_000);
   assert.equal((await ask(rig, { ask: "make this shorter" })).status, 200);
 });
@@ -242,7 +242,7 @@ test("an unusable answer changes nothing and keeps the credit", async () => {
   assert.equal(unusable.status, 200);
   assert.equal(unusable.body.ok, false);
   assert.equal(unusable.body.outcome, "unusable");
-  assert.equal(unusable.body.message, "That didn't work, and nothing changed. Try saying it another way.");
+  assert.equal(unusable.body.message, "That didn't work, and it used one ask. Nothing changed.");
   assert.equal(unusable.body.credits?.left, 99);
   assert.equal((await draftOf(rig)).count, 0);
 });

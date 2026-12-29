@@ -115,20 +115,19 @@ export interface AskService {
   usage(): Promise<AskUsage>;
 }
 
-const UNUSABLE = "That didn't work, and nothing changed. Try saying it another way.";
+const UNUSABLE = "That didn't work, and it used one ask. Nothing changed.";
 const UNAVAILABLE = "The assistant could not be reached, so nothing changed and no ask was used. Try again in a minute.";
 const BROKE = "Something went wrong on our side. Try again: it won't use another ask.";
 const RUNNING = "Still working on it.";
 const NO_PAGE = "That page can't be changed here.";
 const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
-const HELD_GONE = "That timed out. If the page doesn't show your change, say the whole thing again.";
-const HELD_OTHER = "You asked for something else after this, so this was not done. Say the whole thing again.";
-const HELD_MOVED = "Your site changed since you asked, so nothing was done. Say the whole thing again.";
+const HELD_GONE = "That waited too long, so the page may have changed.";
+const HELD_OTHER = "You asked for something else after this, so this was not done.";
+const HELD_MOVED = "Your site changed since you asked, so nothing was done.";
 const CANCELLED = "Cancelled. Nothing was changed.";
 const NO_TIME = "Pick a time first.";
 const NO_WORDS = "Answer the question first.";
 const ALREADY = "Your site already says that, so nothing changed.";
-const SAY_BACK_GONE = "That timed out, so nothing was spent. Say the whole thing again.";
 const KEPT = "The assistant did answer, so the extra asks are spent.";
 const PLAN_UNUSABLE = `I couldn't make a plan for that, so nothing changed. ${KEPT} Ask again from the start (that takes 1 ask).`;
 const UNAVAILABLE_BUILD = "The assistant could not be reached, so nothing changed and the extra asks were given back.";
@@ -166,6 +165,10 @@ interface Body {
   /** A string the owner's tap named; whether it is an offered field is decided where the prompt is built. */
   tapped?: string;
 }
+
+const plainWords = (text: string): string => text.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z']+/g, " ").trim();
+const YES = /^(?:please do(?: it| that)?|(?:yes|yep|yeah|yup|ok|okay|sure|do it|do that|go ahead|go for it|sounds good|looks good|build it|that's right|correct|perfect)(?: (?:yes|please|thanks|thank you|do it|do that|do both|go ahead|go for it|sounds good|looks good|build it|that's right))*)$/;
+const NO = /^(?:no|nope|cancel|cancel it|cancel that|never ?mind|forget it|forget that|don't|don't do it|stop)(?: (?:thanks|thank you|please|cancel|cancel it|never ?mind|forget it|don't))*$/;
 
 const MESSAGE_ID = /^[A-Za-z0-9-]{12,64}$/;
 
@@ -349,9 +352,36 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     trace.tries = Math.max(run?.attempt ?? 0, old?.tries ?? 0) + 1;
     const charged = trace.tries > ASK_LIMITS.maxTries ? undefined : known ? old.paid : run?.charged;
     trace.paid = charged ?? null;
-    const answer = await answerTo(owner, key, body, before, waiting, question, marks);
+    const answer = (await pressed(owner, key, body, newest, waiting)) ?? (await answerTo(owner, key, body, before, waiting, question, marks));
+    if (answer.body.outcome === "running") return answer;
     await thread(key).put(told(turn, answer.body), trace.ended || answer.body.held !== undefined);
     return answer;
+  }
+
+  /** A typed yes or no is the button of what waits: it asks no AI. Null when it is a message like any other. */
+  async function pressed(owner: Owner, key: string, body: Body, newest: Turn | undefined, waiting: Turn | undefined): Promise<{ status: number; body: AskAnswer } | null> {
+    const words = plainWords(body.ask);
+    if (newest === undefined || !newest.waiting || (newest.state !== "say-back" && newest.state !== "question")) return null;
+    // "No" may be the answer to a question; "never mind" is not.
+    if (waiting !== undefined && NO.test(words) && (newest.state === "say-back" || !/^(?:no|nope|don't)\b/.test(words))) {
+      await endWaiting(key);
+      return reply(200, { ok: true, outcome: "nothing", message: CANCELLED });
+    }
+    if (!YES.test(words)) return null;
+    const held = await heldAsk(key);
+    if (held && held.id === newest.held && !held.done && (held.blank || held.gap)) {
+      return reply(200, { ...answerOf(newest), ok: true, held: held.id, ...(held.blank ? { blank: held.blank } : {}) });
+    }
+    if (newest.state === "question") return null;
+    const answer = held && held.id === newest.held ? await doIt(owner, key, { held: held.id }) : await buildHeld(owner, key, await kv.get(`asksize:${key}`, "json"), { held: newest.held });
+    return offered(answer, await thread(key).turns(), newest);
+  }
+
+  /** A refusal of what waited too long, or was overtaken, with the words that ask for it again. */
+  function offered(answer: { status: number; body: AskAnswer }, turns: readonly Turn[], turn: Turn): { status: number; body: AskAnswer } {
+    if (!([HELD_GONE, HELD_OTHER, HELD_MOVED] as string[]).includes(answer.body.message)) return answer;
+    const whole = answeredBy(turns, turn).map((entry) => entry.ask).join(" ");
+    return { ...answer, body: { ...answer.body, again: whole.length > ASK_LIMITS.maxAskChars ? turn.ask : whole } };
   }
 
   /** The last run of this message, while it is kept: `until` is when it can no longer be going on. */
@@ -819,11 +849,12 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       }
       trace.id = turn.id;
     }
-    const answer = await run(key);
-    if (!turn) return answer;
+    const plain = await run(key);
+    if (!turn) return plain;
+    const answer = offered(plain, await thread(key).turns(), turn);
     const over = answer.status === 200 && (trace.ended || (answer.body.held !== undefined && answer.body.held !== held));
     if (over) await thread(key).put(told(turn, answer.body), true);
-    else if (trace.ended) await thread(key).put({ ...turn, waiting: false }, true);
+    else if (trace.ended || answer.body.again !== undefined) await thread(key).put({ ...turn, waiting: false }, false);
     return answer;
   }
 
@@ -1051,7 +1082,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   }
 
   async function buildHeld(owner: Owner, key: string, sayBack: unknown, chosen?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {
-    if (!isObject(sayBack) || typeof sayBack.sid !== "string" || typeof sayBack.page !== "string" || typeof sayBack.ask !== "string" || !Array.isArray(sayBack.understood) || !Array.isArray(sayBack.photos)) return refuse(SAY_BACK_GONE);
+    if (!isObject(sayBack) || typeof sayBack.sid !== "string" || typeof sayBack.page !== "string" || typeof sayBack.ask !== "string" || !Array.isArray(sayBack.understood) || !Array.isArray(sayBack.photos)) return refuse(HELD_GONE);
     const { sid, page, ask: asked } = sayBack;
     if (chosen?.held !== undefined && chosen.held !== sid) return refuse(HELD_OTHER);
     const understood = sayBack.understood.filter((line): line is string => typeof line === "string");
@@ -1070,7 +1101,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (mine && !(isObject(released) && released.sid === sid && released.attempt === mine.attempt) && mine.until > now().getTime()) return reply(409, { ok: false, outcome: "running", message: BUILD_RUNNING });
     if (attempt > ASK_LIMITS.maxBuildAttempts) {
       await endWaiting(key);
-      return refuse(SAY_BACK_GONE);
+      return refuse(HELD_GONE);
     }
 
     const extra = ASK_COSTS.medium - ASK_COSTS.small;
@@ -1081,7 +1112,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       const have = taken.which === "month" ? `You have ${credits.left} left this month, and they renew ${credits.renews}.` : `You have ${credits.dailyLeft} left today, and they renew tomorrow.`;
       return { status: 429, body: { ok: false, outcome: "no-credits", message: `Building this takes ${extra} more asks. ${have} Nothing was spent.`, credits } };
     }
-    await real.put(`askbuild:${key}`, JSON.stringify({ sid, attempt, until: now().getTime() + ASK_LIMITS.planTimeoutMs + 15_000 }), { expirationTtl: 300 });
+    await real.put(`askbuild:${key}`, JSON.stringify({ sid, attempt, until: now().getTime() + ASK_LIMITS.planTimeoutMs + 15_000 }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
 
     // The extra asks are given back only when the service itself failed (no answer, a timeout, a non-2xx) or our own side did (the outline,
     // GitHub, an exception). A plan the AI answered but we could not use keeps them (build 10, C1).

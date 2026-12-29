@@ -55,12 +55,12 @@ export const ASK_LIMITS = {
   planTimeoutMs: 120_000,
   /** Build is tried at most this many times for one say-back; after that the say-back is gone and the owner asks again. */
   maxBuildAttempts: 2,
-  asksPerMinute: 4,
+  asksPerMinute: 8,
   maxChanges: 20,
   maxQuestionChars: 300,
   maxReasonChars: 300,
   /** How long a question back, or a "needs Huston Logic" answer waiting for Send, is kept. */
-  holdSeconds: 900,
+  holdSeconds: 3600,
   /** A plan has at most this many steps, on at most `maxPlanPages` pages (build 9, A3). */
   maxPlanSteps: 40,
   maxPlanPages: 5,
@@ -71,7 +71,7 @@ export const ASK_LIMITS = {
   maxPlanPhotos: 6,
   planPhotoPx: 768,
   /** How long a say-back waits for Build. */
-  sayBackHoldSeconds: 900,
+  sayBackHoldSeconds: 3600,
   /** Longest line of "what I understood", and of "what would need building". */
   maxUnderstoodChars: 200,
   maxNeedsChars: 300,
@@ -215,6 +215,8 @@ export interface AskAnswer {
   blank?: AskBlank;
   /** say-back of a held ask, and question: the id it is held under, which Do it, an answer and Cancel send back. On a refusal: that ask is still held, so its question stays up. */
   held?: string;
+  /** refused: what waited is gone; these words sent as a new message ask for it again. */
+  again?: string;
   /** say-back, partial and nothing: the parts no step can do. */
   left?: LeftPart[];
   /** nothing, partial and big: the owner's words the held write-up carries, for the request screen's box. */

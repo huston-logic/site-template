@@ -293,15 +293,15 @@ test("a tidy call is waited for a minute, a describe call half of one", async (t
   assert.deepEqual(waits, [60_000, 30_000]);
 });
 
-test("the 4-a-minute cap is shared with the other asks", async () => {
+test("the 8-a-minute cap is shared with the other asks", async () => {
   const rig = await rigOf();
   const ids = await photos(rig, 1);
-  for (const run of [() => describe(rig, ids), () => tidy(rig), () => describe(rig, ids), () => tidy(rig)]) assert.equal((await run()).status, 200);
+  for (const run of [() => describe(rig, ids), () => tidy(rig), () => describe(rig, ids), () => tidy(rig), () => describe(rig, ids), () => tidy(rig), () => describe(rig, ids), () => tidy(rig)]) assert.equal((await run()).status, 200);
   for (const run of [() => describe(rig, ids), () => tidy(rig)]) {
     const fast = await run();
-    assert.deepEqual([fast.status, fast.body.outcome, fast.body.credits?.left], [429, "too-fast", 94]);
+    assert.deepEqual([fast.status, fast.body.outcome, fast.body.credits?.left], [429, "too-fast", 88]);
   }
-  assert.equal(rig.requests.length, 4);
+  assert.equal(rig.requests.length, 8);
 });
 
 test("both routes are 404 with the ask box off, refuse another site and a GET, and send the one key", async () => {

@@ -199,7 +199,7 @@ test("Build with too few credits is refused, spends nothing and keeps the say-ba
   assert.equal(cancelled.status, 200);
   const gone = await build(r);
   assert.equal(gone.status, 400);
-  assert.equal(gone.body.message, "That timed out, so nothing was spent. Say the whole thing again.");
+  assert.equal(gone.body.message, "That waited too long, so the page may have changed.");
 });
 
 test("an expired say-back is a plain message and no credit", async () => {
@@ -329,7 +329,7 @@ test("a service failure gives the extra credits back and allows one retry; a pla
   const calls = r.requests.length;
   const third = await build(r);
   assert.equal(third.status, 400);
-  assert.equal(third.body.message, "That timed out, so nothing was spent. Say the whole thing again.");
+  assert.equal(third.body.message, "That waited too long, so the page may have changed.");
   assert.equal(r.requests.length, calls);
 
   // An answer that is not a plan keeps the extra credits and ends the say-back at once: no free retry.
