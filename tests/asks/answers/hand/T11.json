@@ -1,0 +1,13 @@
+[
+  {
+    "name": "change_text",
+    "input": {
+      "changes": [
+        {
+          "field": "f26",
+          "text": "$9.50"
+        }
+      ]
+    }
+  }
+]

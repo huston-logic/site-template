@@ -197,6 +197,17 @@ test("put it back: alone it lands at once, and what it was about is still \"it\"
   assert.deepEqual(told(r)[1].about, ["section 3"]);
 });
 
+test("words taken back are told by what stands there again, and a section that was taken out is not one to go on with", async () => {
+  const r = await rigOf();
+  r.queue.push((body) => toolsReply([callOf.words([wordsId(body, "Our breads"), "Breads"])]), () => toolsReply([["take_back", {}]]), () => toolsReply([callOf.section({ section: 3, do: "remove" })]));
+  await ask(r, "make the heading shorter");
+  assert.match((await ask(r, "the old one was better")).body.message, /^Taken back\. .+ is “Our breads” again\.$/);
+  const out = await ask(r, "take the cakes out");
+  if (out.body.outcome === "say-back") await send(r, "ask/do", { held: out.body.held });
+  await ask(r, "hmm");
+  assert.match(String((told(r)[2].about as string[])[0]), /^section \d+ \(taken out\)$/);
+});
+
 test("taking back what is no longer the newest change says why, and what to do", async () => {
   const r = await rigOf();
   r.queue.push(() => toolsReply([callOf.section({ section: 3, do: "move", to: 2, side: "before" })]), () => toolsReply([["take_back", {}]]));

@@ -7,25 +7,28 @@ import { describe, test } from "node:test";
 import { CHECKS } from "./checks.ts";
 import { readCorpus } from "./corpus.ts";
 import { judge, requestOf, type ToolCall } from "./judge.ts";
-import { STEP_TOOLS } from "../../worker/editor/edit-mode/ask/tools.ts";
+import { STEP_TOOLS, askTools } from "../../worker/editor/edit-mode/ask/tools.ts";
 
 const ANSWERS = new URL("./answers/", import.meta.url);
 const answers = (model: string, id: string): ToolCall[] => JSON.parse(readFileSync(new URL(`${model}/${id}.json`, ANSWERS), "utf8")) as ToolCall[];
 const corpus = readCorpus();
 
-test("the corpus is whole: 48 first calls, ten of them spoken too, and 5 plans, each with a check and a good answer", () => {
-  assert.equal(corpus.filter((entry) => entry.kind === "first" && entry.id === entry.check).length, 48);
+test("the corpus is whole: 48 first calls, ten of them spoken too, a conversation of five, twelve short messages in one, and 5 plans, each with a check and a good answer", () => {
+  assert.equal(corpus.filter((entry) => entry.kind === "first" && entry.id === entry.check && /^\d/.test(entry.id)).length, 48);
+  assert.deepEqual(corpus.filter((entry) => entry.before.length > 0 || entry.id === "C1").map((entry) => entry.id), ["C1", "C2", "C3", "C4", "C5", ...Array.from({ length: 12 }, (_, at) => `T${at + 1}`)]);
   assert.deepEqual(corpus.filter((entry) => entry.id !== entry.check).map((entry) => entry.check), ["6", "13", "19", "20", "26", "30", "31", "34", "35", "43"]);
   assert.equal(corpus.filter((entry) => entry.kind === "plan").length, 5);
   for (const { check } of corpus) assert.ok(CHECKS[check] && existsSync(new URL(`hand/${check}.json`, ANSWERS)), check);
   const used = new Set(corpus.flatMap((entry) => answers("hand", entry.check).map((call) => call.name)));
-  // "Take that back" needs an answer before it: worker/editor/ask-take-back.test.ts.
-  assert.deepEqual(STEP_TOOLS.filter((name) => name !== "take_back" && !used.has(name)), [], "a step no good answer uses");
+  assert.deepEqual(STEP_TOOLS.filter((name) => !used.has(name)), [], "a step no good answer uses");
 });
+
+/** C5 also duplicates a section: judged as soon as there is a step for it. */
+const DUPLICATES = JSON.stringify(askTools({ menu: true, style: true, files: true, catalog: false })).includes('"duplicate"');
 
 describe("a good answer to each ask leaves the site as the ask says", () => {
   for (const entry of corpus.filter((item) => item.id === item.check)) {
-    test(`${entry.id}: ${entry.ask.slice(0, 80)}`, async () => assert.deepEqual((await judge(entry, answers("hand", entry.check))).problems, []));
+    test(`${entry.id}: ${entry.ask.slice(0, 80)}`, { skip: entry.id === "C5" && !DUPLICATES && "there is no step that duplicates a section yet" }, async () => assert.deepEqual((await judge(entry, answers("hand", entry.check))).problems, []));
   }
 });
 
@@ -36,6 +39,11 @@ for (const model of readdirSync(ANSWERS).filter((name) => name !== "hand")) {
     for (const entry of corpus.filter((item) => existsSync(new URL(`${model}/${item.id}.json`, ANSWERS)))) test(entry.id, async () => assert.deepEqual((await judge(entry, answers(model, entry.id))).problems, []));
   });
 }
+
+test("the same answer without the conversation is wrong: what was said before is what decides", async () => {
+  const find = (id: string) => corpus.find((entry) => entry.id === id) ?? assert.fail(id);
+  for (const [id, other] of [["T2", "T9"], ["T4", "T8"], ["T7", "T5"], ["T10", "T5"], ["C4", "T1"]]) assert.notDeepEqual((await judge(find(id), answers("hand", other))).problems, [], id);
+});
 
 test("a wrong answer fails its check: the check is not a rubber stamp", async () => {
   const find = (id: string) => corpus.find((entry) => entry.id === id) ?? assert.fail(id);

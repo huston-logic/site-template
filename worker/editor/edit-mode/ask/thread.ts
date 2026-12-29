@@ -236,7 +236,7 @@ function found(about: About, map: AskMap, trusted: boolean): Found | null {
     case "section": {
       if (about.page !== map.page) return elsewhere(about.page);
       const at = place(sections, (entry) => entry.key === about.key && typed(about.was, entry.type), (entry) => typed(about.was, entry.type) && sameWords(about.was.says, entry.says), trusted);
-      return at && { id: `section ${at.entry.number}`, same: at.same };
+      return at && { id: `section ${at.entry.number}${at.entry.out ? " (taken out)" : ""}`, same: at.same };
     }
     case "field": {
       if (about.page.startsWith("/") && about.page !== map.page) return elsewhere(about.page);

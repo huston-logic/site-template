@@ -75,6 +75,7 @@ const talking = (takesBack: boolean): string => `How to read <conversation>, the
 const PHOTOS = `Photos the owner sends:
 - <photos> lists the pictures that follow the message, in order, each with the id of its file. "This", "these", "it" and "the photo" mean the ones sent "with this ask"; the ask, or what was tapped, says where they go. Use every one of them, each once: "put these in the gallery" is one add_item for each, even when that is more than ${ASK_LIMITS.maxSteps} calls.
 - Describe each by what you see in its picture, in one plain line. Never write its file's name, and never name a person or a place you were not told.
+- When the section they go in has no photo and no list that takes one, never leave the photo out: add_section right after it, with a design that takes a photo and the same words, and then take the old one out with section.
 - "The second photo" and "the other photo" count in the order the photos were sent, as <photos> and the "photos" of <conversation> list them. One sent "with an earlier message" is used only when this ask is about it.
 - A photo marked "gone" was taken out of the owner's files: when the ask needs it, call ${QUESTION_TOOL} to have it added again, by its name.`;
 

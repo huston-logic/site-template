@@ -166,6 +166,12 @@ const TIDY_UNFIT = "The assistant's post didn't fit your site's rules. Try again
 const overMessage = (word: { plural: string }): string => `One publish can change at most ${BASE_PIECES_MAX} ${possessive(word.plural)} own prices, so Huston Logic will make this change for you.`;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+/** What was taken back, by what stands there again: a change is told as "Headline: “old” → “new”". */
+const takenBackLine = (says: string): string => {
+  const [, what, was] = /^(.+?): “(.*)” → “.*”$/s.exec(says) ?? [];
+  return what !== undefined ? `Taken back. ${what} is “${was}” again.` : says === "" ? "Taken back. It is as it was before." : `Taken back: ${says}`;
+};
+
 /** An item's word for how many there are: "2 photos", "3 people". */
 const manyOf = (word: string, count: number): string => {
   const one = word.toLowerCase();
@@ -887,7 +893,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /** What changed, in one line: each field by name when they are few and on one page, one other thing by its own name, more counted. */
   function changedWords(run: Run, label: string | undefined, outline: PlanOutline): string {
-    if (trace.back !== null && run.count === 1 && !run.refused.includes(0)) return trace.back === "" ? "Taken back. It is as it was before." : `Taken back: ${trace.back}`;
+    if (trace.back !== null && run.count === 1 && !run.refused.includes(0)) return takenBackLine(trace.back);
     const pages = [...new Set(run.changed.map((item) => item.page))];
     const fields = run.did.length === 0 && pages.length === 1 && pages[0] !== undefined && run.changed.length > 0;
     const line = fields ? changedLine(run.changed.map((item) => item.label), outline.pages.find((page) => page.path === pages[0])?.name ?? "") : run.count === 1 && label !== undefined ? changedLine([label], "") : `Changed: ${plural(run.count, "thing", "things")}, not yet published.`;
