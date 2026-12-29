@@ -228,7 +228,7 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await expect.poll(async () => {
     // Once the demo's status has come back, More has the suggestions.
     const dlg = await openMore(page, headline, touch, HEADLINE_LABEL);
-    const there = await dlg.getByRole("group", { name: "Or pick one (each uses 1 ask):" }).count();
+    const there = await dlg.getByRole("group", { name: "Have the AI write it (each uses 1 ask):" }).count();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(headline).not.toHaveAttribute("data-hl-target", /.*/);
@@ -254,7 +254,7 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   // The demo's asks are used up for today: the sheet says when they are back and offers none.
   const again = await openMore(page, headline, touch, HEADLINE_LABEL);
   await expect(again.getByText("Asks are back tomorrow.")).toBeVisible();
-  await expect(again.getByRole("group", { name: /^Or pick one/ })).toHaveCount(0);
+  await expect(again.getByRole("group", { name: /^Have the AI write it/ })).toHaveCount(0);
   await axeClean(page);
   await page.keyboard.press("Escape");
   await expect(again).toBeHidden();

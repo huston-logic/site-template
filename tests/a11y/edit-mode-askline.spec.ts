@@ -104,7 +104,7 @@ test("a small ask applies at once with the note, and Undo takes it back", async 
   if (touch) await expect(sheet(page)).toBeHidden();
   await expect(headline(page)).toHaveText("A shorter headline");
   // On a phone a note on the page says what changed; beside a desktop's page the reply does.
-  if (touch) await expect(page.getByRole("region", { name: "What changed" })).toContainText(`Changed: ${HEADLINE_LABEL}`);
+  if (touch) await expect(page.getByRole("region", { name: "What changed" })).toContainText(`Changed: ${HEADLINE_LABEL.toLowerCase()} on Home, not yet published.`);
   else await expect(newestTurn(page)).toContainText(`Changed: ${HEADLINE_LABEL.toLowerCase()} on Home, not yet published.`);
   const undo = touch ? bar.getByRole("button", { name: `Undo: ${HEADLINE_LABEL.toLowerCase()} on Home`, exact: true }) : newestTurn(page).getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeVisible();

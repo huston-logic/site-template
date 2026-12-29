@@ -330,12 +330,12 @@ export const CHAT_SCRIPT = String.raw`
     sh.base = "ask";
     sh.keepFocus = "";
     var body = el("div", "chat");
-    chat.box = el("div", "turns");
-    chat.box.setAttribute("role", "group");
-    chat.box.setAttribute("aria-label", "Your conversation");
-    chat.foot = el("div", "chatfoot");
-    body.appendChild(chat.box);
-    body.appendChild(chat.foot);
+    var turns = el("div", "turns");
+    turns.setAttribute("role", "group");
+    turns.setAttribute("aria-label", "Your conversation");
+    var foot = el("div", "chatfoot");
+    body.appendChild(turns);
+    body.appendChild(foot);
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     /* On a touch screen the box is not focused for the owner: the keyboard would cover the messages. */
@@ -347,6 +347,9 @@ export const CHAT_SCRIPT = String.raw`
       chat.foot = null;
       window.setTimeout(chatWay, 0);
     } });
+    /* Only now: opened from itself (a build that starts), the screen before this one has just let go of its own. */
+    chat.box = turns;
+    chat.foot = foot;
     sh.err = err;
     sh.dlg.classList.add("chatting");
     if (sh.alone && sh.quickChild !== "ask") sh.back.hidden = true;

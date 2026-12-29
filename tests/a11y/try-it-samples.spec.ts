@@ -128,7 +128,7 @@ test.describe("the demo's sample asks, at 390 wide", () => {
     await axeClean(page);
     await activate(page, times.getByRole("button").first(), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    await expect(page.getByRole("region", { name: "What changed" })).toContainText(/^Changed: Announcement \(1 of 2\)\. It replaces “Now taking holiday orders”\./);
+    await expect(page.getByRole("region", { name: "What changed" })).toContainText(/1 of 2: Announcement\. It replaces “Now taking holiday orders”\./);
     await activate(page, bar.getByRole("button", { name: /^Undo: \d+ changes you asked for$/ }), touch);
     await expect(bar.getByText("No changes yet")).toBeVisible();
     expectNoWrites(seen);

@@ -245,7 +245,7 @@ test("the demo's tiles and screens, light and dark", async ({ page, browserName 
   // The ask box shows once the demo's status has come back.
   await expect.poll(async () => {
     const dlg = await openSheet(page, targets(page, "light").words, true);
-    const there = await dlg.getByRole("group", { name: /^Or pick one/ }).count();
+    const there = await dlg.getByRole("group", { name: /^Have the AI write it/ }).count();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
     return there;

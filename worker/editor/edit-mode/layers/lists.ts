@@ -618,7 +618,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (list.row) announce("Moved this button " + (dir === "up" ? "first" : "second") + ", not published.");
       else announce("Moved this " + itemOne(list) + " " + dir + (thing ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
       if (after && sh.open) { after(ref); return; }
-      var stays = sh.open && (sh.view === "more" || (sh.view === "main" && sh.ctx.kind === "item"));
+      /* Said in the ask box, the sheet closes and the page shows where the item went. */
+      var stays = !line.mute && sh.open && (sh.view === "more" || (sh.view === "main" && sh.ctx.kind === "item"));
       if (stays) {
         if (thing) thing.el.scrollIntoView({ block: "center", behavior: "auto" });
         /* The sheet stays, so an item can go up twice. */

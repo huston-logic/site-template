@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { activate, ADD_JOB, axeClean, comesBack, HAS_PHOTOS, headline, isTouch, openMore, OTHER_PAGE, otherPageUrl, SECOND_TEXT, openOwnerDemo, ownerSession, pageFiles, press, sheet, SITE, tile, typingBox, askBox } from "./edit-sheet-support";
+import { activate, ADD_JOB, axeClean, comesBack, HAS_PHOTOS, headline, isTouch, openMore, OTHER_PAGE, otherPageUrl, SECOND_TEXT, openOwnerDemo, ownerSession, pageFiles, press, sheet, SITE, tile, typingBox, askBox, ownButtons } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3: Quick changes, for the signed-in owner over the rig, on the site's own built pages. The demo's twin is
 // try-it-quick.spec.ts.
@@ -36,8 +36,9 @@ test("the bar's Quick changes: at most eight jobs, and the box under them", asyn
   const touch = isTouch(testInfo);
   await ownerSession(page, context, browserName);
   await open(page, "/");
-    const dlg = await openList(page, touch);
-  for (const name of ["Add photo", "Microphone", "Send"]) await expect(dlg.getByRole("button", { name, exact: true })).toBeVisible();
+  const dlg = await openList(page, touch);
+  // This rig has no uploads, so there is no Add photo.
+  for (const name of ["Microphone", "Send"]) await expect(dlg.getByRole("button", { name, exact: true })).toBeVisible();
   await expect(askBox(page)).toBeVisible();
   // The box waits for a tap: the keyboard would cover the list.
   await expect(askBox(page)).not.toBeFocused();
@@ -71,14 +72,14 @@ test("more jobs, then today's tiles on the same screen", async ({ page, context,
   await expect.poll(() => page.evaluate(() => document.getElementById("hl-edit-host")?.shadowRoot?.activeElement?.textContent)).toBe("Quick changes");
 });
 
-test("the bar is at most two rows and no job is cut off, at 390 and 320", async ({ page, context, browserName }, testInfo) => {
+test("the bar is at most two rows at 390 and three at 320, the ask box with it, and no job is cut off", async ({ page, context, browserName }, testInfo) => {
   test.skip(!isTouch(testInfo), "a phone's widths");
   await ownerSession(page, context, browserName);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await open(page, "/");
     const rows = await bar(page).getByRole("button").evaluateAll((nodes) => new Set(nodes.filter((n) => n.getClientRects().length > 0).map((n) => Math.round(n.getBoundingClientRect().top))).size);
-    expect(rows).toBeLessThanOrEqual(2);
+    expect(rows).toBeLessThanOrEqual(width === 390 ? 2 : 3);
     const dlg = await openList(page, true);
     expect(await dlg.locator(".sbody").evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
     for (const button of await dlg.locator('[data-act^="job-"]').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -341,7 +342,7 @@ test("Publish stays last and the one filled button, with Quick changes first und
     await page.keyboard.type("What we bake");
   }
   await box.press("Enter");
-  await expect(bar(page).locator(":not(.asks) > button").filter({ visible: true }).filter({ hasText: /\S/ })).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
+  await expect(ownButtons(bar(page))).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   if (touch) await press(bar(page).getByRole("button", { name: "Quick changes" }), touch);
 });
 

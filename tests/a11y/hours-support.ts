@@ -38,7 +38,9 @@ export async function openClosure(page: Page, touch: boolean): Promise<Locator> 
 /** Every button of the open screen is one line of words, at least 44 px tall, and inside the screen; boxes too. */
 export async function expectFits(page: Page): Promise<void> {
   const bad = await page.evaluate(() => {
-    const open = [...(document.getElementById("hl-edit-host")?.shadowRoot?.querySelectorAll("dialog[open]") ?? [])].pop();
+    const root = document.getElementById("hl-edit-host")?.shadowRoot;
+    // With nothing open, the answer stands in the line over the bar.
+    const open = [...(root?.querySelectorAll("dialog[open]") ?? [])].pop() ?? root?.querySelector(".chatline")?.closest(".bar");
     if (!open) return ["nothing is open"];
     const out: string[] = [];
     for (const node of open.querySelectorAll<HTMLElement>("button, input:not([type=checkbox]), label.opt, textarea, a")) {

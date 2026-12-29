@@ -120,7 +120,7 @@ test("the ask line on one person takes out that person alone, and hides or moves
   await expect(ask).toBeVisible();
   const box = askBox(page);
   await box.focus();
-  await expect(ask.getByText("About this team member")).toBeVisible();
+  await expect(box).toHaveAccessibleName("Ask about this team member");
   for (const words of ["hide this", "move this up"]) {
     await box.fill(words);
     await page.keyboard.press("Enter");

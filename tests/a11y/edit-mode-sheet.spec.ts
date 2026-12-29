@@ -79,7 +79,7 @@ test.describe("the tap sheet on the home page", () => {
     if (mobile) {
       const card = page.getByRole("dialog", { name: HEADLINE_LABEL });
       await expect(card).toBeVisible();
-      const ta = card.getByRole("textbox", { name: HEADLINE_LABEL });
+      const ta = card.getByRole("textbox", { name: HEADLINE_LABEL, exact: true });
       await expect(ta).toBeFocused();
       await axeClean(page);
       await ta.fill("Fresh words for the top");
@@ -365,7 +365,7 @@ test.describe("the tap sheet on the home page", () => {
     const bar = page.getByRole("region", { name: "Edit mode" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
     const text = await openMore(page, headline(page), mobile);
-    await expect(text.getByRole("group", { name: "Or pick one (each uses 1 ask):" })).toBeVisible();
+    await expect(text.getByRole("group", { name: "Have the AI write it (each uses 1 ask):" })).toBeVisible();
     await expect(text.getByRole("button", { name: "Punchier" })).toBeVisible();
     await press(text.getByRole("button", { name: "Friendlier" }), mobile);
     const refused = page.getByRole("dialog", { name: "Friendlier" });
@@ -402,7 +402,7 @@ test.describe("the tap sheet on the home page", () => {
     const left = await creditsLeft(page);
 
     const dlg = await openMore(page, node, mobile);
-    await expect(dlg.getByRole("group", { name: "Or pick one (each uses 1 ask):" })).toBeVisible();
+    await expect(dlg.getByRole("group", { name: "Have the AI write it (each uses 1 ask):" })).toBeVisible();
     await press(dlg.getByRole("button", { name: "Shorter" }), mobile);
     // The sheet is one dialog whose name follows its view: this one is "Shorter".
     const view = sheet(page, "Shorter");
@@ -477,12 +477,15 @@ test.describe("the sheet with the ask box off", () => {
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
     const dlg = await openMore(page, headline(page), mobile);
-    await expect(dlg.getByRole("group", { name: /^Or pick one/ })).toHaveCount(0);
+    await expect(dlg.getByRole("group", { name: /^Have the AI write it/ })).toHaveCount(0);
     await expect(dlg.getByRole("button", { name: "Shorter" })).toHaveCount(0);
     await axeClean(page);
     await askBox(page).fill("Please change this.");
     await press(editorHost(page).getByRole("button", { name: "Send", exact: true }), mobile);
-    await press(editorHost(page).locator(".asks").getByRole("button", { name: "Send to a person", exact: true }), mobile);
+    // More has the one way to a person, so the box says why and adds no second button.
+    await expect(editorHost(page).getByText("That needs the ask box, which isn't on for this site.").filter({ visible: true })).toBeVisible();
+    await expect(editorHost(page).getByRole("button", { name: "Send to a person", exact: true })).toHaveCount(1);
+    await press(dlg.getByRole("button", { name: "Send to a person", exact: true }), mobile);
     await expect(sheet(page, "Send to a person")).toBeVisible();
     await axeClean(page);
     await press(sheet(page, "Send to a person").getByRole("button", { name: "Back", exact: true }), mobile);

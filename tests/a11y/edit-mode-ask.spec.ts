@@ -179,7 +179,7 @@ test("out of credits: the box says when asks are back and keeps the words, and M
   await ask(page, "make the headline shorter", touch);
   await expect(headline(page)).toHaveText("A shorter headline");
   await expect.poll(async () => (await creditsOf(page)).left).toBe(0);
-  await expect(editorHost(page).getByRole("group", { name: /^Or pick one/ })).toHaveCount(0);
+  await expect(editorHost(page).getByRole("group", { name: /^Have the AI write it/ })).toHaveCount(0);
 
   // Plain commands still work without one, so the box stays; an ask says when they are back, and nothing typed is lost.
   await say(page, "make the headline shorter again", touch);

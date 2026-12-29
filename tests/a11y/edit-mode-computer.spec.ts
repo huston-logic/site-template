@@ -247,7 +247,9 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
 
-    // Send to a person, from a picture the editor cannot change.
+    // Send to a person, from a picture the editor cannot change. The conversation stays beside the page until it is closed.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.sheet")).toBeHidden();
     await page.evaluate(() => {
       const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]:not([data-hl-gone])")[1]!;
       const img = document.createElement("img");
@@ -330,7 +332,9 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     await expectShortened(headline(page), HEADLINE_RAW);
     await axeClean(page);
 
-    // Send to a person.
+    // Send to a person. The conversation stays beside the page until it is closed.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.sheet")).toBeHidden();
     await page.evaluate(() => {
       const wrap = document.querySelectorAll("[data-hl-page] > [data-hl-b]:not([data-hl-gone])")[1]!;
       const img = document.createElement("img");

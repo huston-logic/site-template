@@ -610,11 +610,6 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
     const shots = [];
     let beatIndex = 0;
     const view = spec.viewport;
-    const center = async (locator) => {
-      const box = await locator.boundingBox();
-      if (!box) return null;
-      return { x: (box.x + box.width / 2) / view.width, y: (box.y + box.height / 2) / view.height };
-    };
     /** The band (top or bottom) with the least on it: the arrow and what it points at, the sheet's header, the demo bar. */
     const chooseBand = async (avoid) => {
       const rects = await page.evaluate(() => window.__rec.log.map((r) => ({ ...r, weight: 3 })));

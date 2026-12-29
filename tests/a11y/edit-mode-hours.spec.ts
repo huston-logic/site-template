@@ -187,7 +187,7 @@ test("a closure in a sentence never reaches the AI, with the ask box on; one it 
   await press(editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
   const day = dayAfter(today, 1);
   await expect(says(answered(page), `Done: closed ${days(day, day, today)}. This was free. It didn't use one of your asks.`)).toBeVisible();
-  expect(sent.map((s) => s.name)).toEqual(["closure"]);
+  expect(sent.map((s) => s.name).filter((name) => name !== "ask/note")).toEqual(["closure"]);
   // Not scanned here: axe takes the bar's buttons, inert under the modal sheet, for things that cover the chips. The demo's spec scans this answer.
   await press(answered(page).getByRole("button", { name: "Undo", exact: true }), touch);
   await expect(editorHost(page).getByText(/^Undid: closed/).filter({ visible: true }).first()).toBeVisible();
@@ -203,8 +203,9 @@ test("next Friday is asked about, free, with the two dates to tap", async ({ pag
   const { from, note } = await askWhichDay(page, touch, today);
   await expect(note).toBeVisible();
   await expect(answered(page)).toContainText("This was free. It didn't use one of your asks.");
-  expect(sent.map((s) => s.name)).toEqual(["closure", "closure"]);
-  expect(sent[1].body).toEqual({ entry: closed(from) });
+  const asked = sent.filter((s) => s.name !== "ask/note");
+  expect(asked.map((s) => s.name)).toEqual(["closure", "closure"]);
+  expect(asked[1].body).toEqual({ entry: closed(from) });
   // A date that changes nothing, and one that could not be sent: the dates go, and the keyboard is on the line.
   const day = weekdayName(from);
   const again = async (): Promise<void> => {
@@ -304,7 +305,7 @@ test("nothing typed is dropped: Business's screens save when left, and every way
   await expect(weekly(page).getByText("8 am to 6 pm")).toBeAttached();
   // What cannot be saved keeps the screen, with the reason.
   const again = await openScreen(page, sheet(page, "Business"), "Phone, email and address", touch);
-  await expect(again.getByLabel("Phone")).toHaveValue("(555) 010-0177");
+  await expect(again.getByLabel("Phone", { exact: true })).toHaveValue("(555) 010-0177");
   await again.getByLabel("Email").fill("not an address");
   await back(again);
   await expect(again.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
@@ -412,7 +413,7 @@ test("what is on the screen is said: the words a closure replaces, the announcem
   hours = sheet(page, "Hours");
   await press(hours.getByRole("button", { name: "Remove", exact: true }), touch);
   const left = `The announcement still says: ${closureNotice(closed(day), today)}`;
-  await expect(hours.locator(".sbody [aria-live=polite], .savebar [aria-live=polite]")).toHaveText(`Saved, not published. ${left} Close this, then press Publish when you're ready.`);
+  await expect(hours.locator("[aria-live=polite]").filter({ hasText: /\S/ })).toHaveText(`Saved, not published. ${left} Close this, then press Publish when you're ready.`);
   await expect(hours.getByRole("button", { name: "Take it down" })).toHaveAccessibleDescription(left);
   await page.keyboard.press("Escape");
 

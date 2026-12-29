@@ -78,7 +78,7 @@ test("a reload keeps the conversation, and Reset forgets it with the changes", a
   await expect(newestTurn(page)).toContainText("On your own site, this asks the AI.");
   await page.reload();
   await expect(bar(page)).toBeVisible();
-  await press(button(page, "Send"), touch);
+  await press(button(page, "See chat"), touch);
   await expect(chat(page).getByText("Paint the front door blue")).toBeVisible();
   await page.keyboard.press("Escape");
   await press(button(page, "Reset"), touch);

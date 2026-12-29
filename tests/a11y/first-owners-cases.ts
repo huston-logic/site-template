@@ -46,11 +46,11 @@ export function firstOwnerCases(mode: FirstOwners): void {
     await activate(page, button(note(page), "Done"), touch);
     await expect(note(page)).toHaveCount(0);
     await expect(headline(page)).toBeFocused();
-    await activate(page, button(bar(page), /^Undo/), touch);
+    await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
     await expect(count(page, "No changes yet")).toBeVisible();
     await mode.asked(page, browserName, touch);
     await expect(note(page)).toContainText("Changed: ");
-    await activate(page, button(bar(page), /^Undo/), touch);
+    await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
     await expect(count(page, "No changes yet")).toBeVisible();
     await expect(note(page)).toHaveCount(0);
     await expect(page.getByText("There is nothing to undo.")).toHaveCount(0);
@@ -67,7 +67,7 @@ export function firstOwnerCases(mode: FirstOwners): void {
       sessionStorage.setItem("hl-edit-tour", JSON.stringify({ targets: [here, here], i: 0, extra: null, at: "" }));
     }, `/blocks/0/content${HEADLINE.pointer}`);
     await page.reload();
-    await expect(note(page).getByRole("status")).toHaveText("Changed: the headline (1 of 2)");
+    await expect(note(page).getByRole("status")).toHaveText("1 of 2: the headline.");
     await expect(button(note(page), "Next change (2 of 2)")).toBeFocused();
     mode.after(page);
   });
@@ -90,7 +90,7 @@ export function firstOwnerCases(mode: FirstOwners): void {
     const back = page.getByRole("button", { name: /^Take back: “/ });
     await expect(back).toBeFocused();
     await axeClean(page);
-    await activate(page, button(bar(page), /^Undo/), touch);
+    await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
     await expect(count(page, "No changes yet")).toBeVisible();
     await expect(words).toBeVisible();
     await expect(back).toHaveCount(0);
@@ -142,7 +142,7 @@ export function firstOwnerCases(mode: FirstOwners): void {
     await page.keyboard.press("Enter");
     await expect(count(page, "1 change")).toBeVisible();
     await expect(words).toBeHidden();
-    await activate(page, button(bar(page), /^Undo/), touch);
+    await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
     await expect(words).toBeVisible();
     await openAsk(page, words, touch);
     await askBox(page).fill("remove this");

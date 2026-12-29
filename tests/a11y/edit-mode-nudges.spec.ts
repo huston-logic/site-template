@@ -293,7 +293,10 @@ test("it is reached by Tab before the bar, and never shows with a sheet, the typ
   await start(page, context, browserName, touch, DECEMBER);
   await answer(page, "Not now").focus();
   await page.keyboard.press("Tab");
-  await expect(bar(page).getByRole("button", { name: "Add photo" })).toBeFocused();
+  await expect(askBox(page)).toBeFocused();
+  // While the box has the focus on a phone, the bar's own buttons wait under the keyboard.
+  await page.keyboard.press("Shift+Tab");
+  await expect(answer(page, "Not now")).toBeFocused();
   await activate(page, bar(page).getByRole("button", { name: "Quick changes" }), touch);
   await expect(sheet(page, "What do you want to do?")).toBeVisible();
   await expect(question(page)).toBeHidden();

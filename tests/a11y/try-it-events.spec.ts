@@ -31,7 +31,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await expect(say.getByText("Here is what I think you want:")).toBeVisible();
     await expect(say.getByText("I can build the events page now.")).toBeVisible();
     await expect(say.getByText("Connecting your calendar needs a one-time setup with Huston Logic.")).toBeVisible();
-    await expect(say.getByText("The page uses 5 of your asks. Build it?")).toBeVisible();
+    await expect(say.getByText("This uses 5 of your asks. Build it?")).toBeVisible();
     await axeClean(page);
     await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);
 
@@ -172,12 +172,12 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     expect(await page.evaluate(() => (window as unknown as { __order: string[] }).__order.slice(0, 2))).toEqual(["outlined", "changed"]);
     await expect(headline(page)).toBeInViewport();
     const changed = note(page);
-    await expect(changed.getByText(/^Changed: .* \(1 of \d\)$/)).toBeVisible();
+    await expect(changed.getByText(/1 of \d: .+\.$/)).toBeVisible();
     const next = changed.getByRole("button", { name: /^Next change \(2 of \d\)$/ });
     await expect(next).toBeVisible();
     await axeClean(page);
     await activate(page, next, touch);
-    await expect(changed.getByText(/^Changed: .* \(2 of \d\)$/)).toBeVisible();
+    await expect(changed.getByText(/^2 of \d: .+\.$/)).toBeVisible();
     // The keyboard stays on the note after the pressed button is replaced.
     await expect(changed.locator(":focus")).toHaveCount(1);
     const found = page.locator("[data-hl-found]");

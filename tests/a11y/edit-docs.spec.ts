@@ -38,7 +38,7 @@ test.describe("documents in Edit mode, at 390 wide", () => {
 
     // A post page has no page file, so its More offers no suggestions.
     const dlg = await openMore(page, title, touch, "Title");
-    await expect(dlg.getByRole("group", { name: /^Or pick one/ })).toHaveCount(0);
+    await expect(dlg.getByRole("group", { name: /^Have the AI write it/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dlg).toBeHidden();
     await expect(title).not.toHaveAttribute("data-hl-target", /.*/);

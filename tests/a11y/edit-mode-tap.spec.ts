@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { holdBack, activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, JPEG, openChooser, openMore, openOwnerDemo, openScreen, openThing, ownerSession, pageFiles, press, sheet, tile, typingBox, withHeadline, fromChanges, halfSheet } from "./edit-sheet-support";
+import { holdBack, activate, assets, axeClean, headline, HEADLINE_LABEL, isTouch, JPEG, openChooser, openMore, openOwnerDemo, openScreen, openThing, ownerSession, pageFiles, press, sheet, tile, typingBox, withHeadline, fromChanges, halfSheet, ownButtons } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 2 (docs/superpowers/specs/2026-12-22-edit-mode-build-12-design.md, section 5.1): one tap acts. Words get the
 // cursor, a photo one big button, a section Move, Hide and Remove, and everything else is under two quiet buttons, Ask and More. The
@@ -90,7 +90,7 @@ test.describe("one tap on words, signed in", () => {
     }
     await expect(dlg.locator(".sbody").getByRole("button").last()).toHaveText("Send to a person");
     // What fits a headline is there too.
-    await expect(dlg.getByRole("group", { name: "Or pick one (each uses 1 ask):" }).getByRole("button")).toHaveText(["Punchier", "Shorter", "Friendlier", "Fix typos"]);
+    await expect(dlg.getByRole("group", { name: "Have the AI write it (each uses 1 ask):" }).getByRole("button")).toHaveText(["Punchier", "Shorter", "Friendlier", "Fix typos"]);
     await axeClean(page);
     expect(asks).toEqual([]);
   });
@@ -402,20 +402,22 @@ test("the bar: More, the count, Undo and Publish, never more than two rows; the 
   await page.goto("/");
   const bar = page.getByRole("region", { name: "Edit mode" });
   await expect(bar.getByText("No changes yet")).toBeVisible();
-  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "Exit"]);
-  const rows = (): Promise<number> => bar.getByRole("button").evaluateAll((all) => new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size);
+  await expect(ownButtons(bar)).toHaveText(["Quick changes", "Exit"]);
+  const rows = (): Promise<number> => ownButtons(bar).evaluateAll((all) => new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size);
   expect(await rows()).toBe(1);
   await activate(page, headline(page), touch);
   const box = await typingBox(page, touch);
   await box.press("Control+A");
   await page.keyboard.type("One change");
   await page.keyboard.press("Enter");
-  await expect(bar.getByRole("button")).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
+  await expect(ownButtons(bar)).toHaveText(["Quick changes", "1 change", "Undo", "Publish"]);
   await axeClean(page);
   for (const width of touch ? [390, 320] : [1280]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await rows()).toBeLessThanOrEqual(2);
-    expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(125);
+    // The ask box has a row of its own over them.
+    expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(125 + 60);
+    if (width === 390) expect(await rows()).toBe(1);
   }
   await activate(page, bar.getByRole("button", { name: "1 change" }), touch);
   const dlg = sheet(page, "Your changes");

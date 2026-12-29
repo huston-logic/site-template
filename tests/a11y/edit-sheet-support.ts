@@ -150,8 +150,33 @@ export async function ownerSession(page: Page, context: BrowserContext, browserN
   return rig;
 }
 
+/**
+ * Behind an open sheet the page is inert, but axe measures a control there that the sheet's edge cuts in two, or that has
+ * scrolled under a control of the site's own top bar, as a small target. The page is scrolled until there is none; how far it went, to put it back.
+ */
+async function clearEdge(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const open = [...(document.getElementById("hl-edit-host")?.shadowRoot?.querySelectorAll("dialog[open]") ?? [])].pop()?.getBoundingClientRect();
+    if (!open || open.top < 1 || open.width < window.innerWidth) return 0;
+    const controls = [...document.querySelectorAll("a, button, input, select, textarea, [tabindex]")];
+    const boxes = (all: Element[]): DOMRect[] => all.map((n) => n.getBoundingClientRect()).filter((r) => r.height > 0 && r.height < 200);
+    const held = boxes(controls.filter((n) => n.closest("header")));
+    const spans = boxes(controls.filter((n) => !n.closest("header")));
+    const cut = (by: number): boolean => spans.some((r) => (r.top - by < open.top + 1 && r.bottom - by > open.top - 1) || held.some((h) => h.top >= 0 && r.top - by < h.bottom + 13 && r.bottom - by > h.top - 13));
+    for (let by = 0; by < 400; by += 4) for (const way of [by, -by]) {
+      if (cut(way)) continue;
+      const from = window.scrollY;
+      window.scrollBy({ top: way, behavior: "instant" });
+      if (Math.abs(window.scrollY - from - way) < 1) return way;
+      window.scrollTo({ top: from, behavior: "instant" });
+    }
+    return 0;
+  });
+}
 export async function axeClean(page: Page): Promise<void> {
+  const by = await clearEdge(page);
   const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  if (by !== 0) await page.evaluate((top) => window.scrollBy({ top: -top, behavior: "instant" }), by);
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
@@ -207,7 +232,7 @@ export async function answerRoom(view: Locator, target: Locator): Promise<void> 
     return said.join("; ");
   }, ANSWER_ROOM);
   await expect.poll(wrong, { message: "what is wrong with the room the answer has" }).toBe("");
-  await expect(view.getByRole("button", { name: "Close", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(view.page().getByRole("dialog").getByRole("button", { name: "Close", exact: true })).toBeInViewport({ ratio: 1 });
 }
 
 export const sheet = (page: Page, name?: string | RegExp): Locator => (name === undefined ? page.getByRole("dialog") : page.getByRole("dialog", { name }));
@@ -491,10 +516,16 @@ export async function openAsk(page: Page, thing: Locator, touch: boolean, name?:
 /** The demo's sample asks about `thing`: Send with nothing typed opens the conversation with them. */
 export async function openSamples(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
   const editor = await openAsk(page, thing, touch);
-  await press(editor.getByRole("button", { name: "Send", exact: true }), touch);
+  await press(editor.getByRole("button", { name: /^(Send|See chat)$/ }).filter({ visible: true }).first(), touch);
+  await expect(chat(page)).toBeVisible();
+  // Once something was said, the samples are one tap under it.
+  const more = chat(page).locator('[data-act="samples"]');
+  if (await more.count()) await press(more, touch);
   await expect(chat(page).getByText("These are prepared answers, not a live AI. Nothing is sent or saved.")).toBeAttached();
   return chat(page);
 }
+/** The bar's own buttons (Quick changes, the count, Undo, Publish or Exit), without the ask box's. */
+export const ownButtons = (bar: Locator): Locator => bar.locator(".row").getByRole("button");
 /** Opens the conversation from the line over the bar. */
 export async function seeChat(page: Page, touch: boolean): Promise<Locator> {
   await press(editorHost(page).getByRole("button", { name: "See chat", exact: true }), touch);

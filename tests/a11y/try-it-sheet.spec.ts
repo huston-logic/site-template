@@ -258,7 +258,7 @@ test.describe("the try-it walk, no sign-in, at 390 wide", () => {
     // The chips show once the demo's status has come back.
     await expect.poll(async () => {
       const dlg = await openMore(page, hero, touch, HEADLINE_LABEL);
-      const there = await dlg.getByRole("group", { name: "Or pick one (each uses 1 ask):" }).count();
+      const there = await dlg.getByRole("group", { name: "Have the AI write it (each uses 1 ask):" }).count();
       if (there === 0) {
         await page.keyboard.press("Escape");
         await expect(page.locator("dialog.sheet")).toBeHidden();

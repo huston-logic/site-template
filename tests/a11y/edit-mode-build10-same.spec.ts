@@ -196,7 +196,7 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
     await expect(view.getByRole("button", { name: "Switch to the whole site", exact: true })).toBeFocused();
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/build");
     await activate(page, view.getByRole("button", { name: "Build", exact: true }), touch);
-    expect((await sent).postDataJSON()).toEqual({ reach: "page" });
+    expect((await sent).postDataJSON()).toEqual({ reach: "page", held: expect.any(String) });
     await expect(page.locator("dialog.sheet")).toBeHidden();
     await expect(headline(page)).toHaveText("A fresh second line");
   });
@@ -210,7 +210,7 @@ test.describe("a medium ask's reach, signed in, at 390 wide", () => {
     await axeClean(page);
     const sent = page.waitForRequest((request) => new URL(request.url()).pathname === "/owner/edit/ask/build");
     await activate(page, view.getByRole("button", { name: "Build", exact: true }), touch);
-    expect((await sent).postDataJSON()).toEqual({ reach: "site" });
+    expect((await sent).postDataJSON()).toEqual({ reach: "site", held: expect.any(String) });
     await expect(page.locator("dialog.sheet")).toBeHidden();
   });
 });

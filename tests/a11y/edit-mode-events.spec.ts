@@ -116,13 +116,13 @@ test.describe("show what changed, signed in, at 390 wide", () => {
     // Then the change is made and the note says what changed, with Undo and Next change.
     await expect(headline(page)).toHaveText("A fresh headline");
     const changed = note(page);
-    await expect(changed.getByText(/^Changed: .* \(1 of 2\)$/)).toBeVisible();
+    await expect(changed.getByText(/^Changed: .*1 of 2: .+\.$/)).toBeVisible();
     await expect(headline(page)).toHaveAttribute("data-hl-found", "");
     const next = changed.getByRole("button", { name: "Next change (2 of 2)", exact: true });
     await expect(next).toBeVisible();
     await axeClean(page);
     await activate(page, next, touch);
-    await expect(changed.getByText(/^Changed: .* \(2 of 2\)$/)).toBeVisible();
+    await expect(changed.getByText(/^2 of 2: .+\.$/)).toBeVisible();
     await expect(changed.getByRole("button", { name: /^Next change/ })).toHaveCount(0);
     // The second change is far down the page: it is scrolled into view and outlined.
     const found = page.locator("[data-hl-found]");
