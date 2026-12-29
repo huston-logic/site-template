@@ -348,7 +348,7 @@ test("the tap is a hint and not a fence: the whole page is there, and an ask abo
   rig.queue.push((body) => toolReply("change_text", { changes: [{ field: heading(body), text: "Come and say hello" }] }));
   const other = await ask(rig, { block: 1, ask: "make the bottom heading say Come and say hello" });
   assert.equal(other.body.outcome, "say-back", JSON.stringify(other.body));
-  assert.deepEqual(other.body.lines, ["Headline on Home: “Come and say hello”"]);
+  assert.deepEqual(other.body.lines, ["Section heading on Home: “Come and say hello”"]);
   assert.equal((await draftOf(rig)).count, 0, "nothing changes before Do it");
   const done = await doIt(rig);
   assert.equal(done.body.outcome, "done");

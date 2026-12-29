@@ -47,7 +47,7 @@ test("each message is sent with the ones before it, and what they changed by thi
   assert.equal(first.newest_change, true);
   await ask(r, "thanks, make this shorter");
   const second = told(r)[1];
-  assert.deepEqual(second.did, ["Headline: “Our cakes” → “Cakes”"]);
+  assert.deepEqual(second.did, ["Section heading: “Our cakes” → “Cakes”"]);
   assert.match(String((second.about as string[])[0]), /^f\d+ in section 2$/);
 });
 
