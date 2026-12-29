@@ -11,7 +11,8 @@ import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
 import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
-import { ASK_LIMITS, ASK_MARKER, TIDY_TOO_LONG, type AskBoot } from "./ask/contract.ts";
+import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
+import { askExtra, askService, handleAsk } from "./ask/routes.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
 import { BIG_BUILD_SCRIPT } from "./layers/big-build.ts";
@@ -53,8 +54,6 @@ const NOT_FOUND = "There is nothing at this address.";
 
 /** Exported for the list of taps (tap-keys.ts). */
 export const POSTS: ReadonlySet<string> = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "looks", "closure", "nudge", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
-const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
-export const ASK_POSTS: ReadonlySet<string> = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/do", "ask/cancel", "ask/describe", "ask/tidy"]);
 
 /** A same-site path: one leading slash, no "//", no backslash, printable ASCII only, at most 200 characters. */
 export function sameSitePath(value: string | null): string | null {
@@ -69,9 +68,6 @@ function bootLine(ctx: EditRouteContext): string {
   const json = JSON.stringify(boot).replace(/</g, "\\u003c").replace(new RegExp("[" + String.fromCharCode(0x2028, 0x2029) + "]", "g"), (c) => "\\u" + c.charCodeAt(0).toString(16));
   return `var HL_EDIT_BOOT = ${json};\n`;
 }
-
-/** The ask box's service while the box is on (Edit mode, `ai.enabled`, and the key): otherwise undefined and every ask route is a 404. */
-const askService = (ctx: EditRouteContext): AskService | undefined => (ctx.config.editMode && ctx.config.ask.enabled ? ctx.ask : undefined);
 
 /** The site's questions while they are on (`editor.editMode.nudges`): otherwise undefined, and their routes and the owner home's card do not exist. */
 export function nudgesOf(ctx: Pick<EditRouteContext, "config" | "editor" | "kv">): NudgeDesk | undefined {
@@ -145,31 +141,6 @@ async function latestChange(editor: Editor): Promise<number | null> {
   const recent = await editor.recent();
   const first = recent.isError ? undefined : recent.data[0];
   return first && first.state !== "stopped" ? first.change : null;
-}
-
-async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner, editor: Editor): Promise<Response> {
-  const routes: Record<string, () => Promise<{ status: number; body: unknown }>> = {
-    ask: () => ask.ask(owner, body),
-    "ask/suggest": () => ask.suggest(owner, body),
-    "ask/describe": () => ask.describe(owner, body),
-    "ask/tidy": () => ask.tidy(owner, body),
-    "ask/build": () => ask.build(owner, body),
-    "ask/do": () => ask.apply(owner, body),
-    "ask/cancel": () => ask.cancel(owner, body),
-    "ask/drop": () => ask.drop(owner),
-    "ask/send": () => ask.send(owner, { ...body, page: typeof body.page === "string" ? sameSitePath(body.page) : null }),
-  };
-  const done = await routes[name]();
-  // An ask, a build or a drop changes the draft: the answer carries the new Undo and Redo words (build 9, F1).
-  if (done.status === 200 && (name === "ask" || name === "ask/build" || name === "ask/do" || name === "ask/drop") && isObject(done.body)) return jsonResponse(200, { ...done.body, history: await editor.historyLabels(owner) });
-  return jsonResponse(done.status, done.body);
-}
-
-/** The state answers' `ask` key: only while the box is on, from the draft's own report of its last ask. */
-async function askExtra(ctx: EditRouteContext, owner: Owner, result: ToolResult<{ draft: { lastAsk: { count: number } | null } } | null>): Promise<Record<string, unknown>> {
-  const ask = askService(ctx);
-  if (!ask || result.isError || !result.data) return {};
-  return { ask: { ...(await ask.state(result.data.draft.lastAsk)), ...(ask.big ? { build: await ask.big.current(owner) } : {}) } };
 }
 
 /** The routes that change the draft answer with what Undo and Redo would do now, so the bar never shows an old label. */
@@ -331,28 +302,11 @@ export async function handleEditMode(
       return answer(await ctx.editor.catalogState(owner), { words: { unavailable: catalogWords.unavailableTag } });
     }
   }
-  if (sub.startsWith("ask/big/")) {
-    const big = askService(ctx)?.big;
-    const route = sub.slice("ask/big/".length);
-    if (!big || !BIG_ROUTES.has(route)) return no(404, NOT_FOUND);
-    if (method !== (route === "status" ? "GET" : "POST")) return no(405, "That is not something this page does.", {});
-    if (route === "status") {
-      // A HEAD never asks the runner: it answers as an empty GET would.
-      if (request.method === "HEAD") return jsonResponse(200, { ok: true });
-      const found = await big.status(owner);
-      return jsonResponse(found.status, found.body);
-    }
-    const sent = await readJson(request, ctx.config);
-    if (sent instanceof Response) return sent;
-    const done = route === "start" ? await big.start(owner) : route === "accept" ? await big.accept(owner, sent.head) : await big.drop(owner);
-    return jsonResponse(done.status, done.body);
-  }
-  const ask = ASK_POSTS.has(sub) ? askService(ctx) : undefined;
-  if (!POSTS.has(sub) && !ask) return no(404, NOT_FOUND);
+  const asked = await handleAsk(request, method, sub, ctx, owner, { readJson: (sent) => readJson(sent, ctx.config), no, path: sameSitePath, notFound: NOT_FOUND });
+  if (asked) return asked;
+  if (!POSTS.has(sub)) return no(404, NOT_FOUND);
   if (method !== "POST") return no(405, "That is not something this page does.", {});
   const wide = sub === "draft" || sub === "layout" ? { max: MAX_WIDE_BODY, allows: (sent: Record<string, unknown>) => mayBeWide(sub, sent) } : undefined;
   const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY, wide);
-  // Notes too long for any request get the words for notes that are too long, not the words for a request that is.
-  if (body instanceof Response) return body.status === 413 && sub === "ask/tidy" ? no(400, TIDY_TOO_LONG, { outcome: "refused" }) : body;
-  return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner);
+  return body instanceof Response ? body : post(sub, body, ctx, owner);
 }

@@ -542,7 +542,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return reply(200, { ok: true, outcome: "question", held, message: "I have one question before I change anything.", question: gap.question, choices: [], ...(gap.photo ? { photoWords: true as const } : {}) });
     }
     if (!back) {
-      const applied = await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.landed, value: run }; });
+      const applied = await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.count, value: run }; });
       return finished(key, was, await landed(key, asked, outline, before, applied));
     }
 
@@ -555,7 +555,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const dry = tried.data;
     const left = [...before, ...dry.left];
     const kept = steps.flatMap((step, at) => (dry.refused.includes(at) ? [] : [dry.instead.get(at) ?? step]));
-    if (dry.landed === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
+    if (dry.count === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
     const { today } = outline.site;
     const open = blankOf(kept, outline, asked.ask);
     const held = await hold(key, { ...asked, steps: kept, left, blank: open, site: await fingerprint(kept, outline) });
@@ -596,7 +596,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   function changedWords(run: Run, label: string | undefined, outline: PlanOutline): string {
     const pages = [...new Set(run.changed.map((item) => item.page))];
     const fields = run.did.length === 0 && pages.length === 1 && pages[0] !== undefined && run.changed.length > 0;
-    const line = fields ? changedLine(run.changed.map((item) => item.label), outline.pages.find((page) => page.path === pages[0])?.name ?? "") : run.landed === 1 && label !== undefined ? changedLine([label], "") : `Changed: ${plural(run.landed, "thing", "things")}, not yet published.`;
+    const line = fields ? changedLine(run.changed.map((item) => item.label), outline.pages.find((page) => page.path === pages[0])?.name ?? "") : run.count === 1 && label !== undefined ? changedLine([label], "") : `Changed: ${plural(run.count, "thing", "things")}, not yet published.`;
     return run.said === undefined ? line : `${line} ${run.said}`;
   }
 
@@ -606,7 +606,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const { count, label } = applied.data;
     const run = applied.data.value as Run;
     const left = [...before, ...run.left];
-    if (run.landed === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
+    if (run.count === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
     const done = { count, changed: run.changed, did: run.did, tour: run.tour };
     const message = changedWords(run, label, outline);
     if (left.length === 0) {
@@ -683,7 +683,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const steps = blank === null ? held.steps : filled(held.steps, String(answer));
     // Another day still misses its time: that one is asked for next, and nothing lands before every time is known.
     if (blank !== null && blankOf(steps, outline, held.ask) !== null) return decide(owner, key, asked, outline, steps, held.left, true);
-    const applied = await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.landed, value: run }; });
+    const applied = await editor.planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.count, value: run }; });
     return finished(key, held.id, await landed(key, asked, outline, held.left, applied));
   }
 
@@ -975,7 +975,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       }
       const applied = await editor.planApply(owner, async (ops) => {
         const run = await runSteps(ops, owner, planned.steps, outline);
-        return { landed: run.landed, value: run };
+        return { landed: run.count, value: run };
       });
       if (applied.isError || !applied.data) {
         await giveBack();
@@ -984,7 +984,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       }
       const { value: run, count } = applied.data;
       const left = [...planned.left, ...run.left];
-      if (run.landed === 0) return await nothing(left, count);
+      if (run.count === 0) return await nothing(left, count);
       await kv.delete(`asksize:${key}`);
       // The part only Huston Logic can do waits for the owner's choice: Send uses the same held write-up as a big ask.
       const huston = hustonPart === "" ? {} : { hustonPart, addedEvents: run.addedEvents === true };
@@ -992,7 +992,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         const pageName = outline.pages.find((entry) => entry.path === page)?.name ?? page;
         await kv.put(`askout:${key}`, JSON.stringify({ page, ask: asked, understood, needs: hustonPart, where: `${pageName} (${page}), and what was just built` }), { expirationTtl: ASK_LIMITS.holdSeconds });
       }
-      const changed = `Changed: ${plural(run.landed, "thing", "things")}, not yet published.`;
+      const changed = `Changed: ${plural(run.count, "thing", "things")}, not yet published.`;
       if (left.length > 0) {
         await meter.recordEnd("partial");
         // One held write-up: the parts left join the part only a person can set up.

@@ -107,6 +107,20 @@ export const ASK_DOC_KINDS = ["events", "posts", "team", "videos", "episodes"] a
 export interface LeftPart {
   what: string;
   kind?: "build" | "person";
+  /** The limit that stopped it, by the name of its row in src/edit-mode/limits.ts. */
+  limit?: string;
+  /** The one thing to press about it, in place of a person. */
+  button?: LeftButton;
+}
+
+/** What a button beside a part that was not done does. The screens have one handler for each `go`. */
+export interface LeftButton {
+  label: string;
+  go: "publish" | "new-page" | "duplicate" | "build" | "add-photo" | "open-page";
+  /** What it is about: the page, the section's key and the list's pointer, where the handler needs them. */
+  page?: string;
+  section?: string;
+  list?: string;
 }
 
 /** The one detail a say-back asks for in place of Do it: a time. `choices` are written HH:MM, as the answer is. */
