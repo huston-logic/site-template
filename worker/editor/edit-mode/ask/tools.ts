@@ -26,10 +26,10 @@ export const QUESTION_TOOL = "ask_owner";
 /** The page a plan's last `new_page` made. */
 export const NEW_PAGE = "@new";
 
-export const SECTION_DOES = ["move", "hide", "show", "remove", "put_back", "design"] as const;
-export const ITEM_DOES = ["move", "hide", "show", "remove", "put_back"] as const;
+export const SECTION_DOES = ["move", "duplicate", "hide", "show", "remove", "put_back", "design"] as const;
+export const ITEM_DOES = ["move", "duplicate", "hide", "show", "remove", "put_back"] as const;
 export const BUTTON_DOES = ["add", "change", "move", "remove"] as const;
-export const DOC_DOES = ["take_out", "put_back"] as const;
+export const DOC_DOES = ["duplicate", "take_out", "put_back"] as const;
 export const MENU_DOES = ["add", "take_out", "rename", "move"] as const;
 export const SIDES = ["before", "after", "none"] as const;
 export const SHOWS = ["same", "center", "top", "bottom", "left", "right"] as const;
@@ -99,10 +99,10 @@ export function askTools(offer: Offer, plan = false): unknown[] {
       design: text("design: the new design, one of the section's \"designs\". Otherwise \"\"."),
     }),
     tool("add_item", "Add one item to a list in a section: a question, a price, a step, a photo. Each line goes by its bare name in the list's \"takes\": a new question has the words named question and answer.", { list: text("The list's id (l1, l2, ...)."), words: ITEM_WORDS }),
-    tool("item", "Move, hide, show again, take out or put back one item of a list.", {
+    tool("item", "Move, duplicate, hide, show again, take out or put back one item of a list.", {
       list: text("The list's id (l1, l2, ...)."),
       item: number("The item's number in that list."),
-      do: one(ITEM_DOES, "hide keeps it for later; remove takes it out."),
+      do: one(ITEM_DOES, "duplicate puts a copy right after it; hide keeps it for later; remove takes it out."),
       to: number("move: the number of the item it goes next to. Otherwise 0."),
       side: one(SIDES, "move: before puts it just above that item, after just below. Otherwise none."),
     }),
@@ -126,9 +126,9 @@ export function askTools(offer: Offer, plan = false): unknown[] {
       description: text("events: a line about it. posts: one sentence for the list of posts. Otherwise \"\"."),
       body: text("posts: the post itself, with a blank line between paragraphs. Otherwise \"\"."),
     }),
-    tool("doc", "Take a post, event, person, video, episode or review off the site, or put back one that was taken out. This is also how one is hidden. A new page that is not published yet is dropped the same way.", {
+    tool("doc", "Duplicate a post, event, person, video or episode, take one or a review off the site, or put back one that was taken out. This is also how one is hidden. A new page that is not published yet is dropped the same way.", {
       doc: text("Its id (d1, d2, ...)."),
-      do: one(DOC_DOES, "take_out or put_back."),
+      do: one(DOC_DOES, "duplicate adds a second one like it; take_out; put_back."),
     }),
     tool("set_announcement", "Put up, change or take down the announcement: the line at the top of every page. This is the one for a notice, a banner or an announcement in the owner's own words, whatever it says.", {
       do: one(["put_up", "take_down"], "What to do."),

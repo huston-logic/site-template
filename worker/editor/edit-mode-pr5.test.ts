@@ -114,7 +114,7 @@ test("without content an added item is still a copy of the last one, and a full 
   ok(await addItem(t, 1));
   assert.deepEqual((await state(t)).lists?.find((list) => list.block === 1)?.added[0].fields.map((field) => field.value), ["Question 2?", "Answer 2."]);
   for (let n = 4; n <= 12; n += 1) ok(await addItem(t, 1, { question: `Question ${n}?`, answer: "Yes." }));
-  assert.match(problems(await addItem(t, 1, { question: "" }))[0], /^This section can show at most 12 questions\./);
+  assert.match(problems(await addItem(t, 1, { question: "" }))[0], /^This part holds 12 questions, and it is full\./);
 });
 
 test("each list says what a new item holds and whether it needs a photo", async () => {

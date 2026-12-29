@@ -113,6 +113,9 @@ export interface TryItList {
   row?: true;
   /** Beside a row: the section's own button ("/action"), while the page file has it. Once it is taken out, the row takes one more. */
   own?: string;
+  /** What each design of the section takes of this list, where they differ, and the design it has (`holds` in src/blocks/schema.ts). */
+  designs?: { name: string; min: number; max: number }[];
+  design?: string;
 }
 
 /** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out), and every block in `layout`. */

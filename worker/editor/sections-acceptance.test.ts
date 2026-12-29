@@ -231,7 +231,7 @@ test("at most five pages in one publish, new pages counted; a new page can be dr
   }
   const sixth = await post(r, "/owner/edit/page", { name: "Extra page six", title: "Extra page number six", description: DESCRIPTION, menu: false });
   assert.equal(sixth.status, 400);
-  assert.match(sixth.body.message ?? "", /at most 5 pages/);
+  assert.match(sixth.body.message ?? "", /^One publish carries changes on 5 pages/);
   const home = await layout(r, { page: "/", action: "remove", block: "1" });
   assert.equal(home.status, 400, "a sixth page by a layout change is refused too");
 

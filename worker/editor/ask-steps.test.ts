@@ -304,7 +304,7 @@ test("the room a publish has left is told, and what does not fit is one line wit
   const built = await send(r, "ask/build", {});
   assert.equal(built.body.outcome, "partial", JSON.stringify(built.body).slice(0, 600));
   assert.equal(built.body.changed?.length, 39);
-  assert.deepEqual(built.body.left, [{ what: "6 more changes did not fit: one publish holds 40. Publish these, then ask again." }]);
+  assert.deepEqual(built.body.left, [{ what: "6 more changes did not fit: one publish holds 40. Publish what you have, then go on.", limit: "publish", button: { label: "Publish", go: "publish" } }]);
   assert.equal(built.body.bigBuild, undefined);
   assert.equal((await send(r, "ask/send", {})).status, 400, "there is nothing to send to a person");
 });

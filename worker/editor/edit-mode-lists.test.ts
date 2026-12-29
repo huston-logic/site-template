@@ -165,19 +165,19 @@ test("an item cannot be added past the list's most, or taken out below its fewes
   const t = make(helpFile({ faq: 12, steps: 2 }));
   const full = await layout(t, { action: "add-item", block: 1, list: "/items" });
   assert.equal(full.isError, true);
-  assert.equal(problems(full)[0], "This section can show at most 12 questions. Take one out before adding another.");
+  assert.equal(problems(full)[0], "This part holds 12 questions, and it is full.");
   assert.equal(faqList(await state(t))?.canAdd, false);
 
   const least = await layout(t, { action: "remove-item", block: 2, list: "/steps", index: 0 });
   assert.equal(least.isError, true);
-  assert.equal(problems(least)[0], "This section needs at least 2 steps, so this one can't be taken out.");
+  assert.equal(problems(least)[0], "This part needs at least 2 steps, so this one can't be taken out. Change it instead, add another first, or hide the whole part.");
   assert.equal((await state(t)).lists?.find((entry) => entry.block === 2)?.canRemove, false);
 
   ok(await layout(t, { action: "remove-item", block: 1, list: "/items", index: 0 }));
   ok(await layout(t, { action: "add-item", block: 1, list: "/items" }));
   const taken = await layout(t, { action: "restore-item", block: 1, list: "/items", index: 0 });
   assert.equal(taken.isError, true);
-  assert.match(problems(taken)[0], /at most 12 questions/);
+  assert.match(problems(taken)[0], /holds 12 questions, and it is full/);
   assert.equal((await state(t)).draft.count, 2);
 });
 

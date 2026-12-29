@@ -29,6 +29,7 @@ import {
   GENERIC_ALT_WORDS,
   IMAGE_FOCUS,
   IMAGE_SHAPES,
+  MAX_BLOCKS,
   MENU_PLACES,
   PAGE_PATH_RE,
   REQUIRED_LIVE,
@@ -77,7 +78,7 @@ export const MAX_HEADER_LINKS = 6;
 export const TITLE_MAX = 70;
 export const DESCRIPTION_MAX = 170;
 export const MENU_LABEL_MAX = 24;
-export const MAX_BLOCKS = 20;
+export { MAX_BLOCKS };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

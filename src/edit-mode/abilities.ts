@@ -66,6 +66,7 @@ export const ABILITIES: readonly Ability[] = [
   // Sections
   { id: "add-section", does: "Add a section", tap: ["layout add"], busy: both("sections"), ask: tool("add_section") },
   { id: "move-section", does: "Move a section", tap: ["layout move"], busy: busy("moves"), ask: tool("section", "move") },
+  { id: "duplicate-section", does: "Duplicate a section", tap: ["layout duplicate"], busy: busy("moves"), ask: tool("section", "duplicate") },
   { id: "remove-section", does: "Remove a section", tap: ["layout remove"], busy: spare("bare-pages"), ask: tool("section", "remove") },
   { id: "restore-section", does: "Take a removed section back", tap: ["layout restore"], busy: busy("moves"), ask: tool("section", "put_back") },
   { id: "section-design", does: "Change how a section looks", tap: ["set section variant"], busy: busy("designs"), ask: tool("section", "design") },
@@ -74,6 +75,7 @@ export const ABILITIES: readonly Ability[] = [
   // Lists inside a section
   { id: "add-list-item", does: "Add an item to a list", tap: ["layout add-item"], busy: busy("lists"), ask: tool("add_item") },
   { id: "move-list-item", does: "Move an item in a list", tap: ["layout move-item"], busy: busy("lists"), ask: tool("item", "move") },
+  { id: "duplicate-list-item", does: "Duplicate an item in a list", tap: ["layout duplicate-item"], busy: busy("lists"), ask: tool("item", "duplicate") },
   { id: "reset-list-order", does: "Put a list back in order", tap: ["layout reset-order"], busy: busy("lists"), ask: tool("item", "move") },
   { id: "remove-list-item", does: "Remove an item from a list", tap: ["layout remove-item"], busy: spare("short-lists"), ask: tool("item", "remove") },
   { id: "restore-list-item", does: "Take a removed item back", tap: ["layout restore-item"], busy: busy("lists"), ask: tool("item", "put_back") },
@@ -89,6 +91,7 @@ export const ABILITIES: readonly Ability[] = [
   // Posts, events, people, videos, episodes and reviews
   { id: "add-item", does: "Add a post, an event, a person, a video, an episode or a review", tap: ["layout add-doc"], busy: busy("new-items"), ask: tool("add_doc") },
   { id: "change-added-item", does: "Change one just added", tap: ["layout change-doc"], busy: busy("new-items"), ask: tool("change_text") },
+  { id: "duplicate-item", does: "Duplicate a post, an event, a person, a video or an episode", tap: ["layout duplicate-doc"], busy: busy("new-items"), ask: tool("doc", "duplicate") },
   { id: "remove-item", does: "Take one off the site", tap: ["layout remove-doc"], busy: spare("no-items"), ask: tool("doc", "take_out") },
   { id: "restore-item", does: "Take it back", tap: ["layout restore-doc"], busy: busy("new-items"), ask: tool("doc", "put_back") },
   { id: "put-back-item", does: "Put back one taken out in an earlier publish", tap: ["item put back"], busy: busy("put-back"), ask: tool("doc", "put_back") },

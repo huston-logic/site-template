@@ -1,8 +1,8 @@
 // Edit mode's drafts (design E5 and E6): the owner's unpublished edits, kept in KV between taps and devices. A draft is a
 // list of edits, never a proposal: each save runs the editor's own build (the same operations, validator and change list as
 // the chat tools) and stores nothing but the draft. Review stores an ordinary proposal; publishing goes through the editor.
-import { CANT } from "../../../src/edit-mode/limits.ts";
-import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, type AnyBlockDefinition, type BodyPart, fileForPath } from "../../../src/blocks/schema.ts";
+import { CANT, bentLine, designLine, designThatHolds, fewLine, itemsFullLine, publishLine, type LimitName } from "../../../src/edit-mode/limits.ts";
+import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, designsBeside, unheld, type AnyBlockDefinition, type BodyPart, fileForPath } from "../../../src/blocks/schema.ts";
 import { askStepLabel, stepSentence } from "../../../src/edit-mode/step-words.ts";
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
 import { MENU_LABEL_MAX, vagueLinkProblem, validateFields } from "../../../src/blocks/validate.ts";
@@ -27,7 +27,7 @@ import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { exampleSentences, sectionNeeds, sectionTakes, type Need, type Resolved, type Take } from "./ask/new-words.ts";
 import { uploadUsage } from "./upload-usage.ts";
 import { ADD_MORE, filesFull, itemsThatFit, NEW_FILES_PER_PUBLISH, newFiles, overFiles, TAKE_BACK_FIRST, twiceWhy } from "./files-cap.ts";
-import { CONSENT_WHY, END_TOO_SOON, ITEM_LINK, ITEM_WORD, PICK_DAY, TESTIMONIAL_WHY, addFormFor, changedItem, formValuesOf, isDayAndTime, linkProblem, newItemFor, type AddField, type NewItem } from "../../../src/edit-mode/item-forms.ts";
+import { CONSENT_WHY, END_TOO_SOON, ITEM_LINK, ITEM_WORD, NO_REVIEW_COPY, PICK_DAY, TESTIMONIAL_WHY, addFormFor, changedItem, copyItem, formValuesOf, isDayAndTime, linkProblem, newItemFor, type AddField, type NewItem } from "../../../src/edit-mode/item-forms.ts";
 import { countItemChanges, isAdded, isStatusChange, itemOperations, parseItemKey, parseItems, type Items } from "./items.ts";
 import { amountStep, catalogSettingsOf, checkAvailable, checkFilters, checkOptions, checkPhotos, checkPrice, checkPricingPart, groupIdsOf, newPieceFor, pricingOf, visitorPrice } from "./catalog-pieces.ts";
 import { BASE_PIECES_MAX, planPriceChange, type AskCatalog, type PriceChange, type PricePiece } from "./price-change.ts";
@@ -121,13 +121,19 @@ import {
   parseLists,
   shownItems,
   type ListAction,
+  type ListDraft,
+  type ShownItem,
   type SectionRef,
   type ListSpec,
   type ListView,
   type Lists,
   BUTTON_LIST,
+  BATCH_MAX,
+  designNow,
   isButtonRow,
+  listsNow,
   liveListOf,
+  showing,
 } from "./lists.ts";
 
 const DRAFT_TTL = 2_592_000;
@@ -537,6 +543,8 @@ export interface EditSaveData {
   count: number;
   /** The words as they were kept, where the save changed them: a link in them now holds the address of the section it goes to. */
   value?: string;
+  /** The section's design was changed so this could be done: the sentence that says so. */
+  bent?: string;
 }
 
 /** One closure or day with different hours (build 12, 6.3). `entry` is a SpecialHours, still unchecked. */
@@ -583,6 +591,10 @@ export interface LayoutSaveData {
   files?: FilesHeld;
   /** `remove-item` with `batch`: how many were taken back. */
   removed?: number;
+  /** The section's design was changed so its list could take this: the sentence that says so. */
+  bent?: string;
+  /** It could not go where it was asked: where it went, and why. */
+  said?: string;
 }
 
 export interface LayoutInput {
@@ -802,9 +814,10 @@ export const SAME_MAX = 40;
 const SAME_WORDS_MAX = 200;
 
 /** The caps of one publish, as they are said where a change is refused for one. */
-export const FULL_CHANGES = `You have ${MAX_OPERATIONS} unpublished changes, the most one publish can hold. Review and publish these first, then keep going.`;
-export const FULL_PAGES = `One publish can change at most ${MAX_PAGES} pages, counting new pages. Publish these first, then change the next page.`;
-export const FULL_ITEMS = `One publish can change at most ${MAX_ITEMS} items, such as posts, events and people. Publish these first, then make this change.`;
+export const FULL_CHANGES = publishLine(`${MAX_OPERATIONS} changes`);
+export const FULL_PAGES = publishLine(`changes on ${MAX_PAGES} pages, counting new ones`);
+export const FULL_ITEMS = publishLine(`changes to ${MAX_ITEMS} items, such as posts, events and people`);
+const itemsFull = (next: string): string => itemsFullLine(MAX_ITEMS, next);
 
 export interface PlanOutline {
   /** How many more changes one publish has room for, with what is unpublished counted. */
@@ -1035,7 +1048,9 @@ function ownerProblems(outcome: { problems: string[]; rules?: true }, snapshot: 
   for (const [path, page] of Object.entries(newPages)) names.set(fileForPath(path), page.name);
   return [deadLinks(outcome.problems, names) ?? UNFIT];
 }
-const problemsOf = (problems: string[]): ToolResult<{ problems: string[] }> => fail(problems.join("\n"), { problems });
+/** A publish that is full is a limit wherever it is met, and its words say so. */
+const limitIn = (problems: readonly string[]): LimitName | undefined => (problems.length === 1 && /^One publish (?:carries|can carry) /.test(problems[0]) ? "publish" : undefined);
+const problemsOf = (problems: string[], limit: LimitName | undefined = limitIn(problems)): ToolResult<{ problems: string[]; limit?: LimitName }> => fail(problems.join("\n"), { problems, ...(limit === undefined ? {} : { limit }) });
 
 function parseEdit(value: unknown): Edit | null {
   if (!isObject(value) || typeof value.page !== "string" || typeof value.pointer !== "string" || typeof value.label !== "string") return null;
@@ -1331,7 +1346,7 @@ function checkShape(field: EditableField, value: unknown, current: unknown, judg
   return { ok: true, value: normalizeImage(value, current) };
 }
 
-type Located = { ok: true; field: EditableField; current: unknown; value: unknown } | { ok: false; problem: string };
+type Located = { ok: true; field: EditableField; current: unknown; value: unknown } | { ok: false; problem: string; limit?: LimitName };
 
 const CANNOT = CANT.part;
 
@@ -1621,6 +1636,24 @@ function variantNow(registry: readonly AnyBlockDefinition[], snapshot: Snapshot,
   return typeof block.variant === "string" ? block.variant : registry.find((entry) => entry.type === block.type)?.variants[0]?.name;
 }
 
+/** A section as it is now, for what its design has to hold: its design and its content with the draft's lists in it. */
+function sectionNow(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, block: SectionRef, draft: { layouts: Layouts; lists: Lists; edits: readonly Edit[] }): { definition: AnyBlockDefinition; design: unknown; content: Record<string, unknown> } | null {
+  const found = sectionAt(snapshot, page, String(block), draft.layouts, draft.edits);
+  const definition = found ? registry.find((entry) => entry.type === found.type) : undefined;
+  if (!found || !definition) return null;
+  if (typeof block === "string") return { definition, design: found.variant, content: isObject(found.content) ? found.content : {} };
+  return { definition, design: designNow(found, page, block, draft.edits), content: listsNow(definition, found.content, page, block, draft.lists, draft.edits) };
+}
+
+/** Why a section can't have this design with what it holds now, or null when it can. */
+function designRefusal(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, block: SectionRef, design: unknown, draft: { layouts: Layouts; lists: Lists; edits: readonly Edit[] }): string | null {
+  const part = sectionNow(registry, snapshot, page, block, draft);
+  const wrong = part ? unheld(part.definition, design, part.content)[0] : undefined;
+  const spec = part && wrong ? listSpecs(part.definition).find((entry) => entry.name === wrong.list) : undefined;
+  if (!wrong) return null;
+  return designLine(wrong, wrong.all > wrong.max ? wrong.all : wrong.shown, spec ? { one: spec.itemWord.toLowerCase(), many: itemWords(spec.itemWord) } : { one: "item", many: "items" });
+}
+
 /** A section's design (build 9, T2): one of the variants its block definition lists, set with the existing `set` on the block's /variant. */
 function locateVariant(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts): Located {
   const block = sectionAt(snapshot, page, VARIANT_RE.exec(pointer)?.[1], layouts, []);
@@ -1764,7 +1797,8 @@ function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapsho
   }
   const list = itemMatch?.[2] ?? "";
   const at = Number(itemMatch?.[3]);
-  const spec = listSpecs(definition).find((entry) => entry.pointer === list);
+  const designed = listSpecs(definition).find((entry) => entry.pointer === list);
+  const spec = designed && specNow(definition, designed, block.content, page, isNew ? key : index, edits, isNew ? block.variant : designNow(block, page, index, edits));
   const liveList = isObject(block.content) && spec ? block.content[spec.name] : undefined;
   if (!spec || !Array.isArray(liveList) || at >= liveList.length) return { ok: false, problem: CANNOT };
   const draft = isNew ? undefined : listDraftFor(lists, page, index, list);
@@ -1773,7 +1807,7 @@ function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapsho
     const shown = isNew ? wholeItems(liveList) : shownItems(liveList, draft, page, index, list, edits.filter((edit) => edit.pointer !== pointer));
     const visible = shown.filter((item) => !(isObject(item.content) && item.content.hidden === true)).length;
     if (visible <= spec.field.min) {
-      return { ok: false, problem: `This section needs at least ${spec.field.min} ${spec.field.min === 1 ? spec.itemWord.toLowerCase() : itemWords(spec.itemWord)}, so this one can't be hidden.` };
+      return { ok: false, problem: fewLine(spec.field.min, { one: spec.itemWord.toLowerCase(), many: itemWords(spec.itemWord) }, "hidden"), limit: "few" };
     }
   }
   return { ok: true, field: { pointer, kind: "text", label: `${spec.itemWord} ${at + 1}`, max: 1, min: 0, required: false }, current, value: wanted };
@@ -2043,6 +2077,7 @@ function parseLayoutInput(input: LayoutInput): { page: string; action: LayoutAct
       if (input.direction === "up" || input.direction === "down") return { page, action: { action: "move", block: input.block, direction: input.direction } };
       if (typeof input.to === "number" && Number.isInteger(input.to)) return { page, action: { action: "move", block: input.block, to: input.to } };
       return ADD_WHY;
+    case "duplicate":
     case "remove":
     case "restore":
       return key(input.block) ? { page, action: { action: input.action, block: input.block } } : ADD_WHY;
@@ -2051,10 +2086,10 @@ function parseLayoutInput(input: LayoutInput): { page: string; action: LayoutAct
   }
 }
 
-export const LIST_ACTIONS: ReadonlySet<string> = new Set(["add-item", "remove-item", "restore-item", "move-item", "reset-order"]);
+export const LIST_ACTIONS: ReadonlySet<string> = new Set(["add-item", "duplicate-item", "remove-item", "restore-item", "move-item", "reset-order"]);
 /** The other actions of the layout route: a section's, then a collection item's. `satisfies` fails the type check when a section gets an action that is not here. */
-export const SECTION_ACTIONS: readonly string[] = Object.keys({ add: true, move: true, remove: true, restore: true } satisfies Record<LayoutAction["action"], true>);
-export const ITEM_ACTIONS = ["add-doc", "change-doc", "remove-doc", "restore-doc"] as const;
+export const SECTION_ACTIONS: readonly string[] = Object.keys({ add: true, move: true, duplicate: true, remove: true, restore: true } satisfies Record<LayoutAction["action"], true>);
+export const ITEM_ACTIONS = ["add-doc", "duplicate-doc", "change-doc", "remove-doc", "restore-doc"] as const;
 const LIST_WHY = "Say which page, which section and which list.";
 
 /** One item action as a list action; or the plain reason it can't be read. */
@@ -2075,6 +2110,10 @@ function parseListInput(input: LayoutInput): { page: string; action: ListAction 
     const ok = (typeof index === "number" && Number.isInteger(index) && index >= 0) || (typeof index === "string" && /^@[1-9][0-9]*$/.test(index));
     if (!ok || (input.direction !== "up" && input.direction !== "down")) return "Say which item to move, and up or down.";
     return { page, action: { action: "move-item", block, list, index: index as number | string, direction: input.direction } };
+  }
+  if (input.action === "duplicate-item") {
+    const ok = (typeof index === "number" && Number.isInteger(index) && index >= 0) || (typeof index === "string" && /^@[1-9][0-9]*$/.test(index));
+    return ok ? { page, action: { action: "duplicate-item", block, list, index: index as number | string } } : "Say which item to duplicate.";
   }
   if (input.action === "remove-item") {
     const { batch } = input;
@@ -2898,6 +2937,79 @@ function build(deps: DraftDeps): Built {
     return { fields: metaFieldsOf(page).filter((field) => !(deps.fixedMenu && field.pointer === MENU_POINTER)).map((field) => ({ ...field, value: draft.edits.find((edit) => edit.page === path && edit.pointer === field.pointer)?.value ?? valueAt(page, field.pointer) })) };
   }
 
+  /** A section as it looks now, whole: its words, its lists and its design with the draft on them, for a copy. */
+  function copyOf(snapshot: Snapshot, draft: Draft, page: string, key: string): Pick<NewEntry, "variant" | "content" | "hidden"> | undefined {
+    const block: SectionRef = key.startsWith("@") ? key : Number(key);
+    const part = sectionNow(registry, snapshot, page, block, draft);
+    if (!part) return undefined;
+    const design = typeof part.design === "string" ? { variant: part.design } : {};
+    if (typeof block === "string") {
+      const entry = own(draft.layouts, page)?.filter(isNewEntry).find((item) => keyOf(item) === key);
+      return { ...design, content: structuredClone(part.content), ...(entry?.hidden === true ? { hidden: true as const } : {}) };
+    }
+    const edited = withDraftEdits(snapshot.pages.get(page), page, draft.edits.filter((edit) => !edit.pointer.startsWith("/blocks/@")));
+    const now = isObject(edited) && Array.isArray(edited.blocks) && isObject(edited.blocks[block]) ? edited.blocks[block] : {};
+    const content: Record<string, unknown> = { ...(isObject(now.content) ? now.content : {}) };
+    for (const [name, value] of Object.entries(content)) if (value === null || value === "") delete content[name];
+    for (const spec of listSpecs(part.definition)) if (spec.name in part.content) content[spec.name] = part.content[spec.name];
+    if (Array.isArray(content[BUTTON_LIST]) && content[BUTTON_LIST].length === 0) delete content[BUTTON_LIST];
+    return { ...design, content: structuredClone(content), ...(now.hidden === true ? { hidden: true as const } : {}) };
+  }
+
+  /** How many entries a list action leaves, and how many of them show; the most first for several added at once, down to one more. */
+  function countsAfter(action: ListAction, shown: readonly ShownItem[], current: ListDraft | undefined): { all: number; shown: number }[] {
+    const now = { all: shown.length, shown: showing(shown) };
+    const after = (all: number, seen = all): { all: number; shown: number } => ({ all: now.all + all, shown: now.shown + seen });
+    const hides = (item: ShownItem | undefined): number => (item && showing([item]) === 0 ? 0 : -1);
+    if (action.action === "add-item") return Array.isArray(action.items) ? Array.from({ length: Math.min(action.items.length, BATCH_MAX) }, (_, at, most = Math.min((action.items as unknown[]).length, BATCH_MAX)) => after(most - at)) : [after(1)];
+    if (action.action === "restore-item") return [after(1)];
+    if (action.action === "duplicate-item") return [after(1, -hides(shown.find((item) => item.ref === action.index)))];
+    if (action.action === "remove-item") return [after(-1, hides(shown.find((item) => item.ref === action.index)))];
+    if (action.action === "remove-batch") {
+      const gone = shown.filter((item) => current?.added.some((entry) => entry.batch === action.batch && `@${entry.id}` === item.ref));
+      return [after(-gone.length, -showing(gone))];
+    }
+    return [];
+  }
+
+  /**
+   * The design a section goes to so that its list can hold this many, set in `draft`: null when the one it has does, or none does. `counts` are
+   * tried in order, so several added at once go to the design that takes the most of them.
+   */
+  function bendTo(snapshot: Snapshot, draft: Draft, page: string, block: SectionRef, spec: ListSpec, counts: readonly { all: number; shown: number }[]): { spec: ListSpec; line: string } | null {
+    const fits = (held: { min: number; max: number }, count: { all: number; shown: number }): boolean => count.all <= held.max && count.shown >= held.min;
+    const [wanted] = counts;
+    if (wanted === undefined || fits(spec.field, wanted)) return null;
+    const part = sectionNow(registry, snapshot, page, block, draft);
+    if (!part) return null;
+    const designs = designsBeside(part.definition, part.design, part.content, spec.name);
+    const found = counts.filter((count) => !fits(spec.field, count) || count === wanted).map((count) => designThatHolds(designs, count.all, count.shown)).find((entry) => entry !== null);
+    if (!found) return null;
+    const pointer = `/blocks/${block}/variant`;
+    if (typeof block === "string") draft.layouts = { ...draft.layouts, [page]: (own(draft.layouts, page) ?? []).map((entry) => (isNewEntry(entry) && keyOf(entry) === block ? { ...entry, variant: found.name } : entry)) };
+    else {
+      const located = locateVariant(registry, snapshot, page, pointer, found.name, draft.layouts);
+      if (!located.ok) return null;
+      draft.edits = withEdit(draft.edits, draft.published?.edits ?? [], page, pointer, located);
+    }
+    return { spec: { ...spec, field: { ...spec.field, min: found.min, max: found.max } }, line: bentLine(spec.field, found, { one: spec.itemWord.toLowerCase(), many: itemWords(spec.itemWord) }) };
+  }
+
+  /** Hiding one entry of a list whose design then shows too few: to the design that takes it, set in `draft`. */
+  function bendToHide(snapshot: Snapshot, draft: Draft, page: string, pointer: string): string | null {
+    const [, key = "", list, at] = ITEM_HIDDEN_RE.exec(pointer) ?? [];
+    const block = key.startsWith("@") ? key : Number(key);
+    const part = list === undefined ? null : sectionNow(registry, snapshot, page, block, draft);
+    const designed = part ? listSpecs(part.definition).find((entry) => entry.pointer === list) : undefined;
+    const items = designed && part ? part.content[designed.name] : undefined;
+    if (!part || !designed || !Array.isArray(items) || isButtonRow(designed)) return null;
+    const spec = specNow(part.definition, designed, part.content, page, block, draft.edits, part.design);
+    const seen = showing(wholeItems(items));
+    const was = typeof block === "string" ? items[Number(at)] : undefined;
+    if (isObject(was) && was.hidden === true) return null;
+    return bendTo(snapshot, draft, page, block, spec, [{ all: items.length, shown: seen - 1 }])?.line ?? null;
+  }
+
   /** Adds an item to, takes an item out of, or takes an item back into a list inside a section of a live page. Nothing is stored unless the whole draft builds. */
   async function listSave(owner: Owner, input: LayoutInput): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>> {
     const parsed = parseListInput(input);
@@ -2919,7 +3031,8 @@ function build(deps: DraftDeps): Built {
       const block = isObject(file) ? file : undefined;
       const definition = block ? registry.find((entry) => entry.type === block.type) : undefined;
       const designed: ListSpec | undefined = definition ? listSpecs(definition).find((entry) => entry.pointer === action.list) : undefined;
-      const spec = definition && designed && block ? specNow(definition, designed, block.content, page, action.block, draft.edits) : undefined;
+      const design = block ? (typeof action.block === "string" ? block.variant : designNow(block, page, action.block, draft.edits)) : undefined;
+      let spec = definition && designed && block ? specNow(definition, designed, block.content, page, action.block, draft.edits, design) : undefined;
       const liveList = block && definition && spec ? liveListOf(definition, spec, block.content) : undefined;
       if (!definition || !spec || !liveList) return problemsOf([CANT.list]);
       if ((own(draft.layouts, page) ?? []).some((entry) => keyOf(entry) === String(action.block) && entry.removed === true)) return problemsOf(["Take that section back first."]);
@@ -2936,8 +3049,11 @@ function build(deps: DraftDeps): Built {
         draft.edits = place.edits;
         asked = { ...action, content: { action: { ...rest, href: place.href } } };
       }
+      // A list its design has no room for, or too few for, goes to the design that takes it, in the same step.
+      const bent = isButtonRow(spec) ? null : bendTo(snapshot, draft, page, action.block, spec, countsAfter(action, shown, current));
+      if (bent) spec = bent.spec;
       let result = applyListAction(current, asked, spec, liveList, shown, example);
-      if (!result.ok) return problemsOf([result.problem]);
+      if (!result.ok) return problemsOf([result.problem], result.limit);
       if (asked.action === "add-item" && isButtonRow(spec)) {
         const href = valueAt(result.draft?.added[result.draft.added.length - 1]?.content, "/action/href");
         if (typeof href === "string") {
@@ -2967,11 +3083,13 @@ function build(deps: DraftDeps): Built {
       let id = result.id;
       if (typeof action.block === "string") {
         const after = listAfter(liveList, result.draft);
-        const content = made && isObject(made.entry.content) ? made.entry.content : {};
+        const entry = own(draft.layouts, page)?.filter(isNewEntry).find((item) => keyOf(item) === action.block);
+        const content = entry && isObject(entry.content) ? entry.content : {};
         if (after.length === 0 && isButtonRow(spec)) delete content[spec.name];
         else content[spec.name] = after;
         // The new item is where it stands now; there is no page file for it to be apart from.
-        if (id !== undefined) id = String(liveList.length);
+        if (action.action === "duplicate-item") id = String(Number(action.index) + 1);
+        else if (id !== undefined) id = String(liveList.length);
         else if (action.action === "move-item" && typeof action.index === "number") id = String(after.indexOf(liveList[action.index]));
       } else {
         const key = listKey(action.block, action.list);
@@ -2981,7 +3099,7 @@ function build(deps: DraftDeps): Built {
         if (Object.keys(onPage).length === 0) delete lists[page];
         else lists[page] = onPage;
       }
-      const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists, items: draft.items }, false, action.action !== "add-item");
+      const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists, items: draft.items }, false, action.action !== "add-item" && action.action !== "duplicate-item");
       if (problems) return problemsOf(problems);
 
       await dropReview(draft);
@@ -2994,6 +3112,7 @@ function build(deps: DraftDeps): Built {
       const counts = {
         ...(result.added === undefined ? {} : { added: result.added, left, max: spec.field.max, ...(why ? { why } : {}), files: filesState(snapshot, draft) }),
         ...(result.removed === undefined ? {} : { removed: result.removed }),
+        ...(bent ? { bent: bent.line } : {}),
       };
       return { text: countText(draft), data: { count: countOf(draft), layout, list, ...(id === undefined ? {} : { id }), ...counts } };
     }, { problems: [GITHUB_DOWN] });
@@ -3202,12 +3321,23 @@ function build(deps: DraftDeps): Built {
     const addedKey = isCatalogKey(page) ? page.slice("item:".length) : null;
     const addedEntry = addedKey === null ? undefined : draft.items[addedKey];
     if (addedKey !== null && addedEntry && isAdded(addedEntry)) return saveAddedPiece(owner, snapshot, draft, page, pointer, value, addedKey, addedEntry);
+    if (isPageTarget(page) && VARIANT_RE.test(pointer)) {
+      const key = VARIANT_RE.exec(pointer)?.[1] ?? "";
+      const no = designRefusal(registry, snapshot, page, key.startsWith("@") ? key : Number(key), value, draft);
+      if (no !== null) return problemsOf([no], "design");
+    }
+    const bent = value === true && isPageTarget(page) ? bendToHide(snapshot, draft, page, pointer) : null;
+    const saved = await saveOne(owner, snapshot, draft, page, pointer, value, more);
+    return bent === null || saved.isError || !saved.data || "problems" in saved.data ? saved : { ...saved, data: { ...saved.data, bent } };
+  }
+
+  async function saveOne(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, value: unknown, more: { end?: unknown; endsOn?: unknown; consent?: unknown }): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
     if (deps.fixedMenu && pointer === MENU_POINTER) return problemsOf([MENU_FIXED_MESSAGE]);
     // An event's day and its end come together: the start is judged beside the new end, never beside the one it replaces.
     const withEnd = pointer === "/start" && "end" in more && parseDocKey(page)?.type === "item";
     const apart = withEnd ? draft.edits.filter((edit) => !(edit.page === page && edit.pointer === "/end")) : draft.edits;
     const located = locate(registry, page === PRICING_KEY ? withAddedPieces(snapshot, draft.items) : snapshot, page, pointer, value, draft.layouts, draft.lists, apart, todayNow());
-    if (!located.ok) return problemsOf([located.problem]);
+    if (!located.ok) return problemsOf([located.problem], located.limit);
     if (/^item:testimonials\//.test(page) && (pointer === "/quote" || pointer === "/name") && more.consent !== true && located.value !== (draft.edits.find((edit) => edit.page === page && edit.pointer === pointer)?.value ?? located.current)) return problemsOf([CONSENT_WHY]);
     if (page === BRAND_TARGET) {
       const refused = await brandProblem(snapshot, draft, pointer, value);
@@ -3544,16 +3674,18 @@ function build(deps: DraftDeps): Built {
       const several = [shown.added, shown.removed].find((n): n is number => typeof n === "number" && n > 1);
       if (several !== undefined) return `${input.action === "add-item" ? "added" : "took out"} ${several} ${itemWords(item)} on ${where}`;
       if (input.action === "add-item") return `added ${aThing(item)} on ${where}`;
+      if (input.action === "duplicate-item") return `duplicated ${which} on ${where}`;
       if (input.action === "move-item") return `moved ${which} ${input.direction === "up" ? "up" : "down"} on ${where}`;
       if (input.action === "reset-order") return `put the ${itemWords(item)} back in order on ${where}`;
       if (input.action === "remove-item") return `took out ${which} on ${where}`;
       return `put back ${which} on ${where}`;
     }
     const entries = isObject(shown.layout) && Array.isArray(shown.layout.entries) ? shown.layout.entries : [];
-    const key = input.action === "add" ? shown.id : input.block;
+    const key = input.action === "add" || input.action === "duplicate" ? shown.id : input.block;
     const found = entries.find((entry): entry is Record<string, unknown> => isObject(entry) && entry.key === key);
     const title = partOfPage(found && typeof found.heading === "string" ? found.heading : "");
     if (input.action === "add") return `added ${title} on ${where}`;
+    if (input.action === "duplicate") return `duplicated ${title} on ${where}`;
     if (input.action === "remove") return `removed ${title} from ${where}`;
     if (input.action === "restore") return `put back ${title} on ${where}`;
     return `moved ${title} ${input.direction === "up" ? "up" : input.direction === "down" ? "down" : `on ${where}`}`;
@@ -3991,6 +4123,18 @@ function build(deps: DraftDeps): Built {
       const both = input.pointer === "/start" && typeof input.page === "string" && input.page.startsWith("item:events/");
       const left = input.pointer === MENU_ORDER ? draft.edits.filter((edit) => edit.pointer !== MENU_ORDER) : typeof input.page === "string" && typeof input.pointer === "string" ? takenBack(draft.edits, input.page, input.pointer) : draft.edits;
       const edits = both ? left.filter((edit) => !(edit.page === input.page && edit.pointer === "/end")) : left;
+      // A section goes back to its old design only with what that design has room for.
+      if (typeof input.page === "string" && isPageTarget(input.page) && typeof input.pointer === "string" && VARIANT_RE.test(input.pointer)) {
+        const page = input.page;
+        const block = Number(VARIANT_RE.exec(input.pointer)?.[1]);
+        const full = await guarded<null>(async () => {
+          const snapshot = await deps.readSite();
+          const live = livePage(snapshot, page)?.blocks[block];
+          const no = isObject(live) ? designRefusal(registry, snapshot, page, block, live.variant, { ...draft, edits }) : null;
+          return no === null ? { text: "", data: null } : fail(no, null);
+        }, null);
+        if (full.isError) return full;
+      }
       // A page that goes back in the menu needs room there: a draft with too many at the top could save nothing more.
       if (input.pointer === MENU) {
         const full = await guarded<null>(async () => {
@@ -4110,8 +4254,8 @@ function build(deps: DraftDeps): Built {
         if (stale.length > 0) return problemsOf(stale);
         const where = contextFor(snapshot, draft, page);
         if (!where) return problemsOf([CANT.page]);
-        const result = applyLayoutAction(where.entries, action, where.ctx);
-        if (!result.ok) return problemsOf([result.problem]);
+        const result = applyLayoutAction(where.entries, action.action === "duplicate" ? { ...action, copy: copyOf(snapshot, draft, page, action.block) } : action, where.ctx);
+        if (!result.ok) return problemsOf([result.problem], result.limit);
 
         const layouts = { ...draft.layouts };
         const base = { ...draft.base };
@@ -4122,7 +4266,7 @@ function build(deps: DraftDeps): Built {
           layouts[page] = result.entries;
           if (!where.isNew) base[page] = own(draft.base, page) ?? where.ctx.liveTypes.slice();
         }
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages: draft.pages, lists: draft.lists, items: draft.items }, false, action.action !== "add");
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages: draft.pages, lists: draft.lists, items: draft.items }, false, action.action !== "add" && action.action !== "duplicate");
         if (problems) return problemsOf(problems);
 
         const prior = { page, entries: own(draft.layouts, page) ?? null, base: own(draft.base, page) ?? null };
@@ -4143,6 +4287,7 @@ function build(deps: DraftDeps): Built {
           layout,
           ...(result.id === undefined ? {} : { id: result.id }),
           ...(result.position === undefined ? {} : { position: result.position, total: result.total ?? 0 }),
+          ...(result.said === undefined ? {} : { said: result.said }),
         };
         return { text: countText(draft), data };
       }, { problems: [GITHUB_DOWN] });
@@ -4188,7 +4333,7 @@ function build(deps: DraftDeps): Built {
     async itemSave(owner, input) {
       const action = input.action;
       if (action === "change-doc") return changeDoc(owner, input);
-      if (action !== "add-doc" && action !== "remove-doc" && action !== "restore-doc") return problemsOf(["Say whether to add, take out or take back an item."]);
+      if (action !== "add-doc" && action !== "duplicate-doc" && action !== "remove-doc" && action !== "restore-doc") return problemsOf(["Say whether to add, duplicate, take out or take back an item."]);
       return guarded<ItemSaveData | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
@@ -4204,14 +4349,14 @@ function build(deps: DraftDeps): Built {
           const doc = parseDocKey(edit.page);
           if (doc?.type === "item") touched.add(`${doc.kind}/${doc.slug}`);
         }
-        const capped = (word: string, next: string): string[] => [`One publish can change at most ${MAX_ITEMS} items. Publish these first, then ${next} ${word}.`];
+        const capped = (word: string, next: string): string[] => [itemsFull(`${next} ${word}`)];
         let word = "item";
         if (action === "add-doc") {
           const kind = typeof input.kind === "string" ? input.kind : "";
           if (!addFormFor(kind, deps)) return problemsOf([kind === "testimonials" ? TESTIMONIAL_WHY : CANT.kind]);
           if (kind === "testimonials" && input.consent !== true) return problemsOf([CONSENT_WHY]);
           word = ITEM_WORD[kind] ?? "item";
-          if (touched.size >= MAX_ITEMS) return problemsOf(capped(word, `add the next`));
+          if (touched.size >= MAX_ITEMS) return problemsOf(capped(word, "add the next"));
           const taken = new Set<string>();
           let top = 0;
           for (const [name, json] of snapshot.items) {
@@ -4230,6 +4375,20 @@ function build(deps: DraftDeps): Built {
           const no = kind === "posts" ? await postRefusal(snapshot, draft, `item:${key}`, made.item) : null;
           if (no !== null) return problemsOf([no]);
           items[key] = { added: made.item };
+        } else if (action === "duplicate-doc") {
+          const from = parseItemKey(input.item);
+          if (!from) return problemsOf(["Say which item."]);
+          if (from.kind === "testimonials") return problemsOf([NO_REVIEW_COPY]);
+          word = itemWordFor(from.kind, snapshot);
+          const was = items[`${from.kind}/${from.slug}`];
+          const live = snapshot.items.get(`${from.kind}/${from.slug}`);
+          if (ITEM_WORD[from.kind] === undefined || (was && !isAdded(was)) || (!was && !(isObject(live) && live.status === "live"))) return problemsOf([`That ${word} isn't on the site.`]);
+          if (touched.size >= MAX_ITEMS) return problemsOf(capped(word, "duplicate this"));
+          const taken = new Set([...snapshot.items.keys(), ...Object.keys(items)].filter((name) => name.startsWith(`${from.kind}/`)).map((name) => name.slice(from.kind.length + 1)));
+          const now = was && isAdded(was) ? was.added : withDraftEdits(live, `item:${from.kind}/${from.slug}`, heldAndDraft(draft));
+          const made = copyItem(from.kind, now, todayNow(), taken);
+          key = `${from.kind}/${made.slug}`;
+          items[key] = { added: made.item };
         } else {
           const named = parseItemKey(input.item);
           // A catalog piece is hidden, not taken out. A new change needs catalog editing on; taking back one already in the draft never does.
@@ -4244,19 +4403,19 @@ function build(deps: DraftDeps): Built {
             if (here && (isAdded(here) || (isStatusChange(here) && here.status === "live" && named.kind !== "catalog"))) delete items[key];
             else if (here) return problemsOf([`That ${word} is already taken out.`]);
             else if (!isObject(live) || live.status !== "live") return problemsOf([`That ${word} isn't on the site.`]);
-            else if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, `take out`));
+            else if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, "take out this"));
             else items[key] = hides ? { status: "archived" } : { out: true };
           } else if (!here && named.kind !== "catalog" && isObject(live) && live.status === "archived" && !isShippedExample(key)) {
             // Taken out in an earlier publish: it goes back on the site. A review needs the owner's tick, as every save of one does.
             if (named.kind === "testimonials" && input.consent !== true) return problemsOf([CONSENT_WHY]);
-            if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, `put back`));
+            if (!touched.has(key) && touched.size >= MAX_ITEMS) return problemsOf(capped(word, "put back this"));
             items[key] = { status: "live" };
           } else {
             if (!here || isAdded(here)) return problemsOf([`That ${word} isn't taken out.`]);
             delete items[key];
           }
         }
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, !key.startsWith("posts/"), action !== "add-doc");
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, !key.startsWith("posts/"), action !== "add-doc" && action !== "duplicate-doc");
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.items = items;
@@ -4288,7 +4447,7 @@ function build(deps: DraftDeps): Built {
         if (stale.length > 0) return problemsOf(stale);
         const settings = catalogSettingsOf(snapshot.settings.get("catalog"));
         if (settings === null) return problemsOf([NO_CATALOG]);
-        if (itemsTouched(draft).size >= MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items. Publish these first, then add the next ${settings.itemWord.singular}.`]);
+        if (itemsTouched(draft).size >= MAX_ITEMS) return problemsOf([itemsFull(`add the next ${settings.itemWord.singular}`)]);
         const taken = new Set<string>();
         let top = 0;
         for (const [name, json] of snapshot.items) {
@@ -4345,7 +4504,7 @@ function build(deps: DraftDeps): Built {
           // A piece whose file is a draft was never shown, so it is already hidden.
           if (effective === status || (effective === "draft" && status === "archived")) return problemsOf([`That ${word} is already ${status === "live" ? "shown" : "hidden"}.`]);
           if (live.status === status) delete items[key];
-          else if (!itemsTouched(draft).has(key) && itemsTouched(draft).size >= MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items. Publish these first, then ${status === "live" ? "show" : "hide"} the next ${word}.`]);
+          else if (!itemsTouched(draft).has(key) && itemsTouched(draft).size >= MAX_ITEMS) return problemsOf([itemsFull(`${status === "live" ? "show" : "hide"} the next ${word}`)]);
           else items[key] = { status };
         }
         const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, true, true);
@@ -5032,6 +5191,7 @@ function build(deps: DraftDeps): Built {
         const json = held && isAdded(held) ? held.added : undefined;
         const name = [json?.name, json?.title].find((v): v is string => typeof v === "string") ?? key.split("/").pop() ?? "";
         if (input.action === "add-doc") return `added ${word} ${name}`.trim();
+        if (input.action === "duplicate-doc") return `duplicated ${word} ${name}`.trim();
         if (input.action === "change-doc") return `changed ${word}: ${name}`;
         return input.action === "remove-doc" ? `took out ${word} ${key.split("/").pop() ?? ""}`.trim() : `put back ${word} ${key.split("/").pop() ?? ""}`.trim();
       }),

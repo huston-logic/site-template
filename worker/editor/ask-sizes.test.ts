@@ -451,7 +451,7 @@ test("new pages count toward the cap of 5 pages", async () => {
   const built = await build(r);
   assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
   assert.equal(built.body.did?.length, 4, "the guide page and four new pages make five");
-  assert.deepEqual(built.body.left, [{ what: "2 more changes did not fit: one publish changes at most 5 pages. Publish these, then ask again." }]);
+  assert.deepEqual(built.body.left, [{ what: "2 more changes did not fit: one publish changes at most 5 pages. Publish what you have, then go on.", limit: "publish", button: { label: "Publish", go: "publish" } }]);
 });
 
 test("big and Huston Logic asks are said back, then sent as one write-up, under the daily cap of 5", async () => {

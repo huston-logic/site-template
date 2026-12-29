@@ -15,7 +15,8 @@ import { NOTICE_MAX } from "../../../../src/settings/notice.ts";
 import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { tidyAddress } from "../../../../src/settings/tidy-address.ts";
 import { ALT_MAX } from "../../../../src/edit-mode/fields.ts";
-import { CANT } from "../../../../src/edit-mode/limits.ts";
+import { LIMITS } from "../../../../src/edit-mode/limit-rows.ts";
+import { CANT, twoButtonsLine, type LimitName } from "../../../../src/edit-mode/limits.ts";
 import { isObject } from "../../json.ts";
 import type { Owner } from "../../types.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES } from "../../operations.ts";
@@ -25,10 +26,10 @@ import { NEW_SPOT, withSpot } from "../../../../src/edit-mode/spots.ts";
 import { STRAY_LINK_STEP, givesOne, namesPage, strayAddress, strayLinks } from "./given-links.ts";
 import { MENU_WORDS } from "../places.ts";
 import type { LandedStep } from "./about.ts";
-import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftPart } from "./contract.ts";
+import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftButton, type LeftPart } from "./contract.ts";
 import { regularHours, type AskMap, type ButtonRef, type DocRef, type FieldRef, type ListRef, type PhotoRef, type Place, type SectionRef } from "./context.ts";
 import { itemContent, missingLines, withLine, type MissingLine, type Need, type NewWord, type Resolved, type Take } from "./new-words.ts";
-import { KEEP, LEAVE_TOOL, NEW_PAGE, QUESTION_TOOL, STEP_TOOLS, USUAL, inputOf, schemaOf } from "./tools.ts";
+import { DOC_DOES, ITEM_DOES, KEEP, LEAVE_TOOL, NEW_PAGE, QUESTION_TOOL, SECTION_DOES, STEP_TOOLS, USUAL, inputOf, schemaOf } from "./tools.ts";
 
 export interface Call {
   name: string;
@@ -52,7 +53,7 @@ export type Step =
   | { do: "button-out"; ref: ButtonRef }
   | { do: "button-move"; ref: ButtonRef; direction: "up" | "down"; other: string | null }
   | { do: "doc-add"; kind: string; name: string; values: Record<string, unknown> }
-  | { do: "doc"; doc: DocRef; act: "take_out" | "put_back" }
+  | { do: "doc"; doc: DocRef; act: (typeof DOC_DOES)[number] }
   | { do: "announce"; text: string | null; lastDay: string | null }
   | { do: "announce-down" }
   /** A time that is null is the blank the say-back asks for. `added`: the Worker put the announcement there, not the owner. `quiet`: the ask has an announcement of its own, which stays. */
@@ -282,7 +283,7 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
     case "section": {
       const section = sectionAt(n("section"));
       if (!section || onNew(pagePath)) return `a part of ${where} I could not find`;
-      const act = input.do as "move" | "hide" | "show" | "remove" | "put_back" | "design";
+      const act = input.do as (typeof SECTION_DOES)[number];
       const base = { do: "section" as const, page: pagePath, where, key: section.key, says: section.says, act };
       if (act === "design") return section.designs.includes(s("design")) ? [{ ...base, design: s("design") }] : `a design ${quote(section.says)} does not have`;
       if (act !== "move") return [base];
@@ -301,7 +302,7 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       }
       const item = list.items[n("item") - 1];
       if (!item) return `${aThing(list.word)} on ${list.where} I could not find`;
-      const act = input.do as "move" | "hide" | "show" | "remove" | "put_back";
+      const act = input.do as (typeof ITEM_DOES)[number];
       const base = { do: "item" as const, list: target, ref: item.ref, says: item.says, act };
       if (act !== "move") return [base];
       const next = list.items[n("to") - 1];
@@ -314,6 +315,9 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
         const section = sectionAt(n("section"));
         if (!section || section.out) return `a button on ${where} that did not say which part it goes in`;
         if (goes === null) return `a button under ${quote(section.says)} that did not say where it goes`;
+        // A third button: which of the two it takes the place of is the owner's to say.
+        const there = [...map.buttons.values()].filter((entry) => entry.page === pagePath && entry.section === section.key).map((entry) => entry.words);
+        if (there.length >= 2) return { question: twoButtonsLine(there), choices: there };
         return [{ do: "button-add", page: pagePath, where, section: section.key, says: section.says, words: fitting(s("words"), undefined), goes, look: s("look") }];
       }
       const ref = map.buttons.get(s("button"));
@@ -343,7 +347,7 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
     case "doc": {
       const doc = map.docs.get(s("doc"));
       if (!doc) return "an item I could not find";
-      return [{ do: "doc", doc, act: input.do as "take_out" | "put_back" }];
+      return [{ do: "doc", doc, act: input.do as (typeof DOC_DOES)[number] }];
     }
     case "set_announcement": {
       if (input.do === "take_down") return [{ do: "announce-down" }];
@@ -580,7 +584,7 @@ export function stepLine(step: Step, today: string): string {
     case "button-move": return `Move the button ${quote(step.ref.words)}${step.other === null ? "" : ` to ${step.direction === "up" ? "before" : "after"} ${quote(step.other)}`}`;
     case "button-out": return `Take out the button ${quote(step.ref.words)}`;
     case "doc-add": return `A new ${ITEM_WORD[step.kind] ?? "item"}: ${quote(step.name)}${step.kind === "events" ? eventWhen(String(step.values.start), today) : typeof step.values.role === "string" && step.values.role !== "" ? `, ${step.values.role}` : ""}`;
-    case "doc": return step.act === "put_back" ? `Put back the ${step.doc.word} ${quote(step.doc.name)}` : step.doc.state === "new page" ? `Drop the new page ${quote(step.doc.name)}` : `Take the ${step.doc.word} ${quote(step.doc.name)} off the site`;
+    case "doc": return step.act === "duplicate" ? `Duplicate the ${step.doc.word} ${quote(step.doc.name)}` : step.act === "put_back" ? `Put back the ${step.doc.word} ${quote(step.doc.name)}` : step.doc.state === "new page" ? `Drop the new page ${quote(step.doc.name)}` : `Take the ${step.doc.word} ${quote(step.doc.name)} off the site`;
     case "announce": return `The announcement at the top${step.text === null ? "" : `: ${quote(step.text, 160)}`}${step.lastDay === null ? "" : `, until ${formatDates(step.lastDay, step.lastDay, today)}`}`;
     case "announce-down": return "Take the announcement at the top down";
     case "closure": {
@@ -788,14 +792,11 @@ export interface Run {
 
 type Saved = { isError?: boolean; text: string; data: unknown };
 
-/** No tool offers these steps yet, so nobody reads this. */
-const NOT_BUILT = "it can't be done here yet";
-
 /** The one line for the changes a publish has no room for. The owner's next step is to publish, so it has no other way beside it. */
-export const noRoom = (count: number, why: string): LeftPart[] => (count === 0 ? [] : [{ what: `${count} more ${count === 1 ? "change" : "changes"} did not fit: ${why}. Publish these, then ask again.` }]);
+export const noRoom = (count: number, why: string): LeftPart[] => (count === 0 ? [] : [{ what: `${count} more ${count === 1 ? "change" : "changes"} did not fit: ${why}. Publish what you have, then go on.`, limit: "publish", button: { label: "Publish", go: "publish" } }]);
 
-/** Runs checked steps in order through the draft's own methods, over the site as `outline` has it. What the draft refuses is named, and the rest go on. */
-export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[], given: PlanOutline): Promise<Run> {
+/** Runs checked steps in order through the draft's own methods, over the site as `outline` has it. What the draft refuses is named, and the rest go on. `can.build`: a new version of a part can be built for the owner now. */
+export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[], given: PlanOutline, can: { build?: boolean } = {}): Promise<Run> {
   const run: Run = { count: 0, landed: [], changed: [], did: [], tour: [], left: [], already: 0, refused: [], instead: new Map() };
   // Taking back stands first, and what follows is made on the page as it then is: everything below is read from there.
   const [first] = steps;
@@ -864,18 +865,37 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
   };
   /** What a publish has no room for, counted and said once at the end. */
   const over: Record<string, number> = { [FULL_CHANGES]: 0, [FULL_PAGES]: 0, [FULL_ITEMS]: 0 };
-  const refuse = (step: Step, reason: string): void => {
+  /** The one thing to press where a limit stopped a step: what is true on this site, the first of the row's own (src/edit-mode/limits.ts). */
+  const buttonFor = (step: Step, limit: LimitName): LeftButton | undefined => {
+    const at = step.do === "item-add" || step.do === "item" ? { page: step.list.page, section: step.list.section, list: step.list.pointer } : step.do === "section" ? { page: step.page, section: step.key } : null;
+    for (const { label, go } of LIMITS[limit].buttons) {
+      if (go === "publish" || go === "new-page") return { label, go };
+      if (go === "build" && can.build === true && at && "list" in at) return { label, go, ...at };
+      if (go === "duplicate" && at && outline.pages.find((page) => page.path === at.page)?.layout?.entries.find((entry) => entry.key === at.section)?.dup === null) return { label, go, page: at.page, section: at.section };
+    }
+    return undefined;
+  };
+  const refuse = (step: Step, reason: string, saved?: Saved | null): void => {
     run.refused.push(steps.indexOf(step));
     if (reason in over) { over[reason] += 1; return; }
+    const limit = isObject(saved?.data) && typeof saved.data.limit === "string" && saved.data.limit in LIMITS ? (saved.data.limit as LimitName) : null;
+    if (limit !== null) {
+      const button = buttonFor(step, limit);
+      const alone = button === undefined && LIMITS[limit].buttons.length > 0;
+      run.left.push({ what: `${stepLine(step, site.today)}. ${reason}`, ...(alone ? { kind: "person" as const } : {}), limit, ...(button ? { button } : {}) });
+      return;
+    }
     run.left.push(person(`${stepLine(step, site.today)} (${reason.replace(/[.\s]+$/, "")})`));
   };
   /** A link that could not get its section's address is said: until it is put right it goes to the top of that page. */
   const spotted = (step: Step, saved: Saved): void => { if (saved.isError) run.left.push(person(`The link in ${stepLine(step, site.today)} goes to the top of its page (${why(saved).replace(/[.\s]+$/, "")})`)); };
   /** A line's name as the draft points at it: the AI counts a list's items from 1. */
   const placed = (name: string): string => name.replace(/\/([1-9]\d?)\//, (_, at: string) => `/${Number(at) - 1}/`);
-  const land = (step: Step, tour?: AskTarget): void => {
+  const land = (step: Step, tour?: AskTarget, saved?: Saved, instead?: string): void => {
     run.count += 1;
-    if (step.do !== "words" && step.do !== "photo") run.did.push(stepLine(step, site.today));
+    // What had to change with it, such as the design a full list went to.
+    const also = isObject(saved?.data) ? [saved.data.bent, saved.data.said].filter((line) => typeof line === "string").map((line) => ` ${String(line)}`).join("") : "";
+    if (step.do !== "words" && step.do !== "photo") run.did.push(instead ?? `${stepLine(step, site.today)}${also === "" ? "" : `.${also}`}`);
     if (tour) run.tour.push(tour);
   };
   /** Where a document's change shows, for the tour: on the first page that shows its kind, and nowhere while none does. */
@@ -948,18 +968,17 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         const after = mine ? mine.keys[Math.min(Math.max(Number(step.after.key.slice(NEW_PAGE.length)), 1), mine.keys.length) - 1] : step.after.key;
         const saved: Saved = await ops.layoutSave(owner, { page, action: "add", after, type: step.type, variant: step.variant, words: step.words.map(beforeSpot) });
         const id = isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : null;
-        if (saved.isError || id === null) { refuse(step, why(saved)); break; }
+        if (saved.isError || id === null) { refuse(step, why(saved), saved); break; }
         for (const { name, spot } of step.spots) spotted(step, await ops.editSave(owner, { page, pointer: `/blocks/${id}/content/${placed(name)}/href`, value: null, spot }));
         for (const { name, text, spot } of step.words) if (spot) spotted(step, await ops.editSave(owner, { page, pointer: `/blocks/${id}/content/${placed(name)}`, value: text, spot }));
         const now = entriesOf(saved);
         if (now && mine) mine.keys = now;
         else if (now) orders.set(page, now);
         if (step.type === "event-list") run.addedEvents = true;
-        land(step, { page, section: id, label });
+        land(step, { page, section: id, label }, saved);
         break;
       }
       case "section": {
-        if (step.act === "duplicate") { refuse(step, NOT_BUILT); break; }
         const order = orders.get(step.page) ?? [];
         let saved: Saved;
         if (step.act === "move" && step.next) {
@@ -967,32 +986,36 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
           const at = rest.indexOf(step.next.to) + (step.next.side === "after" ? 1 : 0);
           if (order.indexOf(step.key) === at) { run.already += 1; break; }
           saved = await ops.layoutSave(owner, { page: step.page, action: "move", block: step.key, to: at + 1 });
-          if (!saved.isError) { rest.splice(at, 0, step.key); orders.set(step.page, rest); }
-        } else if (step.act === "remove" || step.act === "put_back") {
-          saved = await ops.layoutSave(owner, { page: step.page, action: step.act === "remove" ? "remove" : "restore", block: step.key });
+          const now = saved.isError ? null : entriesOf(saved);
+          if (now) orders.set(step.page, now);
+          // Asked for a place it can't have: it went as far as it goes, and says so. Already there, nothing changed.
+          const said = isObject(saved.data) && typeof saved.data.said === "string" ? saved.data.said : null;
+          if (said !== null && now && now.indexOf(step.key) === order.indexOf(step.key)) { run.left.push({ what: said, limit: at === 0 ? "top" : "closing" }); break; }
+          if (said !== null) { land(step, { page: step.page, section: step.key, label }, undefined, said); break; }
+        } else if (step.act === "remove" || step.act === "put_back" || step.act === "duplicate") {
+          saved = await ops.layoutSave(owner, { page: step.page, action: step.act === "remove" ? "remove" : step.act === "duplicate" ? "duplicate" : "restore", block: step.key });
           const now = saved.isError ? null : entriesOf(saved);
           if (now) orders.set(step.page, now);
         } else {
           saved = await ops.editSave(owner, { page: step.page, pointer: step.act === "design" ? `/blocks/${step.key}/variant` : `/blocks/${step.key}/hidden`, value: step.act === "design" ? step.design : step.act === "hide" ? true : null });
         }
-        if (saved.isError) refuse(step, why(saved));
-        else land(step, { page: step.page, section: step.key, label });
+        if (saved.isError) refuse(step, why(saved), saved);
+        else land(step, { page: step.page, section: step.act === "duplicate" && isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : step.key, label });
         break;
       }
       case "item-add": {
         const { list } = step;
         const saved: Saved = await ops.layoutSave(owner, { page: list.page, action: "add-item", block: list.block, list: list.pointer, content: itemContent(step.words.map(beforeSpot)) });
-        if (saved.isError) { refuse(step, why(saved)); break; }
+        if (saved.isError) { refuse(step, why(saved), saved); break; }
         const id = isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : null;
         const key = `${list.page}|${list.block}|${list.pointer}`;
         relist(key, saved);
         if (typeof list.block === "string") lists.get(key)?.refs.push(`new${made++}`);
         for (const { name, text, spot } of step.words) if (spot && id !== null) spotted(step, await ops.editSave(owner, { page: list.page, pointer: `/blocks/${list.block}/content${list.pointer}/${id}/${name}`, value: text, spot }));
-        land(step, { page: list.page, section: String(list.block), label });
+        land(step, { page: list.page, section: String(list.block), label }, saved);
         break;
       }
       case "item": {
-        if (step.act === "duplicate") { refuse(step, NOT_BUILT); break; }
         const { list } = step;
         const at = { page: list.page, block: list.block, list: list.pointer };
         const key = `${list.page}|${list.block}|${list.pointer}`;
@@ -1027,13 +1050,14 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
           saved = await ops.editSave(owner, { page: list.page, pointer: `/blocks/${list.block}/content${list.pointer}/${place}/hidden`, value: step.act === "hide" ? true : null });
           if (!saved.isError) lists.get(key)?.hidden[step.act === "hide" ? "add" : "delete"](step.ref);
         } else {
-          saved = await ops.layoutSave(owner, { ...at, action: step.act === "remove" ? "remove-item" : "restore-item", index: place });
+          saved = await ops.layoutSave(owner, { ...at, action: step.act === "remove" ? "remove-item" : step.act === "duplicate" ? "duplicate-item" : "restore-item", index: place });
           if (!saved.isError) relist(key, saved);
           const whole = typeof list.block === "string" && !saved.isError ? lists.get(key) : undefined;
-          if (whole) whole.refs = whole.refs.filter((ref) => ref !== step.ref);
+          if (whole && step.act === "duplicate") whole.refs.splice(whole.refs.indexOf(step.ref) + 1, 0, `new${made++}`);
+          else if (whole) whole.refs = whole.refs.filter((ref) => ref !== step.ref);
         }
-        if (saved?.isError) refuse(step, why(saved));
-        else land(step, { page: list.page, section: String(list.block), label });
+        if (saved?.isError) refuse(step, why(saved), saved);
+        else land(step, { page: list.page, section: String(list.block), label }, saved ?? undefined);
         break;
       }
       case "button-add": {
@@ -1100,8 +1124,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
       }
       case "doc": {
         const { doc } = step;
-        const saved: Saved = doc.state === "new page" ? (step.act === "take_out" ? await ops.pageDrop(owner, doc.key) : { isError: true, text: "it is not on the site yet", data: null }) : await ops.itemSave(owner, { action: step.act === "take_out" ? "remove-doc" : "restore-doc", item: doc.key });
-        if (saved.isError) refuse(step, why(saved));
+        const saved: Saved = doc.state === "new page" ? (step.act === "take_out" ? await ops.pageDrop(owner, doc.key) : { isError: true, text: step.act === "duplicate" ? "A whole page isn't duplicated. Ask for a new page and say what goes on it" : "it is not on the site yet", data: null }) : await ops.itemSave(owner, { action: step.act === "duplicate" ? "duplicate-doc" : step.act === "take_out" ? "remove-doc" : "restore-doc", item: doc.key });
+        if (saved.isError) refuse(step, why(saved), saved);
         else land(step);
         break;
       }
