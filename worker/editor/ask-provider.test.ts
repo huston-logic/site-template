@@ -94,6 +94,26 @@ test("a refusal's reason is the API's error type only when it is a short word", 
   assert.deepEqual(await refuse("Has Spaces And sk-secret"), { kind: "no-answer", status: 401, reason: "http" });
 });
 
+test("the refusals that need a person each have a word of their own, and the log never holds the API's text", async () => {
+  const refuse = async (status: number, error: unknown): Promise<unknown> => {
+    const result = await callAsk({ ...input, fetch: (async () => new Response(JSON.stringify({ type: "error", error }), { status })) as typeof fetch });
+    assert.ok(result.kind === "no-answer" && result.status === status);
+    return result.reason;
+  };
+  const invalid = (message: unknown): Promise<unknown> => refuse(400, { type: "invalid_request_error", message });
+  assert.equal(await invalid("You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."), "spend_limit_workspace");
+  assert.equal(await invalid("You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."), "spend_limit_organization");
+  assert.equal(await refuse(429, { type: "rate_limit_error", message: "sk-secret", details: { error_code: "enforced_spend_limit_reached" } }), "spend_limit_tier");
+  assert.equal(await invalid("Schema is too complex for compilation. Simplify the tools."), "schema_too_complex");
+  assert.equal(await invalid('tool_choice: type "tool" and "any" are not supported for this model.'), "tool_choice_refused");
+  assert.equal(await refuse(402, { type: "billing_error", message: "Pay sk-secret" }), "billing");
+  assert.equal(await refuse(402, {}), "billing");
+  // Only a message that opens with the documented words counts: one that quotes them, as a reply about what the owner typed could, does not.
+  for (const other of ["messages.0: \"Schema is too complex for compilation.\" sk-secret", "Your credit balance is too low", 7, null, undefined]) assert.equal(await invalid(other), "invalid_request_error", String(other));
+  assert.equal(await refuse(429, { type: "rate_limit_error", message: "Slow down", details: "enforced_spend_limit_reached" }), "rate_limit_error");
+  assert.equal(await refuse(500, "sk-secret"), "http");
+});
+
 test("the key is trimmed before it is sent", async () => {
   let sent: unknown;
   await callAsk({ ...input, apiKey: "  sk-test\n", fetch: (async (_url: string, init: RequestInit) => (sent = (init.headers as Record<string, string>)["x-api-key"], toolReply("ask_owner", { question: "Q" }))) as unknown as typeof fetch });

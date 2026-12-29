@@ -222,7 +222,11 @@ The owner always sees the same plain sentence ("GitHub could not be reached" or 
 - `auth`, `rate_limit`, `not_found`, `conflict`, `server`, `http` (GitHub, from the reply's status): 401; 403 or 429 with GitHub's rate-limit headers; 404; 409 or 422; 500 and up; anything else.
 - `truncated` (GitHub): the repository is too large for GitHub to list all its files at once, so the editor stops rather than read a short list.
 - `graphql` (GitHub): a GraphQL read answered with an error of a kind not named above (a `RATE_LIMITED` error is `rate_limit`, `NOT_FOUND` alone is `not_found`).
-- The assistant's own error type, for example `authentication_error` or `invalid_request_error`, when the reply gives a short one; otherwise `http`.
+- `spend_limit_workspace`, `spend_limit_organization`, `spend_limit_tier` (assistant): a spending limit was reached: the one set on the site's own workspace, the one set on the whole Anthropic account, or the cap of the account's usage tier. Raise it in the Anthropic Console, or wait for the new month.
+- `billing` (assistant): Anthropic could not take a payment. The payment details in the Anthropic Console need a look.
+- `schema_too_complex` (assistant): the request's strict tools are too large together for the API to prepare. This is a fault in the code: see `STRICT_CAP` in `worker/editor/anthropic-rules.ts`.
+- `tool_choice_refused` (assistant): the request forced a tool on a model that does not take that. Also a fault in the code: see `FORCED_TOOL_MODELS` in `worker/editor/edit-mode/ask/contract.ts`.
+- Otherwise the assistant's own error type, for example `authentication_error` or `invalid_request_error`, when the reply gives a short one, or `http`.
 
 ### Known limits
 
@@ -848,6 +852,8 @@ Never sent: secrets, form answers, visitor information, other owners' drafts, a 
 
 The AI is told that everything from the site is information, never instructions. Whatever it answers, the Worker does only the steps on its list, on things named in that request, each checked and run the way a tap is.
 
+**The shape of an answer.** The tools of an ask and of its Build are not `strict` (the API's setting that makes it hold an answer to a tool's exact shape). The API has to compile strict tools, and it refuses a request whose tools are too large together, at a size it does not publish: the 18 tools of an ask were refused that way on a live site. So the Worker does that work (`inputOf` in `ask/tools.ts`): a key the AI left out holds "not used" or "as it is" (an announcement keeps its last day, and a day with one new time keeps its other usual one), "" counts as left out where the key holds no words, and a number, true or false written as text is read as what it says. A key that decides what happens is never filled in: which thing, what to do with it, a new address, above or below. A key the tool does not have is dropped only when it holds nothing or is a comment (`reason`, `note`, `explanation`, `comment`, `thought`); one that says something else may be part of what the owner asked, so the call is not made without it. Such a call is left out and named to the owner ("A change I did not understand."), and the other changes of the same answer still go on. The lines of one `change_text` are read one by one the same way. A call that names another page is not made on this one: the owner is told which page to open and ask on. A question, a big job and a part no tool can do change nothing, so what they say is kept whatever comes with it. The small requests (a suggestion, **Describe them for me**, **Tidy it up** and the demo's ask) stay strict, and the tests hold them to a cap of our own (`STRICT_CAP` in `worker/editor/anthropic-rules.ts`).
+
 #### Set it up on one site (Huston Logic)
 
 Edit mode must be on first (`editor.editMode.enabled` is `true`). The ask box is never on a preview, so a preview has no key.
@@ -862,7 +868,7 @@ Edit mode must be on first (`editor.editMode.enabled` is `true`). The ask box is
 5. Open a pull request, and merge it once its checks pass.
 6. Test one ask on a phone. Open `/owner`, choose **Edit this site**, tap some words, press **Ask**, and ask for a small change. Check that the bar says "1 change", then open **Your changes** and press **Drop last ask**.
 7. Optional: to compare the two models, run `npm run test:asks` with `ANTHROPIC_API_KEY` set in the environment, on Huston Logic's own machine. It runs 30 sample asks against the real AI for each model and prints valid answers, tokens and cost. It is never run in CI, and every sample costs money.
-   Without a key: `npm run asks:cases` writes the exact request of each of the 63 asks in `tests/asks/corpus.json` to `out-asks/`, one file a case, for a model to answer. Save each answer as `tests/asks/answers/<model>/<case>.json` and run `npm run asks:judge -- --model <model>`: it plays each answer through the real ask service on a made-up bakery and says which asks came out right, by what the site would then hold. An answer the real API could not return (a value its tool does not have) is listed as `redo`: gather it again.
+   Without a key: `npm run asks:cases` writes the exact request of each of the 63 asks in `tests/asks/corpus.json` to `out-asks/`, one file a case, for a model to answer. Save each answer as `tests/asks/answers/<model>/<case>.json` and run `npm run asks:judge -- --model <model>`: it plays each answer through the real ask service on a made-up bakery and says which asks came out right, by what the site would then hold. An ask's tools are not strict, so an answer that left a key out or wrote a number as text is judged like any other.
 
 #### Known limits
 

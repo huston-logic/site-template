@@ -26,7 +26,7 @@ import { MENU_WORDS } from "../places.ts";
 import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftPart } from "./contract.ts";
 import { regularHours, type AskMap, type ButtonRef, type DocRef, type FieldRef, type ListRef, type PhotoRef, type Place, type SectionRef } from "./context.ts";
 import { itemContent, missingLines, withLine, type MissingLine, type Need, type NewWord, type Resolved, type Take } from "./new-words.ts";
-import { LEAVE_TOOL, NEW_PAGE, STEP_TOOLS, USUAL, fits, schemaOf } from "./tools.ts";
+import { KEEP, LEAVE_TOOL, NEW_PAGE, QUESTION_TOOL, STEP_TOOLS, USUAL, inputOf, schemaOf } from "./tools.ts";
 
 export interface Call {
   name: string;
@@ -218,7 +218,7 @@ function givesNothing(name: string, input: Record<string, unknown>, map: AskMap)
     case "button": return none("words", "goes_to") && (input.do === "add" || none("button") || (input.do === "change" && input.look === "same"));
     case "add_doc": return none("name", "url", "description", "body");
     case "doc": return none("doc");
-    case "set_announcement": return input.do === "put_up" && none("text", "last_day");
+    case "set_announcement": return input.do === "put_up" && none("text") && (none("last_day") || input.last_day === KEEP);
     case "set_hours": return empty("days");
     case "set_menu": return none("page") || (input.do === "rename" && none("name"));
     case "set_style": return none("value");
@@ -246,7 +246,8 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
         // Empty words for nothing named, or for a button, are not a change.
         if (change.text.trim() === "" && (button || change.field.trim() === "")) continue;
         if (button) out.push({ do: "button", ref: button, words: fitting(change.text, undefined), goes: null, look: "same" });
-        else if (ref && !out.some((step) => step.do === "words" && step.ref === ref)) {
+        else if (ref && out.some((step) => step.do === "words" && step.ref === ref)) return `two different versions of ${ref.name}`;
+        else if (ref) {
           const made = linked(fitting(change.text, ref.marks), ref.marks, map);
           if (failed(made)) return `${ref.name}: ${made}`;
           if (made.spot && !ref.target.startsWith("/")) return `${ref.name}: that part of the page has no address yet. Link to the page itself`;
@@ -340,7 +341,9 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
     }
     case "set_announcement": {
       if (input.do === "take_down") return [{ do: "announce-down" }];
-      const day = s("last_day");
+      const { endsOn } = map.site.notice;
+      // A day that has passed is not one to keep: the new words would never show.
+      const day = s("last_day") === KEEP ? (endsOn !== null && endsOn >= map.site.today ? endsOn : "") : s("last_day");
       if (day !== "" && !isDay(day)) return "an announcement with a last day that is not one";
       if (s("text") === "" && day === "") return "an announcement with no words";
       return [{ do: "announce", text: s("text") === "" ? null : s("text"), lastDay: day === "" ? null : day }];
@@ -441,26 +444,62 @@ function writesStray(map: AskMap, asked: string): (step: Step) => boolean {
   };
 }
 
+/** The lines of a change_text one by one, so one that does not fit takes no other with it. Two versions of one line stay together: which is meant is not for us to pick. */
+function oneByOne(call: Call, tools: readonly unknown[]): Call[] {
+  const { name, input } = call;
+  if (name !== "change_text" || !isObject(input) || !Array.isArray(input.changes) || input.changes.length < 2) return [call];
+  // What does not fit in the call itself is the whole call's, and is named once.
+  if (inputOf(tools, name, { ...input, changes: [] }) === undefined) return [call];
+  const lines = new Map<unknown, unknown[]>();
+  for (const change of input.changes as unknown[]) {
+    const read = isObject(change) && typeof change.field === "string" && typeof change.text === "string";
+    const line = read ? String(change.field).trim() : {};
+    const said = lines.get(line) ?? [];
+    if (!said.some((other) => read && isObject(other) && other.text === change.text)) lines.set(line, [...said, change]);
+  }
+  return [...lines.values()].map((changes) => ({ name, input: { ...input, changes } }));
+}
+
+/**
+ * In the first call no tool takes a page: every number and id is of the page the ask is about. A model may say it all the same. That page is
+ * dropped; another one is not done here, where it would change the wrong page, and is named for the owner to ask there.
+ */
+function onThisPage(call: Call, tools: readonly unknown[], map: AskMap): Call | LeftPart {
+  const { name, input } = call;
+  const { properties } = (schemaOf(tools, name) ?? {}) as { properties?: Record<string, unknown> };
+  // Only the first call can ask the owner; a plan's own calls say their page, and a tool that takes one keeps it.
+  const first = schemaOf(tools, QUESTION_TOOL) !== undefined;
+  if (!first || properties === undefined || "page" in properties || name === LEAVE_TOOL || !isObject(input) || typeof input.page !== "string" || input.page.trim() === "") return call;
+  const { page: given, ...rest } = input;
+  const said = given.trim().replace(/(.)\/$/, "$1");
+  const named = (path: string): boolean => map.pages.get(path)?.name.toLowerCase() === said.toLowerCase();
+  if (said === map.page || (!map.pages.has(said) && named(map.page))) return { name, input: rest };
+  const page = map.pages.get(said) ?? map.pages.get([...map.pages.keys()].find(named) ?? "");
+  return page === undefined ? person("A change on a page I could not find") : { what: `A change on ${quote(page.name)}, which is another page. Open that page and ask there.` };
+}
+
 /** Reads a reply's step calls in order. A call that cannot be read, or names what is not on the map, is left out and named. */
 export function readCalls(calls: readonly Call[], tools: readonly unknown[], map: AskMap, asked: string): ReadCalls {
   const out: ReadCalls = { steps: [], left: [] };
   const stray = writesStray(map, asked);
   /** Two calls for the regular hours are one change: the second starts from the week the first left. */
   let week: Extract<Step, { do: "hours" }> | null = null;
-  for (const call of calls) {
-    const schema = schemaOf(tools, call.name);
-    if (schema === undefined || !fits(schema, call.input) || !isObject(call.input)) {
+  const each = calls.map((call) => onThisPage(call, tools, map)).flatMap((call): (Call | LeftPart)[] => ("what" in call ? [call] : oneByOne(call, tools)));
+  for (const call of each) {
+    if ("what" in call) { out.left.push(call); continue; }
+    const input = inputOf(tools, call.name, call.input);
+    if (input === undefined) {
       out.left.push(person("A change I did not understand"));
       continue;
     }
     if (call.name === LEAVE_TOOL) {
-      const what = oneLine(String(call.input.what), ASK_LIMITS.maxReasonChars);
-      if (what !== "") out.left.push({ what, kind: call.input.kind === "build" ? "build" : "person" });
+      const what = oneLine(String(input.what), ASK_LIMITS.maxReasonChars);
+      if (what !== "") out.left.push({ what, kind: input.kind === "build" ? "build" : "person" });
       continue;
     }
     if (!(STEP_TOOLS as readonly string[]).includes(call.name)) continue;
-    if (givesNothing(call.name, call.input, map)) continue;
-    const read = readStep(call.name, call.input, week === null ? map : { ...map, site: { ...map.site, business: { ...map.site.business, hours: week.hours } } }, asked);
+    if (givesNothing(call.name, input, map)) continue;
+    const read = readStep(call.name, input, week === null ? map : { ...map, site: { ...map.site, business: { ...map.site.business, hours: week.hours } } }, asked);
     if (typeof read === "string") out.left.push(person(upper(read)));
     else if ("question" in read) {
       out.question = read.question;

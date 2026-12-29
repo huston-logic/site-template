@@ -1,5 +1,5 @@
-// The tools an ask is given, counted (build 13, 5.2): the models refuse a request with more than 20 strict tools, 24 optional keys or 16
-// values that may be empty, and nothing but this test would say so before an owner did.
+// The tools an ask is given (build 13, 5.2): the models refuse a request with more than 20 strict tools, 24 optional keys or 16 values that
+// may be empty, and one whose strict tools are too large together, so an ask's own tools are not strict and the small requests' are counted.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { demoTools } from "./edit-mode/ask/provider.ts";
@@ -15,21 +15,24 @@ const offers: Offer[] = flags.flatMap((menu) => flags.flatMap((style) => flags.f
 const all: Offer = { menu: true, style: true, files: true, catalog: true };
 const namesOf = (tools: unknown[]): string[] => (tools as { name: string }[]).map((tool) => tool.name);
 
-test("every request the Worker can build stays inside the models' limits: at most 20 strict tools, no optional key, no value that may be empty", () => {
-  const requests: [string, unknown[]][] = [
-    ...offers.flatMap((offer): [string, unknown[]][] => [[`first call ${JSON.stringify(offer)}`, askTools(offer)], [`plan ${JSON.stringify(offer)}`, askTools(offer, true)]]),
-    ["suggest", suggestTools()],
-    ["describe", describeTools(["up000001", "up000002"])],
-    ["tidy", tidyTools()],
-    ["the demo", demoTools(["f1", "f2"])],
-  ];
+test("the tools of an ask and of its plan are not strict: too many shapes to compile, so the Worker holds each call to its own", () => {
+  for (const offer of offers) for (const plan of [false, true]) {
+    const tools = askTools(offer, plan);
+    assert.equal(countTools(tools).strict, 0, JSON.stringify({ offer, plan }));
+    // Every key is still asked for, and each holds one type.
+    assert.deepEqual({ ...countTools(tools), strict: 0 }, { strict: 0, optional: 0, unions: 0 });
+  }
+  assert.equal(askTools(all).length, 18);
+  assert.equal(askTools(all, true).length, 17);
+});
+
+test("the small requests stay strict, inside the models' limits: no optional key, no value that may be empty", () => {
+  const requests: [string, unknown[]][] = [["suggest", suggestTools()], ["describe", describeTools(["up000001", "up000002"])], ["tidy", tidyTools()], ["the demo", demoTools(["f1", "f2"])]];
   for (const [what, tools] of requests) {
     const count = countTools(tools);
     assert.ok(count.strict <= TOOL_LIMITS.strict && count.strict === tools.length, `${what}: ${count.strict} strict of ${tools.length}`);
     assert.deepEqual({ optional: count.optional, unions: count.unions }, { optional: 0, unions: 0 }, what);
   }
-  assert.equal(countTools(askTools(all)).strict, 18);
-  assert.equal(countTools(askTools(all, true)).strict, 17);
 });
 
 test("the counter sees what it is for: an optional key, a union, an empty in a list of values", () => {

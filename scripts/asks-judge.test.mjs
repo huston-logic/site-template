@@ -28,27 +28,22 @@ test("the table: a good answer passes, a wrong one and an unreadable one fail, o
 
 const sizeUp = (input) => JSON.stringify([{ name: "size_up", input: { size: "medium", understood: ["You want friendlier words on every page."], needs: "", pages: ["/", "/about"], photos: [], huston_part: "", reach: "site", ...input } }]);
 
-test("an answer the real API could not return is to redo, with the reason; a valid wrong answer still fails", async () => {
+test("an answer in a shape of its own is judged by what the site makes of it: what it left out or added is no fault, a value its tool does not have is", async () => {
   const folder = mkdtempSync(join(tmpdir(), "answers-"));
   const judged = async (text) => {
     writeFileSync(join(folder, "46.json"), text);
-    const [row] = await judgeFolder(folder, ["46"]);
-    return [row.state, ...row.problems];
+    return (await judgeFolder(folder, ["46"]))[0].state;
   };
-  assert.deepEqual(await judged(sizeUp({})), ["pass"]);
-  assert.deepEqual(await judged(sizeUp({ size: "site" })), ["redo", "the real API cannot return this: size_up.size must be one of medium, big, huston"]);
-  assert.deepEqual(await judged(sizeUp({ note: "x" })), ["redo", "the real API cannot return this: size_up.note is not one of its keys"]);
-  assert.deepEqual(await judged(sizeUp({ needs: undefined })), ["redo", "the real API cannot return this: size_up.needs is required"]);
-  assert.deepEqual(await judged(sizeUp({ pages: ["/", 2] })), ["redo", "the real API cannot return this: size_up.pages[1] must be a string"]);
-  assert.equal((await judged(sizeUp({ size: "huston", needs: "A person." })))[0], "FAIL");
+  for (const same of [{}, { note: "x" }, { needs: undefined, photos: undefined }]) assert.equal(await judged(sizeUp(same)), "pass", JSON.stringify(same));
+  for (const wrong of [{ size: "site" }, { size: undefined }, { size: "huston", needs: "A person." }]) assert.equal(await judged(sizeUp(wrong)), "FAIL", JSON.stringify(wrong));
 });
 
-test("the command says how many are to redo and does not end clean while one is", () => {
+test("the command says how many failed and does not end clean while one does", () => {
   const folder = mkdtempSync(join(tmpdir(), "answers-"));
   writeFileSync(join(folder, "46.json"), sizeUp({ size: "site" }));
   const script = fileURLToPath(new URL("./asks-judge.mjs", import.meta.url));
   const run = spawnSync(process.execPath, [script, "--model", relative(fileURLToPath(new URL("../tests/asks/answers", import.meta.url)), folder), "--only", "46"], { encoding: "utf8" });
   assert.equal(run.status, 1, run.stderr);
-  assert.match(run.stdout, /^redo +46 /m);
-  assert.match(run.stdout, /0 passed, 0 failed, 1 to redo, 0 with no answer\./);
+  assert.match(run.stdout, /^FAIL +46 /m);
+  assert.match(run.stdout, /0 passed, 1 failed, 0 with no answer\./);
 });

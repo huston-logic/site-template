@@ -297,6 +297,20 @@ test("a change the draft no longer allows at Build ends like an unusable plan: t
   assert.equal((await state(r)).draft.count, 3, "only the owner's own rename is in the draft");
 });
 
+test("a big job that carries a price_change with nothing in it is only a big job; a percent written as text is the number", async () => {
+  for (const nothing of [{}, { target: "none" }, { percent: 0, group: "" }, { target: null, percent: null }]) {
+    const r = await rig();
+    r.queue.push(() => sizeUp(nothing));
+    const said = await ask(r);
+    assert.deepEqual([said.body.outcome, said.body.understood], ["say-back", ["You want 14K gold to cost more."]], JSON.stringify(nothing));
+  }
+  const r = await rig();
+  r.queue.push(() => sizeUp({ target: "choice", group: "metal", choice: "14k-gold", percent: "5" }));
+  const priced = await ask(r);
+  assert.equal(priced.body.outcome, "say-back", priced.body.message);
+  assert.notDeepEqual(priced.body.understood, ["You want 14K gold to cost more."], "the Worker's own lines, for the change it checked");
+});
+
 test("with catalog editing off price_change is not offered, not described, and ignored if sent", async () => {
   const off = await rig({}, { catalog: false });
   off.queue.push(() => sizeUp(choice()));
