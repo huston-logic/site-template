@@ -196,7 +196,7 @@ test("more photos than the gallery has room for: the first that fit are sent, an
   await activate(page, save(page), touch);
   await closed(page);
   await expect(bar(page).getByText(line)).toBeVisible();
-  await expect(page.getByText("This list holds 12 photos.")).toBeVisible();
+  await expect(page.getByText("This part holds 12 photos, and it is full.")).toBeVisible();
 });
 
 test("the files one publish carries: how many fit now is said before the chooser opens, then that none do", async ({ page, browserName }, testInfo) => {

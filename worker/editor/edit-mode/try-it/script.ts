@@ -302,7 +302,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return n;
   }
   function tryPlace(e) {
-    return { key: e.key, from: e.from, type: e.type, variant: e.variant, title: e.title, position: e.position, maxPerPage: e.maxPerPage, keep: e.keep || null, heads: e.heads || {}, isNew: !!e.isNew, removed: false };
+    return { key: e.key, from: e.from, type: e.type, variant: e.variant, title: e.title, position: e.position, maxPerPage: e.maxPerPage, keep: e.keep || null, heads: e.heads || {}, isNew: !!e.isNew, removed: false, copyOf: e.copyOf, own: e.own, hid: e.hid };
   }
   /* The page's sections in this tab's order, from the page file's layout the first time the page is asked about. */
   function tryEnsure(page) {
@@ -334,6 +334,19 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       }
       return { up: up, down: down };
     });
+  }
+  /* Why a section can't be duplicated: the same rules as copyLimit in src/edit-mode/sections.ts. */
+  function tryCopyWhy(live, i) {
+    var e = live[i];
+    if (i === 0 || e.position === "first") return HLLimits.ONE_TOP;
+    if (e.position === "last") return HLLimits.ONE_CLOSING;
+    return tryRoomWhy(live, e);
+  }
+  /* The page is full, or has the most of this kind; null when there is room. */
+  function tryRoomWhy(live, e) {
+    if (live.length >= HLLimits.MAX_SECTIONS) return HLLimits.pageFullLine(HLLimits.MAX_SECTIONS);
+    var fits = function (x) { return typeof x.maxPerPage !== "number" || live.filter(function (y) { return y.type === x.type; }).length < x.maxPerPage; };
+    return fits(e) ? null : HLLimits.mostLine(e.maxPerPage, e.title, HLLimits.nearestTo(e.type, T.sec.filter(function (x) { return x.pickable && fits(x); })));
   }
   /* The largest set of existing sections that keep their order (a longest increasing run); the rest are the moved ones. The same rule as stayingSet in layout.ts. */
   function tryStaying(order) {
@@ -379,7 +392,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var keep = i === 0 ? TOP_WHY : e.isNew ? null : e.keep;
       var gone = T.edits[tryEditKey("/blocks/" + e.key + "/hidden", path)];
       var fileHidden = !e.isNew && e.fileHidden === true;
-      return { key: e.key, type: e.type, variant: e.variant, title: e.title, heading: tryHeading(path, e), isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && !staying[e.from], hidden: e.isNew ? e.hid === true : gone ? gone.value === true : fileHidden, fileHidden: fileHidden, keep: keep, up: lim.up, down: lim.down };
+      return { key: e.key, type: e.type, variant: e.variant, title: e.title, heading: tryHeading(path, e), isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && !staying[e.from], hidden: e.isNew ? e.hid === true : gone ? gone.value === true : fileHidden, fileHidden: fileHidden, keep: keep, up: lim.up, down: lim.down, dup: i >= 0 ? tryCopyWhy(live, i) : null, copyOf: e.copyOf };
     });
   }
   function tryLayoutOf(path) {
@@ -406,6 +419,23 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     });
     return seen;
   }
+  function tryTakenSlugs(docs, kind) {
+    var taken = new Set();
+    var add = function (key) { if (key.indexOf(kind + "/") === 0) taken.add(key.split("/")[1]); };
+    document.querySelectorAll('[data-hl-doc^="item:' + kind + '/"]').forEach(function (n) { add(String(n.getAttribute("data-hl-doc")).slice(5)); });
+    docs.forEach(function (d) { if (d) add(String(d.key).slice(5)); });
+    Object.keys(T.dx).forEach(add);
+    return taken;
+  }
+  /* A live item as this tab has it, in its file's shape, from the lines the demo knows of it. */
+  function tryDocWhole(doc) {
+    var out = {};
+    var now = function (ptr, value) { var e = T.edits[tryEditKey(ptr, doc.key)]; return e ? e.value : value; };
+    doc.fields.concat(doc.body ? [Object.assign({ pointer: "/body" }, doc.body)] : [], doc.link ? [doc.link] : []).forEach(function (f) { if (/^\/[a-zA-Z]+$/.test(String(f.pointer))) out[f.pointer.slice(1)] = now(f.pointer, f.value); });
+    if (typeof doc.order === "number") out.order = doc.order;
+    if (/^item:(videos|episodes|posts)\//.test(doc.key)) out.date = tryToday();
+    return out;
+  }
   /* Add, take out and take back a collection item in this tab only (build 9, T1): the same short forms and words the Worker uses (window.HLItems). */
   function tryDocAction(body) {
     var H = window.HLItems;
@@ -425,9 +455,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (!col) return tryRefuse("That can't be added on this page.");
         if (!col.canAdd) return tryRefuse(col.why || "That can't be added here.");
         if (kind === "testimonials" && body.consent !== true) return tryRefuse(H.consentWhy);
-        var takenSet = new Set();
-        document.querySelectorAll('[data-hl-doc^="item:' + kind + '/"]').forEach(function (n) { takenSet.add(String(n.getAttribute("data-hl-doc")).split("/")[1]); });
-        Object.keys(T.dx).forEach(function (k) { if (k.indexOf(kind + "/") === 0) takenSet.add(k.split("/")[1]); });
+        var takenSet = tryTakenSlugs(docs, kind);
         if (Object.keys(touched).length >= 10) return tryRefuse(cap(col.word, "add the next"));
         /* The place after the highest one, as the Worker works it out. */
         var top = 0;
@@ -437,6 +465,18 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (!made.ok) return tryRefuse(made.problems);
         T.dx[kind + "/" + made.slug] = { added: made.item };
         return answer(kind + "/" + made.slug, col.word);
+      }
+      if (body.action === "duplicate-doc") {
+        var from = String(body.item || "");
+        var type = from.split("/")[0];
+        if (type === "testimonials") return tryRefuse(H.noReviewCopy);
+        var doc = tryDocFor(docs, "item:" + from);
+        var held = T.dx[from];
+        if (!H.words[type] || (held ? !held.added : !doc)) return tryRefuse("That " + (H.words[type] || "item") + " isn't on the site.");
+        if (Object.keys(touched).length >= 10) return tryRefuse(cap(H.words[type], "duplicate this"));
+        var copy = H.copyItem(type, held ? held.added : tryDocWhole(doc), tryToday(), tryTakenSlugs(docs, type));
+        T.dx[type + "/" + copy.slug] = { added: copy.item };
+        return answer(type + "/" + copy.slug, H.words[type]);
       }
       if (body.action === "change-doc") return tryChangeDoc(String(body.key || ""), body, may, answer);
       var key = String(body.item || "");
@@ -517,11 +557,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* add, move, remove and restore on a section list, with the placement rules the build would apply, in plain words. */
   function tryLayout(body) {
-    if (body && (body.action === "add-doc" || body.action === "change-doc" || body.action === "remove-doc" || body.action === "restore-doc")) return tryDocAction(body);
+    if (body && (body.action === "add-doc" || body.action === "duplicate-doc" || body.action === "change-doc" || body.action === "remove-doc" || body.action === "restore-doc")) return tryDocAction(body);
     var path = body && body.page;
     if (typeof path !== "string" || path !== pagePath) return Promise.resolve(tryRefuse("That isn't this page."));
     return tryPage().then(function (page) {
-      if (/^(add-item|remove-item|restore-item|move-item|reset-order|remove-batch)$/.test(String(body.action))) return typeof body.block === "string" ? tryAddedList(page, body) : tryListBent(tryPageNowOf(page), body);
+      if (/^(add-item|duplicate-item|remove-item|restore-item|move-item|reset-order|remove-batch)$/.test(String(body.action))) return typeof body.block === "string" ? tryAddedList(page, body) : tryListBent(tryPageNowOf(page), body);
       var list = T.pages[path] ? T.lay[path] : tryEnsure(page);
       if (!list) return tryRefuse("Sections can't be changed on this page.");
       var at = -1;
@@ -537,6 +577,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       }
       if (e.removed) return tryRefuse("That section is removed. Take it back first.");
       var entry = tryEntries(path)[at];
+      if (body.action === "duplicate") return trySections().then(function () {
+        var no = tryCopyWhy(live, live.indexOf(e));
+        if (no) return tryRefuse(no, "most");
+        var id = "t" + String(T.nextId).padStart(5, "0");
+        T.nextId += 1;
+        var own = tryWholeOf(page, e);
+        list.splice(at + 1, 0, tryPlace({ key: "@" + id, type: e.type, variant: entry.variant, title: e.title, position: e.position, maxPerPage: e.maxPerPage, heads: tryHeads(own.fields), isNew: true, copyOf: e.key, own: own, hid: entry.hidden || undefined }));
+        return tryLayoutAnswer(path, { id: "@" + id, position: live.indexOf(e) + 2 });
+      });
       if (body.action === "remove") {
         if (entry.keep) return tryRefuse(entry.keep);
         e.removed = true;
@@ -544,13 +593,19 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       }
       if (body.action === "move" && typeof body.to === "number") {
         if (body.to < 1 || body.to > live.length || Math.floor(body.to) !== body.to) return tryRefuse("There is no such place on this page.");
+        var was = live.indexOf(e) + 1;
+        if (body.to !== was && (e.position === "last" || e.position === "first" || was === 1)) return tryRefuse(entry.up);
+        var to = Math.max(body.to, 2);
+        var edge = to === body.to ? "" : "top";
+        if (live[live.length - 1].position === "last" && to === live.length && was !== to) { to -= 1; edge = "closing"; }
+        if (was === 1) to = 1;
         var rest = list.filter(function (x) { return x !== e; });
         var keptRest = rest.filter(function (x) { return !x.removed; });
-        var before = keptRest[body.to - 1];
+        var before = keptRest[to - 1];
         rest.splice(before ? rest.indexOf(before) : rest.length, 0, e);
         list.length = 0;
         rest.forEach(function (x) { list.push(x); });
-        return tryLayoutAnswer(path, { position: body.to });
+        return tryLayoutAnswer(path, { position: to, said: edge && was !== 1 ? HLLimits.clampLine(edge, to === was ? null : to) : undefined });
       }
       if (body.action === "move") {
         var dir = body.direction === "up" ? "up" : body.direction === "down" ? "down" : "";
@@ -568,22 +623,27 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     });
   }
   function tryAdd(path, list, live, body) {
-    if (body.after === null || body.after === undefined) return tryRefuse("Nothing can go above the top section.");
+    var said = body.after === null || body.after === undefined ? HLLimits.PUT_UNDER_TOP : undefined;
     var at = -1;
-    list.forEach(function (e, i) { if (e.key === body.after) at = i; });
+    list.forEach(function (e, i) { if (e.key === (said ? (live[0] || {}).key : body.after)) at = i; });
     if (at < 0 || list[at].removed) return tryRefuse("That section isn't on this page.");
     return trySections().then(function (file) {
       var piece = null;
       file.sections.forEach(function (x) { if (x.type === body.type && x.variant === body.variant && x.pickable) piece = x; });
       if (!piece) return tryRefuse("That section can't be added here.");
-      if (list[at].position === "last") return tryRefuse("This section closes the page, so nothing can go after it.");
-      if (piece.position === "last" && live[live.length - 1] !== list[at]) return tryRefuse("This section closes the page, so it can only go at the end.");
-      var same = live.filter(function (e) { return e.type === piece.type; }).length;
-      if (typeof piece.maxPerPage === "number" && same >= piece.maxPerPage) return tryRefuse("This page already has the most of that section it can hold.");
+      var no = tryRoomWhy(live, piece);
+      if (no) return tryRefuse(no, "most");
+      if (piece.position === "last") {
+        if (live[live.length - 1] !== list[at]) said = HLLimits.PUT_LAST;
+        at = list.length - 1;
+      } else if (list[at].position === "last" && live.length > 1) {
+        said = HLLimits.PUT_ABOVE_CLOSING;
+        at = list.indexOf(live[live.length - 2]);
+      }
       var id = "t" + String(T.nextId).padStart(5, "0");
       T.nextId += 1;
       list.splice(at + 1, 0, tryPlace({ key: "@" + id, type: piece.type, variant: piece.variant, title: piece.title, position: piece.position, maxPerPage: piece.maxPerPage, heads: tryHeads(piece.fields), isNew: true }));
-      return tryLayoutAnswer(path, { id: "@" + id });
+      return tryLayoutAnswer(path, { id: "@" + id, said: said });
     });
   }
   /* A new page is drawn in this tab with its top section; nothing is made anywhere. */
@@ -818,6 +878,48 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return res;
     };
   }
+  /* A section as this tab has it, held whole for its copy: its words, photos and links, and its lists' items by their places. */
+  function tryWholeOf(page, e) {
+    if (e.isNew) {
+      var back = tryFold(e);
+      var mine = JSON.parse(JSON.stringify(e.own));
+      back();
+      return mine;
+    }
+    var index = Number(e.key);
+    var head = "/blocks/" + index + "/content";
+    var all = [];
+    (page.blocks || []).forEach(function (b) { if (b.index === index) all = b.fields; });
+    var lists = (page.lists || []).filter(function (l) { return l.block === index; });
+    var said = function (ptr) { var x = T.edits[tryEditKey(head + ptr)]; return x ? x.value : undefined; };
+    var asNow = function (f) {
+      var copy = Object.assign({}, f);
+      if (said(f.pointer) !== undefined) copy.value = said(f.pointer);
+      if (/\/label$/.test(f.pointer)) ["href", "style"].forEach(function (name) { var v = said(f.pointer.replace(/label$/, name)); if (v !== undefined) copy[name] = v; });
+      return copy;
+    };
+    var fields = all.filter(function (f) {
+      var out = said(f.pointer.replace(/\/label$/, "")) === null && /\/label$/.test(f.pointer);
+      return !out && !lists.some(function (l) { return f.pointer.indexOf(l.pointer + "/") === 0; });
+    }).map(asNow);
+    var held = {};
+    lists.forEach(function (l) {
+      var d = tryItemDraft(l);
+      var refs = tryShownRefs(l, d);
+      var hidden = [];
+      refs.forEach(function (ref, at) {
+        if (tryItemHidden(l, ref)) hidden.push(at);
+        var from = l.pointer + "/" + ref;
+        tryItemFields(page, l, ref).map(asNow).forEach(function (f) {
+          f.pointer = l.pointer + "/" + at + f.pointer.slice(from.length);
+          if (f.row) f.row = f.row.replace(/ \d+(?=,|$)/, " " + (at + 1));
+          fields.push(f);
+        });
+      });
+      held[l.pointer] = { live: refs.length, hidden: hidden };
+    });
+    return JSON.parse(JSON.stringify({ fields: fields, lists: held }));
+  }
   /* A list of an added section, changed by the same rules as any list and then held whole: every item is named by its place. */
   function tryAddedList(page, body) {
     var e = tryAddedEntry(body.block);
@@ -855,6 +957,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     res.list = tryListView(now, now.lists.filter(function (l) { return l.block === e.key && l.pointer === body.list; })[0]);
     res.count = tryCount();
     if (body.action === "add-item") res.id = String(refs.length - (res.added || 1));
+    else if (body.action === "duplicate-item") res.id = String(body.index + 1);
     else if (body.action === "move-item") res.id = String(refs.indexOf(body.index));
     return res;
   }
@@ -1513,7 +1616,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var refs = tryShownRefs(list, d);
     var seen = refs.filter(function (r) { return !tryItemHidden(list, r); }).length;
     var after = function (n, m) { return { all: refs.length + n, shown: seen + m }; };
-    if (body.action === "restore-item" || (body.action === "add-item" && !Array.isArray(body.items))) return [after(1, 1)];
+    if (body.action === "restore-item" || body.action === "duplicate-item" || (body.action === "add-item" && !Array.isArray(body.items))) return [after(1, 1)];
     if (body.action === "add-item") return body.items.map(function (x, i) { return after(body.items.length - i, body.items.length - i); });
     if (body.action === "remove-item") return [after(-1, tryItemHidden(list, body.index) ? 0 : -1)];
     if (body.batch !== undefined) {
@@ -1676,6 +1779,20 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         return copy;
       }) });
       return answer("@" + id);
+    }
+    if (body.action === "duplicate-item") {
+      if (refs.indexOf(body.index) < 0) return tryRefuse("That item isn't on this page any more. Reload the page and try again.");
+      if (list.row) return tryRefuse("A button isn't duplicated. Add another with its own words and where it goes.");
+      if (refs.length >= tryRoom(list)) return tryFull(list);
+      var twin = d.nextId;
+      d.nextId += 1;
+      var order2 = d.order ? d.order.slice() : tryNatural(list.live, d);
+      var ofIt = list.pointer + "/" + body.index;
+      d.added.push({ id: twin, fields: tryItemFields(page, list, body.index).map(function (f) { return Object.assign({}, f, { pointer: list.pointer + "/@" + twin + f.pointer.slice(ofIt.length) }); }) });
+      order2.splice(order2.indexOf(body.index) + 1, 0, "@" + twin);
+      d.order = order2;
+      settle();
+      return answer("@" + twin);
     }
     if (body.action === "restore-item") {
       if (typeof body.index !== "number" || d.removed.indexOf(body.index) < 0) return tryRefuse("That " + one + " isn't taken out.");
@@ -1917,25 +2034,27 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return lead + label + " on " + where;
     }
     if (name === "layout") {
-      if (b.action === "add-doc" || b.action === "change-doc" || b.action === "remove-doc" || b.action === "restore-doc") {
+      if (b.action === "add-doc" || b.action === "duplicate-doc" || b.action === "change-doc" || b.action === "remove-doc" || b.action === "restore-doc") {
         var dword = (window.HLItems && window.HLItems.words[String(b.kind || String(b.item || b.key || "").split("/")[0])]) || "item";
         var dname = String(b.item || "").split("/")[1] || (res && res.item ? String(res.item).split("/")[1] : "");
         if (b.action === "add-doc") return "added " + dword + " " + (res && res.item ? String(res.item).split("/")[1] : "");
         if (b.action === "change-doc") return "changed " + dword + ": " + ((T.dx[b.key] && T.dx[b.key].added && (T.dx[b.key].added.name || T.dx[b.key].added.title)) || "");
-        return (b.action === "remove-doc" ? "took out " : "put back ") + dword + " " + dname;
+        return (b.action === "duplicate-doc" ? "duplicated " : b.action === "remove-doc" ? "took out " : "put back ") + dword + " " + dname;
       }
       var one = tryLower((res && res.list && res.list.itemWord) || "Item");
       var which = typeof b.index === "number" ? one + " " + (b.index + 1) : "the new " + one;
       if (b.action === "add-item") return "added " + withA(one) + " on " + where;
+      if (b.action === "duplicate-item") return "duplicated " + which + " on " + where;
       if (b.action === "remove-item") return "took out " + which + " on " + where;
       if (b.action === "restore-item") return "put back " + which + " on " + where;
       if (b.action === "move-item") return "moved " + which + " " + (b.direction === "up" ? "up" : "down") + " on " + where;
       if (b.action === "reset-order") return "put the " + one + "s back in order on " + where;
       var entries = res && res.layout ? res.layout.entries : [];
-      var key = b.action === "add" ? res.id : b.block;
+      var key = b.action === "add" || b.action === "duplicate" ? res.id : b.block;
       var title = partWords("");
       entries.forEach(function (x) { if (x.key === key) title = partWords(x.heading); });
       if (b.action === "add") return "added " + title + " on " + where;
+      if (b.action === "duplicate") return "duplicated " + title + " on " + where;
       if (b.action === "remove") return "removed " + title + " from " + where;
       if (b.action === "restore") return "put back " + title + " on " + where;
       return "moved " + title + (b.direction === "up" ? " up" : b.direction === "down" ? " down" : " on " + where);
@@ -2430,6 +2549,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") return tryPage().then(function (page) {
       var no = page && body.page === pagePath ? tryOwnBack(page, body) : null;
       if (no) return no;
+      /* Taking back a design on its own is refused while the part holds more than the old one takes: what to do instead is in the line. */
+      var design = /^\/blocks\/(\d+)\/variant$/.exec(body.pointer);
+      if (design && page && body.page === pagePath) {
+        var old = null;
+        (page.layout || []).forEach(function (x) { if (x.index === Number(design[1])) old = x.variant; });
+        var full = old ? tryDesignWhy(tryPageNowOf(page), Number(design[1]), old) : null;
+        if (full) return tryRefuse(full, "design");
+      }
       delete T.edits[tryEditKey(body.pointer, body.page)];
       if (body.pointer === "/start" && /^item:events\//.test(body.page)) delete T.edits[tryEditKey("/end", body.page)];
       return { ok: true, count: tryCount() };

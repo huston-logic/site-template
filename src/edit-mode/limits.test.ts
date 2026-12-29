@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CANT } from "./limits.ts";
+import { MAX_BLOCKS } from "../blocks/schema.ts";
+import { CANT, MAX_SECTIONS } from "./limits.ts";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 /** The editor's own files an owner's words come from. The ask box's routes and service keep theirs in tests of their own. */
@@ -37,4 +38,15 @@ test("each says why and what to do, in whole sentences without a dash or a word 
     assert.ok(words.split(/[.?!](?: |$)/).filter(Boolean).length >= 2, `${name}: ${words}`);
     assert.doesNotMatch(words, /—|–|proposal|draft|block|pointer|request\b/, name);
   }
+});
+
+test("the browser and the content check agree on how many sections a page takes", () => {
+  assert.equal(MAX_SECTIONS, MAX_BLOCKS);
+});
+
+/** A count an owner meets is said in limits.ts, which names what to do about it: never in a sentence of a screen's own. */
+const OWN_LIMIT = [/Take one out before/, /already (?:has|holds) the most/, /needs at least "? ?\+/, /can show at most/, /as many (?:buttons|items|photos) as it/];
+test("no screen has a limit's words of its own", () => {
+  const found = FILES.filter((file) => !file.endsWith("/limits.ts")).flatMap((file) => readFileSync(join(ROOT, file), "utf8").split("\n").flatMap((line, at) => (OWN_LIMIT.some((words) => words.test(line)) ? [`${file}:${at + 1} ${line.trim().slice(0, 120)}`] : [])));
+  assert.deepEqual(found, []);
 });

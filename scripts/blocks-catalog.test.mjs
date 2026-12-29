@@ -210,6 +210,13 @@ test("each section says whether it takes a row of buttons", () => {
   assert.match(md, /\*\*Buttons of its own:\*\* none\. It already has the one button it needs\./);
 });
 
+test("a design that holds less than its list allows says how many", () => {
+  const catalog = buildCatalog([hero, { ...gallery, variants: [{ ...gallery.variants[0], holds: { items: { max: 2 } } }, gallery.variants[1]] }]);
+  assert.deepEqual(catalog.blocks[1].variants.map((variant) => variant.holds), [{ items: { min: 1, max: 2 } }, undefined]);
+  assert.match(renderBlocksMarkdown(catalog), /`grid` \(default\): A grid\. Holds 1 to 2 in `items`\./);
+  assert.doesNotMatch(renderBlocksMarkdown(buildCatalog(registry)), /Holds /);
+});
+
 test("the catalog has a Collections section: every kind with fields, limits, sort and an example", () => {
   const catalog = buildCatalog([hero]);
   assert.deepEqual(catalog.collections.map((c) => c.kind), ["posts", "videos", "episodes", "testimonials", "team", "catalog", "events"]);

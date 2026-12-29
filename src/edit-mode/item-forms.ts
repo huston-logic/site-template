@@ -196,7 +196,7 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
     return { ok: true, slug, item: { status, title: kept.title, ...line, date: today, ...(given.image === undefined || given.image === null ? {} : { image: given.image }), body } };
   }
   if (kind === "events") return { ok: true, slug, item: { status, name: kept.name, ...event, ...line } };
-  if (kind === "team") return { ok: true, slug, item: { status, name: kept.name, role: kept.role, order: nextOrder } };
+  if (kind === "team") return { ok: true, slug, item: { status, name: kept.name, role: kept.role, ...(isRecord(given.photo) ? { photo: given.photo } : {}), order: nextOrder } };
   if (kind === "testimonials") return { ok: true, slug, item: { status, quote: kept.quote, name: kept.name, ...(kept.role === undefined ? {} : { role: kept.role }), order: nextOrder } };
   return { ok: true, slug, item: { status, title: kept.title, url: kept.url, date: today } };
 }
@@ -206,13 +206,16 @@ export const NO_REVIEW_COPY = "A review is somebody's own words, so it isn't dup
 const COPY = " (copy)";
 const copied = (text: unknown, max: number): string => { const said = typed(text); return `${said.length + COPY.length > max ? said.slice(0, max - COPY.length).trimEnd() : said}${COPY}`; };
 /**
- * A second one of an item as it is now, with an address of its own. A person or an event keeps its place beside the first. A post starts today, and
- * its title and summary say "(copy)", because no two pages of a site may have the same ones.
+ * A second one of an item as it is now, with an address of its own. It carries what its own screen can change before it is published, so nobody's
+ * photo or story is left on somebody else: a person's name, role and place in the order, all of an event, all of a post. What goes by the day it was
+ * added starts today, and a post's title and summary say "(copy)", because no two pages of a site may have the same ones.
  */
 export function copyItem(kind: string, was: unknown, today: string, taken: ReadonlySet<string>): { slug: string; item: Record<string, unknown> } {
-  const item: Record<string, unknown> = { ...(isRecord(was) ? structuredClone(was) : {}), status: "live" };
-  for (const [name, value] of Object.entries(item)) if (value === null || value === "") delete item[name];
-  if (kind === "posts") Object.assign(item, { title: copied(item.title, 90), date: today }, item.description === undefined ? {} : { description: copied(item.description, 170) });
+  const own = new Set(["order", "image", ...(ITEM_ADD[kind]?.fields ?? []).map((field) => (field.name === "day" || field.name === "time" ? "start" : field.name))]);
+  const item: Record<string, unknown> = { status: "live" };
+  for (const [name, value] of Object.entries(isRecord(was) ? structuredClone(was) : {})) if (own.has(name) && value !== null && value !== "") item[name] = value;
+  if (isRecord(was) && was.date !== undefined) item.date = today;
+  if (kind === "posts") Object.assign(item, { title: copied(item.title, 90) }, item.description === undefined ? {} : { description: copied(item.description, 170) });
   return { slug: slugFrom(typed(item[nameFieldOf(kind)]), kind, taken), item };
 }
 

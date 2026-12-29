@@ -46,6 +46,8 @@ export interface RigOptions {
   nudges?: { country?: string };
   /** The Worker's clock (ISO); it stands still. */
   now?: string;
+  /** The site's sections, when they are not the registry's own (`holding`). */
+  registry?: readonly AnyBlockDefinition[];
 }
 interface Rigs {
   makeOwnerRig(pages: Record<string, string>, options?: RigOptions): Promise<OwnerRig>;
@@ -702,6 +704,10 @@ async function rearrangeDemo(page: Page, types: readonly string[], path: string)
   }, [["hero", ...types], path] as [string[], string]);
 }
 
+/** The registry with what each design of one section holds: the library's own designs all hold as much as their list. */
+export const holding = (type: string, holds: Record<string, Record<string, { min?: number; max?: number }>>): AnyBlockDefinition[] =>
+  registry.map((def) => (def.type !== type ? def : { ...def, variants: def.variants.map((variant) => ({ ...variant, ...(holds[variant.name] ? { holds: holds[variant.name] } : {}) })) }) as AnyBlockDefinition);
+
 /** The owner's editor on a made-up page of `types` (after a hero), over the rig, with nothing of the site's own pages involved. */
 export async function openOwnerDemo(page: Page, browserName: string, types: readonly string[], options: RigOptions & { /** Changes the Worker's copy of the sections (not the page's HTML). */ fileBlocks?: (blocks: { type: string; content: Record<string, unknown> }[]) => unknown[]; /** Changes the page's DOM after the sections are gathered and before the editor starts. */ domTweak?: (page: Page, rig: OwnerRig) => Promise<void>; /** More files of the site's repo (a blog's). */ files?: Record<string, string> } = {}): Promise<OwnerRig> {
   const { fileBlocks, domTweak, files, ...rigOptions } = options;
@@ -717,9 +723,9 @@ export async function openOwnerDemo(page: Page, browserName: string, types: read
 }
 
 /** The same page in try-it mode: no sign-in, the page's data comes from the tab's own copy. */
-export async function openTryDemo(page: Page, browserName: string, types: readonly string[]): Promise<void> {
+export async function openTryDemo(page: Page, browserName: string, types: readonly string[], sections: readonly AnyBlockDefinition[] = registry): Promise<void> {
   await webkitHeaders(page, browserName);
-  const file = tryItPage({ path: "/try-demo", title: "Try demo", description: "A page made to try the demo.", status: "live", blocks: showcaseBlocksOf(types) }, registry, { contactPath: CONTACT_PATH, catalogPath: null });
+  const file = tryItPage({ path: "/try-demo", title: "Try demo", description: "A page made to try the demo.", status: "live", blocks: showcaseBlocksOf(types) }, sections, { contactPath: CONTACT_PATH, catalogPath: null });
   if (!file) throw new Error("The demo page did not build.");
   await page.route("**/_try-it/pages/try-demo.json", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(file) }));
   // The demo page is one of the site's pages as far as the tab knows, so its structure (sections, list items, new pages) can change.

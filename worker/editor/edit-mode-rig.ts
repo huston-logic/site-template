@@ -13,6 +13,7 @@ import type { ThemeColors } from "./owner-page.ts";
 import type { RequestNotify } from "./request-email.ts";
 import { seedFiles } from "./test-support.ts";
 import type { AssetsLike } from "./types.ts";
+import type { AnyBlockDefinition } from "../../src/blocks/schema.ts";
 import { makeUploadsEditor, type UploadsEditor } from "./uploads-test-support.ts";
 
 export const RIG_SITE = "https://example.test";
@@ -309,6 +310,8 @@ export interface RigOptions {
   strictKv?: boolean;
   /** The Worker's static assets; with none, Edit mode's section pieces are not found. */
   assets?: AssetsLike;
+  /** The site's sections, for a design that holds fewer than its list allows (`holds`): the library has none. */
+  registry?: readonly AnyBlockDefinition[];
   /** Stands in for the emails of a request to a person; with none, nothing is emailed. */
   notify?: RequestNotify;
 }
@@ -340,6 +343,7 @@ export async function makeOwnerRig(pages: Record<string, string>, options: RigOp
   const t = makeUploadsEditor({
     github: new FakeGitHub({ ...files, ...pages }),
     ...(options.timedAuto === true ? { timedAuto: true } : {}),
+    ...(options.registry ? { registry: options.registry } : {}),
     config: { access: { teamDomain: TEAM, aud: AUD }, uploads: { ...DEFAULT_UPLOADS, enabled: true }, editMode: true, catalog: options.site?.catalog === true, reviews: options.site?.reviews === true, tryIt: options.site?.tryIt === true, nudges: { enabled: options.nudges !== undefined, country: options.nudges?.country ?? "US" }, ask, workersSubdomain: "rig-account", fixedBrand: options.site?.fixedBrand === true, fixedMenu: options.site?.fixedMenu === true },
   });
   if (options.now !== undefined) t.now.value = new Date(options.now);

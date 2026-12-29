@@ -66,6 +66,11 @@ const WORDS = list(
   }),
   "The words of the new part: every line its \"takes\" marks required, always, with at least \"at_least\" items in a list, and the others only when you have something true to say. A heading alone is not enough where paragraphs are required.",
 );
+/** One of the owner's files on a new thing: the two keys a call holds "" in while it brings none. */
+const PHOTO = (files: boolean, where: string): Record<string, Schema> => ({
+  photo: text(files ? `${where}: the id of a file in <files>, when the owner wants one of their photos on it. Otherwise "".` : "Always \"\"."),
+  photo_shows: text(files ? "What that photo shows, in a few words, for people who can't see it, saying a little more than the file's name. Otherwise \"\"." : "Always \"\"."),
+});
 const GOES = "Where it goes: a \"to\" from <places> (a page like /contact, a spot like spot2, demo, booking, a file's id), a phone number, an email address, or a web address.";
 
 /** The tools of one request. `plan` is the call after Build: every section number is then said with its page, a new page can be made, and nothing is asked or sized. */
@@ -125,6 +130,7 @@ export function askTools(offer: Offer, plan = false): unknown[] {
       url: text("videos: a YouTube or Vimeo address. episodes: a Spotify or Apple Podcasts address. Otherwise \"\"."),
       description: text("events: a line about it. posts: one sentence for the list of posts. Otherwise \"\"."),
       body: text("posts: the post itself, with a blank line between paragraphs. Otherwise \"\"."),
+      ...PHOTO(offer.files, "posts and team"),
     }),
     tool("doc", "Duplicate a post, event, person, video or episode, take one or a review off the site, or put back one that was taken out. This is also how one is hidden. A new page that is not published yet is dropped the same way.", {
       doc: text("Its id (d1, d2, ...)."),
@@ -176,6 +182,7 @@ export function askTools(offer: Offer, plan = false): unknown[] {
           description: text("The line search results show, 50 to 160 letters."),
           menu: yes("true to put it in the menu."),
           words: list(object({ name: text("eyebrow, title or intro."), text: text("The words."), target: text("Always \"\".") }), "The words of its top section."),
+          ...PHOTO(offer.files, "a photo in its top section, where <section_choices> shows one there. Else add_section puts it under the top"),
         })]
       : []),
     ...(plan ? [] : [tool("take_back", "Take back the change your last answer made, when the owner says it was wrong or not what they meant (\"no, the other one\", \"put it back\"). Then call the tools for what they want instead, if they said. Not when the owner only wants more on top of it.", {})]),
@@ -276,6 +283,7 @@ const NEW_WORDS: Input = { words: [], "words.text": "", "words.target": "" };
  * line, no address would take a link out, no side would pick one. A key inside a list is written after a dot. "" given for words is not a key
  * left out: it holds what the tool says it means.
  */
+const NO_PHOTO: Input = { photo: "", photo_shows: "" };
 const MAY_LEAVE_OUT: Record<StepTool | typeof LEAVE_TOOL | typeof QUESTION_TOOL | typeof SIZE_TOOL, (input: Input) => Input> = {
   change_text: () => ({}),
   set_photo: (input) => ({ description: "", shows: "same", ...(says(input, "description") ? {} : { file: "" }) }),
@@ -284,7 +292,7 @@ const MAY_LEAVE_OUT: Record<StepTool | typeof LEAVE_TOOL | typeof QUESTION_TOOL 
   add_item: () => NEW_WORDS,
   item: beside,
   button: (input) => (input.do === "add" ? { button: "", look: "same" } : { page: "", section: 0, words: "", goes_to: "", look: "same" }),
-  add_doc: () => ({ start: "", end: "", place: "", role: "", url: "", description: "", body: "" }),
+  add_doc: () => ({ start: "", end: "", place: "", role: "", url: "", description: "", body: "", ...NO_PHOTO }),
   doc: () => ({}),
   set_announcement: () => ({ text: "", last_day: KEEP }),
   set_closure: (input) => ({ opens: otherTime(input.closes), closes: otherTime(input.opens), announce: false, ...(input.do === "remove" || timed(input) ? { closed: false } : {}) }),
@@ -292,7 +300,7 @@ const MAY_LEAVE_OUT: Record<StepTool | typeof LEAVE_TOOL | typeof QUESTION_TOOL 
   set_social: () => ({}),
   set_menu: (input) => ({ ...(input.do === "move" ? {} : { next_to: "", side: "none" }), ...(input.do === "rename" ? {} : { name: "" }) }),
   set_style: () => ({}),
-  new_page: () => ({ title: "", description: "", menu: false, ...NEW_WORDS }),
+  new_page: () => ({ title: "", description: "", menu: false, ...NEW_WORDS, ...NO_PHOTO }),
   take_back: () => ({}),
   [LEAVE_TOOL]: () => ({ kind: "person", page: "" }),
   [QUESTION_TOOL]: () => ({ choices: [] }),

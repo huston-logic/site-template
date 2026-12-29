@@ -91,7 +91,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var row = el("div", "addrow");
     var b = button(label, "addone", function () { afterWords(run); });
     b.setAttribute("data-act", "page-add");
-    if (part) b.setAttribute("aria-label", label + " to " + part);
+    if (part) b.setAttribute("aria-label", label + (/\?$/.test(label) ? " In " : " to ") + part);
     row.appendChild(b);
     made.root.appendChild(row);
     made.btn = b;
@@ -253,8 +253,14 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       addHandle({ el: found.els[ref], list: list, ref: ref, doc: null, word: list.itemWord, place: place + 1, total: here.length, part: part, name: list.itemWord + " " + (place + 1) + " of " + here.length });
     });
     var key = list.block + list.pointer;
-    if (list.canAdd) addButton(last, key, addLabel(list), part, function () { addItem(freshList(list) || list); });
-    else addNote(last, key, "This list holds " + list.max + " " + itemMany(list) + ".");
+    if (list.canAdd) {
+      addButton(last, key, addLabel(list), part, function () { addItem(freshList(list) || list); });
+      /* Read before the button is pressed: it stands above it. */
+      if (bendNote(list, 1)) addNote(last, key, bendNote(list, 1));
+    } else {
+      addButton(last, "full:" + key, "Need more " + itemMany(list) + "?", part, function () { fullView(freshList(list) || list); });
+      addNote(last, key, HLLimits.fullLine(mostOf(list), listWord(list)));
+    }
   }
   /* A day or a line of one item as the page shows it now, or before the changes under Show before. */
   function docValue(key, pointer) {
@@ -277,7 +283,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   function drawCollection(wrap, key, c) {
     var els = docEls(wrap, c.kind);
-    var fresh = key.charAt(0) === "@";
+    /* A new part drawn from its design's example, not from a part of this page. */
+    var fresh = key.charAt(0) === "@" && !wrap.hasAttribute("data-hl-copied");
     var part = partOf(wrap, key);
     var mine = ((st && st.items) || []).filter(function (it) { return it.kind === c.kind; });
     /* The design's own examples stand in a new part only until it has something of its own. */
@@ -391,11 +398,12 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   function drawDoc(els, it) {
     var words1 = docWords(it);
+    var image = it.photo || (it.post && it.post.image);
     var from = null;
     var least = 1e9;
     els.forEach(function (n) {
       var here = Array.prototype.map.call(n.querySelectorAll("[data-hl-f]"), function (f) { return f.getAttribute("data-hl-f"); });
-      var off = here.filter(function (p) { return !words1[p]; }).length + Object.keys(words1).filter(function (p) { return here.indexOf(p) < 0; }).length + (!n.querySelector("img") === !(it.post && it.post.image) ? 0 : 1);
+      var off = here.filter(function (p) { return !words1[p]; }).length + Object.keys(words1).filter(function (p) { return here.indexOf(p) < 0; }).length + (!n.querySelector("img") === !image ? 0 : 1);
       if (off < least) { from = n; least = off; }
     });
     if (!from) return null;
@@ -417,14 +425,26 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (words1[p]) renderText(n, words1[p]);
       else if (!n.querySelector("img")) n.remove();
     });
-    if (it.kind === "posts") {
-      drawTop(c, it.post && it.post.image);
+    if (it.kind === "posts" || image) {
+      drawTop(c, image);
       /* Its first line is the day: the tag stands above it, not over it. */
-      if (!c.querySelector("img")) c.setAttribute("data-hl-nophoto", "");
+      if (it.kind === "posts" && !c.querySelector("img")) c.setAttribute("data-hl-nophoto", "");
     }
     else Array.prototype.forEach.call(c.querySelectorAll("img"), function (n) { n.remove(); });
     Array.prototype.forEach.call(c.querySelectorAll("time"), function (n) { if (!it.values.day) n.textContent = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); });
     var old = initialsOf(was["/name"] || "");
+    /* Someone drawn from one who has no photo: theirs goes where that one's letters are. */
+    if (image && old && !c.querySelector("img")) Array.prototype.forEach.call(c.querySelectorAll("[aria-hidden=true]"), function (n) {
+      if (n.children.length > 0 || n.textContent.trim() !== old) return;
+      var pic = el("img", "");
+      pic.setAttribute("src", previewUrl(image.src));
+      pic.setAttribute("alt", image.alt || "");
+      pic.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:inherit";
+      n.textContent = "";
+      n.style.overflow = "hidden";
+      n.removeAttribute("aria-hidden");
+      n.appendChild(pic);
+    });
     if (old && it.values.name) Array.prototype.forEach.call(c.querySelectorAll("[aria-hidden=true]"), function (n) { if (n.children.length === 0 && n.textContent.trim() === old) n.textContent = initialsOf(it.values.name); });
     /* Its links and its play button belong to the item it was copied from: they lead nowhere here, and nobody hears that item's name. */
     var title = places["/title"] || places["/name"];
@@ -501,6 +521,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
 
   /* ---------- which item is under a tap, and the item's own sheet ---------- */
 
+  function thingOf(is) { return fur.things.filter(is)[0] || null; }
   function thingAt(node) {
     var found = null;
     fur.things.forEach(function (t) { if (t.el.contains(node) && (!found || found.el.contains(t.el))) found = t; });
@@ -547,24 +568,29 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     return thing ? itemCtx(thing) : c;
   };
 
-  /* The four things one item can do, each off with its reason where it cannot. An item of a collection can only be taken out: the site orders those itself. */
+  /* The five things one item can do, each off with its reason where it cannot. An item of a collection is duplicated or taken out: the site orders those itself. A review is a customer's own words, so there is no second one of it. */
   function itemPairs(host, ctx) {
     var why = lay.frozen ? FROZEN : "";
     var here = itemHere(ctx);
     if (here) {
       var list = here.list;
-      var few = list.canRemove ? "" : "This section needs at least " + list.min + " " + (list.min === 1 ? itemOne(list) : itemMany(list)) + ", so this one can't be taken out.";
+      var few = fewWhy(list, "taken out");
       var isNew = typeof here.ref !== "number" ? "This new " + itemOne(list) + " isn't published yet, so it can't be hidden. Remove it instead." : "";
+      /* A copy of the last one a design holds changes the design, and so does taking out one it needs: said here, before it is pressed. */
+      var notes = why ? [] : [bendNote(list, 1), few ? "" : bendNote(list, -1)].filter(Boolean);
       pairs(host, [
         [["Move up", "item-up", function () { moveItem(list, here.ref, "up"); }, moveWhy(list, here.ref, "up")], ["Move down", "item-down", function () { moveItem(list, here.ref, "down"); }, moveWhy(list, here.ref, "down")]],
+        [["Duplicate", "item-copy", function () { duplicateItem(list, here.ref); }, why]],
         [["Hide", "item-hide", function () { toggleItem(list, here.ref, true, true); }, why || few || isNew], ["Remove", "item-out", function () { removeItem(list, here.ref); }, why || few]]
       ]);
+      notes.forEach(function (text) { host.appendChild(el("p", "why", text)); });
       return true;
     }
     var doc = ctx.kind === "item" ? ctx.item.doc : docItemOf(ctx.slot);
     if (!doc || docIsOut(doc.key)) return false;
     var link = docLinkOf(doc);
     if (link) addAct(host, "Change the address", function () { sh.tile = "doc-link"; docLinkView(doc, link); }, "", "doc-link");
+    if (doc.kind !== "testimonials" && doc.kind !== "catalog") addAct(host, "Duplicate", function () { duplicateDoc(doc); }, why, "doc-copy");
     addAct(host, "Remove", function () { takeOutDoc(doc, ctx.sectionKey); }, why, "doc-out").classList.add("mid");
     return true;
   }

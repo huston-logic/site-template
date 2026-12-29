@@ -7,6 +7,7 @@ export const CANT = {
   list: "That part of the page isn't a list, so nothing can be added to it, moved or taken out. Its words can still be changed. For more, send to a person.",
   page: "That page isn't one of your live pages, so its parts can't be changed. Open a page of your site and change it there.",
   kind: "Your site has no place for one of those yet. Send to a person to have one added.",
+  blog: "Your site has no blog page showing, so a post would have nowhere to go. Send to a person to have one added.",
   prices: "That part of the prices is set by the site's design, so it can't be changed here. Send to a person and say what it should be.",
   old: "This page is older than your site. Load it again, then try once more. Your changes are kept.",
   elsewhere: "That was sent from another address than your site's own. Open your site there and try again.",
@@ -65,6 +66,8 @@ export const ONE_CLOSING = "A page has one closing section, so this one can't be
 /** A page with the most of one kind of section. `near`: the title of one that says the same kind of thing and still fits. */
 export const mostLine = (most: number, title: string, near: string | null): string =>
   `A page takes ${most === 1 ? `one “${title}”, and this page has it` : `${most} of “${title}”, and this page has them`}. ${near === null ? "Put it on a new page instead?" : `“${near}” says the same kind of thing, or put it on a new page.`}`;
+/** The most sections a page takes: `MAX_BLOCKS` of src/blocks/schema.ts, for the browser (a test holds the two together). */
+export const MAX_SECTIONS = 20;
 export const pageFullLine = (max: number): string => `This page has ${max} sections, which is as many as a page takes. Take one out, or start a new page?`;
 export const twoButtonsLine = (names: readonly string[]): string => (names.length === 0 ? "This part has two buttons already. Which one should it replace?" : `This part has two buttons already, ${names.map((name) => `“${name}”`).join(" and ")}. Which one should it replace?`);
 /** More than one publish carries: `what` is "40 changes" or "changes on 5 pages". */

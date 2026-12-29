@@ -396,7 +396,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     const s4 = b;
     const last = s4.locator('[data-act="item-out"]');
     await expect(last).toHaveAttribute("aria-disabled", "true");
-    await expect(s4.getByText(/needs at least 1 question/)).toBeVisible();
+    await expect(s4.getByText(/needs one question, so this one can't be taken out/)).toBeVisible();
     await axeClean(page);
   });
 

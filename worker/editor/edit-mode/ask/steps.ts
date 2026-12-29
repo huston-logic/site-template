@@ -52,7 +52,7 @@ export type Step =
   | { do: "button"; ref: ButtonRef; words: string; goes: Going | null; look: string }
   | { do: "button-out"; ref: ButtonRef }
   | { do: "button-move"; ref: ButtonRef; direction: "up" | "down"; other: string | null }
-  | { do: "doc-add"; kind: string; name: string; values: Record<string, unknown> }
+  | { do: "doc-add"; kind: string; name: string; values: Record<string, unknown>; photo?: NewPhoto }
   | { do: "doc"; doc: DocRef; act: (typeof DOC_DOES)[number] }
   | { do: "announce"; text: string | null; lastDay: string | null }
   | { do: "announce-down" }
@@ -63,7 +63,7 @@ export type Step =
   | { do: "social"; network: string; label: string; url: string }
   | { do: "menu"; page: string; name: string; act: "add" | "take_out" | "rename" | "move"; label: string; next?: Beside<string> }
   | { do: "style"; pointer: string; value: string; line: string }
-  | { do: "page"; name: string; title: string; description: string; menu: boolean; words: NewWord[] }
+  | { do: "page"; name: string; title: string; description: string; menu: boolean; words: NewWord[]; photo?: NewPhoto }
   /** The newest ask's change put back. It stands first, and what follows is made on the page as it then is. */
   | { do: "take_back"; step: string; says: string };
 
@@ -84,6 +84,8 @@ export interface ReadCalls {
 const oneLine = (text: string, max: number): string => text.replace(/\s+/g, " ").trim().slice(0, max);
 const quote = (words: string, max = 80): string => { const said = oneLine(plainText(words), 400); return `“${said.length > max ? `${said.slice(0, max - 1).trimEnd()}…` : said}”`; };
 const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+/** One of the owner's photos on something new. */
+export type NewPhoto = { id: string; name: string; alt: string };
 const person = (what: string): LeftPart => ({ what: /[.!?…)]$/.test(what) ? what : `${what}.`, kind: "person" });
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const PHONE = /^\+?[\d\s().-]{7,24}$/;
@@ -240,6 +242,12 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
   const page = map.pages.get(pagePath);
   const where = onNew(pagePath) ? "the new page" : (page?.name ?? pagePath);
   const sectionAt = (number: number): SectionRef | undefined => (onNew(pagePath) ? { number, key: `${NEW_PAGE}${number}`, type: "", says: "", out: false, hidden: false, isNew: true, designs: [], design: "" } : page?.sections.find((section) => section.number === number));
+  /** The owner's photo a new thing brings; null for none, and why when it is not one of theirs. */
+  const photoOf = (): NewPhoto | null | string => {
+    if (s("photo") === "") return null;
+    const file = map.files.get(s("photo"));
+    return file?.kind === "photo" ? { id: s("photo"), name: file.name, alt: s("photo_shows") } : "a photo that is not in your files";
+  };
   const sided = (): "before" | "after" => (input.side === "before" ? "before" : "after");
   switch (name) {
     case "change_text": {
@@ -342,7 +350,9 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
         : kind === "team" ? { name: s("name"), role: s("role") }
         : kind === "posts" ? { title: s("name"), description: s("description"), body: paragraphs.map((text) => ({ type: "paragraph", text })) }
         : { title: s("name"), url: s("url") };
-      return [{ do: "doc-add", kind, name: s("name"), values }];
+      const photo = photoOf();
+      if (typeof photo === "string") return photo;
+      return [{ do: "doc-add", kind, name: s("name"), values, ...(photo ? { photo } : {}) }];
     }
     case "doc": {
       const doc = map.docs.get(s("doc"));
@@ -410,7 +420,9 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       return font ? [{ do: "style", pointer: `/fonts/${role}`, value: font.id, line: `The ${role === "display" ? "heading" : role} font: ${font.name}` }] : "a font this site does not have";
     }
     default:
-      return s("name") === "" ? "a new page with no name" : [{ do: "page", name: s("name"), title: s("title"), description: s("description"), menu: input.menu === true, words: input.words as NewWord[] }];
+      if (s("name") === "") return "a new page with no name";
+      const photo = photoOf();
+      return typeof photo === "string" ? photo : [{ do: "page", name: s("name"), title: s("title"), description: s("description"), menu: input.menu === true, words: input.words as NewWord[], ...(photo ? { photo } : {}) }];
   }
 }
 
@@ -583,7 +595,7 @@ export function stepLine(step: Step, today: string): string {
     case "button": return `The button ${quote(step.ref.words)}: ${[step.words === "" ? "" : `says ${quote(step.words)}`, step.goes === null ? "" : /^(calls|emails) /.test(step.goes.says) ? step.goes.says : `goes to ${step.goes.says}`, step.look === "same" ? "" : step.look === "link" ? "shown as a link" : "shown as a filled button"].filter((part) => part !== "").join(", ")}`;
     case "button-move": return `Move the button ${quote(step.ref.words)}${step.other === null ? "" : ` to ${step.direction === "up" ? "before" : "after"} ${quote(step.other)}`}`;
     case "button-out": return `Take out the button ${quote(step.ref.words)}`;
-    case "doc-add": return `A new ${ITEM_WORD[step.kind] ?? "item"}: ${quote(step.name)}${step.kind === "events" ? eventWhen(String(step.values.start), today) : typeof step.values.role === "string" && step.values.role !== "" ? `, ${step.values.role}` : ""}`;
+    case "doc-add": return `A new ${ITEM_WORD[step.kind] ?? "item"}: ${quote(step.name)}${step.kind === "events" ? eventWhen(String(step.values.start), today) : typeof step.values.role === "string" && step.values.role !== "" ? `, ${step.values.role}` : ""}${withPhoto(step.photo)}`;
     case "doc": return step.act === "duplicate" ? `Duplicate the ${step.doc.word} ${quote(step.doc.name)}` : step.act === "put_back" ? `Put back the ${step.doc.word} ${quote(step.doc.name)}` : step.doc.state === "new page" ? `Drop the new page ${quote(step.doc.name)}` : `Take the ${step.doc.word} ${quote(step.doc.name)} off the site`;
     case "announce": return `The announcement at the top${step.text === null ? "" : `: ${quote(step.text, 160)}`}${step.lastDay === null ? "" : `, until ${formatDates(step.lastDay, step.lastDay, today)}`}`;
     case "announce-down": return "Take the announcement at the top down";
@@ -597,7 +609,7 @@ export function stepLine(step: Step, today: string): string {
     case "social": return step.url === "" ? `Take out the ${step.label} link` : `${step.label}: ${step.url.replace(/^https:\/\//, "")}`;
     case "menu": return step.act === "add" ? `Put ${quote(step.name)} in the menu${step.label === step.name ? "" : ` as ${quote(step.label)}`}` : step.act === "take_out" ? `Take ${quote(step.name)} out of the menu` : step.act === "rename" ? `Call ${quote(step.name)} ${quote(step.label)} in the menu` : `Move ${quote(step.name)} ${step.next?.side ?? "after"} ${quote(step.next?.says ?? "")} in the menu`;
     case "style": return step.line;
-    case "page": return `A new page: ${quote(step.name)}${step.menu ? ", in the menu" : ""}`;
+    case "page": return `A new page: ${quote(step.name)}${step.menu ? ", in the menu" : ""}${withPhoto(step.photo)}`;
     case "take_back": return `Take back the last change${step.says === "" ? "" : `: ${step.says}`}`;
   }
 }
@@ -624,6 +636,7 @@ export interface Gap {
 export function firstGap(steps: readonly Step[]): Gap | null {
   for (const [at, step] of steps.entries()) {
     if (step.do === "photo" && step.file !== null && saysTooLittle(step.alt, step.file.name)) return { step: at, question: photoQuestion(step.file.name), max: ALT_MAX, photo: { word: null } };
+    if ((step.do === "doc-add" || step.do === "page") && step.photo && saysTooLittle(step.photo.alt, step.photo.name)) return { step: at, question: photoQuestion(step.photo.name), max: ALT_MAX, photo: { word: null } };
     if (step.do !== "section-add" && step.do !== "item-add") continue;
     const [line] = missingOf(step);
     if (line) return { step: at, question: line.question, ...(line.max === undefined ? {} : { max: line.max }), line: { name: line.name, kind: line.kind, ...(line.marks === undefined ? {} : { marks: line.marks }) } };
@@ -638,11 +651,15 @@ export const withAnswer = (steps: readonly Step[], gap: Gap, said: string): Step
   steps.map((step, at) => {
     if (at !== gap.step) return step;
     if (step.do === "photo") return { ...step, alt: said };
+    if (step.do === "doc-add" || step.do === "page") return step.photo ? { ...step, photo: { ...step.photo, alt: said } } : step;
     if (step.do !== "section-add" && step.do !== "item-add") return step;
     const { line, photo } = gap;
     return { ...step, words: line ? withLine(step.words, line, fitting(said, line.marks)) : step.words.map((word, place) => (place === photo?.word ? { ...word, text: said } : word)) };
   });
 
+const withPhoto = (photo: NewPhoto | undefined): string => (photo ? `, with your photo ${quote(photo.name)}` : "");
+/** A photo with no place where it was asked: it is not lost, and there is a way to show it. */
+const noPlace = (photo: NewPhoto, what: string): LeftPart => ({ what: `Your photo ${quote(photo.name)} is in your files, but ${what} has no place for one. Ask for a part with that photo in it, and it goes on the page.` });
 const photoQuestion = (file: string): string => `What does your photo ${quote(file)} show? A few words, for people who can't see it.`;
 
 type Closure = Extract<Step, { do: "closure" }>;
@@ -1115,11 +1132,17 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         break;
       }
       case "doc-add": {
-        const saved: Saved = await ops.itemSave(owner, { action: "add-doc", kind: step.kind, values: step.values });
+        // Only a post and a person have a place for a photo. Anything else is made without it, and that is said.
+        const place = step.kind === "posts" ? "image" : step.kind === "team" ? "photo" : null;
+        const { photo, ...plain } = step;
+        const image = photo && place ? { [place]: { src: `upload:${photo.id}`, alt: photo.alt } } : {};
+        const saved: Saved = await ops.itemSave(owner, { action: "add-doc", kind: step.kind, values: { ...step.values, ...image } });
         if (saved.isError) { refuse(step, why(saved)); break; }
+        if (photo && !place) run.left.push(noPlace(photo, `${aThing(ITEM_WORD[step.kind] ?? "item")} on your site`));
         if (step.kind === "events") run.addedEvents = true;
         const key = isObject(saved.data) && typeof saved.data.item === "string" ? saved.data.item : "";
-        land(step, docStop(`item:${key}`, "", label));
+        const added = photo && !place ? plain : step;
+        land(added, docStop(`item:${key}`, "", stepLine(added, site.today)));
         break;
       }
       case "doc": {
@@ -1227,17 +1250,18 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
       }
       case "page": {
         const words = step.words.filter((word) => ["eyebrow", "title", "intro"].includes(word.name) && word.text.trim() !== "");
-        const asked = { name: step.name, title: step.title, description: step.description, words };
+        const asked = { name: step.name, title: step.title, description: step.description, words, ...(step.photo ? { photo: { src: `upload:${step.photo.id}`, alt: step.photo.alt } } : {}) };
         let saved = await ops.pageSave(owner, { ...asked, menu: step.menu });
         // A menu that takes no more, or is not the owner's to change, never costs the page itself.
         const menuWhy = saved.isError === true && step.menu && saved.data !== null && "problems" in saved.data ? saved.data.problems.find((problem) => problem === MENU_FIXED_MESSAGE || problem === MENU_WORDS.full) : undefined;
         const menuFixed = menuWhy !== undefined;
         if (menuFixed) saved = await ops.pageSave(owner, { ...asked, menu: false });
         if (saved.isError || saved.data === null || !("path" in saved.data)) { refuse(step, why(saved)); break; }
-        const { path, first } = saved.data;
+        const { path, first, photoLeft } = saved.data;
+        if (photoLeft && step.photo) run.left.push(noPlace(step.photo, "the top of a new page"));
         fresh = { path, name: oneLine(step.name, 60), keys: [first] };
         if (menuWhy !== undefined) run.left.push(person(`${quote(step.name)} in the menu (${menuWhy.replace(/\.$/, "")})`));
-        const added = menuFixed ? { ...step, menu: false } : step;
+        const added = { ...step, ...(menuFixed ? { menu: false } : {}), ...(photoLeft ? { photo: undefined } : {}) };
         land(added, { page: path, label: stepLine(added, site.today) });
         break;
       }

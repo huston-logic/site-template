@@ -3262,15 +3262,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
     partPairs(body, e);
     dayRow(body, ctx);
   }
-  /* The four things every part of the page can do, each off with its reason where it cannot. */
+  /* The five things every part of the page can do, each off with its reason where it cannot. */
   function partPairs(body, e) {
     var why = lay.frozen ? FROZEN : "";
     pairs(body, [
       [["Move up", "up", function () { moveSection(e, "up"); }, why || e.up], ["Move down", "down", function () { moveSection(e, "down"); }, why || e.down]],
+      [["Duplicate", "copy", function () { duplicateSection(e); }, why || e.dup]],
       [["Hide", "hide", function () { toggleSection(e, true, true); }, why || hideWhyOf(e)], ["Remove", "remove", function () { removeSection(e); }, why || e.keep]]
     ]);
   }
-  /* The first thing in More: the part of the page the tapped thing sits in, by the words at its top, with its four buttons and its design. From the part's own sheet, which has the four, only its design. */
+  /* The first thing in More: the part of the page the tapped thing sits in, by the words at its top, with its five buttons and its design. From the part's own sheet, which has the five, only its design. */
   function partGroup(body, ctx) {
     var e = ctx.sectionKey !== null && !ctx.bare ? entryByKey(ctx.sectionKey) : null;
     if (!e || e.removed || !st || !st.layout) return;
@@ -3915,10 +3916,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
         var why = moveWhy(list, ref, name);
         return why ? freeWhy(why) : freeAct(function () { return moveItem(list, ref, name); }, "Moved " + thing + " " + name + ".");
       }
-      if (!list.canRemove) return freeWhy("This section needs at least " + list.min + " " + (list.min === 1 ? itemOne(list) : itemMany(list)) + ", so this one can't be taken out.");
+      if (name === "duplicate") {
+        if (list.row) return freeWhy("A button isn't duplicated. Add another with its own words and where it goes.");
+        return list.canAdd ? freeAct(function () { return duplicateItem(list, ref); }, "Duplicated " + thing + ".") : freeWhy(HLLimits.fullLine(mostOf(list), listWord(list)));
+      }
+      if (!list.canRemove) return freeWhy(fewWhy(list, "taken out"));
       return freeAct(function () { return removeItem(list, ref); }, "Took out " + thing + ".");
     }
     if (t.doc) {
+      if (name === "duplicate" && t.doc.kind !== "testimonials" && t.doc.kind !== "catalog") return freeAct(function () { return duplicateDoc(t.doc); }, "Duplicated the " + t.doc.word + ".");
       if (name !== "remove") return freeWhy("That only works on a section or a list item. Use Remove to take this out.");
       return freeAct(function () { return takeOutDoc(t.doc, t.sectionKey); }, "Took out the " + t.doc.word + ".");
     }
@@ -3928,6 +3934,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var hideWhy = hideWhyOf(e);
       return hideWhy ? freeWhy(hideWhy) : freeAct(function () { return toggleSection(e, true, true); }, "Hid the section: " + sname + ".");
     }
+    if (name === "duplicate") return e.dup ? freeWhy(e.dup) : freeAct(function () { return duplicateSection(e); }, "Duplicated the section: " + sname + ".");
     if (name === "up" || name === "down") return e[name] ? freeWhy(e[name]) : freeAct(function () { return moveSection(e, name); }, "Moved the section " + sname + " " + name + ".");
     return e.keep ? freeWhy(e.keep) : freeAct(function () { return removeSection(e); }, "Took out the section: " + sname + ".");
   }
@@ -4058,8 +4065,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var lists = listsOf(ctx.sectionKey).filter(function (l) { return !l.row; });
     lists.forEach(function (l) {
       var label = lists.length === 1 ? "Item in this list" : "New " + itemOne(l);
-      var noItems = why || (l.canAdd ? "" : "This section can show at most " + l.max + " " + itemMany(l) + ". Take one out before adding another.");
-      addAct(host, label, function () { addItem(l); }, noItems, "item-" + l.pointer.slice(1));
+      addAct(host, label, function () { if (l.canAdd) addItem(l); else fullView(l); }, why, "item-" + l.pointer.slice(1));
+      if (!why && bendNote(l, 1)) host.appendChild(el("p", "why", bendNote(l, 1)));
     });
     newAdds(host, ctx, true);
     var nodes = screenNodes(host);
@@ -7081,6 +7088,27 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var own = ((st && st.lists) || []).filter(function (l) { return l.block === e.key; });
     return JSON.stringify([e.variant, blocks.map(function (b) { return b.fields.map(function (f) { return [f.pointer, f.value, f.href, f.style]; }); }), own.map(function (l) { return [l.pointer, l.live]; })]);
   }
+  /* A copy of a part that shows a collection (the team, the posts) is drawn from that part, with the people and the posts it shows: the design's piece has only examples. Null for any other, whose words, photos and lists the piece takes from the draft. */
+  function copyNode(e) {
+    var from = e.copyOf ? wrapOf(e.copyOf) : null;
+    var source = from ? entryByKey(e.copyOf) : null;
+    if (!source || source.type !== e.type || source.variant !== e.variant || !from.querySelector('[data-hl-doc^="item:"]')) return null;
+    var marksOf = function (n) { return Array.prototype.slice.call(n.querySelectorAll("[data-hl-f]")); };
+    var was = marksOf(from);
+    var c = plainCopy(from, "c");
+    var now = marksOf(c);
+    /* As the site has it: what the draft says is painted over both. */
+    slots.forEach(function (s) {
+      var n = s.field.kind === "text" && s.orig ? now[was.indexOf(s.node)] : null;
+      if (!n) return;
+      clear(n);
+      s.orig.forEach(function (x) { n.appendChild(x.cloneNode(true)); });
+    });
+    Array.prototype.forEach.call(c.querySelectorAll("[data-hl-newdoc]"), function (n) { n.remove(); });
+    c.setAttribute("data-hl-copied", "");
+    ["data-hl-sect", "data-hl-hid", "data-hl-remapped"].forEach(function (a) { c.removeAttribute(a); });
+    return c;
+  }
   function newWrap(e) {
     var id = e.key.slice(1);
     var sig = newSig(e);
@@ -7088,7 +7116,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (lay.wraps[id]) lay.wraps[id].remove();
     lay.sigs[id] = sig;
     var piece = pieceFor(e.type, e.variant);
-    var node = piece ? pieceNode(piece) : null;
+    var node = copyNode(e) || (piece ? pieceNode(piece) : null);
     if (!node) {
       node = el("div", "relative");
       node.setAttribute("data-block", e.type);
@@ -7304,7 +7332,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* The change is in: only drawing it is left. When the page cannot be asked for, it is asked again, and never sent a second time. Answers "kept" when it is in and not drawn yet. */
   function kept(res, done) {
-    var drawn = function () { lay.busy = false; update(); done(res); return true; };
+    var drawn = function () { lay.busy = false; update(); done(res); tellInstead(res); return true; };
     return refresh().then(drawn, function (err) {
       if (isSignin(err)) throw err;
       return new Promise(function (go) { window.setTimeout(go, 1500); }).then(refresh).then(drawn, function (again) {
@@ -7315,6 +7343,96 @@ export const RAW_SCRIPT = String.raw`"use strict";
         return "kept";
       });
     });
+  }
+  /* What was done in place of what was asked: another design that has the room, or the nearest place there is. A live part's design shows once it is published. */
+  function tellInstead(res) {
+    var words1 = res.bent ? res.bent + (String(res.block || (res.list || {}).block || "").charAt(0) === "@" ? "" : " The page shows the new design once you publish.") : res.said || "";
+    if (!words1) return;
+    announce(words1);
+    if (!line.mute) say(words1, true);
+  }
+  function listWord(list) { return { one: itemOne(list), many: itemMany(list) }; }
+  /* The design a list's part changes to when it has this many more (or fewer): null while the one it has will do, or none does. */
+  function bendOf(list, by) {
+    var all = list.refs.length + by;
+    var shows = all - list.refs.filter(function (r) { return typeof r === "number" && (list.hidden || []).indexOf(r) >= 0; }).length;
+    if (!list.designs || (by > 0 ? all <= list.max : shows >= list.min)) return null;
+    return HLLimits.designThatHolds(list.designs, all, shows);
+  }
+  /* Said before the button is pressed: adding or taking one out changes the design too. "" when it does not. */
+  function bendNote(list, by) {
+    var to = bendOf(list, by);
+    return to ? HLLimits.willBendLine({ min: list.min, max: list.max }, to, listWord(list)) : "";
+  }
+  /* The most any design of the part holds. */
+  function mostOf(list) {
+    return (list.designs || []).reduce(function (most, d) { return Math.max(most, d.max); }, list.max);
+  }
+  function fewWhy(list, done) {
+    return list.canRemove ? "" : HLLimits.fewLine(list.min, listWord(list), done);
+  }
+  /* A new version of a part, for a list that is full: the layer big-build.ts fills this place where a build could start. */
+  function bigPlace() {}
+  /* A full list, and what can be done: a version of the part that holds more, a second part beside it, or a person. */
+  function fullView(list) {
+    var key = String(list.block);
+    var wrap = wrapOf(key);
+    if (!sh.open) openSheet(sectionCtx(wrap, key));
+    var ctx = sh.ctx;
+    var e = entryByKey(key);
+    var host = el("div", "");
+    var line1 = HLLimits.fullLine(mostOf(list), listWord(list));
+    host.appendChild(el("p", "snote", line1));
+    var place = el("div", "");
+    host.appendChild(place);
+    if (e && !e.removed && !e.dup) {
+      addAct(host, "Duplicate this part", function () { duplicateSection(e); }, lay.frozen ? FROZEN : "", "part-copy");
+      host.appendChild(el("p", "help", "A second one goes right under it. Take out what you don't want in each."));
+    }
+    host.appendChild(personButton("act", function () { sendView(ctx, null, "I need room for more " + itemMany(list) + " here. " + line1); }));
+    var err = el("p", "err");
+    err.setAttribute("role", "alert");
+    showView({ id: "full", title: "Room for more", sub: wrap ? sectionName(wrap, key) : "", nodes: [host, err] });
+    sh.err = err;
+    bigPlace(place, list);
+  }
+
+  /* ---------- Duplicate: a copy right after the original, as it looks now ---------- */
+
+  function duplicateSection(e) {
+    var name = nameOf(e);
+    return layoutCall({ action: "duplicate", block: e.key }, function (res) {
+      closeSheet({ noFocus: true });
+      announce("Duplicated " + name + ", not published. The copy is right under it.");
+      var wrap = wrapOf(String(res.id));
+      if (wrap) {
+        afterPop(function () { if (wrap.isConnected) bringTo(wrap); });
+        pop(wrap);
+      }
+      focusMark(res.id);
+      if (!line.mute && !res.said && !res.bent) say("Here is the copy. Change what you like in it.", true);
+    }, sheetSay);
+  }
+  /* The thing a tap opens, once the page is drawn again: in view, outlined, with the keyboard on it. */
+  function showCopy(thing, words1) {
+    closeSheet({ noFocus: true });
+    announce("Duplicated " + words1 + (thing && thing.total ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
+    if (!thing) return;
+    afterPop(function () { if (thing.el.isConnected) bringTo(thing.el); });
+    pop(thing.el);
+    thing.btn.focus({ preventScroll: true });
+  }
+  function duplicateItem(list, ref) {
+    if (!list.canAdd) { fullView(list); return Promise.resolve(false); }
+    return layoutCall({ action: "duplicate-item", block: list.block, list: list.pointer, index: ref }, function (res) {
+      var at = inNew(list) ? Number(res.id) : res.id;
+      showCopy(thingOf(function (t) { return t.list && t.list.block === list.block && t.list.pointer === list.pointer && t.ref === at; }), "this " + itemOne(list));
+    }, sheetSay);
+  }
+  function duplicateDoc(item) {
+    return layoutCall({ action: "duplicate-doc", item: item.key }, function (res) {
+      showCopy(thingOf(function (t) { return t.fresh && t.fresh.key === res.item; }), "this " + item.word);
+    }, sheetSay);
   }
   function moveSection(e, dir) {
     return layoutCall({ action: "move", block: e.key, direction: dir }, function (res) {
@@ -7532,7 +7650,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     report("");
     return api("POST", "/owner/edit/draft", { page: pagePath, pointer: pointer, value: value }).then(function (res) {
       if (!res.ok) { lay.busy = false; update(); report(whyNot(res, "That wasn't changed")); return false; }
-      return refresh().then(function () { lay.busy = false; update(); done(res); return true; });
+      return refresh().then(function () { lay.busy = false; update(); done(res); tellInstead(res); return true; });
     }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
   }
   /* One thin bar: what is hidden, and one button to show it again (or hide it again). It stands where the hidden thing was. */
@@ -7920,8 +8038,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var variants = {};
       liveEntries().forEach(function (e) { counts[e.type] = (counts[e.type] || 0) + 1; });
       offered.forEach(function (p) { variants[p.type] = (variants[p.type] || 0) + 1; });
-      var live = liveEntries();
-      var atEnd = live.length > 0 && live[live.length - 1].key === after.key;
+      if (liveEntries().length >= HLLimits.MAX_SECTIONS) {
+        var full = el("div", "");
+        full.appendChild(el("p", "snote", HLLimits.pageFullLine(HLLimits.MAX_SECTIONS)));
+        addAct(full, "New page", function () { newPageView(); }, "", "page");
+        showView({ id: "picker", title: "Add a section", nodes: [full] });
+        return;
+      }
       var intro = el("p", "help", "Choose a section to add after " + nameOf(after) + ". It starts as a draft; nothing is live until you publish.");
       var ul = el("ul", "picks");
       var err = el("p", "err");
@@ -7937,8 +8060,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
         pick.appendChild(el("span", "ptitle", p.title + (variants[p.type] > 1 ? " (" + p.variant + ")" : "")));
         pick.appendChild(el("span", "pdesc", p.description));
         var reason = "";
-        if (typeof p.maxPerPage === "number" && (counts[p.type] || 0) >= p.maxPerPage) reason = "This page already has the most of this section it can hold.";
-        else if (p.position === "last" && !atEnd) reason = "This section closes the page, so it can only go at the end.";
+        var fits = function (x) { return typeof x.maxPerPage !== "number" || (counts[x.type] || 0) < x.maxPerPage; };
+        if (!fits(p)) reason = HLLimits.mostLine(p.maxPerPage, p.title, HLLimits.nearestTo(p.type, offered.filter(fits)));
         if (reason) {
           pick.appendChild(el("span", "why", reason));
           pick.setAttribute("aria-disabled", "true");
@@ -7971,6 +8094,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (!key) entries().forEach(function (e) { if (!known[e.key]) key = e.key; });
         closeSheet({ noFocus: true });
         announce("Added " + (entryByKey(key) ? nameOf(entryByKey(key)) : "this part of the page") + ", not published");
+        tellInstead(res);
         var wrap = lay.wraps[key.slice(1)];
         if (wrap) {
           afterPop(function () { if (wrap.isConnected) bringTo(wrap); });

@@ -79,6 +79,16 @@ export const BIG_BUILD_SCRIPT = `
     return box;
   };
 
+  /* A full list: asked when its screen opens, because only the Worker knows whether a build could start. It costs no ask. Where none can, nothing is said and the other ways stand. */
+  bigPlace = function (place, list) {
+    if (!askOn()) return;
+    api("POST", "/owner/edit/ask/offer", { page: pagePath, block: list.block, list: list.pointer, limit: mostOf(list) }).then(function (r) {
+      if (!r.ok || !r.bigBuild || !place.isConnected) return;
+      place.appendChild(el("p", "help", "A version of this part that holds more, with what is in it now."));
+      place.appendChild(BIGHOOK(r.bigBuild, null, null));
+    }).catch(function (e) { if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } });
+  };
+
   /* An answer about the build: kept, painted in the bar and in the open panel. */
   function bigHear(r) {
     big.now = r.state && r.state !== "none" ? { state: r.state, message: r.message || "", previewUrl: r.previewUrl || "", head: r.head || "" } : null;

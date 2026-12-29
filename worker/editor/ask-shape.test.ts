@@ -29,7 +29,7 @@ const SHORT: [string, Input, Input][] = [
   ["button", { do: "change", button: "b1", words: "Call us" }, { do: "change", section: 0, button: "b1", words: "Call us", goes_to: "", look: "same" }],
   ["button", { do: "remove", button: "b1" }, { do: "remove", section: 0, button: "b1", words: "", goes_to: "", look: "same" }],
   ["button", { do: "add", section: 1, words: "Call us", goes_to: "/contact" }, { do: "add", section: 1, button: "", words: "Call us", goes_to: "/contact", look: "same" }],
-  ["add_doc", { kind: "team", name: "Sam", role: "Baker" }, { kind: "team", name: "Sam", start: "", end: "", place: "", role: "Baker", url: "", description: "", body: "" }],
+  ["add_doc", { kind: "team", name: "Sam", role: "Baker" }, { kind: "team", name: "Sam", start: "", end: "", place: "", role: "Baker", url: "", description: "", body: "", photo: "", photo_shows: "" }],
   ["set_announcement", { do: "take_down" }, { do: "take_down", text: "", last_day: "same" }],
   ["set_announcement", { do: "put_up", text: "Open late on Friday.", last_day: null }, { do: "put_up", text: "Open late on Friday.", last_day: "same" }],
   ["set_announcement", { do: "put_up", text: "Open late on Friday.", last_day: "" }, { do: "put_up", text: "Open late on Friday.", last_day: "" }],
@@ -71,7 +71,7 @@ test("a call that leaves out what it does not use, writes a number as text or ad
     // What is whole already stays as it is, and what was given is never written over.
     assert.deepEqual(inputOf(first, name, made), made, name);
   }
-  assert.deepEqual(inputOf(plan, "new_page", { name: "Catering", words: [{ name: "title", text: "Catering" }] }), { name: "Catering", title: "", description: "", menu: false, words: [{ name: "title", text: "Catering", target: "" }] });
+  assert.deepEqual(inputOf(plan, "new_page", { name: "Catering", words: [{ name: "title", text: "Catering" }] }), { name: "Catering", title: "", description: "", menu: false, words: [{ name: "title", text: "Catering", target: "" }], photo: "", photo_shows: "" });
   assert.deepEqual(inputOf(plan, "button", { do: "remove", button: "b1" }), { do: "remove", page: "", section: 0, button: "b1", words: "", goes_to: "", look: "same" });
 });
 

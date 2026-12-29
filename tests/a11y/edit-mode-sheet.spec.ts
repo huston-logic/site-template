@@ -257,7 +257,7 @@ test.describe("the tap sheet on the home page", () => {
     const view = sheet(page, "This part of the page");
     await expect(view).toBeVisible();
     // The section's own screen: move, hide and remove, then Ask and More.
-    for (const name of ["Move up", "Move down", "Hide", "Remove", "Ask", "More"]) await expect(tile(view, name)).toBeVisible();
+    for (const name of ["Move up", "Move down", "Duplicate", "Hide", "Remove", "Ask", "More"]) await expect(tile(view, name)).toBeVisible();
     await expect(view.getByRole("button", { name: "Move up" })).toHaveAttribute("aria-disabled", "true");
     await axeClean(page);
   });

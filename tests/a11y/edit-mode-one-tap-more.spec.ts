@@ -28,7 +28,7 @@ test("More starts with Quick changes and the part of the page; from the bar ther
   const more = await openMore(page, heading(page, "faq"), touch);
   await expect(more.locator(".sbody > div > *").nth(1)).toHaveAttribute("aria-labelledby", "hl-part-label");
   await expect(part(page).locator(".partsub")).toHaveText(`\u201c${words}\u201d`);
-  await expect(part(page).getByRole("button")).toHaveText(["Move up", "Move down", "Hide", "Remove", "How this part looks"]);
+  await expect(part(page).getByRole("button")).toHaveText(["Move up", "Move down", "Duplicate", "Hide", "Remove", "How this part looks"]);
   await expect(tile(more, "Section")).toHaveCount(0);
   await axeClean(page);
   await press(tile(more, "Hide"), touch);

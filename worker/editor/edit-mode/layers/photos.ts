@@ -325,7 +325,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     /* A photo that brings a phone copy takes two of the places one publish has; "why" says so wherever the number is said. */
     var why = (st && st.files && st.files.why) || "";
     if (list.filesWhy && why.indexOf(list.filesWhy) < 0) why = (list.filesWhy + " " + why).trim();
-    return { list: list.max - list.refs.length, files: Math.floor((st && st.files ? Math.max(0, most - st.files.held) : most) / (list.filesEach || 1)), most: most, over: !!(st && st.files) && st.files.held > most, why: why ? " " + why : "" };
+    return { list: mostOf(list) - list.refs.length, files: Math.floor((st && st.files ? Math.max(0, most - st.files.held) : most) / (list.filesEach || 1)), most: most, over: !!(st && st.files) && st.files.held > most, why: why ? " " + why : "" };
   }
   function choosePhotos(ctx) {
     chooseFile("image/*", function (input) {
@@ -338,7 +338,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
   /* Why not every chosen photo went in, and what to do about it. */
   function photosCut(why, list, n) {
     if (why === "files") { var room = photoRoom(list); return "One publish can carry " + room.most + " new photos." + room.why + " " + photoCount(n) + " Publish, then add the rest."; }
-    return "This gallery holds " + list.max + " photos. " + photoCount(n);
+    return "This gallery holds " + mostOf(list) + " photos. " + photoCount(n);
   }
   function photosHere(ctx) { return sh.open && sh.ctx === ctx; }
   var photosMain = renderMain;

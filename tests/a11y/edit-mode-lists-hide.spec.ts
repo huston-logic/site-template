@@ -149,7 +149,7 @@ test.describe("lists: add, take out, move and hide, signed in, at 390 wide", () 
     await questions(page).nth(1).scrollIntoViewIfNeeded();
     const last = await openSheet(page, questions(page).nth(1), touch, "Question");
     await expect(last.locator('[data-act="item-hide"]')).toHaveAttribute("aria-disabled", "true");
-    await expect(last.getByText(/needs at least 1 question/)).toBeVisible();
+    await expect(last.getByText(/needs one question, so this one can't be taken out/)).toBeVisible();
     await page.keyboard.press("Escape");
     await press(strip.getByRole("button", { name: /^Show again/ }), touch);
     await expect(strip).toHaveCount(0);

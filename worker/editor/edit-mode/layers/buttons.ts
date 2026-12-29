@@ -263,8 +263,22 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var none = ((st && st.noButtons) || []).filter(function (n) { return String(n.block) === String(sectionKey); })[0];
     if (none) return none.reason;
     var list = rowOf(sectionKey);
-    if (list && !list.canAdd) return "This part already has as many buttons as it takes. Take one out to add another.";
     return "";
+  }
+  /* A third button: which of the two it takes the place of. That one is opened, to say something else and go somewhere else. */
+  function whichView(ctx) {
+    var key = String(ctx.sectionKey);
+    var here = pageButtons().filter(function (b) { return b.slot && String(b.slot.full).indexOf("/blocks/" + key + "/") === 0; });
+    var host = el("div", "");
+    host.appendChild(el("p", "snote", HLLimits.twoButtonsLine(here.map(function (b) { return cut(b.says, 40); }))));
+    here.forEach(function (b, i) {
+      addAct(host, cut(b.says, 40), function () {
+        closeSheet({ noFocus: true });
+        afterPop(function () { var now = b.slot.node.isConnected ? ctxFor(b.slot.node) : null; if (now) openThing(now); });
+      }, "", "replace-" + i);
+    });
+    host.appendChild(el("p", "help", "Tap one to change what it says and where it goes."));
+    showView({ id: "which-button", title: "Add a button", sub: ctx.sectionName, nodes: [host] });
   }
   function addedLabel(added) {
     var found = "";
@@ -492,7 +506,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   sectionMain = function (body, ctx) {
     baseSectionMain(body, ctx);
     var list = rowOf(ctx.sectionKey);
-    if (list && list.canAdd && !lay.frozen) addAct(body, "Add a button", function () { addItem(list); }, "", "add-buttons");
+    if (list && !lay.frozen) addAct(body, "Add a button", function () { if (list.canAdd) addItem(list); else whichView(ctx); }, "", "add-buttons");
   };
   var baseAddRows = addRows;
   addRows = function (ctx) {
@@ -501,6 +515,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     if (!e || e.removed || lay.frozen || out.some(function (a) { return a.key === "add-buttons"; })) return out;
     var why = noRoomWhy(ctx.sectionKey);
     if (why) out.push({ label: "Add a button", key: "add-buttons", why: why, run: function () {} });
+    else if (rowOf(ctx.sectionKey)) out.push({ label: "Add a button", key: "add-buttons", why: "", run: function () { whichView(ctx); } });
     return out;
   };
 

@@ -371,6 +371,8 @@ export interface AddedItemView {
   values: Record<string, string>;
   /** A post's whole body and photo (build 12): the post screen opens with them, and the short answers above hold only its first words. */
   post?: { body: unknown; image: unknown };
+  /** The photo an ask brought to a new person. */
+  photo?: unknown;
 }
 
 /** A page's sections as the owner sees them (design S8). */
@@ -731,6 +733,8 @@ export interface PageInput {
   menu: unknown;
   /** An ask's words for the page's top section (its headline, the line above and the one under it). The page route never passes it. */
   words?: { name: string; text: string }[];
+  /** An ask's photo for the top section: placed where that section has a photo, else the answer says `photoLeft`. */
+  photo?: { src: string; alt: string };
 }
 
 /** One page of the plan call's outline (build 9, A3): where its words, sections and lists are, as a tap on it would find them. */
@@ -952,7 +956,7 @@ export interface DraftMethods {
   /** Adds, moves, removes or takes back a section (design S8). `fromAsk` makes it the last ask, so it can be dropped. Nothing is stored unless the whole draft builds. */
   layoutSave(owner: Owner, input: LayoutInput, options?: { fromAsk?: boolean }): Promise<ToolResult<LayoutSaveData | { problems: string[] } | null>>;
   /** Starts a new page with a hero whose headline is its name. */
-  pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string; first: string } | { problems: string[] } | null>>;
+  pageSave(owner: Owner, input: PageInput): Promise<ToolResult<{ count: number; path: string; first: string; photoLeft?: true } | { problems: string[] } | null>>;
   /** Adds a collection item (`add-doc`: `kind` and `values` from the kind's short form), gives one added in this draft new answers (`change-doc`: `key` and `values`), takes a live one out (`remove-doc`) or takes it back (`restore-doc`): `item` is "<kind>/<slug>". */
   itemSave(owner: Owner, input: ItemInput): Promise<ToolResult<ItemSaveData | { problems: string[] } | null>>;
   /** Drops a draft new page with its sections and edits. */
@@ -1046,6 +1050,7 @@ function ownerProblems(outcome: { problems: string[]; rules?: true }, snapshot: 
   log("editor_draft_refused", { count: outcome.problems.length });
   const names = new Map(listPages(snapshot.pages.values()).map((page) => [snapshot.fileOf.get(page.path) ?? fileForPath(page.path), page.name]));
   for (const [path, page] of Object.entries(newPages)) names.set(fileForPath(path), page.name);
+  if (outcome.problems.some((problem) => problem.startsWith("A post is live, so "))) return [CANT.blog];
   return [deadLinks(outcome.problems, names) ?? UNFIT];
 }
 /** A publish that is full is a limit wherever it is met, and its words say so. */
@@ -2748,7 +2753,7 @@ function build(deps: DraftDeps): Built {
     return Object.entries(draft.items).flatMap(([key, entry]) => {
       const named = parseItemKey(key);
       if (!named || !isAdded(entry) || named.kind === "catalog") return [];
-      return [{ key, kind: named.kind, word: ITEM_WORD[named.kind] ?? "item", name: nameOfItem(entry.added) ?? named.slug, values: formValuesOf(named.kind, entry.added), ...(named.kind === "posts" ? { post: { body: entry.added.body, image: entry.added.image ?? null } } : {}) }];
+      return [{ key, kind: named.kind, word: ITEM_WORD[named.kind] ?? "item", name: nameOfItem(entry.added) ?? named.slug, values: formValuesOf(named.kind, entry.added), ...(named.kind === "posts" ? { post: { body: entry.added.body, image: entry.added.image ?? null } } : {}), ...(entry.added.photo ? { photo: entry.added.photo } : {}) }];
     });
   }
 
@@ -4301,7 +4306,7 @@ function build(deps: DraftDeps): Built {
       if (menu && name.trim().length > MENU_LABEL_MAX) {
         return problemsOf([`A name shown in the menu can be at most ${MENU_LABEL_MAX} characters. Use a shorter name, or leave the page out of the menu.`]);
       }
-      return guarded<{ count: number; path: string; first: string } | { problems: string[] }>(async () => {
+      return guarded<{ count: number; path: string; first: string; photoLeft?: true } | { problems: string[] }>(async () => {
         const snapshot = await deps.readSite();
         const draft = await load(owner);
         if (draft.published) return problemsOf([publishingWhy(draft)]);
@@ -4315,6 +4320,8 @@ function build(deps: DraftDeps): Built {
         const made = pathFromName(name.trim(), taken);
         if (!made.ok) return problemsOf([made.problem]);
         const hero = heroFor(name.trim(), input.words);
+        const spot = input.photo && hero && "content" in hero ? Object.entries(registry.find((def) => def.type === hero.type)?.fields ?? {}).find(([, field]) => field.kind === "image")?.[0] : undefined;
+        if (spot !== undefined && hero && "content" in hero) (hero.content as Record<string, unknown>)[spot] = input.photo;
         // An ask never puts a design's example words on a page: a top section that takes no title is the owner's to write.
         if (input.words !== undefined && hero && "content" in hero && !("title" in (hero.content as Record<string, unknown>))) return problemsOf(["On this site a new page starts with a part that needs words of its own. Start the page from New, then ask for the rest"]);
         if (!hero) return problemsOf(["This site has no top section to start a page with."]);
@@ -4326,7 +4333,7 @@ function build(deps: DraftDeps): Built {
         draft.pages = pages;
         draft.layouts = layouts;
         await write(owner, draft);
-        return { text: countText(draft), data: { count: countOf(draft), path: made.path, first: keyOf(hero) } };
+        return { text: countText(draft), data: { count: countOf(draft), path: made.path, first: keyOf(hero), ...(input.photo && spot === undefined ? { photoLeft: true as const } : {}) } };
       }, { problems: [GITHUB_DOWN] });
     },
 

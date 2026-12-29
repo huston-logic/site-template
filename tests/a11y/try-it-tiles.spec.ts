@@ -259,7 +259,7 @@ test.describe("the tile sheet in try-it mode, at 390 wide", () => {
     const b = await openSheet(page, questions.nth(1), touch, "Question");
     const s4 = b;
     await expect(s4.locator('[data-act="item-out"]')).toHaveAttribute("aria-disabled", "true");
-    await expect(s4.getByText(/needs at least 1 question/)).toBeVisible();
+    await expect(s4.getByText(/needs one question, so this one can't be taken out/)).toBeVisible();
     await page.keyboard.press("Escape");
     // (Reset reloads the page, which a made-up demo page cannot survive: the other specs cover it.)
     expectNoWrites(seen);

@@ -4,7 +4,7 @@
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace.
 
 export type FreeCommand =
-  | { cmd: "undo" | "redo" | "hide" | "show" | "up" | "down" }
+  | { cmd: "undo" | "redo" | "hide" | "show" | "up" | "down" | "duplicate" }
   /** `section`: the owner said "section", so a tapped button is not what they mean. */
   | { cmd: "remove"; section?: true }
   /** `name`: what the button says, in plain words; "" for the one that was tapped. */
@@ -28,6 +28,7 @@ export const FREE_SCRIPT = String.raw`  /* ---------- free commands: plain words
     if (/^redo(?: that| it| this| the last change| last change| the last one)?$/.test(t)) return { cmd: "redo" };
     if (/^(?:hide|unpublish)(?: this| that| it)?(?: section| item)?$/.test(t)) return { cmd: "hide" };
     if (/^(?:show|unhide)(?: this| that| it)?(?: section| item)?(?: again| back)?$/.test(t) && t !== "show") return { cmd: "show" };
+    if (/^(?:duplicate|copy)(?: this| that| it)?(?: section| part| item)?$/.test(t)) return { cmd: "duplicate" };
     if (/^move(?: this| that| it)?(?: section| item)? up$/.test(t) || /^move up$/.test(t)) return { cmd: "up" };
     if (/^move(?: this| that| it)?(?: section| item)? down$/.test(t) || /^move down$/.test(t)) return { cmd: "down" };
     if (/^(?:take|remove|delete)(?: out)? (?:this|that|it)(?: section| item)?(?: out)?$/.test(t) || /^(?:take|remove|delete)(?: out)?(?: this| that)? (?:section|item)$/.test(t) || t === "take out") return / section(?: |$)/.test(t) ? { cmd: "remove", section: true } : { cmd: "remove" };

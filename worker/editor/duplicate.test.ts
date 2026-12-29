@@ -2,6 +2,7 @@
 // move past an end goes as far as it can and says so; a limit names its row in src/edit-mode/limits.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { copyItem } from "../../src/edit-mode/item-forms.ts";
 import type { EditStateData, LayoutSaveData } from "./edit-mode/drafts.ts";
 import { idOf, OWNER, publishedPage, runCalls } from "./steps-test-support.ts";
 import { makeTestEditor, seedSite, type TestEditor } from "./test-support.ts";
@@ -111,6 +112,13 @@ test("a collection item's copy: a team member stands beside the first, a post ha
   const no = await item({ action: "duplicate-doc", item: `testimonials/${review}` });
   assert.equal(no.isError, true);
   assert.match(no.text, /somebody's own words/);
+});
+
+test("nobody's photo or story is left on somebody else, and what goes by the day starts today", () => {
+  const photo = { src: "/images/sam.jpg", alt: "Sam at the oven" };
+  assert.deepEqual(copyItem("team", { status: "live", name: "Sam Reed", role: "Baker", bio: "Sam bakes.", photo, order: 3 }, "2026-04-01", new Set(["sam-reed"])), { slug: "sam-reed-2", item: { status: "live", name: "Sam Reed", role: "Baker", order: 3 } });
+  assert.deepEqual(copyItem("events", { status: "live", name: "Tasting", start: "2026-05-01T18:00", end: "2026-05-01T20:00", place: "The shop", description: "" }, "2026-04-01", new Set(["tasting"])).item, { status: "live", name: "Tasting", start: "2026-05-01T18:00", end: "2026-05-01T20:00", place: "The shop" });
+  assert.equal(copyItem("videos", { status: "live", title: "Oven tour", url: "https://youtu.be/abc", date: "2020-01-01" }, "2026-04-01", new Set()).item.date, "2026-04-01");
 });
 
 test("a move past an end goes as far as it can and says so", async () => {
