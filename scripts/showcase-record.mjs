@@ -694,7 +694,8 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       await pause(TAP_AFTER_MS);
     };
     const settle = (ms = 700) => pause(ms);
-    const sheetToTop = () => sheet().evaluate((d) => [d, ...d.querySelectorAll("*")].forEach((e) => { if (e.scrollTop > 0) e.scrollTop = 0; })).catch(() => {});
+    /* Every sheet that is open, and nothing to wait for when none is: the ask box is in the bar too. */
+    const sheetToTop = () => page.locator("dialog[open]").evaluateAll((sheets) => sheets.forEach((d) => [d, ...d.querySelectorAll("*")].forEach((e) => { if (e.scrollTop > 0) e.scrollTop = 0; })));
     const toTop = async () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       await pause(250);
@@ -717,6 +718,10 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
     const send = page.getByRole("button", { name: "Send", exact: true });
     /** Undo beside what an ask changed: in the note on the page, or in the chat's newest answer. */
     const undoOf = () => note.or(page.locator("[data-turn]").last()).getByRole("button", { name: "Undo", exact: true }).first();
+
+    // A quick question (a holiday near the day of filming) would stand over the page: there is one a visit, put away before the first shot.
+    const notNow = page.getByRole("button", { name: "Not now", exact: true });
+    if (await notNow.waitFor({ timeout: 2500 }).then(() => true, () => false)) await tapQuiet(notNow);
 
     for (let i = 0; i < beats.length; i += 1) {
       beatIndex = i;
@@ -778,15 +783,11 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
           await shoot({ zoomOn: line, card: first, still: true }, async (mark) => {
             await holdPoint(line, POINT_MS, () => {});
             await typeInto(line, beat.typed, TYPE_DELAY_MS, mark);
-            await sheetToTop();
             await pause(300);
           });
         }
         await shoot({ zoomOn: askLine.first(), card: second }, async () => {
-          await sheetToTop();
-          await pause(250);
-          await sheetToTop();
-          await pause(Math.max(0, holdMs(second) - 500));
+          await pause(Math.max(0, holdMs(second) - 250));
         });
       } else if (beat.action === "plan") {
         // The demo without a live ask shows its samples when Send is pressed with nothing in the box.

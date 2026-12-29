@@ -101,6 +101,8 @@ test("five messages, each leaning on the one before, with a photo in the third: 
   await expect(hero).toHaveText("Closed on the days you named");
   expect(asked.at(-1)).toMatchObject({ ask: "Mondays", answering: true });
   if (touch) await seeChat(page, touch);
+  // One change is said once: no list under it says the same thing again.
+  await expect(chat(page).getByText(/instead of “|” → “/)).toHaveCount(0);
   for (const words of ["make this shorter", "a new headline for it, warmer", "use this one in the part below it", "hide the second part, it looks better without", "which days did I say?", "Mondays"]) await expect(chat(page).getByText(words, { exact: true })).toHaveCount(1);
   await axeClean(page);
   await shot(page, "chat-end");
@@ -548,6 +550,10 @@ test("at 320 wide the conversation's heading and the box's grey words are whole"
   await press(sheet(page, "What do you want to do?").getByRole("button", { name: "See chat", exact: true }), touch);
   const title = chat(page).getByRole("heading", { name: "Ask", exact: true });
   expect((await title.boundingBox())!.height).toBeLessThan(30);
+  // The ring around the box in use clears the buttons under it.
+  await askBox(page).focus();
+  const boxes = await askBox(page).evaluate((box) => { const send = (box.getRootNode() as ShadowRoot).querySelector("[data-act=line-send]")!.getBoundingClientRect(); return { box: box.getBoundingClientRect().bottom, send: send.top }; });
+  expect(boxes.send - boxes.box).toBeGreaterThanOrEqual(6);
 });
 
 test("a published part made into another kind is one part on the page: no box says the old one was taken out", async ({ page, browserName }, testInfo) => {
@@ -598,4 +604,16 @@ test("on a phone the bar's buttons stay as they are until the note about the cha
   expect(await page.evaluate(() => (window as unknown as { seen: boolean[] }).seen.filter(Boolean).length), "See chat stood in the bar, then left it again").toBe(0);
   await press(page.getByRole("region", { name: "What changed" }).getByRole("button", { name: "Done", exact: true }), true);
   await expect(editorHost(page).locator("[data-act=line-chat]")).toBeVisible();
+});
+
+test("a sheet's words scroll in the sheet: its title and the ask box stay where they are, whatever is brought into view", async ({ page, browserName }, testInfo) => {
+  await open(page, browserName);
+  await press(demoHeadline(page), isTouch(testInfo));
+  await press(button(page, "More"), isTouch(testInfo));
+  await expect(editorHost(page).getByRole("heading", { name: "More", exact: true })).toBeVisible();
+  const room = await editorHost(page).locator("dialog.sheet").evaluate((sheetNode) => {
+    sheetNode.querySelectorAll("button").forEach((b) => b.scrollIntoView({ block: "center" }));
+    return { scrolled: sheetNode.scrollTop, room: sheetNode.scrollHeight - sheetNode.clientHeight };
+  });
+  expect(room).toEqual({ scrolled: 0, room: 0 });
 });

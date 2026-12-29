@@ -1103,7 +1103,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".linerow button.primary{flex:none;height:46px;border-radius:23px}",
       "@container (max-width:560px){.open .linerow{flex-wrap:wrap}.open textarea{order:-1;flex:1 1 100%}.open .linerow button.seechat,.open .linerow button.primary{margin-left:auto}.open .linerow button.seechat:not([hidden])+button.primary{margin-left:0}.open .linerow button.primary{padding-inline:22px}}",
       "@container (max-width:340px){.askline textarea{padding-inline:11px}.askline textarea::placeholder{font-size:.875rem}}",
-      "@container (max-width:310px){.linerow{gap:2px}.askline textarea{padding-inline:10px}.askline textarea::placeholder{font-size:.8125rem}.linerow button.primary{padding-inline:10px}}",
+      "@container (max-width:310px){.linerow{gap:8px 2px}.askline textarea{padding-inline:10px}.askline textarea::placeholder{font-size:.8125rem}.linerow button.primary{padding-inline:10px}}",
       ".linestatus{margin:0 0 6px;color:" + C.ink + "}",
       ".linenote:empty{display:none}",
       ".linenote{margin:6px 0 0;color:" + C.ink + "}",
@@ -1131,7 +1131,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".samples .cl{margin:0 0 4px}",
       ".samplerow{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 10px}",
       "button.samplechip{text-align:left;min-height:44px;margin:0;padding:8px 16px;border-radius:22px;font-size:.9375rem;line-height:1.35;font-weight:400;border-color:" + A + ";background:" + C.soft + ";color:" + C.acc2 + "}",
-      ".sbody{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 16px 12px;-webkit-overflow-scrolling:touch}",
+      /* Its own ground, so words for screen readers only are inside its scroll and the sheet itself never scrolls. */
+      ".sbody{position:relative;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 16px 12px;-webkit-overflow-scrolling:touch}",
       /* The handle's tap: a sheet with more than it shows grows (build 12). */
       "dialog.sheet.tall{max-height:85vh;max-height:85dvh}",
       /* The screen a tap opens is as tall as what it holds, in whatever font the owner's device has: only one taller than the screen scrolls. */
