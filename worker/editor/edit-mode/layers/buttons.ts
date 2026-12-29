@@ -574,9 +574,16 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     found.btn.focus({ preventScroll: true });
   }
   /* Where a section's words end: after its last words that show, and after the whole of a list or a folded answer they are in. */
-  function underWords(wrap) {
+  function underWords(wrap, list) {
+    var marks1 = wrap.querySelectorAll("[data-hl-f]");
     var last = lastOf(Array.prototype.filter.call(wrap.querySelectorAll("[data-hl-f]"), function (n) { return n.getClientRects().length > 0; }));
     if (!last) return null;
+    /* An item of a list: what holds the items, unless that holds the section's heading too. */
+    ((st && st.lists) || []).forEach(function (l) {
+      if (l.block !== list.block || l.row) return;
+      var els = itemEls(wrap, l.pointer).els;
+      Object.keys(els).forEach(function (k) { if (els[k].contains(last)) last = els[k].parentNode.contains(marks1[0]) ? els[k] : els[k].parentNode; });
+    });
     var up = last.parentElement;
     while (up && up !== wrap) {
       if (/^(A|UL|OL|DL|LI|DETAILS)$/.test(up.tagName)) last = up;
@@ -605,9 +612,11 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var all = Array.prototype.filter.call(document.querySelectorAll("[data-hl-look=" + look + "]"), function (n) { return n.getClientRects().length > 0; });
     var from = all.filter(function (n) { return wrap.contains(n); })[0] || all[0];
     btn.classList.add(look);
-    if (from) {
-      var now = getComputedStyle(from);
-      LOOK_STYLES.forEach(function (name) { btn.style.setProperty(name, now.getPropertyValue(name)); });
+    /* With only the other look on the page, that one's letters. */
+    var like = from || document.querySelector("[data-hl-look]");
+    if (like) {
+      var now = getComputedStyle(like);
+      (from ? LOOK_STYLES : LOOK_STYLES.slice(0, 5)).forEach(function (name) { btn.style.setProperty(name, now.getPropertyValue(name)); });
     }
     /* Words with nothing painted behind them are only readable on the background they were made for. */
     if (look === "link" && (!from || behind(from) !== behind(at))) btn.style.color = getComputedStyle(at).color;
@@ -618,7 +627,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var wrap = wrapOf(String(list.block));
     if (!wrap || list.added.length === 0 || lay.frozen) return;
     var beside = shownButtons(list);
-    var row = beside.length > 0 ? beside[beside.length - 1] : underWords(wrap);
+    var row = beside.length > 0 ? beside[beside.length - 1] : underWords(wrap, list);
     if (!row) return;
     /* The Add under a list belongs to the list, so the button stands after it. */
     while (row.nextElementSibling && /^add:/.test(row.nextElementSibling.getAttribute("data-hl-strip") || "")) row = row.nextElementSibling;

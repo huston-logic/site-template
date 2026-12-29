@@ -55,6 +55,8 @@ for (const type of ["faq", "team"]) {
     const own = page.locator('[data-hl-look="button"]').first();
     expect(await look(made)).toEqual(await look(own));
     await expect(block(page, type).getByText("New, not published", { exact: true })).toBeVisible();
+    // Under the whole list, its Add included, as the published button will stand.
+    expect((await made.boundingBox())!.y).toBeGreaterThan((await block(page, type).getByRole("button", { name: /^Add an? / }).last().boundingBox())!.y);
     await axeClean(page);
     expectNoWrites(seen);
   });
@@ -71,6 +73,7 @@ test("where the part has a button already, the new one stands with it", async ({
   // A section's second button is words with a line under them, as the site will draw it.
   await expect(made).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   expect(Math.abs((box?.y ?? 0) - ((own?.y ?? 0) + (own?.height ?? 0)))).toBeLessThan(40);
+  await expect(made).toHaveCSS("font-family", await block(page, "hero").locator("[data-hl-look]").first().evaluate((node) => getComputedStyle(node).fontFamily));
   await axeClean(page);
 });
 
