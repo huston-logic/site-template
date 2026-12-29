@@ -36,28 +36,27 @@ What that became:
 
 The sections of 28 December are in `docs/history/2026-12-27-where-the-run-stood.md`.
 
-## State at 02:00 UTC, 29 December (the newest; it replaces what stands above)
+## State at 06:50 UTC, 29 December (the newest; it replaces what stands above)
 
-**The next piece is Grant's order of 28 December: the ask box as one conversation** (his eight points, word for word, are in the template's
-`docs/superpowers/specs/2026-12-29-ask-conversation-design.md`, with fourteen decisions from a fresh read in section 10; the plan is
-`2026-12-29-ask-conversation.md`, both on the template's branch `claude/b13-cut-off`). Template first, then hustonlogic.com, before the film.
+**The ask box as one conversation** (Grant's eight points of 28 December, word for word in the template's
+`docs/superpowers/specs/2026-12-29-ask-conversation-design.md`; section 10's decisions win). Template first, then hustonlogic.com, before the film.
 
-**Done since the last note:** Ask AI works on hustonlogic.com (Grant: "It answered"; about 17 asks, about 4 cents). hustonlogic.com's 146 and 147 and
-the template's 161 and 162 are merged. 147 was deployed at 01:54 UTC, after Grant turned Workers Paid on, so the 10 ms limit that cut off six of
-his saves at 01:30 should be gone; his next edits will show it. He has been told that **Build it for me** is safe to press.
+**Done since the last note:** Dylan's site's pull request 46 merged and deployed (everything off). The template's pull request 163 merged
+(cbc90dc: stopped saves, limits that bend, the closest thing, Duplicate, the conversation's memory; reviewed, 21 faults found and fixed).
+hustonlogic.com's pull request 148 is live: Ask AI at 60 asks a day and 300 a month (Grant: "Raise the limits").
 
 | What | Branch | State |
 | --- | --- | --- |
-| Stopped saves, limits that bend, Duplicate | template `claude/b13-bend` (`wt/tpl-bend`) | builder 1, working |
-| The conversation on the Worker | template `claude/b13-chat-worker` (`wt/tpl-ask`) | builder 2, working; first a split commit on `claude/b13-cut-off`, which builder 1 then merges |
-| The chat's screens | template `claude/b13-chat` | builder 3, after both |
-| First-time-owner round (five leaning messages, a photo in the third) | template | after the screens; also F5 on hustonlogic.com's demo |
-| The port, then a look at the deploy | hustonlogic.com | after the template's pull requests |
+| The chat's screens | template `claude/b13-chat` (`wt/tpl-ask`) | builder 3; the first whole state stands (e758604); about 30 older browser specs still to move, Build it for me's place, pictures, docs |
+| A section asked for at the very top goes second | template `claude/b13-chat-top` (c33451b) | done; builder 3 merges it |
+| First-time-owner round | `wt/tpl-look`, scratchpad `live-owner/` (never pushed) | round 1 found the fault above and a fault of the test's own page; round 2 is running |
+| The first half on hustonlogic.com | `claude/b13-bend-port` (`wt/hl-port`) | a builder is finishing; then designs that hold more photos for this site's own sections ("The two of us" first), pull request, look at the deploy |
+| The screens on hustonlogic.com | after the template's second pull request | a second, small port |
 | One real "Build it for me" | hustonlogic.com | waits for Grant's tap; watch the `big-ask` workflow |
-| The film | hustonlogic.com `claude/b13-film` (524fefe) | on hold until the chat is live; then new answers for its asks and the final shoot, before 2 January or with a new week |
-| Dylan's site | pull request 46 | the port of everything up to the template's 740e34f, a builder is working; later a small port of the chat |
+| The film | hustonlogic.com `claude/b13-film` (524fefe) | on hold until the chat is live; then the final shoot, before 2 January or with a new week |
+| Dylan's site | a new small pull request | a port of the chat, everything off |
 | The jewelry site | a new pull request | last; everything off; never queued; payment, booking and price files unchanged |
 
-**Asked, not answered yet:** Ask AI's limits from 30 a day and 100 a month to 60 and 300 (his setting; do not change it without his yes).
+**To look at in the port:** the speed check's copy of `/services` on hustonlogic.com passes with little to spare (0.85, 0.88 and 0.98 once).
 
 Then the end of the run: `docs/STATUS.md` in all four repos and one summary for Grant.
