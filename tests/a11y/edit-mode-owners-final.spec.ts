@@ -55,16 +55,26 @@ async function hold(page: Page, target: Locator, touch: boolean, meanwhile: () =
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
-/** The first item of each of these parts is taken out, one after the other. `then` is told where the page stood while the sheet was open. */
-async function takeOut(page: Page, touch: boolean, parts: readonly string[], then?: (from: number) => Promise<void>): Promise<Locator> {
+/** The first item of each of these parts is taken out, one after the other. */
+async function takeOut(page: Page, touch: boolean, parts: readonly string[]): Promise<Locator> {
   for (const part of parts) {
     await press(page.locator(`[data-block="${part}"]`).getByRole("button", { name: /: options$/ }).first(), touch);
-    const from = await page.evaluate(() => window.scrollY);
     await press(sheet(page).getByRole("button", { name: "Remove", exact: true }), touch);
     await expect(page.locator("dialog[open]")).toHaveCount(0);
-    await then?.(from);
   }
   return page.getByRole("button", { name: /^Take back/ });
+}
+
+/** Counts from now on how often the editor moves the page while no sheet is open. How far is not asked: on a slow machine the page may already stand near the place. */
+async function countJumps(page: Page): Promise<() => Promise<number>> {
+  await editorHost(page).evaluate((host) => {
+    const own = window.scrollBy.bind(window) as (to: ScrollToOptions) => void;
+    window.scrollBy = ((to: ScrollToOptions) => {
+      own(to);
+      if (!host.shadowRoot?.querySelector("dialog[open]")) document.documentElement.dataset.testJumps = String(Number(document.documentElement.dataset.testJumps ?? 0) + 1);
+    }) as typeof window.scrollBy;
+  });
+  return () => page.evaluate(() => Number(document.documentElement.dataset.testJumps ?? 0));
 }
 
 test("the page never slides away under a finger: Take back pressed the moment the sheet is gone", async ({ page, browserName }, testInfo) => {
@@ -75,7 +85,9 @@ test("the page never slides away under a finger: Take back pressed the moment th
   await press(await takeOut(page, touch, ["highlights"]), touch);
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
   // The page goes to the place in one jump, a moment after the sheet is gone and sooner than a hand can aim. From then on it stands still: a slide would still be under way here.
-  const back = await takeOut(page, touch, ["highlights"], async (from) => { await page.waitForFunction((was) => Math.abs(window.scrollY - was) > 100, from); });
+  const jumps = await countJumps(page);
+  const back = await takeOut(page, touch, ["highlights"]);
+  await expect.poll(jumps).toBe(1);
   await hold(page, back, touch);
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
 });
