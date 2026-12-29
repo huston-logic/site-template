@@ -4,7 +4,7 @@ import type { AnyBlockDefinition } from "../../../src/blocks/schema.ts";
 import { PIECE_WHOLE_FIELDS, docFieldsAndBody } from "../../../src/edit-mode/doc-fields.ts";
 import { blockFields, valueAt, type EditableDocField } from "../../../src/edit-mode/fields.ts";
 import { ITEM_LINK, ITEM_WORD } from "../../../src/edit-mode/item-forms.ts";
-import { AREAS, changeName, itemWords, partHeading, partOfPage, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { AREAS, buttonGoes, changeName, itemWords, partHeading, partOfPage, placeName, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { listPages } from "../../../src/edit-mode/site-view.ts";
 import { isObject } from "../json.ts";
 import { deepEqual } from "../operations.ts";
@@ -66,6 +66,7 @@ function stillDiffers(now: unknown, then: unknown, covered: readonly string[]): 
 /** One row per thing that will read differently: `now` is the site today, `then` is the site with the change taken back. */
 export function undoRows(now: Sides, then: Sides, registry: readonly AnyBlockDefinition[]): ChangeRow[] {
   const names = new Map(listPages([...now.pages.values(), ...then.pages.values()]).map((entry) => [entry.path, entry.name]));
+  const pageNames = [...names].map(([path, name]) => ({ path, name }));
   const rows: ChangeRow[] = [];
   const add = (text: string, where: string, was?: string): void => void rows.push({ id: `u:${rows.length}`, text, where, href: null, target: null, back: null, at: 0, ...(was ? { was } : {}) });
   const addValue = (name: string, where: string, a: unknown, b: unknown): void => {
@@ -113,7 +114,10 @@ export function undoRows(now: Sides, then: Sides, registry: readonly AnyBlockDef
       if (field.word === "Button" && field.pointer.endsWith("/label")) {
         const action = field.pointer.slice(0, -"/label".length);
         covered.push(`/content${action}/href`, `/content${action}/style`);
-        addValue(`${name} link`, where, valueAt(a.content, `${action}/href`), valueAt(b.content, `${action}/href`));
+        const [goes, went] = [valueAt(a.content, `${action}/href`), valueAt(b.content, `${action}/href`)];
+        const says = valueAt(b.content, field.pointer);
+        if (typeof goes === "string" && typeof went === "string" && goes !== went) add(buttonGoes(typeof says === "string" ? quote(says) : "", went, pageNames), where, placeName(goes, pageNames));
+        else addValue(`${name} link`, where, goes, went);
         addValue(`${name} look`, where, valueAt(a.content, `${action}/style`), valueAt(b.content, `${action}/style`));
       }
     }

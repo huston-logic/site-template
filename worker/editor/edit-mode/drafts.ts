@@ -21,7 +21,7 @@ import { tidyAddress, tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { ALL_MARKS, markProblems, plainText, tokenize, visibleLength } from "../../../src/lib/marks.ts";
-import { byItsWords, AREAS, EMPTY_LINE, OWN_BUTTON_FULL, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, neededButton, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { buttonGoes, byItsWords, AREAS, EMPTY_LINE, OWN_BUTTON_FULL, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, neededButton, partHeading, partOfPage, placeName, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { holdsOf, type Holds } from "./ask/instead.ts";
@@ -1449,7 +1449,7 @@ function locateMeta(snapshot: Snapshot, page: string, pointer: string, value: un
 function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts, lists: Lists): Located {
   const label = pageField(registry, snapshot, page, pointer, layouts, lists, `${pointer.slice(0, -"/href".length)}/label`);
   if (!label || label.field.kind !== "text" || !label.field.label.endsWith(BUTTON_TEXT)) return { ok: false, problem: CANNOT };
-  const field: EditableText = { pointer, kind: "text", label: `${changeName(label.field)} link`, max: HREF_MAX, min: 1, required: true };
+  const field: EditableText = { pointer, kind: "text", label: "Where a button goes", max: HREF_MAX, min: 1, required: true };
   return checkedText(field, typeof value === "string" ? tidyAddress(value) : value, label.current);
 }
 
@@ -2255,6 +2255,9 @@ function namesFor(snapshot: Snapshot | null, draft: Draft): Map<string, string> 
 
 /** Whether a value of an edit is a day, written the way a date is stored. */
 const isDateEdit = (edit: Edit, value: unknown): value is string => typeof value === "string" && /(?:\bdate|^ends)$/i.test(edit.label) && (isDay(value) || isDayAndTime(value));
+
+/** Whether an edit sends a button on a page somewhere else. */
+const isButtonPlace = (edit: Edit): boolean => isPageTarget(edit.page) && /^\/blocks\/.+\/href$/.test(edit.pointer);
 
 /** The words of one edit's value, for the change list: what it was changed to. `today` leaves this year out of a day. */
 function editText(kept: Edit, today: string, item = ""): string {
@@ -3474,6 +3477,16 @@ function build(deps: DraftDeps): Built {
       const spec = definition ? listSpecs(definition).find((entry) => entry.pointer === list) : undefined;
       return spec && isObject(block) ? firstWords(spec, valueAt(block.content, `${list}/${index}`)) : "";
     };
+    // Where a button goes is said by its words and the name of the place, never by an address.
+    const pagesNow = [...names].flatMap(([path, name]) => (isPageTarget(path) ? [{ path, name }] : []));
+    const spots = snapshot && draft.edits.some((edit) => isButtonPlace(edit)) ? linkTargets(snapshot, draft).spots : [];
+    const spot = (path: string, anchor: string): string | undefined => spots.find((entry) => entry.page === path && entry.anchor === anchor)?.heading;
+    const buttonSays = (edit: Edit): string => {
+      const pointer = edit.pointer.replace(/href$/, "label");
+      const typed = draft.edits.find((other) => other.page === edit.page && other.pointer === pointer)?.value;
+      const says = typed ?? (snapshot ? pageField(registry, snapshot, edit.page, pointer, draft.layouts, draft.lists)?.current : "");
+      return typeof says === "string" ? quote(says) : "";
+    };
     for (const edit of draft.edits) {
       if (!isLive(edit, draft) || covered.includes(edit) || partOf.has(edit) || isSpotEdit(edit) || edit.pointer === MENU_ORDER) continue;
       const parts = edit.pointer === "/body" && !isPageTarget(edit.page) ? ownerBodyChanges(edit.before, edit.value, makeCtx()) : draft.edits.filter((part) => partOf.get(part) === edit).map((part) => partLine(part, todayNow()));
@@ -3484,8 +3497,9 @@ function build(deps: DraftDeps): Built {
       const said = shows.href === null && draft.edits.some((part) => partOf.get(part) === edit && part.page === NOTICE_KEY);
       if (said) shows = place(NOTICE_KEY, "/text");
       const ends = isEnding(edit.label) && typeof edit.value === "string" ? edit.value : null;
-      const was = wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, todayNow()) : edit.before, edit.value);
-      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText({ ...edit, label: nameOnPage(edit.label, edit.page, edit.pointer, draft) }, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      const goes = isButtonPlace(edit) && typeof edit.value === "string" ? edit.value : null;
+      const was = goes !== null ? (typeof edit.before === "string" && edit.before !== "" ? placeName(edit.before, pagesNow, { spot }) : undefined) : wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, todayNow()) : edit.before, edit.value);
+      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: goes !== null ? buttonGoes(buttonSays(edit), goes, pagesNow, { spot }) : editText({ ...edit, label: nameOnPage(edit.label, edit.page, edit.pointer, draft) }, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     const reordered = draft.edits.find((edit) => edit.pointer === MENU_ORDER);
     if (reordered) add({ id: "menu-order", text: "The order of your menu", where: "Menu", href: reordered.page, target: null, near: "menu", back: { route: "revert", body: { page: reordered.page, pointer: MENU_ORDER } } });

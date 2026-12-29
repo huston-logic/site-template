@@ -8,7 +8,7 @@ import { VOICE_FIELDS } from "../settings/voice.ts";
 import { docFieldsAndBody } from "./doc-fields.ts";
 import { blockFields, type EditableDocField } from "./fields.ts";
 import { newItemFields } from "./new-item.ts";
-import { OWNER_WORDS, aThing, boxName, changeName, comesDownLine, endsNote, endsRow, distinctNames, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
+import { OWNER_WORDS, aThing, boxName, buttonGoes, changeName, comesDownLine, endsNote, endsRow, distinctNames, isPrice, itemWord, itemWords, ownerWord, thisThing, tooLong, whyShort, partHeading, partOfPage, placeName } from "./owner-words.ts";
 
 const text = (pointer: string, more: Partial<Parameters<typeof ownerWord>[0]> = {}): string => ownerWord({ kind: "text", pointer, label: "A label", ...more });
 const wordOf = (fields: EditableDocField[], pointer: string): string | undefined => fields.find((field) => field.pointer === pointer)?.word;
@@ -151,6 +151,17 @@ test("the booking link, a file, the demo and a spot on a page are said too", () 
   assert.equal(said("/about?try-it=style"), "The demo of About");
   assert.equal(said("/about#our-story"), "About, at \u201cOur story\u201d");
   assert.equal(said("/about#gone"), "About");
+});
+
+test("a button sent somewhere else is named by its words and its place, never by an address the site knows", () => {
+  const pages = [{ path: "/", name: "Home" }, { path: "/services", name: "Services" }];
+  const said = (says: string, href: string) => buttonGoes(says, href, pages);
+  assert.equal(said("See prices \u2192", "/services"), "Button \u201cSee prices\u201d goes to Services");
+  assert.equal(said("Call us", "tel:5550142"), "Button \u201cCall us\u201d calls 5550142");
+  assert.equal(said("Write", "mailto:hello@example.com"), "Button \u201cWrite\u201d emails hello@example.com");
+  assert.equal(said("Try it", "/?try-it"), "Button \u201cTry it\u201d goes to the demo of Home");
+  assert.equal(said("Book", "@booking"), "Button \u201cBook\u201d goes to your booking link");
+  assert.equal(said("", "/files/menu.pdf"), "Button goes to the file menu.pdf");
 });
 
 test("no two fields of one thing share a change name, over every section, collection and settings document", () => {

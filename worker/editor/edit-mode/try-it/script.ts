@@ -584,8 +584,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryLayout(body) {
     if (body && (body.action === "add-doc" || body.action === "duplicate-doc" || body.action === "change-doc" || body.action === "remove-doc" || body.action === "restore-doc")) return tryDocAction(body);
     var path = body && body.page;
-    if (typeof path !== "string" || path !== pagePath) return Promise.resolve(tryRefuse("That isn't this page."));
-    return tryPage().then(function (page) {
+    if (typeof path !== "string") return Promise.resolve(tryRefuse("That isn't this page."));
+    /* From another page only what Your changes takes back: that page's own file is read, and the same rules run as if it were open. */
+    if (path !== pagePath && !(PAGE_RE.test(path) && /^(?:remove|restore|move|remove-item|restore-item|reset-order)$/.test(String(body.action)))) return Promise.resolve(tryRefuse("That isn't this page."));
+    return tryPageFile(path).then(function (page) { return tryOnPage(path, function () {
       if (/^(add-item|duplicate-item|remove-item|restore-item|move-item|reset-order|remove-batch)$/.test(String(body.action))) return typeof body.block === "string" ? tryAddedList(page, body) : tryListBent(tryPageNowOf(page), body);
       var list = T.pages[path] ? T.lay[path] : tryEnsure(page);
       if (!list) return tryRefuse("Sections can't be changed on this page.");
@@ -650,7 +652,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         return tryLayoutAnswer(path, { position: now });
       }
       return tryRefuse("That can't be done here.");
-    });
+    }); });
+  }
+  function tryOnPage(path, run) {
+    var here = pagePath;
+    pagePath = path;
+    try { return run(); } finally { pagePath = here; }
   }
   function tryAdd(path, list, live, body) {
     var said = body.after === null || body.after === undefined ? HLLimits.PUT_UNDER_TOP : undefined;
@@ -1529,8 +1536,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* An edit inside an item that is taken out, or inside one that is not there any more, counts for nothing. */
   function tryItemGone(e) {
     var m = TRY_ITEM.exec(String(e.pointer));
-    if (!m || e.page !== pagePath) return false;
-    var d = T.items[pagePath + "|" + m[1] + "|" + m[2]];
+    if (!m) return false;
+    var d = T.items[e.page + "|" + m[1] + "|" + m[2]];
     if (m[4] !== undefined) return !d || !d.added.some(function (a) { return a.id === Number(m[4]); });
     return !!d && d.removed.indexOf(Number(m[3])) >= 0;
   }
@@ -2006,26 +2013,24 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var names = tryFileNames(views);
       views.forEach(function (v, i) {
         var e = list[i];
-        var here = path === pagePath;
         var base = { id: "s:" + path + "|" + e.key, where: tryWhere(path), href: path };
         if (v.isNew) {
-          if (!v.removed) add(Object.assign(base, { text: "Added " + (e.copyOf ? "a copy of " : "") + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
-        } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading, names.get(v.key)), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
-        else if (v.moved) add(Object.assign(base, { text: "Moved " + partWords(v.heading, names.get(v.key)), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
+          if (!v.removed) add(Object.assign(base, { text: "Added " + (e.copyOf ? "a copy of " : "") + partWords(v.heading), target: "section:" + e.key, back: { route: "layout", body: { page: path, action: "remove", block: e.key } } }));
+        } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading, names.get(v.key)), target: "section:" + e.key, back: { route: "layout", body: { page: path, action: "restore", block: e.key } } }));
+        else if (v.moved) add(Object.assign(base, { text: "Moved " + partWords(v.heading, names.get(v.key)), target: "section:" + e.key, back: { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } }));
       });
     });
     Object.keys(T.items).forEach(function (k) {
       var parts = k.split("|");
-      var here = parts[0] === pagePath;
       var d = T.items[k];
       var base = { where: tryWhere(parts[0]), href: parts[0], target: "section:" + parts[1] };
       var blockGone = false;
       (T.lay[parts[0]] || []).forEach(function (x) { if (x.key === parts[1] && x.removed) blockGone = true; });
       if (blockGone) return;
       var one = tryLower(d.word || "Item");
-      d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out " + tryTookOut(d, one, i), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
-      d.added.forEach(function (a) { add(Object.assign({}, base, { id: "l:" + k + "|a" + a.id, text: "Added " + one + tryItemWords(parts, a), back: here ? { route: "layout", body: { page: parts[0], action: "remove-item", block: Number(parts[1]), list: parts[2], index: "@" + a.id } } : null })); });
-      if (tryMoveCount(d) > 0) add(Object.assign({}, base, { id: "l:" + k + "|o", text: "Reordered the " + one + "s", back: here ? { route: "layout", body: { page: parts[0], action: "reset-order", block: Number(parts[1]), list: parts[2] } } : null }));
+      d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out " + tryTookOut(d, one, i), back: { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } })); });
+      d.added.forEach(function (a) { add(Object.assign({}, base, { id: "l:" + k + "|a" + a.id, text: "Added " + one + tryItemWords(parts, a), back: { route: "layout", body: { page: parts[0], action: "remove-item", block: Number(parts[1]), list: parts[2], index: "@" + a.id } } })); });
+      if (tryMoveCount(d) > 0) add(Object.assign({}, base, { id: "l:" + k + "|o", text: "Reordered the " + one + "s", back: { route: "layout", body: { page: parts[0], action: "reset-order", block: Number(parts[1]), list: parts[2] } } }));
     });
     Object.keys(T.dx).forEach(function (k) {
       var kind = k.split("/")[0];
