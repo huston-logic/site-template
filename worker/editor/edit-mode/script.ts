@@ -4309,9 +4309,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }, function (err) { line.mute = false; if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else lineSay(lostWords(err)); });
     return true;
   }
-  /* Runs the editor's own action and answers true; false hands the words on to the ask box. Never an API call of its own beyond what the button makes. */
   /* The page as visitors will see it, asked for in words (layers/visitor.ts). */
   var freeVisitors = function () { return false; };
+  /* Runs the editor's own action and answers true; false hands the words on to the ask box. Never an API call of its own beyond what the button makes. */
   function freeRun(cmd) {
     var name = cmd.cmd;
     if (name === "undo" || name === "redo") {

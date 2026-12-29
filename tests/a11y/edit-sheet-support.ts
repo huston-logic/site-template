@@ -38,7 +38,7 @@ export interface OwnerRig {
 }
 export interface RigOptions {
   ai?: { monthlyCredits?: number; dailyCredits?: number; bigAsks?: { perMonth: number; selfServe?: boolean } };
-  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean; reviews?: boolean };
+  site?: { fixedBrand?: boolean; fixedMenu?: boolean; catalog?: boolean; reviews?: boolean; tryIt?: boolean };
   /** A scripted mock big build runner (worker/editor/edit-mode/ask/big-build.ts). */
   bigRunner?: unknown;
   assets?: { fetch(request: Request | globalThis.Request): Promise<Response> };

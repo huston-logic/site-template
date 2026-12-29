@@ -338,6 +338,8 @@ export const VISITOR_SCRIPT = `  var VV_STAYS = ${JSON.stringify(STAYS_EMPTY)};\
     var bar = el("div", "bar");
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", VV_TITLE);
+    /* The button keeps its place at the end of the row, whatever is said under it. */
+    bar.style.display = "block";
     var row = el("div", "row");
     /* Beside each other at any width: on a small phone the words take two lines. */
     row.style.flexWrap = "nowrap";
@@ -416,7 +418,8 @@ export const VISITOR_SCRIPT = `  var VV_STAYS = ${JSON.stringify(STAYS_EMPTY)};\
     openDialogs += 1;
     vvKeep(home);
     vvSteady(function () {
-      vvSweep();
+      /* A step that fails on a page nobody foresaw never leaves the owner without the way back. */
+      try { vvSweep(); } catch (e) { vvLater("some of your changes"); }
       ui.host.style.display = "none";
       vvBar();
       fitBody();
@@ -628,8 +631,9 @@ export const VISITOR_SCRIPT = `  var VV_STAYS = ${JSON.stringify(STAYS_EMPTY)};\
   window.addEventListener("pageshow", function (e) { if (e.persisted && visitor && !vvRead()) vvLeave({ quiet: true }); });
 
   freeVisitors = function () {
-    lineClear();
-    return seeAsVisitors();
+    /* When it has to wait, the box keeps the words and the line says why: never an ask. */
+    if (seeAsVisitors()) lineClear();
+    return true;
   };
 
   /* ---------- a page that opens in the view, and the way back from another page ---------- */

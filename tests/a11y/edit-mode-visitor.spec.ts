@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { formatDates } from "../../src/settings/special-hours";
 import { activate, askBox, axeClean, fromChanges, isTouch, press, say, sheet, toReview, watch } from "./edit-sheet-support";
-import { back, BAKERY, bar, changeEverything, dayFrom, editorSeen, openBakery, OWNER, pageHtml, TODAY, view, at } from "./visitor-support";
+import { back, BAKERY, bar, changeEverything, dayFrom, editorSeen, type Methods, openBakery, OWNER, pageHtml, TODAY, view, at } from "./visitor-support";
 
 // "See it as visitors will" (docs/EDITING.md, the part of that name), signed in, over the Worker's real routes: the page with every kind
 // of change in the draft, and nothing of the editor's on it but one small bar. Its demo is in try-it-visitor.spec.ts.
@@ -143,7 +143,11 @@ test("asked for in words, it costs nothing and comes back to the page; a tap in 
 
 test("a link that leaves the page says so, and a form, a call and an email start nothing", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
-  await openBakery(page, context, browserName, { change: changeEverything });
+  const change = async (editor: Methods, today: string): Promise<void> => {
+    await changeEverything(editor, today);
+    expect((await editor.layoutSave(OWNER, { page: BAKERY, action: "add-item", block: at("photo-text"), list: "/buttons", content: { action: { label: "Try the demo", href: "/?try-it" } } })).isError).toBeUndefined();
+  };
+  await openBakery(page, context, browserName, { change, site: { tryIt: true } });
   await fromChanges(page, SEE, touch);
   await expect(back(page)).toBeFocused();
   const seen = watch(page);
@@ -153,6 +157,8 @@ test("a link that leaves the page says so, and a form, a call and an email start
   await expect(said(page)).toHaveText("For a visitor, this starts an email. It does nothing here.");
   await press(page.getByRole("link", { name: /Instagram/i }).first(), touch);
   await expect(said(page)).toHaveText("For a visitor, this opens another website. It does nothing here.");
+  await press(block(page, "photo-text").getByRole("link", { name: "Try the demo" }), touch);
+  await expect(said(page)).toHaveText("For a visitor, this opens the demo. It does nothing here.");
   await axeClean(page);
   expect(context.pages()).toHaveLength(1);
   expect(new URL(page.url()).pathname).toBe(BAKERY);
