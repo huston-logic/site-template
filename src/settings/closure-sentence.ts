@@ -2,9 +2,11 @@
 // "open Friday 10 to 2". Only a sentence that is wholly understood counts; anything else is null and goes on as an ordinary ask, so
 // nothing is ever guessed from half a sentence. It imports only the special hours' rules, and its own names start with "closure", so it
 // can share one function scope with them (scripts/brand-judge.mjs).
-import { dayAfter, isDay, type SpecialHours } from "./special-hours.ts";
+import { dayAfter, formatDates, isDay, shortDate, type SpecialHours } from "./special-hours.ts";
 
-export type ParsedClosure = { entry: SpecialHours } | { ask: string } | null;
+/** Days that are read two ways: the question, and the entry each answer stands for. */
+export type ClosureChoice = { words: string; entry: SpecialHours };
+export type ParsedClosure = { entry: SpecialHours } | { ask: string } | { which: string; choices: ClosureChoice[] } | null;
 
 const CLOSURE_GONE = { ask: "That date doesn't exist." };
 /** A longer range is more likely misread than meant. */
@@ -12,7 +14,7 @@ const CLOSURE_LONGEST = 60;
 /** A weekday and its date together ("Friday, December 25"): read only when the two agree. */
 const CLOSURE_YEAR = "(?: 20\\d\\d)?";
 const CLOSURE_DATED = `[a-z]{3,9} \\d{1,2}(?:st|nd|rd|th)?${CLOSURE_YEAR}|\\d{1,2}/\\d{1,2}(?:/(?:20)?\\d\\d)?`;
-const CLOSURE_NAMED = "(?:this )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)";
+const CLOSURE_NAMED = "(?:(?:this|next) )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)";
 const CLOSURE_DAY = `${CLOSURE_NAMED} (?:${CLOSURE_DATED})|today|tomorrow|${CLOSURE_NAMED}|${CLOSURE_DATED}`;
 const CLOSURE_DAYS = `(${CLOSURE_DAY})(?: (to|through|thru|and|-) (${CLOSURE_DAY}|\\d{1,2}(?:st|nd|rd|th)?${CLOSURE_YEAR}))?`;
 const CLOSURE_TIME = "(\\d{1,2})(?::(\\d{2}))? ?(am|pm)?";
@@ -28,7 +30,7 @@ const CLOSURE_NOT_A_REASON = /\d|\b(?:day|days|week|weeks|weekend|month|months|y
 type ClosureDay = { date: string } | { month: number; day: number; year?: number; weekday?: number } | null;
 
 function closureDay(words: string, today: string): ClosureDay {
-  const text = words.replace(/^this /, "");
+  const text = words.replace(/^(?:this|next) /, "");
   const both = new RegExp(`^(${CLOSURE_WEEK.join("|")})[a-z]* (.+)$`).exec(text);
   if (both) {
     const found = closureDay(both[2], today);
@@ -125,25 +127,58 @@ function closureWords(sentence: string): string {
   return reason && (/^the holidays?$/.test(reason[2]) || !CLOSURE_NOT_A_REASON.test(reason[2])) ? reason[1] : text;
 }
 
+const CLOSURE_FULL_WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** "next Friday" with no date is the coming Friday to some people and the one after to others. On a Friday it is only the one a week away. The weekday it names, and by how many days each reading is after the coming one; null when the words name one day only. */
+function closureNextDay(day: string, today: string): { weekday: string; shifts: number[] } | null {
+  const named = /^next ([a-z]+)$/.exec(day);
+  if (!named) return null;
+  const weekday = CLOSURE_WEEK.indexOf(named[1].slice(0, 3));
+  return { weekday: CLOSURE_FULL_WEEK[weekday], shifts: new Date(`${today}T00:00:00Z`).getUTCDay() === weekday ? [7] : [0, 7] };
+}
+
+/** One entry, or one for each way its first day can be read. "This Friday and next Saturday" is two runs of days, not one. */
+function closureEntry(found: RegExpExecArray, today: string, rest: { closed: true } | { opens: string; closes: string }): ParsedClosure {
+  const range = closureRange(found[1], found[2], found[3], today);
+  if (range === null || "ask" in range) return range;
+  if (/^next [a-z]+$/.test(found[3] ?? "")) return null;
+  const next = closureNextDay(found[1], today);
+  if (next === null) return { entry: { ...range, ...rest } };
+  const choices = next.shifts.map((days): ClosureChoice => {
+    const entry = { from: dayAfter(range.from, days), to: dayAfter(range.to, days), ...rest };
+    return { words: formatDates(entry.from, entry.to), entry };
+  });
+  return choices.length === 1 ? { entry: choices[0].entry } : { which: `Which ${next.weekday} do you mean?`, choices };
+}
+
 /**
  * The days off or different hours a sentence asks for, as of `today`. A weekday is its next date (today itself on that weekday); a month
- * and day already past means next year. `{ ask }` only for a date that is not on the calendar. Null: not understood, so an ordinary ask.
+ * and day already past means next year. `{ ask }` only for a date that is not on the calendar, `{ which }` for "next Friday", which people
+ * mean two ways. Null: not understood, so an ordinary ask.
  */
 export function parseClosure(sentence: string, today: string): ParsedClosure {
   const text = closureWords(sentence);
   const closed = CLOSURE_CLOSED_RE.exec(text);
-  if (closed) {
-    const range = closureRange(closed[1], closed[2], closed[3], today);
-    return range === null || "ask" in range ? range : { entry: { ...range, closed: true } };
-  }
+  if (closed) return closureEntry(closed, today, { closed: true });
   const open = CLOSURE_OPEN_RE.exec(text);
   if (!open) return null;
-  const range = closureRange(open[1], open[2], open[3], today);
-  if (range === null || "ask" in range) return range;
   const first = closureTime(open[4], open[5], open[6]);
   const last = closureTime(open[7], open[8], open[9]);
   const times = first && last ? closureTimes(first, last) : null;
-  return times === null ? null : { entry: { ...range, ...times } };
+  return times === null ? null : closureEntry(open, today, times);
+}
+
+/** The same question for a longer ask that the AI read (ask/steps.ts): "next Friday" somewhere in the words, no date for it given, and the AI took one of its two readings. */
+export function whichNextDay(asked: string, from: string, today: string): { question: string; choices: string[] } | null {
+  const text = closureWords(asked.replace(/\n/g, " "));
+  const plain = new RegExp(`\\bnext (${CLOSURE_WEEK.join("|")})[a-z]*\\b(?! (?:${CLOSURE_DATED}))`).exec(text);
+  const next = plain && closureNextDay(`next ${plain[1]}`, today);
+  if (!plain || !next || next.shifts.length === 1) return null;
+  const found = closureDay(plain[1], today);
+  if (found === null || !("date" in found)) return null;
+  const days = next.shifts.map((shift) => dayAfter(found.date, shift));
+  if (!days.includes(from) || days.some((day) => text.includes(shortDate(day).toLowerCase()))) return null;
+  return { question: `Which ${next.weekday} do you mean?`, choices: days.map((day) => formatDates(day, day)) };
 }
 
 /** A full stop after one of these belongs to the word: "Closed Fri. at noon" is one sentence. */

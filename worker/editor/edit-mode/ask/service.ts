@@ -522,7 +522,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const written = steps.reduce((sum, call) => sum + (isObject(call.input) && Array.isArray(call.input.changes) ? call.input.changes.length : 0), 0);
     if (steps.length > ASK_LIMITS.maxSteps || written > ASK_LIMITS.maxChanges) return unusable();
     const read = readCalls(calls, tools, map, asked.ask);
-    if (read.question !== undefined) return askBack(key, body, earlier, read.question, []);
+    if (read.question !== undefined) return askBack(key, body, earlier, read.question, read.choices ?? []);
     if (read.steps.length === 0) {
       // Nothing it named was there, and it did not say anything was left: that is no answer.
       if (steps.length === calls.length && read.left.every((part) => part.kind !== undefined)) return unusable();
@@ -850,7 +850,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /** A plan asks nothing, so a time it left open is a part left; and it stays on as many pages as one publish may touch. */
   function readPlan(read: ReturnType<typeof readCalls>): { steps: Step[]; left: LeftPart[] } {
-    const left = [...read.left, ...(read.question === undefined ? [] : [read.own ? { what: `${read.question} Ask again with it.` } : { what: `Your different hours need a time: ${read.question}`, kind: "person" as const }])];
+    const left = [...read.left, ...(read.question === undefined ? [] : [read.choices ? { what: `${read.question} Ask again with its date.` } : read.own ? { what: `${read.question} Ask again with it.` } : { what: `Your different hours need a time: ${read.question}`, kind: "person" as const }])];
     const pages = new Set<string>();
     let over = 0;
     const steps = read.steps.filter((step) => {

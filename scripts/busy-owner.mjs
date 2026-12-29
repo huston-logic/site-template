@@ -60,9 +60,10 @@ export function parseArgs(args) {
   return out;
 }
 
-/** The bytes a visitor would get for an upload: a card, or a picture as big as the converter makes them; every third is a small one. The logo's size is in its file, so it keeps the size it was recorded with. */
-function pictureFor(path, logo) {
+/** The bytes a visitor would get for an upload: a card, a phone copy, or a picture as big as the converter makes them; every third is a small one. The logo's size is in its file, so it keeps the size it was recorded with. */
+export function pictureFor(path, logo) {
   if (path.endsWith("-card.webp")) return "photo-card.webp";
+  if (path.endsWith("-small.webp")) return "photo-small.webp";
   const number = Number(/(\d+)\.webp$/.exec(path)?.[1] ?? 0);
   return number % 3 === 2 && !logo.includes(path.replace(/^public/, "")) ? "small.webp" : "photo.webp";
 }
@@ -99,7 +100,13 @@ export function heaviest(out, routes, count = HEAVIEST) {
     const file = [join(out, `${route}.html`), join(out, route, "index.html")].find((path) => existsSync(path));
     if (file === undefined) return 0;
     const html = readFileSync(file, "utf8");
-    const named = new Set([...html.matchAll(/(?:src|href)="(\/[^"?#]+\.[a-z0-9]+)"/g)].map((match) => match[1]));
+    // Lighthouse looks as a phone does: a picture with a file for phones weighs that file, not the big one beside it.
+    const phone = html.replace(/<picture\b[^>]*>[\s\S]*?<\/picture>/g, (picture) => {
+      const source = (picture.match(/<source\b[^>]*>/gi) ?? []).find((tag) => /\bmedia="[^"]*max-width/i.test(tag));
+      const small = /\bsrcset="([^"\s,]+)/i.exec(source ?? "")?.[1];
+      return small ? `<img src="${small}">` : picture;
+    });
+    const named = new Set([...phone.matchAll(/(?:src|href)="(\/[^"?#]+\.[a-z0-9]+)"/g)].map((match) => match[1]));
     return [...named].reduce((sum, path) => sum + (existsSync(join(out, path)) ? statSync(join(out, path)).size : 0), html.length);
   };
   const byWeight = routes.map((route) => ({ route, bytes: weigh(route) })).sort((a, b) => b.bytes - a.bytes).map(({ route }) => route);
@@ -123,7 +130,7 @@ async function step(copy, { name, command }, env = {}) {
 
 async function scanEnv(copy) {
   const [port] = await freePorts(1);
-  return { ...(await browserEnv()), A11Y_GROUP: "site", A11Y_REPORTS: join(copy.folder, "playwright-report"), PW_PORT: String(port), PW_NO_CAP: "1" };
+  return { ...(await browserEnv()), A11Y_GROUP: "site", A11Y_OWNER_COPY: "1", A11Y_REPORTS: join(copy.folder, "playwright-report"), PW_PORT: String(port), PW_NO_CAP: "1" };
 }
 
 async function scans(copy) {

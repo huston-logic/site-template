@@ -322,7 +322,10 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
 
   function photoRoom(list) {
     var most = st && st.files ? st.files.max : 12;
-    return { list: list.max - list.refs.length, files: st && st.files ? Math.max(0, most - st.files.held) : most, most: most };
+    /* A photo that brings a phone copy takes two of the places one publish has; "why" says so wherever the number is said. */
+    var why = (st && st.files && st.files.why) || "";
+    if (list.filesWhy && why.indexOf(list.filesWhy) < 0) why = (list.filesWhy + " " + why).trim();
+    return { list: list.max - list.refs.length, files: Math.floor((st && st.files ? Math.max(0, most - st.files.held) : most) / (list.filesEach || 1)), most: most, over: !!(st && st.files) && st.files.held > most, why: why ? " " + why : "" };
   }
   function choosePhotos(ctx) {
     chooseFile("image/*", function (input) {
@@ -334,7 +337,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
   function photoCount(n) { return n === 1 ? "The first one was added." : "The first " + n + " were added."; }
   /* Why not every chosen photo went in, and what to do about it. */
   function photosCut(why, list, n) {
-    if (why === "files") return "One publish can carry " + photoRoom(list).most + " new photos. " + photoCount(n) + " Publish, then add the rest.";
+    if (why === "files") { var room = photoRoom(list); return "One publish can carry " + room.most + " new photos." + room.why + " " + photoCount(n) + " Publish, then add the rest."; }
     return "This gallery holds " + list.max + " photos. " + photoCount(n);
   }
   function photosHere(ctx) { return sh.open && sh.ctx === ctx; }
@@ -352,7 +355,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
   };
   function photosRoomView(ctx) {
     var room = photoRoom(ctx.list);
-    var note = el("p", "snote", room.files === 0 ? "One publish can carry " + room.most + " new photos and files. Publish what you have, then add more." : "One publish can carry " + room.most + " new photos. You can add " + room.files + " now.");
+    var note = el("p", "snote", room.files === 0 ? "One publish can carry " + room.most + " new photos and files." + room.why + (room.over ? " Your changes hold more than that now. Open Your changes and tap Take back on a few first." : " Publish what you have, then add more.") : "One publish can carry " + room.most + " new photos." + room.why + " You can add " + room.files + " now.");
     note.id = "hl-photos-room";
     var nodes = [note];
     if (room.files > 0) {

@@ -22,7 +22,7 @@ test.describe("the demo's ask line", () => {
     await expect(fits.getByRole("button")).toHaveText(["Make this headline shorterSample"]);
     const whole = dlg.getByRole("group", { name: "For the whole page:" });
     // Which of the two-job and hidden-section samples show depends on what this page has.
-    await expect(whole.getByRole("button", { name: /^add a countdown clock to the holiday/ })).toBeVisible();
+    await expect(whole.getByRole("button", { name: /^Add a countdown clock to the holiday/ })).toBeVisible();
     await expect(whole.getByRole("button", { name: /^Make the whole page friendlier/ })).toBeVisible();
     await expect(whole.getByRole("button", { name: /^Make me an events page tied to my calendar/ })).toBeVisible();
     for (const b of await dlg.locator("[data-sample]").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -49,7 +49,7 @@ test.describe("the demo's ask line", () => {
     await box.fill("hide this");
     await activate(page, send, touch);
     await expect(sheet(page)).toBeHidden();
-    await expect(bar.getByText(/Done\. That one didn't use an ask\.$/)).toBeVisible();
+    await expect(bar.getByText(/^Hid the section: .+\.$/)).toBeVisible();
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     expectNoWrites(seen);
   });

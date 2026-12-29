@@ -60,16 +60,16 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     box.setAttribute("type", "time");
     var lab = el("label", "fld", "Or type a time");
     lab.setAttribute("for", box.id);
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
+    var err = errLine();
     var use = button("Use this time", "", function () {
-      err.textContent = "";
-      box.removeAttribute("aria-invalid");
-      if (!/^\d\d:\d\d/.test(box.value)) { err.textContent = "Pick a time first."; box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
+      var none = !/^\d\d:\d\d/.test(box.value);
+      boxErr(box, err, none ? "Pick a time first." : "");
+      if (none) return;
       act(box.value.slice(0, 5), use);
     });
     box.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); use.click(); } });
-    [lab, box, use, err].forEach(function (n) { host.appendChild(n); });
+    box.addEventListener("input", function () { if (err.textContent) boxErr(box, err, ""); });
+    [lab, box, err, use].forEach(function (n) { host.appendChild(n); });
   }
   /* A held ask, said back. on: { act(answer or null, control), change(), cancel() }. */
   function askHeldDraw(host, res, on) {
@@ -121,15 +121,15 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     box.setAttribute("aria-describedby", head.id);
     var lab = el("label", "fld", "Your answer");
     lab.setAttribute("for", box.id);
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
+    var err = errLine();
     var use = button("Use these words", "primary", function () {
-      err.textContent = "";
-      box.removeAttribute("aria-invalid");
-      if (box.value.trim() === "") { err.textContent = "Say what the photo shows first."; box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
+      var none = box.value.trim() === "";
+      boxErr(box, err, none ? "Say what the photo shows first." : "");
+      if (none) return;
       on.act(box.value.trim(), use);
     });
     box.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); use.click(); } });
+    box.addEventListener("input", function () { if (err.textContent) boxErr(box, err, ""); });
     var row = el("div", "acts");
     row.appendChild(use);
     row.appendChild(button("Change my ask", "", on.change));
@@ -197,7 +197,13 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
   function askTour(res, then) {
     var targets = askTargets(res);
     if (targets.length === 0) { askRefresh(then); return; }
-    tourPlay(targets, function () { return new Promise(function (resolve) { askRefresh(resolve); }); }, askExtra(res)).then(function () { if (then) then(); });
+    /* An announcement that took another one's place says so on its own stop, or on the first where it has none. */
+    var was = hrShowing();
+    var replaced = function () {
+      var line1 = HLSteps.replacedLine(was, hrShowing().text, hrToday());
+      if (line1) (targets.filter(function (t) { return /^settings:notice\//.test(String(t.pointer)); })[0] || targets[0]).also = line1;
+    };
+    tourPlay(targets, function () { return new Promise(function (resolve) { askRefresh(function () { replaced(); resolve(); }); }); }, askExtra(res)).then(function () { if (then) then(); });
   }
   /* After the draft changed, or the last ask was dropped: read it again and paint the page, words and sections. */
   function askRefresh(then) {
@@ -210,8 +216,6 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     return answersBaseCss() + "\n" + [
       ".sayback .blankq{font-weight:600}",
       ".sayback .chips,.sayback .choices{margin:0 0 8px}",
-      ".choices{display:flex;flex-wrap:wrap;gap:8px}",
-      ".choices button.chip{white-space:normal;margin:0}",
       ".sayback input[type=time],.sayback textarea{display:block;width:100%;margin:0 0 8px}",
       ".sampletag{display:inline-block;margin-left:8px;padding:0 8px;border:1px solid currentColor;border-radius:999px;font-size:.8125rem;line-height:1.5}",
       ".sayback .personbox button,.sayback>button{margin:0 0 8px}"

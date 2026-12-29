@@ -22,7 +22,9 @@ import { buildAsk, buildEditor } from "./factory.ts";
 import { FakeGitHub } from "./fake-github.ts";
 import { handleMcp } from "./mcp.ts";
 import { handleOwner, type OAuthHelpersLike } from "./owner-routes.ts";
-import { blogFiles, FakeAssets, FakeKv, seedFiles, TEST_NOW, testEditorConfig } from "./test-support.ts";
+import type { AnyBlockDefinition } from "../../src/blocks/schema.ts";
+import { blogFiles, FakeAssets, FakeKv, registry, seedFiles, TEST_NOW, testEditorConfig } from "./test-support.ts";
+import { phoneSections } from "./uploads-test-support.ts";
 import type { Editor } from "./types.ts";
 
 export const OWNER_EMAIL = "owner@example.test";
@@ -453,6 +455,8 @@ class GitHubHttp {
 // ---------------------------------------------------------------------------------------------------------------- the world
 
 export interface WorldOptions {
+  /** The site has the two sections that ask for phone copies (uploads-test-support.ts). */
+  phoneSections?: boolean;
   /** An accepted build is merged by the editor (`bigAsks.selfServe`). */
   selfServe?: boolean;
   /** Catalog editing on (its routes exist; the site holds a few pieces). */
@@ -488,8 +492,10 @@ export class World {
   private readonly http: GitHubHttp;
   private readonly mail: number;
   private readonly files: Record<string, string>;
+  private readonly registry: readonly AnyBlockDefinition[];
 
   constructor(options: WorldOptions = {}) {
+    this.registry = options.phoneSections === true ? [...registry, ...phoneSections] : registry;
     this.files = options.files ?? bigSiteFiles();
     this.github = new FakeGitHub(this.files);
     this.github.useClock(() => this.now.value.getTime());
@@ -606,7 +612,7 @@ export class World {
 
   /** A fresh editor and ask service, as worker/index.ts builds them for every request. */
   build(): { editor: Editor; ask: AskService | undefined } {
-    const editor = buildEditor(this.config, this.env, { fetch: this.fetch, now: () => this.now.value });
+    const editor = buildEditor(this.config, this.env, { fetch: this.fetch, now: () => this.now.value, registry: this.registry });
     const ask = buildAsk(this.config, this.env, editor, { fetch: this.fetch, now: () => this.now.value });
     return { editor, ask };
   }

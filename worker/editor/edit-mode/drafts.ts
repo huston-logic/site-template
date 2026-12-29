@@ -20,12 +20,12 @@ import { tidyAddress, tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { ALL_MARKS, markProblems, plainText, tokenize, visibleLength } from "../../../src/lib/marks.ts";
-import { byItsWords, AREAS, EMPTY_LINE, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { byItsWords, AREAS, EMPTY_LINE, OWN_BUTTON_FULL, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, neededButton, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { exampleSentences, sectionNeeds, sectionTakes, type Need, type Resolved, type Take } from "./ask/new-words.ts";
 import { uploadUsage } from "./upload-usage.ts";
-import { FILES_FULL, FILES_FULL_MANY, itemsThatFit, NEW_FILES_PER_PUBLISH, newFiles, overFiles } from "./files-cap.ts";
+import { ADD_MORE, filesFull, itemsThatFit, NEW_FILES_PER_PUBLISH, newFiles, overFiles, TAKE_BACK_FIRST, twiceWhy } from "./files-cap.ts";
 import { CONSENT_WHY, END_TOO_SOON, ITEM_LINK, ITEM_WORD, PICK_DAY, TESTIMONIAL_WHY, addFormFor, changedItem, formValuesOf, isDayAndTime, linkProblem, newItemFor, type AddField, type NewItem } from "../../../src/edit-mode/item-forms.ts";
 import { countItemChanges, isAdded, isStatusChange, itemOperations, parseItemKey, parseItems, type Items } from "./items.ts";
 import { amountStep, catalogSettingsOf, checkAvailable, checkFilters, checkOptions, checkPhotos, checkPrice, checkPricingPart, groupIdsOf, newPieceFor, pricingOf, visitorPrice } from "./catalog-pieces.ts";
@@ -110,6 +110,7 @@ import {
   listOperations,
   listSpecs,
   listViews,
+  specNow,
   parseLists,
   shownItems,
   type ListAction,
@@ -392,6 +393,9 @@ export interface MenuPage {
   later: boolean;
 }
 
+/** The places a draft fills of those one publish has for new photos and files; `why` says why a photo in it takes two, when one does. */
+export type FilesHeld = { held: number; max: number; why?: string };
+
 export interface EditStateData {
   linkTo?: LinkTargets;
   /** The sections of this page that take no buttons of their own, each with why. */
@@ -421,7 +425,7 @@ export interface EditStateData {
   /** The owner's upload inbox, newest first; null while uploads are off or cannot be read. Absent from a status answer. */
   uploads?: StateUpload[] | null;
   /** The new uploaded files the draft would add to the site, and the most one publish carries. */
-  files: { held: number; max: number };
+  files: FilesHeld;
   /** The brand with the draft's brand edits applied. Absent from a status answer; null when the site's brand file cannot be read. */
   brand?: BrandState | null;
   /** The documents asked for with `docs`, only those that are live and have editable fields, and always the announcement (`settings:notice`, empty or not) on a page that can be edited; absent from a status answer. */
@@ -555,7 +559,7 @@ export interface LayoutSaveData {
   /** With `left` above 0: which limit stopped the batch, the list's room or the publish's files ("list" when both did at once). */
   why?: "list" | "files";
   /** `add-item` with `items`: the draft's new files after it. */
-  files?: { held: number; max: number };
+  files?: FilesHeld;
   /** `remove-item` with `batch`: how many were taken back. */
   removed?: number;
 }
@@ -1381,7 +1385,7 @@ function locateOwnButton(registry: readonly AnyBlockDefinition[], snapshot: Snap
   const block = match ? livePage(snapshot, page)?.blocks[Number(match[1])] : undefined;
   const field = match && isObject(block) ? registry.find((entry) => entry.type === block.type)?.fields[match[2]] : undefined;
   if (field?.kind !== "action") return null;
-  if (field.required !== false) return { ok: false, problem: "This part needs its button. You can change its words and where it goes." };
+  if (field.required !== false) return { ok: false, problem: neededButton(true) };
   const current = valueAt(snapshot.pages.get(page), pointer);
   return isObject(current) ? { ok: true, field: { pointer, kind: "text", label: field.label, word: "Button", max: 0, min: 0, required: false }, current, value: null } : { ok: false, problem: CANNOT };
 }
@@ -2489,9 +2493,10 @@ function build(deps: DraftDeps): Built {
   /**
    * The draft's caps, then the editor's own build on all of it. The problems in plain words, or null when it is fine. A refusal by the
    * site's own checks is said in one plain line, except (`detail`) for a new page, a new item and the catalog, whose forms show which
-   * part to put right.
+   * part to put right. Taking something away or back (`takesBack`) is never refused for the room of its photos, though what it covered may
+   * come back with them: Publish says when there are too many, and what to do.
    */
-  async function problemsWith(owner: Owner, snapshot: Snapshot, content: Content, detail = false): Promise<string[] | null> {
+  async function problemsWith(owner: Owner, snapshot: Snapshot, content: Content, detail = false, takesBack = false): Promise<string[] | null> {
     const operations = operationsFor(content, firstMenuOrder(snapshot), (target) => rootOf(snapshot, target));
     const past = (ops: readonly unknown[]): boolean => ops.length > MAX_OPERATIONS || pagesOf(ops).size > MAX_PAGES || itemsNamed(ops).size > MAX_ITEMS;
     if (past(operations)) {
@@ -2510,9 +2515,12 @@ function build(deps: DraftDeps): Built {
       return [FULL_ITEMS];
     }
     if (operations.length === 0) return null;
-    const files = newFiles(operations, snapshot.items);
+    const files = takesBack ? new Set<string>() : newFiles(operations, snapshot, registry);
     // The stored draft is read again only when the total is past the limit, to see whether this change is what adds a file.
-    if (files.size > NEW_FILES_PER_PUBLISH && overFiles(draftFiles(snapshot, await load(owner)), files)) return [FILES_FULL];
+    if (files.size > NEW_FILES_PER_PUBLISH) {
+      const held = draftFiles(snapshot, await load(owner));
+      if (overFiles(held, files)) return [held.size > NEW_FILES_PER_PUBLISH ? filesFull(files, TAKE_BACK_FIRST) : filesFull(files)];
+    }
     const outcome = await deps.build(summaryFor(content), operations, owner, snapshot);
     return outcome.ok ? null : detail ? outcome.problems : ownerProblems(outcome, snapshot, content.pages);
   }
@@ -2567,8 +2575,12 @@ function build(deps: DraftDeps): Built {
     return null;
   }
 
-  const draftFiles = (snapshot: Snapshot | null, content: Content): Set<string> => newFiles(operationsFor(content), snapshot?.items);
-  const filesState = (snapshot: Snapshot | null, content: Content): { held: number; max: number } => ({ held: draftFiles(snapshot, content).size, max: NEW_FILES_PER_PUBLISH });
+  const draftFiles = (snapshot: Snapshot | null, content: Content): Set<string> => newFiles(operationsFor(content), snapshot, registry);
+  const filesState = (snapshot: Snapshot | null, content: Content): FilesHeld => {
+    const files = draftFiles(snapshot, content);
+    const why = twiceWhy(files);
+    return { held: files.size, max: NEW_FILES_PER_PUBLISH, ...(why === "" ? {} : { why }) };
+  };
 
   async function dropReview(draft: Draft): Promise<void> {
     if (draft.review !== undefined) await deps.discardProposal(draft.review);
@@ -2815,7 +2827,8 @@ function build(deps: DraftDeps): Built {
       if (has(draft.pages, page)) return problemsOf(["Publish this new page first; then its lists can be changed."]);
       const block = livePage(snapshot, page)?.blocks[action.block];
       const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
-      const spec: ListSpec | undefined = definition ? listSpecs(definition).find((entry) => entry.pointer === action.list) : undefined;
+      const designed: ListSpec | undefined = definition ? listSpecs(definition).find((entry) => entry.pointer === action.list) : undefined;
+      const spec = definition && designed && isObject(block) ? specNow(definition, designed, block.content, page, action.block, draft.edits) : undefined;
       const liveList = isObject(block) && definition && spec ? liveListOf(definition, spec, block.content) : undefined;
       if (!definition || !spec || !liveList) return problemsOf(["That list can't be changed here."]);
       if ((own(draft.layouts, page) ?? []).some((entry) => !isNewEntry(entry) && entry.from === action.block && entry.removed === true)) return problemsOf(["Take that section back first."]);
@@ -2848,9 +2861,10 @@ function build(deps: DraftDeps): Built {
       let left = result.left ?? 0;
       if (result.added !== undefined && action.action === "add-item" && Array.isArray(action.items)) {
         const batch = result.draft?.added.slice(-result.added).map((item) => item.content) ?? [];
-        const fit = itemsThatFit(draftFiles(snapshot, draft), batch);
+        const held = draftFiles(snapshot, draft);
+        const { fit, over } = itemsThatFit(held, batch, spec.item);
         if (left > 0) why = "list";
-        if (fit === 0 && batch.length > 0) return problemsOf([FILES_FULL_MANY]);
+        if (fit === 0 && batch.length > 0) return problemsOf([filesFull(over, held.size > NEW_FILES_PER_PUBLISH ? TAKE_BACK_FIRST : ADD_MORE)]);
         if (fit < batch.length) {
           why = "files";
           left = action.items.length - fit;
@@ -2866,7 +2880,7 @@ function build(deps: DraftDeps): Built {
       const lists: Lists = { ...draft.lists };
       if (Object.keys(onPage).length === 0) delete lists[page];
       else lists[page] = onPage;
-      const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists, items: draft.items });
+      const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists, items: draft.items }, false, action.action !== "add-item");
       if (problems) return problemsOf(problems);
 
       await dropReview(draft);
@@ -3840,6 +3854,17 @@ function build(deps: DraftDeps): Built {
         }, null);
         if (full.isError) return full;
       }
+      // A section's own button comes back only where there is room for it beside the buttons of its row.
+      if (typeof input.page === "string" && typeof input.pointer === "string" && draft.edits.some((edit) => edit.page === input.page && edit.pointer === input.pointer && takesButtonOut(edit.page, edit.pointer, edit.value))) {
+        const page = input.page;
+        const block = Number(OWN_BUTTON_RE.exec(input.pointer)?.[1]);
+        const full = await guarded<null>(async () => {
+          const snapshot = await deps.readSite();
+          const row = listViews(livePage(snapshot, page)?.blocks ?? [], registry, page, draft.lists, draft.layouts, edits, false).find((list) => list.block === block && list.row);
+          return row && row.refs.length > row.max ? fail(OWN_BUTTON_FULL, null) : { text: "", data: null };
+        }, null);
+        if (full.isError) return full;
+      }
       const hadAsk = draft.lastAsk !== undefined;
       forgetAsk(draft, input.page, input.pointer);
       for (const gone of draft.edits) if (!edits.some((edit) => edit.page === gone.page && edit.pointer === gone.pointer)) forgetAsk(draft, gone.page, gone.pointer);
@@ -3903,7 +3928,6 @@ function build(deps: DraftDeps): Built {
         const undone = await stepHistory(owner, "undo");
         return undone.isError || !undone.data || !("count" in undone.data) ? fail(undone.text, null) : { text: undone.text, data: { count: undone.data.count } };
       }
-      const stored = structuredClone(draft);
       let edits = draft.edits;
       for (const { page, pointer, prior } of draft.lastAsk.items) {
         const at = edits.findIndex((edit) => edit.page === page && edit.pointer === pointer);
@@ -3917,8 +3941,7 @@ function build(deps: DraftDeps): Built {
         if (layout.base === null) delete draft.base[layout.page];
         else draft.base[layout.page] = layout.base;
       }
-      // Bringing back what the ask replaced may bring back a file the owner has since used the room of.
-      if (overFiles(draftFiles(null, stored), draftFiles(null, { ...draft, edits }))) return fail(FILES_FULL, null);
+      // Never refused for the room of what comes back: the owner is taking a change away, and Publish says when there are too many photos.
       await dropReview(draft);
       delete draft.lastAsk;
       draft.edits = edits;
@@ -3952,7 +3975,7 @@ function build(deps: DraftDeps): Built {
           layouts[page] = result.entries;
           if (!where.isNew) base[page] = own(draft.base, page) ?? where.ctx.liveTypes.slice();
         }
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages: draft.pages, lists: draft.lists, items: draft.items });
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts, pages: draft.pages, lists: draft.lists, items: draft.items }, false, action.action !== "add");
         if (problems) return problemsOf(problems);
 
         const prior = { page, entries: own(draft.layouts, page) ?? null, base: own(draft.base, page) ?? null };
@@ -4086,7 +4109,7 @@ function build(deps: DraftDeps): Built {
             delete items[key];
           }
         }
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, !key.startsWith("posts/"));
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, !key.startsWith("posts/"), action !== "add-doc");
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.items = items;
@@ -4178,7 +4201,7 @@ function build(deps: DraftDeps): Built {
           else if (!itemsTouched(draft).has(key) && itemsTouched(draft).size >= MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items. Publish these first, then ${status === "live" ? "show" : "hide"} the next ${word}.`]);
           else items[key] = { status };
         }
-        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, true);
+        const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists: draft.lists, items }, true, true);
         if (problems) return problemsOf(problems);
         await dropReview(draft);
         draft.items = items;
@@ -4313,7 +4336,8 @@ function build(deps: DraftDeps): Built {
         if (operations.length > MAX_OPERATIONS) return problemsOf([`One publish holds at most ${MAX_OPERATIONS} changes. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
         if (pagesOf(operations).size > MAX_PAGES) return problemsOf([`One publish can change at most ${MAX_PAGES} pages. Open Your changes, tap Take back on the changes for one page, tap Publish, then make those again.`]);
         if (itemsNamed(operations).size > MAX_ITEMS) return problemsOf([`One publish can change at most ${MAX_ITEMS} items, such as posts, events and people. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
-        if (draftFiles(snapshot, draft).size > NEW_FILES_PER_PUBLISH) return problemsOf([`One publish can carry ${NEW_FILES_PER_PUBLISH} new photos and files. Open Your changes, tap Take back on a few, tap Publish, then make those again.`]);
+        const files = draftFiles(snapshot, draft);
+        if (files.size > NEW_FILES_PER_PUBLISH) return problemsOf([filesFull(files, "Open Your changes, tap Take back on a few, tap Publish, then make those again.")]);
         await dropReview(draft);
         const summary = summaryFor(draft);
         let data: Record<string, unknown>;

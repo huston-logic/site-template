@@ -38,7 +38,10 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     // The page is drawn in this tab with its events list, three sample events, the note and the three choices.
     const changed = note(page);
     await expect(changed).toBeVisible();
-    await expect(page.getByRole("heading", { name: "A short heading that introduces the events" })).toBeVisible();
+    // Real words, as the editor itself gives an ask's section, never the design's example words.
+    await expect(page.getByRole("heading", { name: "What is coming up" })).toBeVisible();
+    await expect(page.getByText("Open evenings and workshops at the shop.")).toBeVisible();
+    await expect(page.getByText(/A short heading that introduces|A sentence about what is coming up/)).toHaveCount(0);
     for (const name of ["Open evening", "Saturday workshop", "Spring showcase"]) await expect(page.getByRole("heading", { name })).toBeVisible();
     for (const name of ["Add my events myself", "Send to a person", "Drop it", "Undo", "Done"]) {
       await expect(changed.getByRole("button", { name, exact: true })).toBeVisible();
@@ -52,7 +55,7 @@ test.describe("the demo's events sample and show what changed, at 390 wide", () 
     await activate(page, changed.getByRole("button", { name: "Send to a person", exact: true }), touch);
     const person = sheet(page, "Send to a person");
     await activate(page, person.getByRole("button", { name: "Send to a person", exact: true }), touch);
-    await expect(person.getByRole("status")).toHaveText("On your own site, this sends your request to Huston Logic.");
+    await expect(person.getByRole("status")).toHaveText("Nothing was sent, because this is a demo. On your own site, this sends your request to Huston Logic.");
     await activate(page, person.getByRole("button", { name: "Close", exact: true }), touch);
 
     // Add my events myself opens New on the events list.

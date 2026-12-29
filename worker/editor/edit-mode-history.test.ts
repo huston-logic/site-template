@@ -404,7 +404,9 @@ describe("the demo keeps the same history in the tab", () => {
     const ctx = layer();
     const tried = await post(ctx, "draft", { page: "settings:brand", pointer: "/look", value: "classic:#1f6b3a:#9a3412" });
     assert.equal(tried.ok, true);
-    assert.deepEqual(tried.history, { undo: "look Classic in forest green", redo: null });
+    const { undoAt, ...said } = tried.history as Record<string, unknown>;
+    assert.deepEqual(said, { undo: "look Classic in forest green", redo: null });
+    assert.equal(typeof undoAt, "string", "the step the button would take, as the Worker says it");
     const hand = await post(ctx, "draft", { page: "settings:brand", pointer: "/fonts/display", value: "manrope" });
     assert.equal(hand.ok, true);
     assert.match(labels(ctx).undo ?? "", /^your .*font$/);

@@ -39,6 +39,7 @@ import {
   fileForPath,
   pathForFile,
   presetMarks,
+  rowRoom,
   textPreset,
 } from "./schema.ts";
 import type { AnyBlockDefinition, BodyField, Field, Fields, TextField } from "./schema.ts";
@@ -552,8 +553,14 @@ export function validateFields(fields: Fields, value: unknown, where: string, ct
 /** Checks one block's content against its definition. `where` names the place, such as "services.json, block 3 (faq)". */
 export function validateContent(def: AnyBlockDefinition, content: unknown, where: string, ctx: Context): string[] {
   const out: string[] = [];
-  checkObject(withoutRefusedRow(def, content, where, out), def.fields, "", "this block accepts", where, ctx, out);
+  checkObject(withoutRefusedRow(def, content, where, out), withRowRoom(def, content), "", "this block accepts", where, ctx, out);
   return out;
+}
+
+/** The section's fields with the room its row of buttons has beside this content (`rowRoom`). */
+function withRowRoom(def: AnyBlockDefinition, content: unknown): Fields {
+  const row = def.buttons === "row" ? def.fields["buttons"] : undefined;
+  return row?.kind === "list" ? { ...def.fields, buttons: { ...row, max: rowRoom(def.fields, content) } } : def.fields;
 }
 
 /** A `buttons` list on a section that takes none is refused in its own words, then left out so it is not refused twice. */
@@ -588,6 +595,23 @@ function shapeProblems(fields: Fields, owner: string, path: string): string[] {
     }
     if (inner.kind === "object") out.push(...shapeProblems(inner.fields, owner, here));
   }
+  return out;
+}
+
+/** Fields (at any depth) that ask for a phone copy and cannot have one: only an image field of a section gets one (`phoneCopy` in schema.ts). */
+export function phoneCopyProblems(fields: Fields, owner: string, inSection = true, path = ""): string[] {
+  const out: string[] = [];
+  const check = (field: Field, here: string): void => {
+    const asked = (field as { phoneCopy?: unknown }).phoneCopy;
+    if (asked !== undefined) {
+      if (!inSection) out.push(`${owner}: the field "${here}" asks for a phone copy (phoneCopy), but only a picture in a section gets one. Take it out.`);
+      else if (field.kind !== "image") out.push(`${owner}: the field "${here}" asks for a phone copy (phoneCopy), but it is not an image. Put it on an image field.`);
+      else if (asked !== true) out.push(`${owner}: phoneCopy on the image field "${here}" must be true, or be left out.`);
+    }
+    if (field.kind === "list") check(field.of, here);
+    if (field.kind === "object") out.push(...phoneCopyProblems(field.fields, owner, inSection, here));
+  };
+  for (const [key, field] of Object.entries(fields)) check(field, path === "" ? key : `${path}.${key}`);
   return out;
 }
 
@@ -633,7 +657,7 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
       out.push(`${name}: the collection "${def.collection}" is not one of ${COLLECTION_KINDS.join(", ")}.`);
     }
     out.push(...buttonsProblems(def, name));
-    out.push(...shapeProblems(def.fields, name, ""), ...wordProblems(def.fields, name));
+    out.push(...shapeProblems(def.fields, name, ""), ...phoneCopyProblems(def.fields, name), ...wordProblems(def.fields, name));
     const problems = validateContent(def, def.example, `${name}, example`, { repo, pages: null, forms: new Map<string, FormStatus>([[SHOWCASE_FORM_ID, "live"]]) });
     out.push(...problems.map((line) => `${line} (the example must pass its own schema)`));
   }

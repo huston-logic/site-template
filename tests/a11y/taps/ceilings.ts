@@ -30,7 +30,7 @@ export const CEILINGS: Record<string, Ceiling> = {
   "book-now": within(3),
   "social-links": within(4),
   "add-video": within(3),
-  "replace-pdf": cannot("no PDF on the sample page, and a button cannot go to a file the owner adds"),
+  "replace-pdf": cannot("no PDF on the sample page, and the demo uploads nothing, so it has no file for a button to go to"),
   "hide-and-show": within(3),
   "areas-served": within(4),
   "menu-links": siteConfig.fixedMenu ? cannot("this site's menu is code") : within(3),

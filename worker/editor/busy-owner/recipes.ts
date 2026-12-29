@@ -144,7 +144,7 @@ const buttonRows: Recipe = async (player) => {
   if (own && spot && "spot" in spot) await player.set("/", `${own.at.slice(0, -"/label".length)}/href`, null, spot);
 };
 
-/** Every button of every row taken out. */
+/** Every button of every row taken out, and every section's own button where its design may do without. */
 const bareButtons: Recipe = async (player) => {
   for (const path of player.pages()) {
     for (const row of ((await player.state(path)).lists ?? []).filter((entry) => entry.row)) {
@@ -153,6 +153,7 @@ const bareButtons: Recipe = async (player) => {
         if (await player.tap("layout remove-item", `a button of section ${row.block} on ${path}`, () => player.editor.layoutSave(player.owner, { page: path, action: "remove-item", block: row.block, list: row.pointer, index: ref } as Parameters<Player["editor"]["layoutSave"]>[1]))) player.carried(["button remove"]);
       }
     }
+    for (const field of (await fieldsOn(player, path)).filter((entry) => entry.kind === "text" && entry.ownButton === "optional")) await player.set(path, field.at.slice(0, -"/label".length), null, { kind: "button" });
     await player.publish();
   }
 };

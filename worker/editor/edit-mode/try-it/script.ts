@@ -38,6 +38,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   BOOT.catalog = !!document.querySelector('[data-hl-doc^="item:catalog/"]');
   var TRY_DRAFT = "hl-try-draft";
   var SEND_NOTE = "On your own site, this sends your request to Huston Logic.";
+  var SENT_NOTE = "Nothing was sent, because this is a demo. " + SEND_NOTE;
+  /* No ask is counted here, so nothing is said about one. */
+  freeNote = function () { return ""; };
   var BRAND_PAGE = "settings:brand";
   var BUSINESS_PAGE = "settings:business";
   var VOICE_PAGE = "settings:voice";
@@ -88,7 +91,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     ["undo", "redo"].forEach(function (k) {
       if (!h || !Array.isArray(h[k])) return;
       h[k].forEach(function (x) {
-        if (x && typeof x.label === "string" && typeof x.page === "string" && typeof x.snap === "string" && x.snap.length < 600000) out[k].push({ label: x.label.slice(0, 120), page: x.page, snap: x.snap });
+        if (x && typeof x.label === "string" && typeof x.page === "string" && typeof x.snap === "string" && x.snap.length < 600000) out[k].push({ label: x.label.slice(0, 120), page: x.page, at: typeof x.at === "string" ? x.at.slice(0, 20) : "", snap: x.snap });
       });
       out[k] = out[k].slice(-40);
     });
@@ -1090,7 +1093,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryRequest(body) {
     var text = body && typeof body.words === "string" ? body.words.trim() : "";
     if (text.length < 1 || text.length > 1000) return tryRefuse("Type what you need, in up to 1000 characters.");
-    return { ok: true, message: SEND_NOTE, left: 5 };
+    return { ok: true, message: SENT_NOTE, left: 5 };
   }
   var TRY_HIDDEN = /^\/blocks\/(\d+)\/(?:hidden|content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+)\/hidden)$/;
   /* Hide or show a section or one item of a list in this tab: the same checks as the Worker's (hidden is true, or null to show again; the top section and the last entries a list needs stay). */
@@ -1314,6 +1317,31 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     });
     return out;
   }
+  /* A row of buttons takes one more once the section's own button is out, as rowRoom (src/blocks/schema.ts) has it. */
+  function tryOwnOut(list) {
+    if (!list.row || !list.own) return false;
+    var e = T.edits[tryEditKey("/blocks/" + list.block + "/content" + list.own)];
+    return !!e && e.value === null;
+  }
+  function tryRoom(list) { return list.max + (tryOwnOut(list) ? 1 : 0); }
+  /* A section's own button taken out, where its design may do without one. */
+  function tryOwnButton(page, body) {
+    var ptr = String(body.pointer);
+    var field = tryField(page, ptr + "/label");
+    if (!field || !field.ownButton) return tryRefuse("That can't be changed on this page.");
+    if (field.ownButton === "needed") return tryRefuse(HLWords.neededButton(true));
+    Object.keys(T.edits).forEach(function (k) { if (k.indexOf(tryEditKey(ptr + "/")) === 0) delete T.edits[k]; });
+    tryKeep(ptr, { word: "Button", label: "Button", value: { label: field.value } }, null);
+    return { ok: true, count: tryCount() };
+  }
+  /* It comes back only where its row left it room. */
+  function tryOwnBack(page, body) {
+    var full = null;
+    (page.lists || []).forEach(function (l) {
+      if (l.row && l.own && body.pointer === "/blocks/" + l.block + "/content" + l.own && tryOwnOut(l) && tryShownRefs(l, tryItemDraft(l)).length > l.max) full = l;
+    });
+    return full ? tryRefuse(HLWords.OWN_BUTTON_FULL) : null;
+  }
   function tryListView(page, list) {
     var d = tryItemDraft(list);
     var shown = tryShownRefs(list, d).length;
@@ -1322,7 +1350,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       pointer: list.pointer,
       itemWord: list.itemWord,
       min: list.min,
-      max: list.max,
+      max: tryRoom(list),
       live: list.live,
       removed: d.removed.slice(),
       moved: !!d.order,
@@ -1336,7 +1364,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           return Object.assign({}, f, { pointer: full, value: edit ? edit.value : f.value });
         }) };
       }),
-      canAdd: shown < list.max,
+      canAdd: shown < tryRoom(list),
       needsPhoto: list.needsPhoto === true,
       fields: list.fields || [],
       canRemove: tryShownRefs(list, d).filter(function (r) { return !tryItemHidden(list, r); }).length > list.min
@@ -1400,7 +1428,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return answer();
     }
     if (body.action === "add-item") {
-      if (refs.length >= list.max) return tryRefuse("This section can show at most " + list.max + " " + noun + ". Take one out before adding another.");
+      if (refs.length >= tryRoom(list)) return tryRefuse("This section can show at most " + tryRoom(list) + " " + noun + ". Take one out before adding another.");
       if (refs.length === 0) return tryRefuse("There is no " + one + " here to start from, so one can't be added.");
       var id = d.nextId;
       d.nextId += 1;
@@ -1423,7 +1451,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     if (body.action === "restore-item") {
       if (typeof body.index !== "number" || d.removed.indexOf(body.index) < 0) return tryRefuse("That " + one + " isn't taken out.");
-      if (refs.length >= list.max) return tryRefuse("This section can show at most " + list.max + " " + noun + ". Take one out before taking another back.");
+      if (refs.length >= tryRoom(list)) return tryRefuse("This section can show at most " + tryRoom(list) + " " + noun + ". Take one out before taking another back.");
       d.removed = d.removed.filter(function (i) { return i !== body.index; });
       return answer();
     }
@@ -1592,7 +1620,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryLabels() {
     var u = T.hist.undo.length ? T.hist.undo[T.hist.undo.length - 1].label : null;
     var r = T.hist.redo.length ? T.hist.redo[T.hist.redo.length - 1].label : null;
-    return { undo: u, redo: r };
+    var at = T.hist.undo.length ? T.hist.undo[T.hist.undo.length - 1].at : null;
+    return { undo: u, redo: r, undoAt: at || null };
   }
   function trySnap() {
     return JSON.stringify({ edits: T.edits, lay: T.lay, pages: T.pages, order: T.order, nextId: T.nextId, items: T.items, dx: T.dx, cat: T.cat, pr: T.pr, look: T.look, lastAsk: T.lastAsk, stamps: T.stamps });
@@ -1702,7 +1731,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     Object.keys(now).forEach(function (id) { stamps[id] = beforeRows[id] === now[id] ? (T.stamps[id] || 0) : at; });
     T.stamps = stamps;
     var ids = Object.keys(now).filter(function (id) { return beforeRows[id] !== now[id]; }).length + Object.keys(beforeRows).filter(function (id) { return !(id in now); }).length;
-    T.hist.undo.push({ label: tryLabelFor(name, body, res, before, ids).slice(0, 120), page: typeof (body && body.page) === "string" ? body.page : pagePath, snap: before });
+    T.hist.undo.push({ label: tryLabelFor(name, body, res, before, ids).slice(0, 120), page: typeof (body && body.page) === "string" ? body.page : pagePath, at: String(at), snap: before });
     T.hist.undo = T.hist.undo.slice(-40);
     T.hist.redo = [];
   }
@@ -1713,7 +1742,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var step = from[from.length - 1];
     if (!step) return tryRefuse(action === "undo" ? "There is nothing to undo." : "There is nothing to redo.");
     from.pop();
-    to.push({ label: step.label, page: step.page, snap: trySnap() });
+    to.push({ label: step.label, page: step.page, at: step.at, snap: trySnap() });
     while (to.length > 40) to.shift();
     tryRestore(step.snap);
     return { ok: true, count: tryCount(), label: step.label, history: tryLabels() };
@@ -2156,6 +2185,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       /* A menu link is renamed from any page; the two lines for Google only on their own. */
       if (body && ((body.page === pagePath && /^\/(title|description)$/.test(String(body.pointer))) || body.pointer === "/menu/label")) return trySite().then(function (site) { return trySaveMeta(site, body); });
       if (body && body.page === pagePath && /^\/blocks\/\d+\/variant$/.test(String(body.pointer))) return tryPage().then(function (page) { return trySaveVariant(page, body); });
+      if (body && body.page === pagePath && body.value === null && /^\/blocks\/\d+\/content\/[A-Za-z][A-Za-z0-9_-]*$/.test(String(body.pointer))) return tryPage().then(function (page) { return tryField(page, body.pointer + "/label") ? tryOwnButton(page, body) : trySave(page, body); });
       if (body && body.page === pagePath && /\/href$/.test(String(body.pointer))) return trySite().then(function (site) { return trySaveHref(site, body); });
       if (body && body.page === pagePath && /\/style$/.test(String(body.pointer))) return Promise.resolve(trySaveStyle(body));
       if (body && typeof body.page === "string" && /^item:catalog\//.test(body.page)) return tryCatalog().then(function (file) { return tryCatSave(file, body); });
@@ -2166,7 +2196,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (method === "POST" && name === "history") return Promise.resolve(tryHistory(body && body.action));
     if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.dx = {}; T.cat = {}; T.pr = { table: {}, amounts: {}, exact: {} }; T.look = null; T.lastAsk = null; T.question = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
     if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
-    if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") { delete T.edits[tryEditKey(body.pointer, body.page)]; if (body.pointer === "/start" && /^item:events\//.test(body.page)) delete T.edits[tryEditKey("/end", body.page)]; return Promise.resolve({ ok: true, count: tryCount() }); }
+    if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") return tryPage().then(function (page) {
+      var no = page && body.page === pagePath ? tryOwnBack(page, body) : null;
+      if (no) return no;
+      delete T.edits[tryEditKey(body.pointer, body.page)];
+      if (body.pointer === "/start" && /^item:events\//.test(body.page)) delete T.edits[tryEditKey("/end", body.page)];
+      return { ok: true, count: tryCount() };
+    });
     if (method === "POST" && (name === "review" || name === "publish" || name === "undo" || name === "revert" || name === "ask/send")) return Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask") return BOOT.ask ? tryAskSend(body) : body && body.sampleEvents === true ? trySampleEvents() : body && Array.isArray(body.sample) ? trySampleApply(body) : Promise.resolve(tryDemo());
     if (method === "POST" && name === "ask/suggest") return BOOT.ask ? tryAskSuggest(body) : Promise.resolve(tryDemo());
@@ -2259,6 +2295,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (!res.ok || !res.newPage) { say("That page can't be shown here."); return; }
       ingest(res);
       if (!showNewPage(res.newPage)) return;
+      /* Changes are matched to the page on the screen, which is this one only now: read before it, the words changed here would not show. */
+      ingest(res);
       noAskHere = true;
       ui.slot.hidden = true;
       return loadPieces().then(function () {
@@ -2579,6 +2617,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     { name: "Saturday workshop", at: 14, time: "10:00", place: "At the shop", description: "A hands-on morning for beginners. Everything is provided." },
     { name: "Spring showcase", at: 28, time: "17:00", place: "Main Street", description: "A look at what I have been working on this season." }
   ];
+  /* The words of the sample's list. A design's example words never reach a page, here as in the real editor. */
+  var SAMPLE_EVENTS_WORDS = { "/heading": "What is coming up", "/intro": "Open evenings and workshops at the shop.", "/emptyText": "Nothing planned right now." };
   function trySampleEvents() {
     var H = window.HLItems;
     if (!H || !H.forms.events) return Promise.resolve(tryRefuse("That can't be played in the demo."));
@@ -2586,10 +2626,16 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (!made.ok) return made;
       var path = made.path;
       var list = T.lay[path];
-      return trySections().then(function () {
+      var file = null;
+      return trySections().then(function (got) {
+        file = got;
         return tryAdd(path, list, list.filter(function (e) { return !e.removed; }), { after: list[0].key, type: "event-list", variant: "list" });
       }).then(function (added) {
         if (!added.ok) return added;
+        file.sections.forEach(function (x) {
+          if (x.type !== "event-list" || x.variant !== "list") return;
+          (x.fields || []).forEach(function (f) { if (SAMPLE_EVENTS_WORDS[f.pointer]) tryKeep("/blocks/" + added.id + "/content" + f.pointer, f, SAMPLE_EVENTS_WORDS[f.pointer], path); });
+        });
         var taken = new Set();
         var day = tryToday();
         SAMPLE_EVENTS.forEach(function (s) {
@@ -2609,7 +2655,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (!extra || extra.choices !== "events") return [];
     return [
       { label: "Add my events myself", run: function () { tourAddEvents(); } },
-      { label: PERSON, run: function () { tourSend("Connecting your calendar.", function () { return Promise.resolve({ ok: true, message: SEND_NOTE }); }); } },
+      { label: PERSON, run: function () { tourSend("Connecting your calendar.", function () { return Promise.resolve({ ok: true, message: SENT_NOTE }); }); } },
       { label: "Drop it", run: function () { tourUndo(); } }
     ];
   };
@@ -2788,9 +2834,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       });
     }
     function sampleSayBack(sample) {
-      var heading = el("p", "snote", "Here is what I think you want:");
+      /* As the owner's: focus goes to the heading, read with what will change and what it costs. */
+      var heading = el("p", "snote sayhead", "Here is what I think you want:");
       heading.id = "hl-sample-head";
+      heading.setAttribute("tabindex", "-1");
+      heading.setAttribute("aria-describedby", "hl-sample-lines hl-sample-cost");
       var ul = el("ul", "");
+      ul.id = "hl-sample-lines";
       var warning = null;
       sample.lines.forEach(function (line) {
         if (line === SAMPLE_PRICE_WARN) warning = line;
@@ -2822,12 +2872,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       };
       paintReach();
       nodes.push(reachLine, reachSwitch, reachNote);
-      nodes.push(el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your asks. Build it?"));
+      var cost = el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your asks. Build it?");
+      cost.id = "hl-sample-cost";
+      nodes.push(cost);
       acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
       acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
       acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
       nodes.push(acts);
-      showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: null });
+      showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: heading });
     }
     /* The sample asks under the line on the Ask screen: first the ones about the thing that was tapped (each says what it fits), then the ones about the whole page. */
     function samplesNode(ctx) {

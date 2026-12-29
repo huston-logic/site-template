@@ -227,6 +227,35 @@ test("the files one publish carries: how many fit now is said before the chooser
   await expect(room.getByRole("button", { name: "Choose photos" })).toHaveCount(0);
 });
 
+const TWICE = "A photo at the top of a page takes two places, because a smaller copy is made for phones.";
+for (const [filled, says] of [
+  [2, `One publish can carry 12 new photos. ${TWICE} You can add 5 now.`],
+  [12, `One publish can carry 12 new photos and files. ${TWICE} Publish what you have, then add more.`],
+  [14, `One publish can carry 12 new photos and files. ${TWICE} Your changes hold more than that now. Open Your changes and tap Take back on a few first.`],
+] as const) {
+  test(`photos that take two places, ${filled} of the 12 filled: the screen says why and what to do`, async ({ page, browserName }, testInfo) => {
+    await openOwnerDemo(page, browserName, ["gallery"], {
+      fileBlocks: held(DRAWN),
+      // No section of the template asks for phone copies, so the state answer is given what the Worker says of one that does.
+      domTweak: async (_page, rig) => {
+        const handle = rig.handle;
+        rig.handle = async (request) => {
+          const response = await handle(request);
+          if (!new URL(request.url).pathname.endsWith("/owner/edit/state")) return response;
+          const state = (await response.json()) as { lists: object[] };
+          return Response.json({ ...state, files: { held: filled, max: 12, why: TWICE }, lists: state.lists.map((list) => ({ ...list, filesEach: 2, filesWhy: TWICE })) });
+        };
+      },
+    });
+    await ready(page);
+    await activate(page, add(page), isTouch(testInfo));
+    const room = sheet(page, "Add photos");
+    await expect(room.getByText(says, { exact: true })).toBeVisible();
+    await expect(room.getByRole("button", { name: "Choose photos" })).toHaveCount(filled < 12 ? 1 : 0);
+    await axeClean(page);
+  });
+}
+
 test("a slow-down in the middle of the batch waits and goes on, and is never a lost sign-in", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await start(page, browserName);

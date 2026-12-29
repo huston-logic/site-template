@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { swipesFor } from "./finger.mjs";
 import { cameraRoll, commandServer, describeHit, parseArgs, parseBody, photosFor, pickedValue, setPicker } from "./owner-sim.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./owner-sim.mjs", import.meta.url));
@@ -113,4 +114,17 @@ test("each chooser for one photo gets the next of the roll, so a before and an a
   assert.deepEqual([next(false), next(true), next(false), next(false), next(false)], [["a.jpg"], ["a.jpg", "b.jpg", "c.jpg"], ["b.jpg"], ["c.jpg"], ["a.jpg"]]);
   // Each session has a roll of its own.
   assert.deepEqual(cameraRoll(roll)(false), ["a.jpg"]);
+});
+
+test("a scroll is a finger's swipe that stays on the screen: a long one is several, and one with no room is refused", () => {
+  // The first few points of a swipe are the finger finding out it is one, so they are added.
+  assert.deepEqual(swipesFor(660, 150, 844), [{ from: 660, to: 495 }]);
+  assert.deepEqual(swipesFor(660, -100, 844), [{ from: 660, to: 775 }]);
+  const long = swipesFor(422, 1000, 844);
+  assert.equal(long.length, 3);
+  assert.equal(long.reduce((sum, { from, to }) => sum + from - to - 15, 0), 1000);
+  for (const { from, to } of [...long, ...swipesFor(660, -900, 844)]) assert.ok(from >= 8 && from <= 836 && to >= 8 && to <= 836, `${from} to ${to}`);
+  assert.deepEqual(swipesFor(422, 0, 844), []);
+  assert.equal(swipesFor(20, 100, 844), null);
+  assert.equal(swipesFor(830, -100, 844), null);
 });

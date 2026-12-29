@@ -174,6 +174,18 @@ const fullDraft = async (w: World): Promise<string> => {
   return id(reviewed, "proposal");
 };
 
+/** A reviewed draft full of photos that bring a phone copy: six slides, twelve files. */
+const fullOfPhoneCopies = async (w: World): Promise<string> => {
+  const slides = { type: "test-slides", content: { slides: [{ image: { src: "/images/team.png", alt: "The whole team outside the shop" } }] } };
+  w.github.commitToMain({ "src/content/pages/page-5.json": JSON.stringify({ ...JSON.parse(w.github.filesOn("main")["src/content/pages/page-5.json"]), blocks: [{ type: "hero", content: { title: "Page 5 headline" } }, slides] }) });
+  const items = (await sixPhotos(w)).map((upload, i) => ({ image: { src: `upload:${upload}`, alt: `The shop front in the morning, view ${i + 1}` } }));
+  const added = await w.quietly(() => w.owner("POST", "/owner/edit/layout", { page: PAGE, action: "add-item", block: 1, list: "/slides", items }));
+  if (!jsonOk(added) || (added.body as { added?: number }).added !== 6) throw new Error(`prep: add failed: ${JSON.stringify(added.body).slice(0, 300)}`);
+  const reviewed = await w.quietly(() => w.owner("POST", "/owner/edit/review", {}));
+  if (!jsonOk(reviewed)) throw new Error(`prep: review failed: ${JSON.stringify(reviewed.body).slice(0, 300)}`);
+  return id(reviewed, "proposal");
+};
+
 const NEW_YEAR = "holiday:new-years-day:2026";
 
 /** Words the scripted AI answers with a one-line change. */
@@ -474,6 +486,8 @@ export const scenarios: Scenario[] = [
   { name: "POST /owner/edit/undo (merged change touching 20 files)", prep: bigChangeMerged, run: (w) => w.owner("POST", "/owner/edit/undo", {}), ok: jsonOk },
   { name: "POST /owner/edit/publish (3 uploaded photos)", prep: proposeWithPhotos, run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }), ok: jsonOk },
   { name: "POST /owner/edit/review (a brand change, 12 new photos and 10 leftover branches)", prep: fullDraftWithBrand, run: (w) => w.owner("POST", "/owner/edit/review", {}), ok: (a) => jsonOk(a) && (a.body as { preview?: unknown }).preview !== undefined },
+  { name: "POST /owner/edit/publish (6 new photos with a phone copy each, the most a draft holds)", world: { phoneSections: true }, prep: fullOfPhoneCopies, run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }), ok: jsonOk },
+  { name: "POST /owner/edit/review (a brand change, 6 new photos with a phone copy each and 10 leftover branches)", world: { phoneSections: true }, prep: async (w) => (await fullOfPhoneCopies(w), await brandColor(w), await leftBranches(w)), run: reviewNow, ok: madePreview },
   { name: "POST /owner/edit/publish (12 new photos, the most a draft holds)", prep: fullDraft, run: (w, proposal) => w.owner("POST", "/owner/edit/publish", { proposal }), ok: jsonOk },
 
   // ------------------------------------------------------------------------------------------------- the ask box (the scripted AI)

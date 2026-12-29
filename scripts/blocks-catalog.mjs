@@ -134,7 +134,10 @@ function describeField(name, field) {
     out.maxParts = field.maxParts;
     out.maxChars = field.maxChars;
   }
-  if (field.kind === "image") out.shape = field.shape;
+  if (field.kind === "image") {
+    out.shape = field.shape;
+    if (field.phoneCopy === true) out.phoneCopy = true;
+  }
   if (field.kind === "action") out.labelMax = field.labelMax;
   if (field.kind === "choice") out.options = [...field.options];
   if (field.kind === "list") {
@@ -329,7 +332,7 @@ function limitsWords(f) {
     case "link":
       return "a link (see Page rules)";
     case "image":
-      return `a picture under /images/ with real alt text, shape ${f.shape}`;
+      return `a picture under /images/ with real alt text, shape ${f.shape}${f.phoneCopy ? "; an uploaded one also gets a copy for phones" : ""}`;
     case "video":
       return `a ${providerNames.join(" or ")} address`;
     case "date":

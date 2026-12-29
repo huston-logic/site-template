@@ -60,7 +60,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     // A bad address is refused in words; a page of the site is saved.
     await goes.getByLabel("Web address").fill("our order page");
     await goes.getByRole("button", { name: "Use this address" }).click();
-    await expect(goes.getByRole("alert")).toContainText("https://");
+    await expect(goes.getByRole("alert").filter({ hasText: /\S/ })).toContainText("https://");
     const target = goes.getByRole("button", { name: OTHER_PAGE.name, exact: true }).first();
     const name = (await target.textContent())!.trim();
     await target.click();
@@ -80,7 +80,7 @@ test.describe("the tile sheet for the owner, at 390 wide", () => {
     for (const bad of ["not an address", "menu.pdf", "javascript:alert(1)", "data:text/html,x", "//example.com", "ftp://example.com", "https://example.com/a b", "https://example.com/a\u0001b", "exa\u0007mple.com"]) {
       await goes.getByLabel("Web address").fill(bad);
       await press(goes.getByRole("button", { name: "Use this address" }), touch);
-      await expect(goes.getByRole("alert"), bad).toContainText("https://");
+      await expect(goes.getByRole("alert").filter({ hasText: /\S/ }), bad).toContainText("https://");
       await expect(goes, bad).toBeVisible();
     }
     await expect(bar.getByText("No changes yet")).toBeVisible();

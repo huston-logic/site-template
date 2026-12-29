@@ -25,7 +25,14 @@ test("hide, show again, move up, move down and take out", () => {
   for (const words of ["show it again", "Show this again", "show again", "show this section again", "unhide this"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "show" }, words);
   for (const words of ["move up", "Move this up", "move this section up", "move it up!"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "up" }, words);
   for (const words of ["move down", "move this down", "move this section down"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "down" }, words);
-  for (const words of ["take this out", "Take it out", "take out this", "remove this", "Remove this section", "take this section out", "please remove it"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "remove" }, words);
+  for (const words of ["take this out", "Take it out", "take out this", "remove this", "please remove it"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "remove" }, words);
+  for (const words of ["Remove this section", "take this section out", "delete section"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "remove", section: true }, words);
+});
+
+test("a button is taken out by its words, or as the one that was tapped", () => {
+  for (const words of ["remove this button", "Take this button out", "take away the button", "please delete that button", "Get rid of this button.", "remove the button"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "button-out", name: "" }, words);
+  for (const words of ["take away the Order a cake button", "Remove the \u201cOrder a cake\u201d button", "remove order a cake button", "delete the Order a cake button, please", "take the Order a cake button out"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "button-out", name: "order a cake" }, words);
+  for (const words of ["remove the button and make the headline shorter", "add a button", "change this button", "take out the button that goes to the shop"]) assert.equal(freeMatch(words, PAGES), null, words);
 });
 
 test("a page is switched to only by a name the site has; punctuation, case and 'the ... page' do not matter", () => {

@@ -3,7 +3,7 @@
 // Only what a visitor can already see on the page, plus the public limits. Import-free apart from the block schema and the
 // field rules, so scripts/finish-build.mjs, the Worker and the tests share it.
 import type { TryItLayoutEntry, TryItList, TryItPage } from "../../worker/editor/edit-mode/try-it/contract.ts";
-import { fileForPath } from "../blocks/schema.ts";
+import { fileForPath, rowRoom } from "../blocks/schema.ts";
 import { sectionIsOut } from "../blocks/sequence.ts";
 import { spotsOf } from "./spots.ts";
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
@@ -69,8 +69,9 @@ export function tryItPage(file: unknown, registry: readonly AnyBlockDefinition[]
         if (definition.collection !== undefined && !row) continue;
         const items = content[name] === undefined && row ? [] : content[name];
         if (field.kind === "list" && field.of.kind === "object" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(name) && Array.isArray(items)) {
+          const own = row ? Object.keys(definition.fields).find((key) => definition.fields[key]?.kind === "action" && content[key] !== undefined) : undefined;
           const hidden = items.flatMap((item, at) => (isRecord(item) && item["hidden"] === true ? [at] : []));
-          lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type, word: field.itemWord }), min: field.min, max: field.max, live: items.length, ...(hidden.length > 0 ? { hidden } : {}), needsPhoto: needsPhoto({ ...field, of: field.of }, items), fields: newItemFields(type, { ...field, of: field.of }, isRecord(definition.example) ? definition.example[name] : undefined), ...(row ? { row: true as const } : {}) });
+          lists.push({ block: index, pointer: `/${name}`, label: field.label, itemLabel: field.of.label, itemWord: itemWord({ label: field.label, itemLabel: field.of.label, type, word: field.itemWord }), min: field.min, max: row ? rowRoom(definition.fields, content) : field.max, live: items.length, ...(hidden.length > 0 ? { hidden } : {}), needsPhoto: needsPhoto({ ...field, of: field.of }, items), fields: newItemFields(type, { ...field, of: field.of }, isRecord(definition.example) ? definition.example[name] : undefined), ...(row ? { row: true as const } : {}), ...(own !== undefined ? { own: `/${own}` } : {}) });
         }
       }
     }

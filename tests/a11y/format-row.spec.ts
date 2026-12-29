@@ -33,7 +33,7 @@ for (const demo of [false, true]) {
       expect(new Set(boxes.map((box) => Math.round(box.top))).size, `${width}: lines`).toBe(1);
       for (const box of boxes) {
         expect(box.height, `${width}: height`).toBeGreaterThanOrEqual(44);
-        expect(box.width, `${width}: width`).toBeGreaterThanOrEqual(40);
+        expect(box.width, `${width}: width`).toBeGreaterThanOrEqual(44);
       }
       // Even in the wide font of CI's machines the row needs no swipe; larger letters may, and then each button still comes whole into view.
       expect(await row.evaluate((node) => node.scrollWidth <= node.clientWidth), `${width}: no swipe needed`).toBe(true);

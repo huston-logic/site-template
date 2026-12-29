@@ -9,6 +9,8 @@ import { lookColorWord } from "../../../../src/edit-mode/looks.ts";
 import { aThing } from "../../../../src/edit-mode/owner-words.ts";
 import { SOCIAL_NETWORKS, WEEKDAYS, clockWords, formatHours, isEmail, type Hours, type Weekday } from "../../../../src/settings/business-facts.ts";
 import { closuresNotice, currentSpecialHours, dayAfter, formatDates, isDay, specialHoursProblems, weekdayName, withRegularDays, type SpecialHours } from "../../../../src/settings/special-hours.ts";
+import { whichNextDay } from "../../../../src/settings/closure-sentence.ts";
+import { replacedLine } from "../../../../src/edit-mode/step-words.ts";
 import { NOTICE_MAX } from "../../../../src/settings/notice.ts";
 import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { tidyAddress } from "../../../../src/settings/tidy-address.ts";
@@ -68,6 +70,8 @@ export interface ReadCalls {
   left: LeftPart[];
   /** A step needs both of its times, a time on a day with no regular hours, or a number only the owner has: too much for one blank, so it is asked. */
   question?: string;
+  /** Its answers, where it has them. */
+  choices?: string[];
   /** The question is for the business's own phone number or email. */
   own?: true;
 }
@@ -169,11 +173,13 @@ const usualOn = (hours: Hours | null, day: string): { opens: string; closes: str
   return found === undefined || found === "closed" ? null : found;
 };
 
-function closureOf(input: Record<string, unknown>, map: AskMap, asked: string): Got<Step> | { question: string } {
+function closureOf(input: Record<string, unknown>, map: AskMap, asked: string): Got<Step> | { question: string; choices?: string[] } {
   const { from, to } = input as { from: string; to: string };
   const { today } = map.site;
   if (!isDay(from) || !isDay(to) || to < from) return "a day off that did not say which days";
   if (input.do === "remove") return { do: "closure-out", from, to };
+  const which = whichNextDay(asked, from, today);
+  if (which !== null) return which;
   const soon = from <= dayAfter(today, 7);
   if (input.closed === true) return { do: "closure", from, to, closed: true, opens: null, closes: null, announce: input.announce === true, added: false };
   const hours = regularHours(map.site);
@@ -222,7 +228,7 @@ function givesNothing(name: string, input: Record<string, unknown>, map: AskMap)
 }
 
 /** One call as a step, or why it is not one, in plain words that go after "I couldn't do". */
-function readStep(name: string, input: Record<string, unknown>, map: AskMap, asked: string): Got<Step[]> | { question: string } {
+function readStep(name: string, input: Record<string, unknown>, map: AskMap, asked: string): Got<Step[]> | { question: string; choices?: string[] } {
   const s = (key: string): string => String(input[key]).trim();
   const n = (key: string): number => Number(input[key]);
   const pagePath = typeof input.page === "string" && name !== "set_menu" ? s("page") : map.page;
@@ -495,10 +501,13 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     if (givesNothing(call.name, input, map)) continue;
     const read = readStep(call.name, input, week === null ? map : { ...map, site: { ...map.site, business: { ...map.site.business, hours: week.hours } } }, asked);
     if (typeof read === "string") out.left.push(person(upper(read)));
-    else if ("question" in read) out.question = read.question;
+    else if ("question" in read) {
+      out.question = read.question;
+      out.choices = read.choices;
+    }
     else for (const step of read) {
       const kind = ownNumber(step);
-      if (kind !== null && !givesOne(asked, kind) && stray(step)) { out.own = true; out.question = kind === "phone" ? "What phone number should your site show?" : "What email address should your site show?"; continue; }
+      if (kind !== null && !givesOne(asked, kind) && stray(step)) { out.own = true; out.choices = undefined; out.question = kind === "phone" ? "What phone number should your site show?" : "What email address should your site show?"; continue; }
       // The owner's to give, so it has no other way beside it.
       if (stray(step)) { out.left.push({ what: `${stepLine(step, map.site.today)} (${STRAY_LINK_STEP}).` }); continue; }
       // A photo cannot be asked for in words: what it needs is said, and it is the owner's to add.
@@ -790,6 +799,9 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
   const told: SpecialHours[] = [];
   let fresh: { path: string; name: string; keys: string[] } | null = null;
 
+  /** The announcement that was showing before this ask, when these words take its place. */
+  const replaced = (now: string | null): string => replacedLine(site.notice, now, site.today);
+
   const why = (saved: Saved): string => {
     const problems = isObject(saved.data) && Array.isArray(saved.data.problems) ? saved.data.problems : [];
     return oneLine(typeof problems[0] === "string" ? problems[0] : saved.text, 200);
@@ -1002,6 +1014,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
           : await ops.editSave(owner, { page: "settings:notice", pointer: "/text", value: step.text, endsOn: step.lastDay });
         if (saved.isError) { refuse(step, why(saved)); break; }
         run.changed.push({ pointer: "settings:notice/text", label: "Announcement" });
+        if (step.do === "announce") run.said = replaced(step.text) || run.said;
         land(step);
         break;
       }
@@ -1017,6 +1030,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         run.changed.push(...said.filter((item) => item.pointer !== "/endsOn").map((item) => ({ pointer: `${item.page}${item.pointer}`, label: item.label })));
         if (said.length === 0) { run.already += 1; break; }
         if (saved.data !== null && "announced" in saved.data && saved.data.announced) run.said = saved.data.showsHours ? "The announcement at the top of your site says so too." : "Your site doesn't show opening hours, so the announcement at the top says it.";
+        if (run.said !== undefined && all.length > 0) run.said = `${run.said} ${replaced(closuresNotice(all, site.today, NOTICE_MAX))}`.trim();
         land(step);
         break;
       }

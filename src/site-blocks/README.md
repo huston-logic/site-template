@@ -32,7 +32,30 @@ Two ways to show a photo, and which to use:
 
 For smaller copies (a phone-sized file, say), list them in `src/site-blocks/photos.ts` (site-owned, ships empty): key the
 photo's address, give each copy its `src`, `width` and `height`, and `photoFile` returns them as `small` and `phone`. A
-photo with no entry has none, so use the photo itself.
+photo with no entry has none, so use the photo itself; only an uploaded photo may have a phone copy without an entry (below).
+
+**A photo that can open a page on a phone.** When your section can be the first thing on a page and draws its photo large, ask for
+a phone copy. Without one, a phone downloads the whole upload (up to 450 KB) before it shows, and the `lighthouse` check can stop the
+owner's publish. Two steps:
+
+1. In `definition.ts`, set `phoneCopy: true` on that image field. An upload published into it then brings a copy at most 800 pixels wide
+   (`/images/uploads/<id>-small.webp`), and `photoFile` returns it as `small`. Only an image field takes the flag, and only where it is
+   needed: each such photo counts as two of the 12 files one publish carries.
+2. Serve it to phones:
+
+```tsx
+const { width, height, small } = photoFile(content.photo.src);
+
+<picture>
+  {small && <source media="(max-width: 767px)" srcSet={small.src} width={small.width} height={small.height} />}
+  <Image src={content.photo.src} alt={content.photo.alt} width={width} height={height} loading="eager" fetchPriority="high" />
+</picture>;
+```
+
+`small` may be missing (a photo that is small already, or one published before there were copies), so always keep the `{small && ...}`. Put the edit
+mark on the element around the `<picture>`: when the owner swaps the photo, the editor sets every `<source>` in it aside. A client
+component cannot call `photoFile`; its server parent passes `small` down. If you ever replace an uploaded `<id>.webp` by hand, replace
+or delete its `<id>-small.webp` too: a copy of another shape is left out, but one of the same shape would still show the old picture.
 
 Every photo drawn with `photoFile` still needs real alt text. It comes from the page file or item (the block's image field
 holds it), never from text written inline in JSX; use `alt=""` only when the photo is purely decorative.

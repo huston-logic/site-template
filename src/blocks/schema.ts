@@ -119,7 +119,16 @@ export type LinkField = FieldBase & Optionality & { kind: "link" };
 export const ACTION_STYLES = ["button", "link"] as const;
 export type ActionStyle = (typeof ACTION_STYLES)[number];
 export type ActionField = FieldBase & Optionality & { kind: "action"; labelMax: number };
-export type ImageField = FieldBase & Optionality & { kind: "image"; shape: ImageShape };
+export type ImageField = FieldBase &
+  Optionality & {
+    kind: "image";
+    shape: ImageShape;
+    /**
+     * This picture can be the largest thing on a phone's first screen: an owner's upload published into it also gets a copy 800 wide
+     * beside it (`<id>-small.webp`), which `photoFile` (src/lib/photo-files.ts) returns as `small`. Only a section's own fields take it.
+     */
+    phoneCopy?: true;
+  };
 export type VideoField = FieldBase & Optionality & { kind: "video" };
 export type BooleanField = FieldBase & Optionality & { kind: "boolean" };
 export type ChoiceField = FieldBase & Optionality & { kind: "choice"; options: readonly string[] };
@@ -277,6 +286,17 @@ function buttonsField(fields: Fields): ButtonsField {
     required: false,
     of: { kind: "object", label: "Button", fields: { action: { kind: "action", label: "Button", labelMax: ROW_LABEL_MAX } } },
   };
+}
+
+/**
+ * How many buttons a section's row takes with this content: two, less the section's own button while it is there. A section whose
+ * own button may be left out, and is, has room for two in its row, so it never holds fewer than it did. `isOut` says a button the
+ * content still has is taken out by a change that is not published.
+ */
+export function rowRoom(fields: Fields, content: unknown, isOut: (name: string) => boolean = () => false): number {
+  const has = typeof content === "object" && content !== null ? (content as Readonly<Record<string, unknown>>) : {};
+  const own = Object.keys(fields).some((name) => fields[name]?.kind === "action" && has[name] !== undefined && !isOut(name));
+  return own ? ROW_BUTTONS_MAX - 1 : ROW_BUTTONS_MAX;
 }
 
 type WithRow<F extends Fields, B> = B extends "row" ? F & { readonly buttons: ButtonsField } : F;

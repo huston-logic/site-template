@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { closureNotice, dayAfter, formatDates, type SpecialHours } from "../../src/settings/special-hours";
-import { activate, press, sheet } from "./edit-sheet-support";
+import { closureNotice, dayAfter, formatDates, weekdayName, type SpecialHours } from "../../src/settings/special-hours";
+import { activate, axeClean, press, sheet } from "./edit-sheet-support";
 
 // What the owner's and the demo's hours specs share (Edit mode build 12, PR 4): the sample page's rows and announcement, days counted
 // from the editor's own today, and the moves every one of them makes.
@@ -10,7 +10,7 @@ export const special = (page: Page): Locator => page.locator('[data-block="busin
 export const announcement = (page: Page): Locator => page.locator('[data-hl-doc="settings:notice"] [data-hl-f="/text"]');
 export const closed = (from: string, to = from): SpecialHours => ({ from, to, closed: true });
 export const days = (from: string, to: string, today: string): string => formatDates(from, to, today);
-export { closureNotice, dayAfter };
+export { closureNotice, dayAfter, weekdayName };
 
 /** The saved line's own words (this part of the editor says when a last day takes effect; the sample site has no rebuild). */
 export const laterLine = (date: string, today: string): string => `It shows through ${formatDates(date, date, today).replace(/^[A-Z][a-z]+, /, "")}. After that it comes down the next time you publish a change.`;
@@ -64,3 +64,34 @@ export async function expectFits(page: Page): Promise<void> {
 export const says = (view: Locator, text: string): Locator => view.locator("p").filter({ hasText: text });
 
 export const save = (view: Locator, touch: boolean): Promise<void> => press(view.getByRole("button", { name: "Save", exact: true }), touch);
+
+/** "next Friday", from the open ask line: the two dates to tap, and what each one saves. The answer to the last one stands. */
+export async function askWhichDay(page: Page, ask: Locator, touch: boolean, today: string): Promise<{ from: string; note: Locator }> {
+  // Two days from now, so it is never today's own weekday, which has only the one reading.
+  const first = dayAfter(today, 2);
+  const second = dayAfter(first, 7);
+  const day = weekdayName(first);
+  const which = ask.getByRole("group", { name: `Which ${day} do you mean?` });
+  const send = async (words: string): Promise<void> => {
+    await ask.getByLabel("Ask for a change").fill(words);
+    await press(ask.getByRole("button", { name: "Ask AI", exact: true }), touch);
+    await expect(which.getByRole("button")).toHaveText([formatDates(first, first), formatDates(second, second)]);
+    await expect(which.getByRole("button").first()).toBeFocused();
+  };
+  await send(`open next ${day} 10 to 2`);
+  await expectFits(page);
+  // The longest date there is stays inside its button, on the narrowest phone too.
+  expect(await which.getByRole("button").evaluateAll((all) => all.map((one) => {
+    one.textContent = "Wednesday, September 23, 2027";
+    return one.scrollWidth <= one.clientWidth;
+  })), "the words fit their buttons").toEqual([true, true]);
+  await axeClean(page);
+  await press(which.getByRole("button").first(), touch);
+  await expect(says(ask, `Done: open ${days(first, first, today)}, 10 am to 2 pm.`)).toBeVisible();
+  await expect(which).toHaveCount(0);
+  // The date that was tapped is gone, so the keyboard is on what comes next, never nowhere.
+  await expect(touch ? ask.getByRole("button", { name: "Undo", exact: true }) : ask.getByLabel("Ask for a change")).toBeFocused();
+  await send(`We are closed next ${day}`);
+  await press(which.getByRole("button").last(), touch);
+  return { from: second, note: says(ask, `Done: closed ${days(second, second, today)}.`) };
+}

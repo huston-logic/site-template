@@ -30,6 +30,8 @@ export interface UploadStore {
   preview(id: string): Promise<Uint8Array | null>;
   /** The 720 by 900 WebP card the catalog grid loads (photos only). */
   card(id: string): Promise<Uint8Array | null>;
+  /** The phone copy, at most 800 wide (photos only); null when the photo has none: it is small already, it could not be made, or it was uploaded before there were any. */
+  small(id: string): Promise<Uint8Array | null>;
   /** A photo's stored web file downsized to at most `side` pixels on its long side, as WebP (the AI plan's pictures); null for a missing upload or anything but a photo, or when the binding cannot. */
   resized(id: string, side: number): Promise<Uint8Array | null>;
   rename(id: string, name: string): Promise<UploadResult>;
@@ -42,6 +44,10 @@ const fileKey = (id: string) => `inbox/${id}/file`;
 const previewKey = (id: string) => `inbox/${id}/preview`;
 /** The R2 key of a photo's card file (the 720 by 900 catalog card). */
 export const cardKey = (id: string) => `inbox/${id}/card`;
+/** The R2 key of a photo's phone copy (at most 800 wide). */
+export const smallKey = (id: string) => `inbox/${id}/small`;
+/** Everything an upload may keep in the inbox: what a sweep, a removal and a failed save delete. */
+const keysOf = (id: string): string[] => [fileKey(id), previewKey(id), cardKey(id), smallKey(id)];
 
 function newId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
@@ -135,7 +141,7 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
   /** Deletes up to 20 expired uploads and returns them. */
   async function deleteExpired(records: UploadRecord[]): Promise<UploadRecord[]> {
     const doomed = records.filter(expired).slice(0, SWEEP_LIMIT);
-    for (const record of doomed) await bucket.delete([fileKey(record.id), previewKey(record.id), cardKey(record.id)]);
+    for (const record of doomed) await bucket.delete(keysOf(record.id));
     if (doomed.length > 0) log("uploads_swept", { count: doomed.length });
     return doomed;
   }
@@ -176,6 +182,7 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
       let stored: Uint8Array;
       let preview: Uint8Array | null = null;
       let card: Uint8Array | null = null;
+      let small: Uint8Array | null = null;
       let width: number | undefined;
       let height: number | undefined;
       let pages: number | undefined;
@@ -191,6 +198,7 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
         stored = converted.web;
         preview = converted.preview;
         card = converted.card;
+        small = converted.small;
         width = converted.width;
         height = converted.height;
       } else {
@@ -207,7 +215,10 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
       // Expired uploads are swept first so their space is not held against the owner (their bytes are subtracted, not re-scanned).
       const swept = await deleteExpired(inbox.records);
       const held = inbox.totalBytes - swept.reduce((sum, record) => sum + (inbox.sizes.get(record.id) ?? 0), 0);
-      if (held + stored.length + (preview?.length ?? 0) + (card?.length ?? 0) > config.maxTotalBytes) return { ok: false, message: messages.inboxFull(config.maxTotalBytes) };
+      const total = held + stored.length + (preview?.length ?? 0) + (card?.length ?? 0);
+      if (total > config.maxTotalBytes) return { ok: false, message: messages.inboxFull(config.maxTotalBytes) };
+      // The phone copy never costs the owner the photo: with no room for it, the photo is saved without one.
+      if (small && total + small.length > config.maxTotalBytes) small = null;
 
       let id = deps.randomId ? deps.randomId() : newId();
       if (!deps.randomId) {
@@ -229,13 +240,14 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
       try {
         if (preview) await bucket.put(previewKey(id), preview, { httpMetadata: { contentType: "image/jpeg" } });
         if (card) await bucket.put(cardKey(id), card, { httpMetadata: { contentType: "image/webp" } });
+        if (small) await bucket.put(smallKey(id), small, { httpMetadata: { contentType: "image/webp" } }).catch(() => log("uploads_small_failed"));
         await bucket.put(fileKey(id), stored, {
           customMetadata: metadataFor(upload),
           httpMetadata: { contentType: kind === "photo" ? "image/webp" : "application/pdf" },
         });
       } catch {
         log("uploads_save_failed");
-        await bucket.delete([fileKey(id), previewKey(id), cardKey(id)]).catch(() => undefined);
+        await bucket.delete(keysOf(id)).catch(() => undefined);
         return { ok: false, message: messages.SAVE_FAILED };
       }
       log("uploads_added", { kind, bytes: stored.length });
@@ -262,6 +274,11 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
     async card(id) {
       const record = await load(id);
       return record && record.kind === "photo" ? bytesOf(cardKey(id)) : null;
+    },
+
+    async small(id) {
+      const record = await load(id);
+      return record && record.kind === "photo" ? bytesOf(smallKey(id)) : null;
     },
 
     async resized(id, side) {
@@ -292,7 +309,7 @@ export function createUploadStore(deps: UploadStoreDeps): UploadStore {
 
     async remove(id) {
       if (!ID_RE.test(id) || !(await bucket.head(fileKey(id)))) return false;
-      await bucket.delete([fileKey(id), previewKey(id), cardKey(id)]);
+      await bucket.delete(keysOf(id));
       return true;
     },
 

@@ -92,9 +92,9 @@ test("a pointer that is not on the list is never given a name", () => {
 
 test("every kind of place is a row of the Where it goes screen, and every row is a kind of place", () => {
   const screen = /function whereView\(opts\) \{[\s\S]*?\n {2}\}\n/.exec(sourceOf("layers/buttons.ts"))?.[0] ?? "";
-  const rows = [...screen.matchAll(/choice\(host, "[^"]+", "(\w+)"/g)].map((match) => match[1]);
+  const rows = [...screen.matchAll(/(?:choice\(host, "[^"]+", |^ {4}reach\()"(\w+)"/gm)].map((match) => match[1]);
   const kinds: Record<string, string> = { spot: "spot", demo: "demo", call: "phone", email: "email", file: "file", booking: "booking" };
-  // The pages are a group of their own, and a website is the box for an address.
+  // The pages are a group of their own, and a website is the box for an address. The number's and the email's rows are drawn by one function (`reach`).
   assert.deepEqual([...rows.map((row) => kinds[row] ?? row), "page", "website"].sort(), [...PLACE_KINDS].sort());
 });
 

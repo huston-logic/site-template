@@ -111,6 +111,8 @@ export interface TryItList {
   fields: NewItemField[];
   /** The section's row of buttons (build 13): a new one brings its words and where it goes. */
   row?: true;
+  /** Beside a row: the section's own button ("/action"), while the page file has it. Once it is taken out, the row takes one more. */
+  own?: string;
 }
 
 /** `/_try-it/pages/<file>.json`: a live page's editable blocks (blocks with no editable field are left out), and every block in `layout`. */

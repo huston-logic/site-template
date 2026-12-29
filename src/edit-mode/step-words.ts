@@ -21,6 +21,13 @@ export function changedLine(labels: string[], where: string): string {
   return `Changed: ${what}${where === "" ? "" : ` on ${where}`}, not yet published.`;
 }
 
+/** Said when a new announcement took the place of one that was showing: "It replaces “Now taking holiday orders”." Empty when none was, or when the words are the same. */
+export function replacedLine(was: { text: string; endsOn?: string | null }, now: string | null, today: string): string {
+  const old = was.text.trim();
+  if (old === "" || (was.endsOn ?? today) < today || now === null || now.trim() === "" || now.trim() === old) return "";
+  return `It replaces \u201c${old.replace(/\.$/, "")}\u201d.`;
+}
+
 /** One part of an ask that was not made, in the Worker's plain sentence. With no kind, the owner does that part here themselves. */
 export interface LeftPart {
   what: string;

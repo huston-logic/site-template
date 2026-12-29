@@ -3,7 +3,13 @@
 // spliced into the editor's script (script.ts, at HL_FREE) and the tests run it with `new Function`.
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace.
 
-export type FreeCommand = { cmd: "undo" | "redo" | "hide" | "show" | "up" | "down" | "remove" } | { cmd: "page"; path: string };
+export type FreeCommand =
+  | { cmd: "undo" | "redo" | "hide" | "show" | "up" | "down" }
+  /** `section`: the owner said "section", so a tapped button is not what they mean. */
+  | { cmd: "remove"; section?: true }
+  /** `name`: what the button says, in plain words; "" for the one that was tapped. */
+  | { cmd: "button-out"; name: string }
+  | { cmd: "page"; path: string };
 
 export const FREE_SCRIPT = String.raw`  /* ---------- free commands: plain words the editor already does, never an AI call (build 11) ---------- */
 
@@ -24,7 +30,10 @@ export const FREE_SCRIPT = String.raw`  /* ---------- free commands: plain words
     if (/^(?:show|unhide)(?: this| that| it)?(?: section| item)?(?: again| back)?$/.test(t) && t !== "show") return { cmd: "show" };
     if (/^move(?: this| that| it)?(?: section| item)? up$/.test(t) || /^move up$/.test(t)) return { cmd: "up" };
     if (/^move(?: this| that| it)?(?: section| item)? down$/.test(t) || /^move down$/.test(t)) return { cmd: "down" };
-    if (/^(?:take|remove|delete)(?: out)? (?:this|that|it)(?: section| item)?(?: out)?$/.test(t) || /^(?:take|remove|delete)(?: out)?(?: this| that)? (?:section|item)$/.test(t) || t === "take out") return { cmd: "remove" };
+    if (/^(?:take|remove|delete)(?: out)? (?:this|that|it)(?: section| item)?(?: out)?$/.test(t) || /^(?:take|remove|delete)(?: out)?(?: this| that)? (?:section|item)$/.test(t) || t === "take out") return / section(?: |$)/.test(t) ? { cmd: "remove", section: true } : { cmd: "remove" };
+    /* A button by its words ("take away the order a cake button"), or the one that was tapped ("remove this button"). Only a button this page has is ever taken out (freeRun). */
+    var out = /^(?:take|remove|delete|drop|get rid of)(?: out| away| off)? (?:(?:this|that|the|my|our)(?: (.+))?|(.+)) button(?: out| away| off| here)?$/.exec(t);
+    if (out) return { cmd: "button-out", name: (out[1] || out[2] || "").replace(/^(?:this|that|the) /, "") };
     var m = /^(?:switch to|go to|open|take me to|show me)(?: the)? (.+?)(?: page)?$/.exec(t);
     if (m && pages) {
       var want = freeWords(m[1]);
