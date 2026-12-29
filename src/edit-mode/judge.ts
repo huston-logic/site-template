@@ -19,8 +19,24 @@ export interface Swatch {
   nearest?: string;
 }
 
-/** One swatch judged against the site's palette, as the operation would judge it. */
+/** What was judged before, by palette, role and color: the answer depends on nothing else, and every request asks for the same sixteen swatches. */
+const judged = new Map<string, Swatch>();
+const MOST_KEPT = 200;
+
+/** One swatch judged against the site's palette, as the operation would judge it. Each color is worked out once per palette. */
 export function judgeSwatch(palette: Palette, role: Role, value: string): Swatch {
+  const key = JSON.stringify([role, value, palette]);
+  let swatch = judged.get(key);
+  if (swatch === undefined) {
+    if (judged.size >= MOST_KEPT) judged.clear();
+    swatch = judgeOnce(palette, role, value);
+    judged.set(key, swatch);
+  }
+  // A copy, so a caller that changes its answer never changes the next one's.
+  return { ...swatch, ...(swatch.palette === undefined ? {} : { palette: { ...swatch.palette } }) };
+}
+
+function judgeOnce(palette: Palette, role: Role, value: string): Swatch {
   if (roleFailures(palette, role, value).length === 0) return { value, ok: true, palette: withColor(palette, role, value) };
   const nearest = nearestPassing(palette, role, value);
   return { value, ok: false, reason: `That color is too hard to read on this site.${nearest === null ? "" : ` Try ${nearest}.`}`, ...(nearest === null ? {} : { nearest }) };
