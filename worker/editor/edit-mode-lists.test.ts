@@ -268,7 +268,7 @@ test("the draft is stale once the live list changes", async () => {
   t.github.commitToMain({ "src/content/pages/help.json": helpFile({ faq: 4 }) });
   const next = await layout(t, { action: "add-item", block: 2, list: "/steps" });
   assert.equal(next.isError, true);
-  assert.match(problems(next)[0], /A list on \/help has changed since you started changing it/);
+  assert.match(problems(next)[0], /A list on Help has changed since you started changing it/);
   const review = await t.editor.editReview(owner);
   assert.equal(review.isError, true);
   assert.match(review.text, /has changed since you started/);

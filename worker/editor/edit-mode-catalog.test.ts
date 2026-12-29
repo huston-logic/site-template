@@ -145,7 +145,7 @@ test("with it on, the routes answer and the boot line says so", async () => {
   assert.equal(hid.status, 200);
   const bad = await call("POST", "/owner/edit/catalog/status", { slug: "nope", status: "archived" });
   assert.equal(bad.status, 400);
-  assert.deepEqual(((await bad.json()) as { problems: string[] }).problems, ['There is no piece called "nope".']);
+  assert.deepEqual(((await bad.json()) as { problems: string[] }).problems, ['There is no piece like that.']);
 });
 
 // ---- the list ----
@@ -181,7 +181,7 @@ test("a piece's name and description: one step each, live or hidden, Undo, and p
     ["item:catalog/retired-ring", ["/name", "/description"]],
     ["settings:notice", ["/text", "/endsOn"]],
   ]);
-  assert.match(s.history.undo ?? "", /description on catalog\/retired-ring/);
+  assert.match(s.history.undo ?? "", /description of the piece “Retired ring”/);
   assert.equal((await list(t)).pieces.find((p) => p.slug === "plain-band")?.name, "Narrow band");
   await undo(t);
   assert.equal((await state(t)).draft.count, 1);
@@ -213,7 +213,7 @@ test("photos: add from an upload, make cover, move, remove, each one step; publi
   const [first] = pieces["oval-halo-ring"].photos as { src: string; alt: string }[];
   const added = { src: `upload:${id}`, alt: "The ring seen from the side" };
   ok(await save(t, "oval-halo-ring", "/photos", [first, added]));
-  assert.match((await state(t)).history.undo ?? "", /photos on catalog\/oval-halo-ring/);
+  assert.match((await state(t)).history.undo ?? "", /photos of the piece “Oval halo ring”/);
   ok(await save(t, "oval-halo-ring", "/photos", [added, first]));
   assert.equal((await list(t)).pieces[0].cover?.src, `upload:${id}`, "the cover is the first photo");
   assert.equal((await state(t)).draft.count, 1, "one pointer, one change");
@@ -277,7 +277,7 @@ test("available: false marks a piece unavailable, null makes it available again,
   const t = make();
   ok(await save(t, "plain-band", "/available", false));
   assert.equal((await list(t)).pieces.find((p) => p.slug === "plain-band")?.available, false);
-  assert.match((await state(t)).history.undo ?? "", /availability on catalog\/plain-band/);
+  assert.match((await state(t)).history.undo ?? "", /availability of the piece “Plain band”/);
   assert.equal(problems(await save(t, "plain-band", "/available", true))[0], "A piece is either available or marked not available right now.");
   assert.equal((await state(t, ["item:catalog/plain-band"])).docs?.[0].piece?.available, false);
   const main = await publish(t);
@@ -472,7 +472,7 @@ test("a piece hidden elsewhere since is refused at the next change, in plain wor
   t.github.commitToMain({ "src/content/collections/catalog/plain-band.json": json({ ...pieces["plain-band"], status: "archived" }) });
   const stale = await save(t, "oval-halo-ring", "/name", "Another name");
   assert.equal(stale.isError, true);
-  assert.match(problems(stale)[0], /"catalog\/plain-band" has changed since you hid it\./);
+  assert.match(problems(stale)[0], /The piece “Plain band” has changed since you hid it\./);
 });
 
 test("keys a client's pieces carry that the editor does not know are kept by every save", () => {

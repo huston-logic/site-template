@@ -168,7 +168,7 @@ test("a text that moved since it was edited names the field and says to discard"
   t.github.merge(1);
   const next = await save(t, "/", "/blocks/0/content/intro", "Another change");
   assert.equal(next.isError, true);
-  assert.match(next.text, /"Headline" on \/ has changed/);
+  assert.match(next.text, /"Headline" on Home has changed/);
   assert.match(next.text, /Discard/);
   const review = await t.editor.editReview(owner);
   assert.equal(review.isError, true);

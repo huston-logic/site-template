@@ -141,6 +141,9 @@ A list taken from a collection (posts, team, testimonials) is not this: its item
 `npm run report:lists` lists every block (and every repeat on `/blocks` and `/blocks/rows` whose marks carry no list index) that breaks
 the rule. It is a report, not a gate; the template's own blocks come out clean.
 
+A list may be drawn as `ul`, `ol`, a table or a `dl`: the editor puts its own controls where each may hold them. In a `dl`, put a
+`div` around each item's `dt` and `dd`: without it the editor cannot hide or move one item by itself.
+
 ## A row of buttons
 
 The owner can add buttons under the words of a section that says it takes them. In the definition write `buttons: "row"` (or

@@ -206,5 +206,5 @@ test("an edit to a post archived after it was saved is refused at review and nev
   t.github.merge(1);
   const review = await t.editor.editReview(owner);
   assert.equal(review.isError, true);
-  assert.match(review.text, /"Title" on posts\/example can't be changed here any more/);
+  assert.match(review.text, /"Title" of your post “\[\[Post title\]\]” can't be changed here any more/);
 });

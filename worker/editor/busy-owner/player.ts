@@ -13,6 +13,7 @@ import type { EditStateData, PlanOutlinePage } from "../edit-mode/drafts.ts";
 import { TAP_KEYS, carriedBy, tapKeyOf } from "../edit-mode/tap-keys.ts";
 import { FakeGitHub } from "../fake-github.ts";
 import { readSite, validateSet } from "../site-reader.ts";
+import { notAnOwnersWord } from "../step-names.ts";
 import { FakeKv, makeTestEditor, registry, type TestEditor } from "../test-support.ts";
 import type { Owner, ToolResult } from "../types.ts";
 
@@ -55,6 +56,10 @@ export class Player {
   readonly owner: Owner = { email: "owner@example.test" };
   readonly refusals: Refusal[] = [];
   readonly publishes: Publish[] = [];
+  /** The steps of Undo and Redo named with something that is not an owner's word (a file's name, an address), with what it was. */
+  readonly unnamed = new Set<string>();
+  /** The kinds of change that were taken back to read their step's name (`readTakeBacks`). */
+  readonly takenBack = new Set<string>();
   /** How many times each tap landed. */
   readonly landed = new Map<string, number>();
   readonly allow: PlayerOptions["allow"];
@@ -189,7 +194,35 @@ export class Player {
     }
     this.landed.set(key, (this.landed.get(key) ?? 0) + 1);
     this.pending.push({ key, what });
+    await this.readStep(key);
     return result.data;
+  }
+
+  private async readStep(key: string): Promise<void> {
+    const { undo, redo } = await this.editor.historyLabels(this.owner);
+    for (const label of [undo, redo]) {
+      const odd = label === null ? null : notAnOwnersWord(label);
+      if (odd !== null) this.unnamed.add(`${key}: "${label}" says "${odd}"`);
+    }
+  }
+
+  /** The quick stage: one change of each kind in Your changes is taken back and that undone, only to read what the step is called. */
+  private async readTakeBacks(): Promise<void> {
+    // Read with a page: without one the answer has no rows.
+    const { draft } = await this.state("/");
+    for (const { back, text, where } of draft.changes ?? []) {
+      if (back === null || !["revert", "layout", "page/drop"].includes(back.route)) continue;
+      const kind = `${back.route} ${String(back.body.action ?? "")} ${String(back.body.page ?? "").replace(/^(item:[^/]+|\/).*/, "$1")} ${String(back.body.pointer ?? "").replace(/\/(?:@\w+|\d+)/g, "/n")}`;
+      if (this.takenBack.has(kind)) continue;
+      this.takenBack.add(kind);
+      for (const words of [text, where]) if (/^[a-z]+\/[a-z0-9-]+$/.test(words)) this.unnamed.add(`Your changes: "${words}"`);
+      const body = back.body as { page: string; pointer: string } & Record<string, unknown>;
+      const taken = back.route === "revert" ? await this.editor.editRevert(this.owner, body) : back.route === "page/drop" ? await this.editor.pageDrop(this.owner, String(body.path)) : String(body.action).endsWith("-doc") ? await this.editor.itemSave(this.owner, body as never) : await this.editor.layoutSave(this.owner, body as never);
+      if (taken.isError) continue;
+      await this.readStep(`take back (${kind})`);
+      const undone = await this.editor.editHistory(this.owner, "undo");
+      if (undone.isError) throw new SessionFault(`Taking back "${text}" could not be undone: ${undone.text}`);
+    }
   }
 
   /** Counts the taps one request carried besides its own name. */
@@ -253,6 +286,7 @@ export class Player {
       this.pending = [];
       return;
     }
+    if (this.sample) await this.readTakeBacks();
     const reviewed = await this.editor.editReview(this.owner);
     if (reviewed.isError || reviewed.data === null || !("proposal" in reviewed.data)) throw this.fault("review", reviewed.text, taps);
     const { proposal, brand } = reviewed.data;

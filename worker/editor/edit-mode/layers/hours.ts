@@ -1094,8 +1094,8 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   /* ---------- a closure in one sentence: read here, saved like the screen's, never an AI call ---------- */
 
   var hrMatch = freeMatch;
-  freeMatch = function (text, pages) {
-    var known = hrMatch(text, pages);
+  freeMatch = function (text, pages, parts) {
+    var known = hrMatch(text, pages, parts);
     if (known || !st || !st.business) return known;
     var found = HLClosure.parseClosure(text, hrToday());
     return found ? { cmd: "closure", found: found } : null;

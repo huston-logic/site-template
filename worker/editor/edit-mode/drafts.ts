@@ -21,7 +21,7 @@ import { tidyAddress, tidySocial } from "../../../src/settings/tidy-address.ts";
 import { movedEnd, whenWords } from "../../../src/blocks/event-time.ts";
 import { blockFields, valueAt, type EditableDate, type EditableDocField, type EditableField, type EditableText } from "../../../src/edit-mode/fields.ts";
 import { ALL_MARKS, markProblems, plainText, tokenize, visibleLength } from "../../../src/lib/marks.ts";
-import { byItsWords, AREAS, EMPTY_LINE, OWN_BUTTON_FULL, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, neededButton, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
+import { buttonGoes, byItsWords, AREAS, EMPTY_LINE, OWN_BUTTON_FULL, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, neededButton, partHeading, partOfPage, placeName, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
 import { holdsOf, type Holds } from "./ask/instead.ts";
@@ -66,7 +66,7 @@ import type { Snapshot } from "../site-reader.ts";
 import { GITHUB_DOWN, type ChangeView, type Owner, type ToolResult } from "../types.ts";
 import { madeBefore, type About, type AskMarks, type AskSave, type LandedAsk, type LandedStep } from "./ask/about.ts";
 import { factsOf, parseSent, SENT_MAX, type SentFacts, type SentRequest } from "./again.ts";
-import { byItsPlace, called, entryCalled, partNames, whichOf } from "../../../src/edit-mode/thing-names.ts";
+import { byItsPlace, called, entryCalled, itemNamed, partNames, whichOf } from "../../../src/edit-mode/thing-names.ts";
 import { emptyHistory, gaveWay, lowerFirst, nextLabels, parseHistory, parseStamps, parseTop, quote, topOf, trimmedHistory, upperFirst, wasWords, HISTORY_CAP, type ChangeRow, type History, type HistoryLabels, type HistoryStep, type HistoryTop } from "./history.ts";
 import {
   applyLayoutAction,
@@ -1243,15 +1243,6 @@ function liveValue(snapshot: Snapshot, target: string, pointer: string): unknown
   return field ? valueAt(root, field.live) : undefined;
 }
 
-/** The target in the owner's words, for a stale-edit message. */
-function whereIs(target: string): string {
-  if (isPageTarget(target)) return target;
-  if (target === BRAND_TARGET) return "your brand";
-  const doc = parseDocKey(target);
-  if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
-  return doc?.name === "voice" ? "your voice" : doc?.name === "pricing" ? "your prices" : doc?.name === "notice" ? "your announcement" : "your business details";
-}
-
 const SPECIAL_POINTER = "/specialHours";
 /** What a closure may change: the days, and the announcement with its last day. */
 const CLOSURE_PLACES = [[BUSINESS_KEY, SPECIAL_POINTER], [NOTICE_KEY, "/text"], [NOTICE_KEY, "/endsOn"]] as const;
@@ -1458,7 +1449,7 @@ function locateMeta(snapshot: Snapshot, page: string, pointer: string, value: un
 function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts, lists: Lists): Located {
   const label = pageField(registry, snapshot, page, pointer, layouts, lists, `${pointer.slice(0, -"/href".length)}/label`);
   if (!label || label.field.kind !== "text" || !label.field.label.endsWith(BUTTON_TEXT)) return { ok: false, problem: CANNOT };
-  const field: EditableText = { pointer, kind: "text", label: `${changeName(label.field)} link`, max: HREF_MAX, min: 1, required: true };
+  const field: EditableText = { pointer, kind: "text", label: "Where a button goes", max: HREF_MAX, min: 1, required: true };
   return checkedText(field, typeof value === "string" ? tidyAddress(value) : value, label.current);
 }
 
@@ -2239,17 +2230,34 @@ function putBack(draft: Draft, kept: Draft, liveDay?: unknown): void {
   forgetSteps(draft);
 }
 
-/** A page's or document's name in the owner's words. `names` are the live pages' menu names or titles, when the site was read. */
+/** A page's or document's name in the owner's words: a page by its menu name or title, an item by the words on it (`namesFor`, when the site was read); never an address or a file name. */
 function whereWords(target: string, names: ReadonlyMap<string, string>): string {
   if (isPageTarget(target)) return names.get(target) ?? (target === "/" ? "Home" : upperFirst((target.split("/").pop() ?? "").replace(/-/g, " ")));
   if (target === BRAND_TARGET) return "Your brand";
   const doc = parseDocKey(target);
-  if (doc?.type === "item") return `${doc.kind}/${doc.slug}`;
+  if (doc?.type === "item") return names.get(target) ?? upperFirst(itemNamed(doc.kind, itemWordFor(doc.kind, null), undefined));
   return doc?.name === "voice" ? "Your voice" : doc?.name === "pricing" ? "Your prices" : doc?.name === "notice" ? "The top of every page" : "Your business facts";
+}
+
+/** The names of pages (their menu names) and items ("Your post “Fresh bread”"): the live ones when the site was read, and those the draft makes. */
+function namesFor(snapshot: Snapshot | null, draft: Draft): Map<string, string> {
+  const names = new Map<string, string>();
+  if (snapshot) for (const entry of listPages(snapshot.pages.values())) names.set(entry.path, entry.name);
+  for (const [path, info] of Object.entries(draft.pages)) names.set(path, info.name);
+  const item = (key: string, json: unknown): void => {
+    const kind = key.split("/")[0];
+    names.set(`item:${key}`, upperFirst(itemNamed(kind, itemWordFor(kind, snapshot), nameOfItem(json))));
+  };
+  if (snapshot) for (const [key, json] of snapshot.items) item(key, json);
+  for (const [key, entry] of Object.entries(draft.items)) if (isAdded(entry)) item(key, entry.added);
+  return names;
 }
 
 /** Whether a value of an edit is a day, written the way a date is stored. */
 const isDateEdit = (edit: Edit, value: unknown): value is string => typeof value === "string" && /(?:\bdate|^ends)$/i.test(edit.label) && (isDay(value) || isDayAndTime(value));
+
+/** Whether an edit sends a button on a page somewhere else. */
+const isButtonPlace = (edit: Edit): boolean => isPageTarget(edit.page) && /^\/blocks\/.+\/href$/.test(edit.pointer);
 
 /** The words of one edit's value, for the change list: what it was changed to. `today` leaves this year out of a day. */
 function editText(kept: Edit, today: string, item = ""): string {
@@ -2604,6 +2612,8 @@ function build(deps: DraftDeps): Built {
   /** The problems for any edit whose text moved on the page since it was made (by a chat change, or a change that went live). */
   function staleProblems(snapshot: Snapshot, draft: Draft, except?: string): string[] {
     const held = draft.published?.edits ?? [];
+    const names = namesFor(snapshot, draft);
+    const inWords = (target: string): string => (isPageTarget(target) ? whereWords(target, names) : target === NOTICE_KEY ? "your announcement" : target === BUSINESS_KEY ? "your business details" : lowerFirst(whereWords(target, names)));
     const problems: string[] = [];
     for (const edit of draft.edits) {
       // Words in a new section start from its example, and words in a removed section are not published: neither compares with the page.
@@ -2615,11 +2625,11 @@ function build(deps: DraftDeps): Built {
       const wholePiece = isCatalogKey(edit.page) && pieceWholeField(edit.pointer) !== undefined && isObject(rootOf(snapshot, edit.page));
       const wholePrices = edit.page === PRICING_KEY && ((PRICING_POINTERS as readonly string[]).includes(edit.pointer) || PRICING_PIECE_RE.test(edit.pointer)) && isObject(rootOf(snapshot, PRICING_KEY));
       if (edit.page !== BRAND_TARGET && !isPageTarget(edit.page) && !wholeFact && !wholePiece && !wholePrices && !docEditableFields(edit.page, rootOf(snapshot, edit.page)).some((field) => field.pointer === edit.pointer) && !(isLinkEdit(edit.page, edit.pointer) && itemIsLive(rootOf(snapshot, edit.page)))) {
-        problems.push(`"${edit.label}" on ${whereIs(edit.page)} can't be changed here any more. Open Your changes, tap Discard all changes, and make your other changes again.`);
+        problems.push(`"${edit.label}" ${edit.page.startsWith("item:") ? onOrOf(edit.page, names) : `on ${inWords(edit.page)}`} can't be changed here any more. Open Your changes, tap Discard all changes, and make your other changes again.`);
         continue;
       }
       if (!publishing && !deepEqual((VARIANT_RE.test(edit.pointer) && isPageTarget(edit.page) ? variantNow(registry, snapshot, edit.page, edit.pointer) : isHiddenPointer(edit.pointer) && isPageTarget(edit.page) ? hiddenNow(snapshot, edit.page, edit.pointer) : STYLE_RE.test(edit.pointer) && edit.before === "" ? liveValue(snapshot, edit.page, edit.pointer) ?? "" : liveValue(snapshot, edit.page, edit.pointer)) ?? null, edit.before ?? null)) {
-        problems.push(`"${edit.label}" on ${whereIs(edit.page)} has changed since you edited it. Open Your changes, tap Discard all changes, and make that change again.`);
+        problems.push(`"${edit.label}" ${edit.page.startsWith("item:") ? onOrOf(edit.page, names) : `on ${inWords(edit.page)}`} has changed since you edited it. Open Your changes, tap Discard all changes, and make that change again.`);
       }
     }
     for (const [page, byKey] of Object.entries(draft.lists)) {
@@ -2628,7 +2638,7 @@ function build(deps: DraftDeps): Built {
         const block = named ? livePage(snapshot, page)?.blocks[named.block] : undefined;
         const now = named && isObject(block) && isObject(block.content) ? block.content[named.pointer.slice(1)] : undefined;
         const same = now === undefined && list.base.length === 0 && named?.pointer === `/${BUTTON_LIST}`;
-        if (!same && (!Array.isArray(now) || !deepEqual(now, list.base))) problems.push(`A list on ${page} has changed since you started changing it. Open Your changes, tap Discard all changes, and start again.`);
+        if (!same && (!Array.isArray(now) || !deepEqual(now, list.base))) problems.push(`A list on ${inWords(page)} has changed since you started changing it. Open Your changes, tap Discard all changes, and start again.`);
       }
     }
     for (const page of Object.keys(draft.layouts)) {
@@ -2636,7 +2646,7 @@ function build(deps: DraftDeps): Built {
       const types = livePage(snapshot, page)?.blocks.map((block) => (isObject(block) ? block.type : undefined));
       const base = own(draft.base, page);
       if (!types || !base || types.length !== base.length || types.some((type, i) => type !== base[i])) {
-        problems.push(`The sections on ${page} have changed since you started changing them. Open Your changes, tap Discard all changes, and start again.`);
+        problems.push(`The sections on ${inWords(page)} have changed since you started changing them. Open Your changes, tap Discard all changes, and start again.`);
       }
     }
     for (const [key, entry] of Object.entries(draft.items)) {
@@ -2644,11 +2654,11 @@ function build(deps: DraftDeps): Built {
       if (key === except) continue;
       const live = snapshot.items.get(key);
       if (isAdded(entry)) {
-        if (live !== undefined) problems.push(`"${key}" now exists on the site. Open Your changes, tap Discard all changes, and add yours again.`);
+        if (live !== undefined) problems.push(`${names.get(`item:${key}`) ?? "That"} now exists on the site. Open Your changes, tap Discard all changes, and add yours again.`);
       } else if (isStatusChange(entry)) {
-        if (!isObject(live) || live.status === entry.status) problems.push(`"${key}" has changed since you ${entry.status === "live" ? "showed" : "hid"} it. Open Your changes, tap Discard all changes, and start again.`);
+        if (!isObject(live) || live.status === entry.status) problems.push(`${names.get(`item:${key}`) ?? "That"} has changed since you ${entry.status === "live" ? "showed" : "hid"} it. Open Your changes, tap Discard all changes, and start again.`);
       } else if (!(isObject(live) && live.status === "live")) {
-        problems.push(`"${key}" has changed since you took it out. Open Your changes, tap Discard all changes, and start again.`);
+        problems.push(`${names.get(`item:${key}`) ?? "That"} has changed since you took it out. Open Your changes, tap Discard all changes, and start again.`);
       }
     }
     return problems;
@@ -3426,15 +3436,6 @@ function build(deps: DraftDeps): Built {
     return { text: countText(draft), data: { count: countOf(draft) } };
   }
 
-
-  /** The pages' names in the owner's words (their menu names): the live pages when the site was read, and the pages the draft makes. */
-  function namesFor(snapshot: Snapshot | null, draft: Draft): Map<string, string> {
-    const names = new Map<string, string>();
-    if (snapshot) for (const entry of listPages(snapshot.pages.values())) names.set(entry.path, entry.name);
-    for (const [path, info] of Object.entries(draft.pages)) names.set(path, info.name);
-    return names;
-  }
-
   /** The first page that shows each type of section once the draft is live: nothing hidden or taken out, sections the owner added included. */
   function sectionsShown(snapshot: Snapshot, draft: Draft): ShownAt {
     const edits = heldAndDraft(draft);
@@ -3462,10 +3463,7 @@ function build(deps: DraftDeps): Built {
     const at = snapshot ? sectionsShown(snapshot, draft) : null;
     const place = (target: string, pointer: string): ShowsWhere => (snapshot && at ? showsWhere(target, pointer, at, showsHours(snapshot, draft)) : { href: isPageTarget(target) ? target : null });
     const names = namesFor(snapshot, draft);
-    const where = (target: string): string => {
-      const title = snapshot && target.startsWith("item:posts/") ? nameOfItem(rootOf(snapshot, target)) : undefined;
-      return title === undefined ? whereWords(target, names) : `Your post ${quote(title)}`;
-    };
+    const where = (target: string): string => whereWords(target, names);
     const stamps = draft.stamps ?? {};
     const rows: ChangeRow[] = [];
     const add = (row: Omit<ChangeRow, "at">): void => void rows.push({ ...row, at: stamps[row.id] ?? 0 });
@@ -3479,6 +3477,16 @@ function build(deps: DraftDeps): Built {
       const spec = definition ? listSpecs(definition).find((entry) => entry.pointer === list) : undefined;
       return spec && isObject(block) ? firstWords(spec, valueAt(block.content, `${list}/${index}`)) : "";
     };
+    // Where a button goes is said by its words and the name of the place, never by an address.
+    const pagesNow = [...names].flatMap(([path, name]) => (isPageTarget(path) ? [{ path, name }] : []));
+    const spots = snapshot && draft.edits.some((edit) => isButtonPlace(edit)) ? linkTargets(snapshot, draft).spots : [];
+    const spot = (path: string, anchor: string): string | undefined => spots.find((entry) => entry.page === path && entry.anchor === anchor)?.heading;
+    const buttonSays = (edit: Edit): string => {
+      const pointer = edit.pointer.replace(/href$/, "label");
+      const typed = draft.edits.find((other) => other.page === edit.page && other.pointer === pointer)?.value;
+      const says = typed ?? (snapshot ? pageField(registry, snapshot, edit.page, pointer, draft.layouts, draft.lists)?.current : "");
+      return typeof says === "string" ? quote(says) : "";
+    };
     for (const edit of draft.edits) {
       if (!isLive(edit, draft) || covered.includes(edit) || partOf.has(edit) || isSpotEdit(edit) || edit.pointer === MENU_ORDER) continue;
       const parts = edit.pointer === "/body" && !isPageTarget(edit.page) ? ownerBodyChanges(edit.before, edit.value, makeCtx()) : draft.edits.filter((part) => partOf.get(part) === edit).map((part) => partLine(part, todayNow()));
@@ -3489,8 +3497,9 @@ function build(deps: DraftDeps): Built {
       const said = shows.href === null && draft.edits.some((part) => partOf.get(part) === edit && part.page === NOTICE_KEY);
       if (said) shows = place(NOTICE_KEY, "/text");
       const ends = isEnding(edit.label) && typeof edit.value === "string" ? edit.value : null;
-      const was = wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, todayNow()) : edit.before, edit.value);
-      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText({ ...edit, label: nameOnPage(edit.label, edit.page, edit.pointer, draft) }, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      const goes = isButtonPlace(edit) && typeof edit.value === "string" ? edit.value : null;
+      const was = goes !== null ? (typeof edit.before === "string" && edit.before !== "" ? placeName(edit.before, pagesNow, { spot }) : undefined) : wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, todayNow()) : edit.before, edit.value);
+      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: goes !== null ? buttonGoes(buttonSays(edit), goes, pagesNow, { spot }) : editText({ ...edit, label: nameOnPage(edit.label, edit.page, edit.pointer, draft) }, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     const reordered = draft.edits.find((edit) => edit.pointer === MENU_ORDER);
     if (reordered) add({ id: "menu-order", text: "The order of your menu", where: "Menu", href: reordered.page, target: null, near: "menu", back: { route: "revert", body: { page: reordered.page, pointer: MENU_ORDER } } });
@@ -3589,18 +3598,15 @@ function build(deps: DraftDeps): Built {
    * Records one step of history for a draft-changing call: the draft as it was before, labelled in plain words. Nothing is recorded if the call changed nothing or failed.
    * The call runs against a buffered copy of the store, so the draft key and the history key are each put once.
    */
-  async function tracked<T>(owner: Owner, page: string, run: (methods: InnerMethods) => Promise<ToolResult<T>>, labelOf: (before: Draft, after: Draft, result: ToolResult<T>, names: ReadonlyMap<string, string>, seen: Snapshot | null) => string): Promise<ToolResult<T>> {
+  async function tracked<T>(owner: Owner, page: string, run: (methods: InnerMethods) => Promise<ToolResult<T>>, labelOf: (before: Draft, after: Draft, result: ToolResult<T>, names: ReadonlyMap<string, string>, seen: Snapshot | null) => string, readsNames = false): Promise<ToolResult<T>> {
     const buffer = new BufferedKv(kv);
     // The site is read by the call itself; its page names, when it was read, put the labels in the owner's words.
     let seen: Snapshot | null = null;
-    const scoped = build({
-      ...deps,
-      kv: buffer as unknown as DraftKv,
-      readSite: async () => {
-        seen = await deps.readSite();
-        return seen;
-      },
-    });
+    const readSite = async (): Promise<Snapshot> => {
+      seen = await deps.readSite();
+      return seen;
+    };
+    const scoped = build({ ...deps, kv: buffer as unknown as DraftKv, readSite });
     const before = await scoped.load(owner);
     const result = await run(scoped.inner);
     if (!result.isError) {
@@ -3614,6 +3620,8 @@ function build(deps: DraftDeps): Built {
         after.stamps = stamps;
         // A later change leaves a plan's step behind: Take back the AI's last change no longer reaches it (Undo still does).
         if (after.lastAsk?.plan && contentKey({ ...after, lastAsk: undefined }) !== contentKey({ ...before, lastAsk: undefined })) delete after.lastAsk;
+        // A Take back needs no site of its own; its step does, to be named. With GitHub away it is named by what it is.
+        if (readsNames && seen === null) await guarded<null>(async () => ({ text: String((await readSite()).pages.size), data: null }), null);
         const history = await scoped.loadHistory(owner, before);
         const all = [...history.undo, { label: labelOf(before, after, result, namesFor(seen, after), seen).slice(0, 120), page, at: new Date(at).toISOString(), snapshot: snapOf(before) }];
         const kept = keptSteps(after, all, []);
@@ -3713,7 +3721,7 @@ function build(deps: DraftDeps): Built {
     if (isPageTarget(page) && pointer === MENU_ORDER) return "the order of your menu";
     if (page === BRAND_TARGET && pointer === "/look") return after.look ? `look ${after.look.name}` : "your look";
     const addedPiece = isCatalogKey(page) ? after.items[page.slice("item:".length)] : undefined;
-    if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? pointer.slice(1)} of ${String(addedPiece.added.name ?? "the new piece")}`;
+    if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? (/^\/(?:name|description)$/.test(pointer) ? pointer.slice(1) : "words")} of ${String(addedPiece.added.name ?? "the new piece")}`;
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer) ?? (pointer === "/start" ? (edited(after, page, "/end") ?? edited(before, page, "/end")) : undefined);
     const label = lowerFirst(nameOnPage(edit?.label ?? "text", page, pointer, after));
     if (page === BUSINESS_KEY) return pointer === SPECIAL_POINTER ? "your days off and different hours" : "your business details";
@@ -3721,7 +3729,19 @@ function build(deps: DraftDeps): Built {
     if (page === PRICING_KEY) return "your prices";
     if (page === VOICE_KEY) return "your voice";
     if (page === BRAND_TARGET) return `your ${label}`;
-    return `${label} on ${whereWords(page, names)}`;
+    return `${label} ${onOrOf(page, names)}`;
+  }
+
+  /** "on Home", "of your post “Fresh bread”". */
+  const onOrOf = (target: string, names: ReadonlyMap<string, string>): string => (isPageTarget(target) ? `on ${whereWords(target, names)}` : `of ${lowerFirst(whereWords(target, names))}`);
+
+  /** What a Take back was, for its own Undo and Redo: the change by name, after "took back" (step-words.ts says what undoing one means). */
+  function revertLabel(before: Draft, page: string, pointer: string, names: ReadonlyMap<string, string>, seen: Snapshot | null): string {
+    if (page === BRAND_TARGET && pointer === "/look") return `took back look ${before.look?.name ?? ""}`.trim();
+    const edit = edited(before, page, pointer);
+    if (page === BUSINESS_KEY && edit) return `took back your ${lowerFirst(edit.label)}`;
+    const was = editLabel(before, before, page, pointer, names, seen, edit?.value);
+    return `took back ${was.replace(/^(?:hid|showed|put|took)\b/, (did) => ({ hid: "hiding", showed: "showing", put: "putting", took: "taking" })[did] ?? did)}`;
   }
 
   /** What a plan's one step of history is called: its one change by name where it was a text or photo, else how many landed. */
@@ -3965,7 +3985,7 @@ function build(deps: DraftDeps): Built {
       if (isObject(record)) shown = visitorPrice(record, afterTable, inView);
     }
     const piece = [...new Set(wanted.filter((edit) => isCatalogKey(edit.page)).map((edit) => edit.page.slice("item:catalog/".length)))];
-    const label = input.label ?? (piece.length === 1 ? `${now.get(piece[0] ?? "")?.name ?? piece[0]}'s price` : "prices");
+    const label = input.label ?? (piece.length === 1 ? `${now.get(piece[0] ?? "")?.name ?? "one"}'s price` : "prices");
     const data = { problems: [] as string[], impact, warn: impact.total >= CATALOG_WARN_PIECES, ...(shown !== undefined ? { shown } : {}), step, itemWord: settings.itemWord };
     if (!commit) return { text: "Checked.", data };
     await dropReview(draft);
@@ -4606,7 +4626,7 @@ function build(deps: DraftDeps): Built {
           if (shown === (status === "live")) return problemsOf([`That ${word} is already ${shown ? "shown" : "hidden"}.`]);
           items[key] = status === "live" ? { added: { ...here.added, status: "live" } } : { added: { ...here.added, status: "draft" }, status: "draft" };
         } else {
-          if (!isObject(live)) return problemsOf([`There is no ${word} called "${slug}".`]);
+          if (!isObject(live)) return problemsOf([`There is no ${word} like that.`]);
           name = typeof live.name === "string" ? live.name : slug;
           const effective = pieceStatus(draft, key, live);
           // A piece whose file is a draft was never shown, so it is already hidden.
@@ -5291,11 +5311,8 @@ function build(deps: DraftDeps): Built {
         owner,
         pageOf(input.page),
         (m) => m.editRevert(owner, input),
-        (before, _after, _result, names) => {
-          if (input.page === BRAND_TARGET && input.pointer === "/look") return `took back look ${before.look?.name ?? ""}`.trim();
-          const edit = edited(before, pageOf(input.page), String(input.pointer));
-          return `took back ${lowerFirst(nameOnPage(edit?.label ?? "a change", pageOf(input.page), String(input.pointer), before))}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), names)}` : ""}`;
-        },
+        (before, _after, _result, names, seen) => revertLabel(before, pageOf(input.page), String(input.pointer), names, seen),
+        true,
       ),
     editApplyAsk: (owner, page, items) =>
       tracked(owner, pageOf(page), (m) => m.editApplyAsk(owner, page, items), (before, after, result, names, seen) => {
@@ -5303,22 +5320,24 @@ function build(deps: DraftDeps): Built {
         const first = changed[0]?.pointer ?? "";
         return askStepLabel(changed.length, changed.length === 1 ? editLabel(before, after, pageOf(page), first, names, seen, edited(after, pageOf(page), first)?.value) : "");
       }),
-    editDropAsk: (owner) => tracked(owner, "/", (m) => m.editDropAsk(owner), () => "dropped your last ask"),
+    editDropAsk: (owner) => tracked(owner, "/", (m) => m.editDropAsk(owner), () => "took back the AI's last change"),
     saveClosure: (owner, input, options = {}) => tracked(owner, "/", (m) => m.saveClosure(owner, input, options), (_before, _after, result) => (isObject(result.data) && "closure" in result.data ? String(result.data.closure) : "different hours")),
     layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (before, _after, result, names, seen) => layoutLabel(input, result.data, names, before, seen)),
     pageSave: (owner, input) => tracked(owner, "/", (m) => m.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
     itemSave: (owner, input) =>
-      tracked(owner, "/", (m) => m.itemSave(owner, input), (_before, after, result) => {
+      tracked(owner, "/", (m) => m.itemSave(owner, input), (before, after, result, _names, seen) => {
         const data: Record<string, unknown> = isObject(result.data) ? result.data : {};
         const word = typeof data.word === "string" ? data.word : "item";
         const key = typeof data.item === "string" ? data.item : "";
         const held = after.items[key];
         const json = held && isAdded(held) ? held.added : undefined;
-        const name = [json?.name, json?.title].find((v): v is string => typeof v === "string") ?? key.split("/").pop() ?? "";
+        const was = before.items[key];
+        const gone = was && isAdded(was) ? was.added : undefined;
+        const name = nameOfItem(json) ?? nameOfItem(seen?.items.get(key)) ?? nameOfItem(gone) ?? "";
         if (input.action === "add-doc") return `added ${word} ${name}`.trim();
         if (input.action === "duplicate-doc") return `duplicated ${word} ${name}`.trim();
         if (input.action === "change-doc") return `changed ${word}: ${name}`;
-        return input.action === "remove-doc" ? `took out ${word} ${key.split("/").pop() ?? ""}`.trim() : `put back ${word} ${key.split("/").pop() ?? ""}`.trim();
+        return `${input.action === "remove-doc" ? "took out" : "put back"} ${word} ${name}`.trim();
       }),
     catalogNew: (owner, input) =>
       tracked(owner, "/", (m) => m.catalogNew(owner, input), (_before, _after, result) => {
@@ -5336,7 +5355,7 @@ function build(deps: DraftDeps): Built {
         : inner.catalogPriceChange(owner, change, false),
     catalogSave: (owner, input) =>
       tracked(owner, "/", (m) => m.catalogSave(owner, input), (_before, _after, result) => (isObject(result.data) && "label" in result.data ? String(result.data.label) : "prices")),
-    pageDrop: (owner, path) => tracked(owner, pageOf(path), (m) => m.pageDrop(owner, path), (before) => `dropped new page ${own(before.pages, pageOf(path))?.name ?? ""}`.trim()),
+    pageDrop: (owner, path) => tracked(owner, pageOf(path), (m) => m.pageDrop(owner, path), (before) => `took back new page ${own(before.pages, pageOf(path))?.name ?? ""}`.trim()),
   };
   return { methods, inner, load, write, loadHistory, saveHistory };
 }

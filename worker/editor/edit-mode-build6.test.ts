@@ -137,7 +137,7 @@ test("a button's link to an existing page is accepted; a missing page, a non-but
   ok(good);
   const s = await state(t, "/about");
   assert.deepEqual(s.draft.edits[0], { page: "/about", pointer: "/blocks/1/content/action/href", value: "/services", before: "/contact", label: s.draft.edits[0].label });
-  assert.match(s.draft.edits[0].label, /^Button link$/);
+  assert.match(s.draft.edits[0].label, /^Where a button goes$/);
   assert.deepEqual(operationsFor({ edits: s.draft.edits, layouts: {}, pages: {} }), [{ op: "set", page: "/about", pointer: "/blocks/1/content/action/href", value: "/services" }]);
   // An address typed without its https:// is stored with it (the one tidy, src/settings/tidy-address.ts).
   ok(await save(t, "/about", "/blocks/1/content/action/href", " orders.example.com/order"));
@@ -318,7 +318,7 @@ test("an edit goes stale when the live value moves on: a meta edit after the tit
   t.github.commitToMain({ "src/content/pages/about.json": JSON.stringify(changedPage, null, 2) + "\n" });
   const late = await save(t, "/about", "/description", LONG);
   assert.equal(late.isError, true);
-  assert.match(problems(late)[0], /"Title on Google" on \/about has changed since you edited it/);
+  assert.match(problems(late)[0], /"Title on Google" on About has changed since you edited it/);
   const review = await t.editor.editReview(owner);
   assert.equal(review.isError, true);
   assert.match(review.text, /Title on Google/);

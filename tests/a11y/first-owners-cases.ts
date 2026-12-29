@@ -316,11 +316,11 @@ export function firstOwnerCases(mode: FirstOwners): void {
     }
     await activate(page, button(page, "New button, not published: See the shop"), touch);
     const own = sheet(page, "This button");
-    await activate(page, button(own, "Move it first"), touch);
-    await expect(button(own, "Move it second")).toBeFocused();
+    await activate(page, button(own, "Put this button first"), touch);
+    await expect(button(own, "Put this button second")).toBeFocused();
     await expect(page.getByText("Moved this button first, not published.").first()).toBeAttached();
-    await activate(page, button(own, "Move it second"), touch);
-    await expect(button(own, "Move it first")).toBeFocused();
+    await activate(page, button(own, "Put this button second"), touch);
+    await expect(button(own, "Put this button first")).toBeFocused();
     await expect(page.getByText("Moved this button second, not published.").first()).toBeAttached();
     await axeClean(page);
     mode.after(page);

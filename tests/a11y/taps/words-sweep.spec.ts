@@ -16,7 +16,7 @@ const EDITOR_WORDS = new Set([
   "Done", "Bold", "Cancel", "Format", "Italic", "Link", "Accent", "List", "New line", "Take the link off", "Ask", "Add photo", "Microphone", "Send", "See chat", "Start over", "Try again", "Undo", "See what changed", "Do it", "Build", "Change my ask", "More", "Back", "Close", "Quick changes", "What do you want to do?", "Change this page", "Ask about the whole page", "Shorten it for me",
   "More things you can do", "Everything else",
   "Choose a photo", "Add photos", "Choose what shows", "Describe it", "Pick from your files",
-  "Move up", "Move down", "Duplicate", "Duplicate this part", "Room for more", "Hide", "Remove", "Remove this button", "See sample asks", "Hide this part", "Give it a last day", "Change the last day", "Next", "Save", "Take back", "Put them back in order", "How this part looks", "Change the address",
+  "Move up", "Move down", "Duplicate", "Duplicate this part", "Room for more", "Hide", "Remove", "Remove this button", "See sample asks", "Try a sample ask", "Hide this part", "Give it a last day", "Change the last day", "Next", "Save", "Take back", "Put them back in order", "How this part looks", "Change the address",
   "Section", "Catalog", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send to a person", "Item in this list", "Phone, email and address", "Social media links", "Towns and areas you serve", "How your site sounds", "Make the page", "Logo",
   "Change its name in the menu", "Name in the menu", "Add a part to this page",
   "A day off or different hours", "Same as the day above", "Closed", "Open different hours", "Closed or different hours", "Save", "Change", "Take it down", "Show until",
@@ -265,6 +265,10 @@ for (const door of DOORS) {
       // Its answer is a message of the conversation, with the samples under it.
       await expect(newestTurn(page).getByText(/^On your own site, this asks the AI\./)).toBeVisible();
       found.push(...problems("the answer", await look(page)));
+      // Words that name a job of the list are answered with that job, and the samples one tap away.
+      await say(page, "hide the trampoline part");
+      await expect(newestTurn(page).getByText(/You can also do it yourself:$/)).toBeVisible();
+      found.push(...quickProblems("the answer that names a job", await look(page)));
     } else {
       await expect(page.locator("dialog[open] #hl-line-status")).not.toBeEmpty();
       const now = (await look(page))!;

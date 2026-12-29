@@ -210,6 +210,7 @@ export const TRY_IT_HOURS_SCRIPT = String.raw`  /* ---------- hours, closures an
   tryLabelFor = function (name, body, res, before, changes) {
     if (name === "closure") return res.closure;
     if (name === "draft" && body && body.page === BUSINESS_PAGE && body.pointer === "/specialHours") return "your days off and different hours";
+    if (name === "revert" && body && (body.page === NOTICE || (body.page === BUSINESS_PAGE && body.pointer === "/specialHours"))) return "took back " + (body.page === BUSINESS_PAGE ? "your days off and different hours" : body.pointer === "/endsOn" ? "the announcement's last day" : "the announcement");
     if (name === "draft" && body && body.page === NOTICE) return body.pointer === "/endsOn" ? "the announcement's last day" : body.value ? "the announcement" : "took the announcement down";
     return hrTryLabel(name, body, res, before, changes);
   };`;

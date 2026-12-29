@@ -103,7 +103,9 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     var slot = null;
     slots.forEach(function (s2) { if (s2.full === full.replace(/\/href$/, "/label")) slot = s2; });
     if (!own && (!slot || slot.hrefOrig === null)) return tryButtonsSaveHref(site, body);
-    tryKeep(full, { value: own ? "" : slot.hrefOrig, row: (own ? "Button" : changeName(slot.field)) + " link" }, made.value);
+    tryKeep(full, { value: own ? "" : slot.hrefOrig, row: "Where a button goes" }, made.value);
+    /* Its words, for its row in Your changes: its own page may not be open then. */
+    if (slot && T.edits[tryEditKey(full)]) T.edits[tryEditKey(full)].says = visible(slot, shown(slot));
     return { ok: true, count: tryCount() };
   };
 
@@ -175,10 +177,36 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
   tryEditWords = function (e) {
     if (e.pointer === "/menu") return e.value === null ? "Taken out of the menu" : "Put in the menu: " + tryQuote(String(e.value.label));
     if (e.pointer === MENU_KEY) return "The order of your menu";
-    return tryButtonsEditWords(e);
+    return tryIsPlace(e) ? HLWords.buttonGoes(tryButtonSays(e), String(e.value), tryPlaces(), TRY_PLACE) : tryButtonsEditWords(e);
+  };
+  /* Where a button goes is said by its words and the name of the place, as the Worker says it. */
+  var TRY_PLACE = { upload: uploadName, spot: spotHeading };
+  function tryIsPlace(e) { return e.page.charAt(0) === "/" && /^\/blocks\/.+\/href$/.test(String(e.pointer)) && typeof e.value === "string"; }
+  function tryPlaces() {
+    var known = ((st && st.pages) || []).concat(PLACES);
+    return known.concat(Object.keys(T.names).map(function (path) { return { path: path, name: T.names[path] }; }));
+  }
+  function tryButtonSays(e) {
+    var ptr = String(e.pointer).replace(/href$/, "label");
+    var typed = T.edits[tryEditKey(ptr, e.page)];
+    if (typed && typeof typed.value === "string") return tryQuote(typed.value);
+    var said = e.says || "";
+    var m = TRY_ITEM.exec(ptr);
+    if (m && m[4] !== undefined) ((T.items[e.page + "|" + m[1] + "|" + m[2]] || {}).added || []).forEach(function (a) { if (a.id === Number(m[4])) a.fields.forEach(function (f) { if (/\/action\/label$/.test(f.pointer)) said = f.value; }); });
+    return tryQuote(said);
+  }
+  var tryButtonsWas = tryWas;
+  tryWas = function (e) {
+    if (!tryIsPlace(e)) return tryButtonsWas(e);
+    return typeof e.before === "string" && e.before !== "" ? HLWords.placeName(e.before, tryPlaces(), TRY_PLACE) : undefined;
   };
   var tryButtonsLabel = tryLabelFor;
   tryLabelFor = function (name, body, res, before, changes) {
+    if (name === "revert" && body && (body.pointer === "/menu" || body.pointer === MENU_KEY)) {
+      var had = (JSON.parse(before).edits || {})[tryEditKey(String(body.pointer), String(body.page))];
+      if (body.pointer === MENU_KEY) return "took back the order of your menu";
+      return "took back " + (had && had.value === null ? "taking " + tryWhere(body.page) + " out of the menu" : "putting " + tryWhere(body.page) + " in the menu");
+    }
     if (name === "draft" && body && (body.pointer === "/menu" || body.pointer === MENU_KEY)) {
       if (body.pointer === MENU_KEY) return "the order of your menu";
       return body.value === null ? "took " + tryWhere(body.page) + " out of the menu" : "put " + tryWhere(body.page) + " in the menu";

@@ -12,7 +12,7 @@ export const SHARED_FILE = "worker/editor/edit-mode/shared.generated.ts";
 
 /** `global` is the variable inside the editor, `exports` what it offers: only what a script uses. */
 export const SHARED_RULES = [
-  { global: "HLWords", entry: "src/edit-mode/owner-words.ts", exports: ["AREAS", "EMPTY_BUTTON", "OWN_BUTTON_FULL", "PART", "PAST_DAY", "aThing", "byItsWords", "comesDownLine", "endsNote", "endsRow", "isEnding", "itemWords", "neededButton", "partHeading", "partOfPage", "placeName", "thisThing", "whyShort"] },
+  { global: "HLWords", entry: "src/edit-mode/owner-words.ts", exports: ["AREAS", "EMPTY_BUTTON", "OWN_BUTTON_FULL", "PART", "PAST_DAY", "aThing", "buttonGoes", "byItsWords", "comesDownLine", "endsNote", "endsRow", "isEnding", "itemWords", "neededButton", "partHeading", "partOfPage", "placeName", "thisThing", "whyShort"] },
   { global: "HLLimits", entry: "src/edit-mode/limits.ts", exports: ["CANT", "MAX_SECTIONS", "NO_REVIEW_COPY", "ONE_CLOSING", "ONE_TOP", "PUT_ABOVE_CLOSING", "PUT_LAST", "PUT_UNDER_TOP", "bentLine", "clampLine", "designLine", "designThatHolds", "fewLine", "fullLine", "itemsFullLine", "mostHereLine", "mostLine", "nearestTo", "pageFullLine", "twoButtonsLine", "willBendLine"] },
   { global: "HLPristine", entry: "src/pristine/browser.ts", exports: ["checkable", "exampleWarnings", "fitWarning", "isEmail", "isPhone", "nameOnlyWarning", "tidyWords", "wordsWarnings"] },
   { global: "HLMarks", entry: "src/lib/marks.ts", exports: ["linksInWords", "markProblems", "plainText", "tokenize", "visibleLength"] },
@@ -26,7 +26,7 @@ export const SHARED_RULES = [
   { global: "HLNudges", entry: "src/nudges/rules.ts", exports: ["NUDGE_SAID", "NUDGE_SMALL", "nudgesFor", "pickNudges"] },
   { global: "HLSpots", entry: "src/edit-mode/spots.ts", exports: ["NEW_SPOT", "newAnchor", "withSpot"] },
   { global: "HLSteps", entry: "src/edit-mode/step-words.ts", exports: ["askStepLabel", "changedLine", "changedTo", "chipTime", "leftView", "replacedLine", "sameAsOne", "stepSentence"] },
-  { global: "HLNames", entry: "src/edit-mode/thing-names.ts", exports: ["byItsPlace", "called", "entryCalled", "partNames", "whichOf"] },
+  { global: "HLNames", entry: "src/edit-mode/thing-names.ts", exports: ["byItsPlace", "called", "entryCalled", "itemNamed", "partNames", "whichOf"] },
   { global: "HLShows", entry: "src/edit-mode/shows-where.ts", exports: ["showsWhere"] },
   { global: "HLClosure", entry: "src/settings/closure-sentence.ts", exports: ["closureName", "closureNotice", "currentSpecialHours", "formatSpecialHours", "isDay", "parseClosure", "shortDate", "specialHoursChanges", "specialHoursProblems", "withSpecialHours"] },
   { global: "HLPhoto", entry: "src/pristine/photo.ts", exports: ["scaleFor", "shapeRatio", "tooSmall", "widestShown"] },

@@ -42,10 +42,10 @@ test("a body is saved whole as one change, with one plain row and one Undo step,
   const saved = await save(rig, next);
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.equal(saved.body.count, 1);
-  assert.equal(saved.body.history?.undo, "post body on posts/sample");
+  assert.equal(saved.body.history?.undo, "post body of your post “A sample post”");
   const now = await state(rig);
   assert.deepEqual(now.draft.edits, [{ page: POST, pointer: "/body", value: next, before: body, label: "Post body" }]);
-  assert.deepEqual(now.draft.changes?.map((row) => [row.text, row.where, row.back]), [["Post body changed", "Your post A sample post", { route: "revert", body: { page: POST, pointer: "/body" } }]]);
+  assert.deepEqual(now.draft.changes?.map((row) => [row.text, row.where, row.back]), [["Post body changed", "Your post “A sample post”", { route: "revert", body: { page: POST, pointer: "/body" } }]]);
   const review = await send(rig, "/owner/edit/review", {});
   assert.equal(review.status, 200, JSON.stringify(review.body));
   assert.match(String(review.body.changeList), /Part 1 \(heading, level 2\), was: "Old heading"\n    Part 1 \(heading, level 2\), now: "New heading"/);
@@ -103,7 +103,7 @@ test("a body changed on the site since the edit stops the next save, as any othe
   rig.t.github.commitToMain({ [FILE]: post([{ type: "paragraph", text: "Changed by chat." }]) });
   const stale = await send(rig, "/owner/edit/draft", { page: POST, pointer: "/title", value: "Another title" });
   assert.equal(stale.status, 400);
-  assert.match(String(stale.body.problems?.[0]), /"Post body" on posts\/sample has changed since you edited it/);
+  assert.match(String(stale.body.problems?.[0]), /"Post body" of your post “A sample post” has changed since you edited it/);
 });
 
 test("a body may be up to 64 KB; every other change still stops at 16 KB", async () => {

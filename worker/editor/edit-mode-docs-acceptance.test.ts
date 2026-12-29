@@ -40,7 +40,7 @@ test("a post title and the business phone: state with docs, save, review lists b
   assert.equal(phone?.required, true);
   assert.equal(start.docs[1].fields.find((f) => f.pointer === "/hoursNote")?.required, false);
 
-  assert.deepEqual(withWords((await post(r, "/owner/edit/draft", { page: "item:posts/example", pointer: "/title", value: "A title I typed" })).body), { ok: true, count: 1, history: { undo: "title on posts/example", redo: null } });
+  assert.deepEqual(withWords((await post(r, "/owner/edit/draft", { page: "item:posts/example", pointer: "/title", value: "A title I typed" })).body), { ok: true, count: 1, history: { undo: "title of your post “[[Post title]]”", redo: null } });
   assert.deepEqual(withWords((await post(r, "/owner/edit/draft", { page: "settings:business", pointer: "/phone", value: "555 0199" })).body), { ok: true, count: 2, history: { undo: "your business details", redo: null } });
 
   const again = await get(r, `/owner/edit/state?path=${encodeURIComponent("/")}&docs=${encodeURIComponent("settings:business")}`);

@@ -324,10 +324,13 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       if (says === "") { err.textContent = ""; boxErr(label, labelErr, added ? HLWords.EMPTY_BUTTON : "Write what the button says."); return; }
       if (!made.dest) { err.textContent = "Choose where the button goes."; goes.focus({ preventScroll: true }); return; }
       busy = true;
-      var done = function () {
+      var done = function (res) {
         closeSheet({ noFocus: true });
         announce(added ? "Changed the new button, not published." : "Added the new button, not published.");
-        focusStrip(list, added ? addedRef(added) : null);
+        var ref = added ? addedRef(added) : res && typeof res.id === "string" ? res.id : null;
+        focusStrip(list, ref);
+        /* A sheet that closes steps back in the browser's history, which puts the page back where it was: then the button is brought into view once more. */
+        if (sh.ignorePop > 0) window.addEventListener("popstate", function () { window.requestAnimationFrame(function () { if (!sh.open && !session) focusStrip(list, ref); }); }, { once: true });
       };
       var tell = function (text) { busy = false; err.textContent = text; };
       if (!added) {
@@ -374,7 +377,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var here = list.refs.indexOf(ref);
     if (list.refs.length > 1 && here >= 0) {
       var up = here > 0;
-      addAct(host, up ? "Move it first" : "Move it second", function () { first(function () { moveItem(list, ref, up ? "up" : "down", after); }); }, why, "button-move");
+      addAct(host, up ? "Put this button first" : "Put this button second", function () { first(function () { moveItem(list, ref, up ? "up" : "down", after); }); }, why, "button-move");
     }
     addAct(host, "Remove this button", function () { (drop || first)(function () { removeItem(list, ref); }); }, why, "button-out");
   }
@@ -557,7 +560,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     host.appendChild(row);
   };
 
-  /* A button added and not published yet is one plain button under the section's words; it opens its screen again. */
+  /* A button added and not published yet stands where it will be, in the look it will have; it opens its screen again. */
   function focusStrip(list, ref) {
     var block = list.block;
     var found = null;
@@ -567,13 +570,20 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var first = node ? firstSlotIn(node) : null;
     if (first) { stopOf(first.node).focus({ preventScroll: true }); return; }
     if (!found) { focusMark(block); return; }
-    found.outer.scrollIntoView({ block: "nearest", behavior: "auto" });
+    found.outer.scrollIntoView({ block: "center", behavior: "auto" });
     found.btn.focus({ preventScroll: true });
   }
   /* Where a section's words end: after its last words that show, and after the whole of a list or a folded answer they are in. */
-  function underWords(wrap) {
+  function underWords(wrap, list) {
+    var marks1 = wrap.querySelectorAll("[data-hl-f]");
     var last = lastOf(Array.prototype.filter.call(wrap.querySelectorAll("[data-hl-f]"), function (n) { return n.getClientRects().length > 0; }));
     if (!last) return null;
+    /* An item of a list: what holds the items, unless that holds the section's heading too. */
+    ((st && st.lists) || []).forEach(function (l) {
+      if (l.block !== list.block || l.row) return;
+      var els = itemEls(wrap, l.pointer).els;
+      Object.keys(els).forEach(function (k) { if (els[k].contains(last)) last = els[k].parentNode.contains(marks1[0]) ? els[k] : els[k].parentNode; });
+    });
     var up = last.parentElement;
     while (up && up !== wrap) {
       if (/^(A|UL|OL|DL|LI|DETAILS)$/.test(up.tagName)) last = up;
@@ -581,23 +591,60 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     }
     return last;
   }
+  /* The section's buttons that show now, its own first: a new one stands after the last of them, in their row. */
+  function shownButtons(list) {
+    var base = "/blocks/" + list.block + "/content";
+    return pageButtons().filter(function (b) { return b.slot && b.slot.full.indexOf(base) === 0 && b.slot.node.getClientRects().length > 0; }).map(function (b) { return ownAnchor(b.slot); });
+  }
+  /* What is painted behind a thing: the nearest color under it. */
+  function behind(node) {
+    for (var n = node; n; n = n.parentElement) {
+      var paint = getComputedStyle(n).backgroundColor;
+      if (!/^(transparent|rgba\(.*, 0\))$/.test(paint)) return paint;
+    }
+    return "";
+  }
+  var LOOK_STYLES = ["font-family", "font-size", "font-weight", "font-style", "letter-spacing", "text-transform", "line-height", "color", "background-color", "background-image", "box-shadow", "min-height"].concat(
+    ["top", "right", "bottom", "left"].reduce(function (all, side) { return all.concat("padding-" + side, "border-" + side + "-width", "border-" + side + "-style", "border-" + side + "-color"); }, []),
+    ["top-left", "top-right", "bottom-right", "bottom-left"].map(function (corner) { return "border-" + corner + "-radius"; }));
+  /* The site's own look for it, read off a button of the page (one in the same section first). With none to copy: a plain filled button, or underlined words. */
+  function lookLike(btn, look, wrap, at) {
+    var all = Array.prototype.filter.call(document.querySelectorAll("[data-hl-look=" + look + "]"), function (n) { return n.getClientRects().length > 0; });
+    var from = all.filter(function (n) { return wrap.contains(n); })[0] || all[0];
+    btn.classList.add(look);
+    /* With only the other look on the page, that one's letters. */
+    var like = from || document.querySelector("[data-hl-look]");
+    if (like) {
+      var now = getComputedStyle(like);
+      (from ? LOOK_STYLES : LOOK_STYLES.slice(0, 5)).forEach(function (name) { btn.style.setProperty(name, now.getPropertyValue(name)); });
+    }
+    /* Words with nothing painted behind them are only readable on the background they were made for. */
+    if (look === "link" && (!from || behind(from) !== behind(at))) btn.style.color = getComputedStyle(at).color;
+  }
   /* In a new part whose design shows buttons, a button is drawn in its place like any other. */
   function drawnButton(list, added) { return added.at !== undefined && !!itemNode(list, added.at); }
   function drawButtons(list) {
     var wrap = wrapOf(String(list.block));
     if (!wrap || list.added.length === 0 || lay.frozen) return;
-    var row = underWords(wrap);
+    var beside = shownButtons(list);
+    var row = beside.length > 0 ? beside[beside.length - 1] : underWords(wrap, list);
     if (!row) return;
+    /* The Add under a list belongs to the list, so the button stands after it. */
+    while (row.nextElementSibling && /^add:/.test(row.nextElementSibling.getAttribute("data-hl-strip") || "")) row = row.nextElementSibling;
     var order = list.added.filter(function (a) { return !drawnButton(list, a); }).map(addedRef).sort(function (a, b) { return list.refs.indexOf(a) - list.refs.indexOf(b); });
     order.slice().reverse().forEach(function (ref) {
       var added = list.added.filter(function (a) { return addedRef(a) === ref; })[0];
       if (!added) return;
       var made = putAfter(row, "button:" + list.block + "|" + addedRef(added));
-      var line = el("div", "addrow");
+      var line = el("div", "newbtn");
       var says = addedLabel(added);
-      made.btn = button("New button, not published: " + says, "addone", function () { afterWords(function () { openButton(list, added); }); });
+      made.btn = button(says, "sitelook", function () { afterWords(function () { openButton(list, added); }); });
+      made.btn.setAttribute("aria-label", "New button, not published: " + says);
+      /* A section's first button is the filled one, any after it words with a line under them: the site's own rule (rowLook). */
+      lookLike(made.btn, beside.length + order.indexOf(ref) === 0 ? "button" : "link", wrap, row.parentElement || wrap);
       made.key = "button:" + list.block + "|" + addedRef(added);
       line.appendChild(made.btn);
+      line.appendChild(el("span", "newtag", "New, not published"));
       made.root.appendChild(line);
     });
   }
@@ -628,7 +675,14 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   };
   var buttonsBaseCss = listsCss;
   listsCss = function () {
-    return buttonsBaseCss().concat([".act.goesrow{margin-top:14px}", ".grp.other{margin-top:20px}", ".rowacts{display:flex;flex-basis:100%;flex-wrap:wrap;gap:8px}", ".rowacts .act{flex:1 1 9rem;margin:0}", ".rowacts .why{flex-basis:100%}"]);
+    return buttonsBaseCss().concat([".act.goesrow{margin-top:14px}", ".grp.other{margin-top:20px}", ".rowacts{display:flex;flex-basis:100%;flex-wrap:wrap;gap:8px}", ".rowacts button.act.act{flex:1 1 9rem;width:auto;min-width:min(9rem,100%);max-width:100%;margin:0;overflow-wrap:anywhere;white-space:normal}", ".rowacts .why{flex-basis:100%}",
+      ".newbtn{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px 0}",
+      "button.sitelook{max-width:100%;min-height:44px;border-radius:12px;overflow-wrap:anywhere;text-align:left}",
+      "button.sitelook.button{border:0;padding:14px 24px;background:" + C.ink + ";color:" + C.white + "}",
+      "button.sitelook.link{border:0;padding:0;background:transparent;text-decoration:underline;text-underline-offset:.25em}",
+      "button.sitelook:focus-visible{box-shadow:0 0 0 7px " + C.white + "!important}",
+      ".newtag{padding:3px 10px;border-radius:10px;font:600 14px/1.3 system-ui,sans-serif;color:" + C.white + ";background:" + C.acc + "}"
+    ]);
   };
   /* A card links by its title over its whole face: the title's words stand above the link, so a tap on them types them. */
   var buttonsBasePageCss = listsPageCss;

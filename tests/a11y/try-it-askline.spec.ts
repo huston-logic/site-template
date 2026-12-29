@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activate, askAbout, askBox, axeClean, chat, editorHost, expectNoWrites, expectShortened, headline, isTouch, newestTurn, openSamples, openSheet, SECOND_TEXT, sheet, tile, watch, webkitHeaders, leaveChat } from "./edit-sheet-support";
+import { activate, askAbout, askBox, axeClean, chat, editorHost, expectNoWrites, expectShortened, headline, isTouch, newestTurn, openSamples, openSheet, say, SECOND_TEXT, sheet, tile, watch, webkitHeaders, leaveChat } from "./edit-sheet-support";
 
 // The demo's ask box with the demo's AI off: it is live for plain commands, Send with nothing typed opens the conversation with the
 // sample asks that fit what was tapped, and a sample plays in the tab. At 390 wide on a phone and 1280 wide on a desktop.
@@ -48,6 +48,27 @@ test.describe("the demo's ask box", () => {
     await expect(sheet(page)).toBeHidden();
     await expect(bar.getByText(/^Hid the section: .+\.$/)).toBeVisible();
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+    expectNoWrites(seen);
+  });
+
+  test("a part is hidden and brought back by its name, and words that fit no one part go on as before", async ({ page }, testInfo) => {
+    const touch = isTouch(testInfo);
+    const seen = watch(page);
+    await page.goto("/blocks/sample?try-it");
+    const bar = page.getByRole("region", { name: "Edit mode demo" });
+    await expect(bar.getByText("No changes yet")).toBeVisible();
+    const strip = page.getByRole("group", { name: "Hidden, not published: \u201cCommon questions\u201d" });
+    for (const [hide, show] of [["hide the questions part", "bring the questions back"], ["Hide Common questions", "show common questions again"]]) {
+      await say(page, hide, touch);
+      await expect(strip).toBeVisible();
+      await expect(bar.getByText("Hid the section: \u201cCommon questions\u201d.")).toBeVisible();
+      await say(page, show, touch);
+      await expect(strip).toHaveCount(0);
+      await expect(bar.getByText("Showed the section: \u201cCommon questions\u201d again.")).toBeVisible();
+    }
+    await say(page, "hide the trampoline part", touch);
+    await expect(newestTurn(page)).toContainText("On your own site, this asks the AI.");
+    await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toHaveCount(0);
     expectNoWrites(seen);
   });
 

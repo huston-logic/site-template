@@ -223,6 +223,15 @@ export function placeName(href: string, pages: readonly { path: string; name: st
   return heading === undefined ? page.name : `${page.name}, at \u201c${heading}\u201d`;
 }
 
+/** A button sent somewhere else, in the change list: "Button “Order a cake” goes to Services", "… calls 555 0142". */
+export function buttonGoes(says: string, href: string, pages: readonly { path: string; name: string }[], more: PlaceMore = {}): string {
+  const label = says.replace(/\s*[\u2192\u2198\u2193]$/, "").trim();
+  const place = placeName(href, pages, more);
+  const own1 = `${place.charAt(0).toLowerCase()}${place.slice(1)}`;
+  const known = /^@booking$|^\/files\/|^upload:|\?try[-]it(=|$)/.test(href);
+  return `Button${label === "" ? "" : ` \u201c${label}\u201d`} ${/^(tel|mailto):/i.test(href) ? own1 : `goes to ${known ? own1 : place}`}`;
+}
+
 /** Why a spot is short, in one line. */
 export function whyShort(word: string, max: number): string {
   if (word === "Headline" || word === "Small heading" || word === "Title") return "Headlines stay short so they fit on a phone.";

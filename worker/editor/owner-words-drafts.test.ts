@@ -122,7 +122,7 @@ test("Undo last change shows what it takes back in the owner's rows, with the wo
   assert.deepEqual(changes.map((row) => [row.text, row.where, row.was]), [
     ["Headline: Help", "Help", "Fresh bread daily"],
     ["Paragraph: A short intro.", "Help", "New intro."],
-    ["Button link: /contact", "Help", "/"],
+    ["Button “Book a visit” goes to Contact", "Help", "Home"],
     ["Question 2: How long does it take?", "Help", "How long?"],
   ]);
   assert.doesNotMatch(JSON.stringify(changes), /Introduction|Questions 2|button text/);
@@ -150,7 +150,7 @@ test("change rows, Undo and Take back name a thing by its word", async () => {
   assert.equal((await state(t)).history.undo, "question 2 on Help");
   await save(t, "/blocks/1/content/items/1/answer", "A week.");
   await save(t, "/blocks/0/content/action/href", "/");
-  assert.deepEqual(await rows(t), ["Button link: /", "How long does it take? Answer: A week.", "How long does it take? Question: How long?", "Headline: Fresh bread daily"]);
+  assert.deepEqual(await rows(t), ["Button “Book a visit” goes to Home", "How long does it take? Answer: A week.", "How long does it take? Question: How long?", "Headline: Fresh bread daily"]);
   await t.editor.editRevert(owner, { page: "/help", pointer: "/blocks/0/content/title" });
   assert.equal((await state(t)).history.undo, "took back headline on Help");
 });

@@ -272,13 +272,13 @@ test("an event's day, start and end are saved together, as one step, and taken b
   ok(await both("2027-01-08T10:00", "2027-01-08T13:00"));
   let s = await state(t);
   assert.deepEqual(s.draft.changes?.map((row) => row.text).sort(), ["Date: Friday, January 8, 2027, 10:00 AM", "Ends: Friday, January 8, 2027, 1:00 PM"]);
-  assert.equal(s.history.undo, "date on events/open-evening");
+  assert.equal(s.history.undo, "date of the event “Open evening”");
   // An end that only moved along with the start is no change of its own.
   ok(await both("2027-01-08T10:00", "2027-01-08T11:30"));
   assert.equal((await state(t)).draft.count, 1);
   ok(await both("2026-12-26T18:30", "2026-12-26T21:00"));
   s = await state(t);
-  assert.deepEqual([s.draft.count, s.draft.changes?.[0].text, s.history.undo], [1, "Ends: Saturday, December 26, 9:00 PM", "date on events/open-evening"]);
+  assert.deepEqual([s.draft.count, s.draft.changes?.[0].text, s.history.undo], [1, "Ends: Saturday, December 26, 9:00 PM", "date of the event “Open evening”"]);
   ok(await both("2027-01-08T10:00", null));
   ok(await t.editor.editRevert(owner, { page: key, pointer: "/start" }));
   assert.equal((await state(t)).draft.count, 0);

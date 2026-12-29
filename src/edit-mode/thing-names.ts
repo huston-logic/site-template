@@ -56,6 +56,9 @@ export function whichOf(all: readonly Named[]): Which[] {
 /** An entry by the words on it: "the photo “Almond slices”", "the second question “Is there parking?” (the copy)". */
 export const entryCalled = (word: string, words: string, which: Which): string => `${which?.before ?? "the "}${word.toLowerCase()} ${called(words)}${which?.after ?? ""}`;
 
+/** An item of a list inside a sentence, by the words on it: "your post “Fresh bread”", "the team member “Ann”"; with none known it is only what it is, never its file name. */
+export const itemNamed = (kind: string, word: string, name: string | undefined): string => `${kind === "posts" ? "your" : "the"} ${word}${(name ?? "").trim() === "" ? "" : ` ${called(name ?? "")}`}`;
+
 /** Each part of a page by its name where its words alone don't say which it is; undefined where they do. Only parts in the same state are mixed up: one that was taken out is spoken of only to put it back. */
 export function partNames(parts: readonly { key: string; heading: string; title: string; removed: boolean; copyOf?: string }[]): Map<string, string> {
   const out = new Map<string, string>();
