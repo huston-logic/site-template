@@ -850,6 +850,154 @@
       "must": "A new team member Pat Sample, role cake decorator, with the photo sent, described; nothing asked"
     },
     {
+      "id": "T15",
+      "kind": "first",
+      "tapped": null,
+      "ask": "put this one in the gallery too",
+      "photos": [
+        "up000003"
+      ],
+      "before": [
+        {
+          "ask": "put this next to the big oven story",
+          "photos": [
+            "up000002"
+          ],
+          "calls": [
+            {
+              "name": "set_photo",
+              "input": {
+                "photo": "p1",
+                "file": "up000002",
+                "description": "The front of the shop",
+                "shows": "same"
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The gallery has one more photo, the counter, described; none is taken out and nothing is asked: there is room"
+    },
+    {
+      "id": "T16",
+      "kind": "first",
+      "tapped": null,
+      "ask": "take out the copy you made",
+      "before": [
+        {
+          "ask": "duplicate the gallery",
+          "calls": [
+            {
+              "name": "section",
+              "input": {
+                "section": 5,
+                "do": "duplicate",
+                "to": 0,
+                "side": "none",
+                "design": ""
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The page is as it was before the gallery was duplicated: the copy is gone and the first one stays"
+    },
+    {
+      "id": "T17",
+      "kind": "first",
+      "tapped": null,
+      "ask": "and this one",
+      "photos": [
+        "up000003"
+      ],
+      "before": [
+        {
+          "ask": "put all my shop photos in the gallery, twice each",
+          "calls": [
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The front of the shop",
+                    "target": "up000002"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The shop's counter",
+                    "target": "up000003"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The bread shelf",
+                    "target": "up000004"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The shop from the street",
+                    "target": "up000002"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The counter in the morning",
+                    "target": "up000003"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "add_item",
+              "input": {
+                "list": "l4",
+                "words": [
+                  {
+                    "name": "image",
+                    "text": "The shelf full of loaves",
+                    "target": "up000004"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "The gallery holds twelve now: it says so in a question, and the first choice is a second gallery, not taking a photo out; nothing changes"
+    },
+    {
       "id": "P1",
       "kind": "plan",
       "tapped": null,

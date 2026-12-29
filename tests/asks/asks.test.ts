@@ -13,9 +13,9 @@ const ANSWERS = new URL("./answers/", import.meta.url);
 const answers = (model: string, id: string): ToolCall[] => JSON.parse(readFileSync(new URL(`${model}/${id}.json`, ANSWERS), "utf8")) as ToolCall[];
 const corpus = readCorpus();
 
-test("the corpus is whole: 48 first calls, ten of them spoken too, a conversation of five, fourteen short messages in one, and 5 plans, each with a check and a good answer", () => {
+test("the corpus is whole: 48 first calls, ten of them spoken too, a conversation of five, seventeen short messages in one, and 5 plans, each with a check and a good answer", () => {
   assert.equal(corpus.filter((entry) => entry.kind === "first" && entry.id === entry.check && /^\d/.test(entry.id)).length, 48);
-  assert.deepEqual(corpus.filter((entry) => entry.before.length > 0 || entry.id === "C1").map((entry) => entry.id), ["C1", "C2", "C3", "C4", "C5", ...Array.from({ length: 14 }, (_, at) => `T${at + 1}`)]);
+  assert.deepEqual(corpus.filter((entry) => entry.before.length > 0 || entry.id === "C1").map((entry) => entry.id), ["C1", "C2", "C3", "C4", "C5", ...Array.from({ length: 17 }, (_, at) => `T${at + 1}`)]);
   assert.deepEqual(corpus.filter((entry) => entry.id !== entry.check).map((entry) => entry.check), ["6", "13", "19", "20", "26", "30", "31", "34", "35", "43"]);
   assert.equal(corpus.filter((entry) => entry.kind === "plan").length, 5);
   for (const { check } of corpus) assert.ok(CHECKS[check] && existsSync(new URL(`hand/${check}.json`, ANSWERS)), check);

@@ -238,6 +238,16 @@ export const CHECKS: Record<string, Check | undefined> = {
     const made = newFile(judged, "team");
     return [...landed(judged), ...wants(made !== undefined && made[1].name === "Pat Sample" && /^cake decorator$/i.test(text(made[1].role)), `the new person is ${said(made)}`), ...isFile((made?.[1].photo ?? {}) as Json, FILES.counter), ...onlyThat(judged, (was) => { shorterFirst(was); if (made) was[made[0]] = made[1]; })];
   },
+  T15: (judged) => {
+    const [was, now] = [judged.before, judged.after].map((files) => listOf(files, "gallery", "photos"));
+    const added = now.filter((item) => !was.some((old) => isDeepStrictEqual(old, item)));
+    return [...landed(judged), ...wants(now.length === was.length + 1 && added.length === 1, `the gallery went from ${was.length} to ${now.length} photos`), ...isFile((added[0]?.image ?? {}) as Json, FILES.counter), ...onlyThat(judged, (files, after) => { swapOven(files, after); setList(files, "gallery", "photos", now); })];
+  },
+  T17: (judged) => {
+    const [first] = judged.answer.choices ?? [];
+    return [...wants(judged.answer.outcome === "question" && /full|twelve|12|no room/i.test(judged.answer.question ?? judged.answer.message), `it answered "${judged.answer.outcome}": ${judged.answer.question ?? judged.answer.message}`), ...onlyThat(judged, (was, now) => setList(was, "gallery", "photos", listOf(now, "gallery", "photos").slice(0, 12))), ...wants(listOf(judged.after, "gallery", "photos").length === 12, "the gallery no longer holds its twelve"), ...wants(/gallery|section|part/i.test(text(first)) && !/take out|remove|swap|replace/i.test(text(first)), `the first choice is "${first}"`)];
+  },
+  T16: (judged) => [...landed(judged), ...nothing(judged)],
   T12: (judged) => {
     const now = text(block(judged.after, "hiring").content.heading);
     return [...landed(judged), ...wants(now.length < text(block(judged.before, "hiring").content.heading).length && now !== "", `the hiring heading is now "${now}"`), ...onlyThat(judged, (was) => { shorterFirst(was); block(was, "hiring").content.heading = now; })];
