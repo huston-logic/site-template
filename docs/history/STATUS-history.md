@@ -1219,3 +1219,54 @@ wrote `docs/PROVISION.md`. Spec and plan: `docs/superpowers/specs/2026-12-20-pro
 62. From the editor call budget run (#122 to #124): port #123 and #124 (and #122's HOSTING.md section) to ghuston/huston-tech-website in a session with it attached (not attached here; its own #123 already has the ask's reason words), then one ask on the live site and its log; confirm hustonlogic.com's account is on Workers Paid with `npm run provision -- --check ../huston-tech-website` (the plan line needs Account > Billing > Read; if a paid account reads as Free, send the line to Claude: the subscription's name was guessed without a live account). Then Dylan's and Jewelry Creation Studios' sites.
    g. Dependencies (yours): GitHub shows 2 Dependabot alerts on `main` (1 high, 1 moderate); not touched in this run.
    i. Port build 12 to ghuston/huston-tech-website and the client sites in a session with those repos attached; the list is in #139's description.
+
+# Moved out of STATUS.md on 2026-12-29
+
+0. Client sites: the four-repo cloud run of 2026-12-24 brings hustonlogic.com and Dylan's site to this template's newest commit, and Jewelry Creation Studios by four open pull requests that wait
+   for you. Each site's own STATUS says what is live and what is yours; it wins over this file.
+
+## For the master
+
+- Every client site runs on the Workers Paid plan: on the Free plan one Edit mode ask could pass the 50-call limit per request and fail at random.
+- Editing a site now makes far fewer calls (one ask: 620 to 16 on a large test site), and every failure says why in the log.
+- A new client with the editor on can edit by tapping at once: Edit mode is now on by default; the ask box and uploads still wait for their set-up.
+- The owner home has a finished look in each client's own colors, with Edit this site first.
+- An owner who has never seen the editor can now make the common changes on a phone: three simulated first-time owners did 29 jobs, all 87 tries finished, and none made a wrong tap on the eighteen most common jobs.
+- A tap changes the thing tapped at once; "Quick changes" lists what the site can do, in the owner's words.
+- Owners can now change their hours, add a day off, and put up an announcement with a last day.
+- Lists (questions, prices, team, photos, posts, events) are added to and reordered on the page; many photos go up at once.
+- The site asks the owner one quick question at a time (a holiday, old hours), with no AI and no email.
+- Before a publish the editor checks how the changes look and warns; it never blocks.
+- To make a day off or an offer come down on its own, each site needs one deploy hook and one secret (yours to set).
+- Reviews from customers stay off until Grant turns them on per site.
+
+## Last run: Edit mode build 12, "zero learning curve" (2026-12-22 and 23)
+
+- A process run of Grant's brief of 22 December in a cloud session. The main session designed, planned, reviewed and judged; every implementer and simulated owner was a subagent on Opus or Sonnet.
+- After it, from the four-repo port run (2026-12-24): #141 to #148, small fixes found by the ports (#143: test traces without the film strip; #144: the business name beside a logo picture is typed, the picture opens the logo; #145: the editor's rings show on a dark page; #146, #147: tests that failed on a site with the quick questions off, or on a busy machine; #148: the demo's new page opens at its top).
+- Twelve pull requests: #126 (measure first), #127 (four sections), #130 (owner page forms), #131 (tap it, change it), #132 and #133 (hours, closures, announcements), #134 (lists on the page), #135 (Quick changes), #136 (pristine by construction), #137 (the site asks), #138 (photos and a post), and #139 (the final round).
+- Each merged with every required check green; three CI failures on the way (#132 CodeQL on a test, #136 a frame test that heard Playwright's own trace script, #138 a test that raced an answer) were each fixed at the cause.
+- The six faults of 21 December (nothing says the page can be tapped; a headline took four taps; the first tap opened too much; a photo offered "Make this headline shorter"; the card said "Headline, line 1 (first voice)"; "That's the most this text can hold" with no count) are each fixed and pinned by a test.
+- **First-time owners, before and after** (three simulated owners: hurried, cautious, not technical; taps and wrong taps in that order; a session's taps count every tap it made, also looking around; the budgets, 2, 3 and 4, are measured by script with `npm run report:taps`; "Now" is the last full round, 87 sessions on the final code).
+
+| Job | Before: done, taps, wrong taps | Now: done, taps, wrong taps |
+| --- | --- | --- |
+| 1 Closed this Friday | 3 of 3, but as words in another place; 6, 7, 9; 2, 3, 4 | 3 of 3, a real day off; 4, 5, 6; 0, 0, 0 |
+| 2 Saturday closes at 4 | 0 of 3; 10, 8, 11; 6, 4, 7 | 3 of 3; 4, 4, 4; 0, 0, 0 |
+| 4 Change the headline | 3 of 3; 4, 4, 4; 0, 0, 0 | 3 of 3; 2, 2, 2; 0, 0, 0 |
+| 5 Swap a photo | 3 of 3; 9, 9, 10; 2, 2, 3 | 3 of 3; 4, 5, 5; 0, 0, 0 |
+| 7 New phone number | 3 of 3; 3, 3, 5; 0, 0, 0 | 3 of 3; 4, 4, 4; 0, 0, 0 (it now also changes the other two places) |
+| 11 Add a team member | 3 of 3; 17, 13, 18; 9, 4, 6 | 3 of 3; 5, 5, 5; 0, 0, 0 |
+| 13 Add a question | 2 of 3; 8, 20, 21; 6, 4, 5 | 3 of 3; 6, 5, 6; 0, 0, 0 |
+| 17 Change a button's words | 3 of 3; 4, 4, 4; 0, 0, 0 | 3 of 3; 2, 2, 2; 0, 0, 0 |
+| All 29 jobs on the sample page | 8 were tried; the rest had no way by tapping | 87 of 87 done; jobs 1 to 7: no wrong tap; jobs 8 to 18: no wrong tap; jobs 19 to 33: 5 wrong taps (the first round on `main`: 86 of 87, with 0, 5 and 16) |
+
+The full table for all 29 jobs is in `docs/EDITING.md`, "Tap budgets and first-time owners". Jobs 21, 29, 30 and 31 are not on the sample page and were not tried.
+One design critique from screenshots at 390 and 1440 (light and dark), one accessibility review of the whole build (15 findings, 3 important) and a keyboard-only walk (18 notes): fixed in #139, but for the few it lists as left by ruling.
+
+| Measure | Value |
+|---|---|
+| Wall-clock time | 07:39 UTC 22 December to 21:44 UTC 23 December (the last merge), with two stops for usage (12:00 to 16:38 and 01:35 to 02:40); the weekly limit also refused 17 owner sessions at 20:10, re-run at once |
+| Commits | 237 in the eleven merged pull requests, plus 60 in #139 |
+| Time in checks | roughly 8 hours of machine time, run by the builders in parallel (an estimate: about a minute of `check:fast` before each commit, and about 20 minutes of full `check` and browser suite before each pull request) |
+| Time waiting on CI | about 4 hours 40 minutes from open to merge across the eleven merged pull requests (6 to 84 minutes each; the three with a CI failure took 43, 67 and 84), with reviews and owner rounds running meanwhile |
