@@ -13,7 +13,7 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     var ul = el("ul", "");
     if (id) ul.id = id;
     var warning = null;
-    (lines || []).forEach(function (text) {
+    HLSteps.sameAsOne(lines || []).forEach(function (text) {
       if (String(text).indexOf("That's a lot of prices.") === 0) warning = text;
       else ul.appendChild(el("li", "", text));
     });

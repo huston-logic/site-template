@@ -72,6 +72,14 @@ export function leftView(left: LeftPart[], buildsOn: boolean): { head: string; p
   };
 }
 
+/** The same line several times is one line with its count: "A new photo in “From the oven” on Home (6 times)". */
+export function sameAsOne(lines: string[]): string[] {
+  return [...new Set(lines)].map((line) => {
+    const times = lines.filter((other) => other === line).length;
+    return times === 1 ? line : `${line} (${times} times)`;
+  });
+}
+
 /** "17:00" as a chip says it: "5:00 pm". Anything else is shown as it came. */
 export function chipTime(time: string): string {
   const found = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);

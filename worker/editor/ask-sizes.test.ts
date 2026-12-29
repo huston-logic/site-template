@@ -163,7 +163,7 @@ test("Build writes each KV key once, however many steps the plan has (Workers KV
   assert.ok(editorKeys.some((key) => key.startsWith("editdraft:")) && editorKeys.some((key) => key.startsWith("edithist:")), "the draft and its history were saved");
 });
 
-test("Drop last ask takes back a whole plan, and only while it is the newest step", async () => {
+test("Taking back the AI's last change takes back a whole plan, and only while it is the newest step", async () => {
   const r = await rig();
   r.queue.push(() => medium());
   await ask(r, "make the whole guide friendlier");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askStepLabel, stepSentence, chipTime, leftName, leftView, replacedLine } from "./step-words.ts";
+import { askStepLabel, stepSentence, chipTime, leftName, leftView, replacedLine, sameAsOne } from "./step-words.ts";
 
 test("F6: a step an ask made is named for what changed, never for what was typed", () => {
   assert.equal(askStepLabel(1, "headline on Home"), "headline on Home");
@@ -54,6 +54,11 @@ test("a part goes to a person by its name alone, never with why it was not made"
 test("Build it for me is offered only for a part that needs building, and only with builds on", () => {
   assert.equal(leftView([{ what: "x", kind: "person" }], true).build, false);
   assert.equal(leftView([{ what: "x", kind: "build" }], false).build, false);
+});
+
+test("the same line several times is said once, with its count, where it first stood", () => {
+  assert.deepEqual(sameAsOne(["A new photo on Home", "Hide “Our tea”", "A new photo on Home"]), ["A new photo on Home (2 times)", "Hide “Our tea”"]);
+  assert.deepEqual(sameAsOne([]), []);
 });
 
 test("a time on a chip is said the way a person says it, minutes and all", () => {

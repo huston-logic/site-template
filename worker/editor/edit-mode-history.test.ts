@@ -153,10 +153,10 @@ test("an ask is one step, whatever it changes, named for what it changed and nev
   ok(await redo(t));
   const again = await state(t);
   assert.equal(again.draft.count, 2);
-  assert.equal(again.draft.lastAsk?.count, 2, "Drop last ask still has its record after a redo");
+  assert.equal(again.draft.lastAsk?.count, 2, "Take back the AI's last change still has its record after a redo");
 });
 
-test("Drop last ask and a look's take-back still work, and are steps that can be undone", async () => {
+test("Take back the AI's last change and a look's take-back still work, and are steps that can be undone", async () => {
   const t = make();
   ok(await save(t, "/blocks/0/content/eyebrow", "By hand"));
   ok(await t.editor.editApplyAsk(owner, "/help", [{ pointer: TITLE, value: "Asked" }]));

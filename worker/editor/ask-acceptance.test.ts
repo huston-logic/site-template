@@ -380,7 +380,7 @@ test("a bad ask is refused before the AI and costs nothing", async () => {
   assert.equal((await get(rig, "/owner/edit/ask")).status, 405);
 });
 
-test("Drop last ask puts the words back while it is the newest step; after a tap edit it is Undo's", async () => {
+test("Taking back the AI's last change puts the words back while it is the newest step; after a tap edit it is Undo's", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
   await post(rig, "/owner/edit/draft", { page: "/", pointer: TITLE, value: "My own headline" });
   await ask(rig, { block: 0, ask: "say I'm away Dec 24 and 25" });

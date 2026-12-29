@@ -534,7 +534,7 @@ export const CHAT_SCRIPT = String.raw`
   /* What was done, one line each. A single change that the reply's own words tell ("Changed: ...") is not said again under them. */
   function chatDid(host, did, said) {
     var words = String(said || "");
-    var list = (did || []).filter(function (s) { return words.indexOf(s) < 0; });
+    var list = HLSteps.sameAsOne((did || []).filter(function (s) { return words.indexOf(s) < 0; }));
     if (list.length === 0 || (list.length === 1 && words.indexOf("Changed: ") >= 0)) return;
     askListOf(host, list.slice(0, 3));
     if (list.length > 3) host.appendChild(el("p", "help", "And " + (list.length - 3) + " more."));
