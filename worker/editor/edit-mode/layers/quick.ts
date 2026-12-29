@@ -411,6 +411,7 @@ export const QUICK_SCRIPT = `
   buildUi = function () {
     quickBaseBuild();
     var ring = el("style", "");
+    ring.setAttribute("data-hl-style", "");
     ring.textContent = "[data-hl-point]{outline:3px solid " + C.acc + "!important;outline-offset:3px!important;box-shadow:0 0 0 6px " + C.white + "!important}" +
       "[data-hl-point][data-hl-b]{outline-offset:-3px!important;box-shadow:inset 0 0 0 6px " + C.white + "!important}";
     document.head.appendChild(ring);

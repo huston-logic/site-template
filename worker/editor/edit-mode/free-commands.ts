@@ -5,6 +5,7 @@
 
 export type FreeCommand =
   | { cmd: "start-over" }
+  | { cmd: "visitors" }
   | { cmd: "undo" | "redo" | "hide" | "show" | "up" | "down" | "duplicate" }
   /** A part of the open page, said by its name: `key` is the one part it fits. */
   | { cmd: "hide" | "show"; key: string }
@@ -47,6 +48,10 @@ export const FREE_SCRIPT = String.raw`  /* ---------- free commands: plain words
     if (/^redo(?: that| it| this| the last (?:change|thing|one)| last change)?$/.test(bare)) return { cmd: "redo" };
     /* Said of the conversation, never of the page: a person who means the page says so ("start the page over"), and that is an ask. */
     if (/^(?:(?:can|could|may) (?:we|i|you) |lets |i want to |id like to )?(?:start (?:over|again|fresh)|start (?:this|the|our) (?:conversation|chat) (?:over|again)|(?:start )?(?:a )?new (?:conversation|chat)|clear (?:this|the|our) (?:conversation|chat))$/.test(t)) return { cmd: "start-over" };
+    /* The page as visitors will see it: the whole message is that wish, so "preview the new headline" is still an ask. */
+    if (/^(?:(?:show me|see|open) (?:a|the) )?preview(?: it| this| (?:the|my|this) (?:page|site|website)| (?:the|my) changes)?$/.test(bare) ||
+      /^(?:show(?: me)?|let me see|see|view|look at) (?:it|this|that|(?:the|my|our|this) (?:page|site|website)) (?:as|like|how|the way) (?:a |the |my |our )?(?:visitors?|customers?|people)(?: (?:will|would|do))?(?: sees?(?: it)?)?$/.test(bare) ||
+      /^(?:show me|let me see|see) (?:what|how) (?:a |the |my |our )?(?:visitors?|customers?|people) (?:(?:will|would) )?sees?(?: it)?$/.test(bare)) return { cmd: "visitors" };
     if (/^(?:hide|unpublish)(?: this| that| it)?(?: section| item)?$/.test(t)) return { cmd: "hide" };
     if (/^(?:show|unhide)(?: this| that| it)?(?: section| item)?(?: again| back)?$/.test(t) && t !== "show") return { cmd: "show" };
     var byName = /^(?:hide|unpublish) (.+?)(?: for now)?$/.exec(t);

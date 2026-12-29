@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { chrome } from "../../src/content/chrome.ts";
 import { ASK_MARKER } from "./edit-mode/ask/contract.ts";
 import { FREE_SCRIPT } from "./edit-mode/free-commands.ts";
 import { LAYERS } from "./edit-mode/layers/index.ts";
@@ -20,7 +21,7 @@ test("every marker is in the template once, on a line of its own, in order", () 
   const lines = RAW_SCRIPT.split("\n").map((line) => line.trim());
   const at = MARKERS.map((marker) => lines.indexOf(marker));
   assert.ok(at.every((line, i) => line >= 0 && (i === 0 || line > at[i - 1])), at.join(" "));
-  assert.deepEqual(LAYERS.map(([marker]) => marker), ["CHAT", "FORMAT", "QUICK", "HOURS", "LISTS", "PHOTOS", "POST", "BUTTONS", "NUDGES", "LOOKS"].map((name) => `/*HL_${name}*/`));
+  assert.deepEqual(LAYERS.map(([marker]) => marker), ["CHAT", "FORMAT", "QUICK", "HOURS", "LISTS", "PHOTOS", "POST", "BUTTONS", "NUDGES", "LOOKS", "VISITOR"].map((name) => `/*HL_${name}*/`));
 });
 
 test("no marker is left in what is served: the owner's script keeps only the ask marker, which its route takes out, and the demo's none", () => {
@@ -46,6 +47,26 @@ test("the shared rules are the editor's own variables, in both scripts, and the 
   assert.ok(EDIT_SCRIPT.indexOf(SHARED_SCRIPT) > EDIT_SCRIPT.indexOf("(function"));
   assert.ok(tryItEditorJs({ colors, photoBytes: 1, ai: false, turnstileSiteKey: null }).includes(SHARED_SCRIPT));
   assert.match(RAW_SCRIPT, /HLWords\.whyShort\(/);
+});
+
+test("a new announcement and a new row of buttons are shown to visitors in the site's own markup", () => {
+  const read = (path: string): string => readFileSync(new URL(`../../src/components/${path}`, import.meta.url), "utf8");
+  const [, label, section, box] = /var VV_NOTICE = \{ label: "([^"]+)", section: "([^"]+)", box: "([^"]+)" \};/.exec(EDIT_SCRIPT) ?? [];
+  assert.equal(label, chrome.noticeLabel);
+  assert.ok(read("layout/Notice.tsx").includes(`className="${section}"`));
+  assert.ok(read("hl/Container.tsx").includes(`className={\`${box} `));
+  const row = /var VV_ROW = "([^"]+)";/.exec(EDIT_SCRIPT)?.[1];
+  assert.ok(read("hl/ButtonRow.tsx").includes(`className={\`${row} `));
+  assert.ok(read("hl/ButtonRow.tsx").includes('className="mt-10"'));
+  const arrows = [...(/var VV_ARROWS = \{(.*)\};/.exec(EDIT_SCRIPT)?.[1] ?? "").matchAll(/\["([a-z-]+)", "([^"]+)"\]/g)];
+  assert.equal(arrows.length, 3);
+  for (const [, name, d] of arrows) assert.ok(read("hl/Arrow.tsx").includes(`${name.includes("-") ? `"${name}"` : name}: "${d}"`), name);
+  assert.ok(read("hl/PageHero.tsx").includes(`eyebrow ? "${/var VV_UNDER_LINE = "([^"]+)";/.exec(EDIT_SCRIPT)?.[1]} "`));
+  const details = readFileSync(new URL("../../src/blocks/library/business-details/BusinessDetailsBlock.tsx", import.meta.url), "utf8");
+  assert.ok(details.includes(`className="${/var VV_DAYS = "([^"]+)";/.exec(EDIT_SCRIPT)?.[1]}" {...mark("/specialHours")}`));
+  const panel = /var VV_PANEL_ROW = "([^"]+)";/.exec(EDIT_SCRIPT)?.[1];
+  const offer = readFileSync(new URL("../../src/blocks/library/offer/OfferBlock.tsx", import.meta.url), "utf8");
+  assert.ok(offer.includes(`panel ? "${panel}"`) && offer.includes('panel ? "shrink-0" : "mt-8"') && offer.includes("rounded-panel"));
 });
 
 test("a changed post is drawn in the looks the site's own component has", () => {

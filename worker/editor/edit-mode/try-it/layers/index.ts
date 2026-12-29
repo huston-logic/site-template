@@ -22,4 +22,6 @@ export const TRY_IT_LAYERS: Readonly<Record<LayerMarker, string>> = {
   "/*HL_BUTTONS*/": TRY_IT_BUTTONS_SCRIPT,
   "/*HL_NUDGES*/": TRY_IT_NUDGES_SCRIPT,
   "/*HL_LOOKS*/": TRY_IT_LOOKS_SCRIPT,
+  // The view is the owner's own: it asks for nothing, so the demo has nothing to answer.
+  "/*HL_VISITOR*/": "",
 };
