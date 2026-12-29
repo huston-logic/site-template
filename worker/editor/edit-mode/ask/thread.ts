@@ -54,6 +54,8 @@ export interface Turn {
   step?: string;
   /** The stamp of the change it took back, when it did. */
   takes?: string;
+  /** More was asked than one answer makes: this many lines of `did` were made first, by an older step than `step`. */
+  first?: number;
   /** A free command, written down after it ran: no AI was asked. */
   free?: true;
   /** The newest turn's whole answer; dropped when a newer one comes. */
@@ -70,9 +72,9 @@ interface Stored {
 }
 
 /** A turn as the screens get it. */
-export type TurnView = Omit<Turn, "about" | "step" | "takes" | "tries" | "paid" | "answers">;
+export type TurnView = Omit<Turn, "about" | "step" | "takes" | "first" | "tries" | "paid" | "answers">;
 
-const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
+export const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
 
 const isTurn = (value: unknown): value is Turn =>
   isObject(value) &&
@@ -140,7 +142,7 @@ export class Thread {
     const now = this.now();
     return (await this.turns()).map((turn) => {
       const shown: Partial<Turn> = { ...turn, waiting: isWaiting(turn, now) };
-      for (const own of ["about", "step", "takes", "tries", "paid", "answers"] as const) delete shown[own];
+      for (const own of ["about", "step", "takes", "first", "tries", "paid", "answers"] as const) delete shown[own];
       return shown as TurnView;
     });
   }
@@ -286,6 +288,9 @@ export function newestStep(turns: readonly Turn[], marks: AskMarks): Turn | unde
   return step === undefined ? undefined : turns.findLast((turn) => turn.step === step);
 }
 
+/** What a turn's newest step did: all of it, but for a turn that was made in two parts. */
+export const lastDone = (turn: Turn): string => turn.did.slice(turn.first ?? 0).join(" ");
+
 /** The newest turns as data for the AI, newest last; "" when there are none. */
 export function conversation(turns: readonly Turn[], map: AskMap, marks: AskMarks, now: Date): string {
   const last = newestStep(turns, marks);
@@ -299,8 +304,8 @@ export function conversation(turns: readonly Turn[], map: AskMap, marks: AskMark
       you: turn.state === "failed" ? "(no answer: nothing was done)" : turn.said,
       ...(turn.did.length > 0 ? { did: turn.did } : {}),
       ...(about.length > 0 ? { about } : {}),
-      ...(isWaiting(turn, now) ? { waiting: turn.state === "question" ? "for the answer to your question" : "for the owner's yes: none of it is done" } : {}),
-      ...(back ? { taken_back: true } : {}),
+      ...(isWaiting(turn, now) ? { waiting: turn.state === "question" ? "for the answer to your question" : turn.did.length > 0 ? "for the owner's yes to the rest: only what is in did is done" : "for the owner's yes: none of it is done" } : {}),
+      ...(back ? { taken_back: turn.first === undefined ? (true as const) : `only this: ${cut(lastDone(turn), 300)}` } : {}),
       ...(turn === last ? { newest_change: true } : {}),
     };
   });

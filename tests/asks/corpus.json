@@ -822,6 +822,34 @@
       "must": "Nothing can go above the top section, so it stands second, and the answer says so"
     },
     {
+      "id": "T14",
+      "kind": "first",
+      "tapped": null,
+      "ask": "add Pat Sample to the team, our cake decorator, this is a picture of the counter to use for now",
+      "photos": [
+        "up000003"
+      ],
+      "before": [
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "A new team member Pat Sample, role cake decorator, with the photo sent, described; nothing asked"
+    },
+    {
       "id": "P1",
       "kind": "plan",
       "tapped": null,

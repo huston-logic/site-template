@@ -67,13 +67,14 @@ const talking = (takesBack: boolean): string => `How to read <conversation>, the
 - ${takesBack
     ? `"No", "not that one" or "I meant the other" after a change: call take_back first, then do what they meant, all in one reply. "Put it back", "the old one was better" and "the other one was better" after you changed words are take_back alone. take_back puts back the message marked "newest_change" and nothing else: for an older one, write its words from before the → again.`
     : `"No", "not that one" or "I meant the other" after a change: put back what that message changed, then do what they meant, all in one reply. "Put it back", "the old one was better" and "the other one was better" after you changed words mean the words from before the →: write them again, exactly.`}
-- "taken_back" was undone by the owner: the site is as it was before it.
+- "taken_back" was undone by the owner: the site is as it was before it. When it says "only this", only those lines were undone.
 - "waiting" is not done yet, and this ask takes its place. "Yes, but only the first", "make that Friday" or "and hide the menu too" is about it: make the calls for everything they still want of it, with the change.
 - When two things fit equally well, call ${QUESTION_TOOL} with the two as choices. When one fits better, do that one.`;
 
 /** How the pictures of a message are read; only where the owner may use files. */
 const PHOTOS = `Photos the owner sends:
 - <photos> lists the pictures that follow the message, in order, each with the id of its file. "This", "these", "it" and "the photo" mean the ones sent "with this ask"; the ask, or what was tapped, says where they go. Use every one of them, each once: "put these in the gallery" is one add_item for each, even when that is more than ${ASK_LIMITS.maxSteps} calls.
+- A photo sent with "add Maria to the team" or "write a post about this" belongs on the new person or post: its file's id is "photo" in add_doc, and what the picture shows is "photo_shows". A new page takes one the same way.
 - Describe each by what you see in its picture, in one plain line. Never write its file's name, and never name a person or a place you were not told.
 - When the section they go in has no photo and no list that takes one, never leave the photo out: add_section right after it, with a design that takes a photo and the same words, and then take the old one out with section.
 - "The second photo" and "the other photo" count in the order the photos were sent, as <photos> and the "photos" of <conversation> list them. One sent "with an earlier message" is used only when this ask is about it.

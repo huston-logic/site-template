@@ -4,6 +4,7 @@
 // one ask is one ask however many steps its reply holds, and applying a held one is none.
 import type { Mark } from "../../../../src/lib/marks.ts";
 import { CANT } from "../../../../src/edit-mode/limits.ts";
+import { moreStepsLine } from "../../../../src/edit-mode/limits.ts";
 import { changedLine } from "../../../../src/edit-mode/step-words.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
 import { log } from "../../../env.ts";
@@ -51,7 +52,7 @@ import { buildDescribePrompt, describeTools, readDescriptions } from "./describe
 import { createMeter, monthStamp, type Charged, type Taken } from "./meter.ts";
 import type { About, AskMarks, LandedStep } from "./about.ts";
 import { aboutOf } from "./about-steps.ts";
-import { Thread, answerOf, answeredBy, conversation, isWaiting, newestStep, saidIn, stateOf, type Turn, type TurnPhoto, type TurnView } from "./thread.ts";
+import { Thread, answerOf, answeredBy, conversation, cut, isWaiting, lastDone, newestStep, saidIn, stateOf, type Turn, type TurnPhoto, type TurnView } from "./thread.ts";
 import { RequestKv } from "./request-kv.ts";
 import { buildContext, offerOf, type AskMap } from "./context.ts";
 import { askMessage, askSystem, planMessage, planSystem, type AskContext, type SentPhoto } from "./prompt.ts";
@@ -132,6 +133,11 @@ const HELD_GONE = "That waited too long, so the page may have changed.";
 const HELD_OTHER = "You asked for something else after this, so this was not done.";
 const HELD_MOVED = "Your site changed since you asked, so nothing was done.";
 const CANCELLED = "Cancelled. Nothing was changed.";
+/** Cancel, where a first part was made already. */
+const CANCELLED_REST = "Cancelled. The first part stays, and the rest was not made.";
+const cancelledLine = (turn: Turn | undefined): string => (turn !== undefined && turn.did.length > 0 ? CANCELLED_REST : CANCELLED);
+/** Said when the answer that would have shown the rest was lost. */
+const REST_LOST = "The rest is not made yet: ask for it again.";
 const NO_TIME = "Pick a time first.";
 const NO_WORDS = "Answer the question first.";
 const ALREADY = "Your site already says that, so nothing changed.";
@@ -235,6 +241,20 @@ async function fingerprint(steps: readonly Step[], outline: PlanOutline): Promis
 
 const newId = (): string => crypto.randomUUID().slice(0, 8);
 
+/**
+ * How many steps are made before the rest is said back: 0 when one answer holds them all. Words count as one step, however many places they are
+ * in. A step that needs the owner's yes (it takes something away, or a time is missing) is never made first, nor is what comes after it.
+ */
+export function firstPart(steps: readonly Step[], most: number, needsYes: (step: Step) => boolean): number {
+  const words = steps.map((step, at) => (step.do === "words" ? at : -1)).filter((at) => at >= 0);
+  const places = steps.map((step, at) => (step.do === "words" && at !== words[0] ? 0 : 1));
+  let room: number = most;
+  const over = steps.findIndex((_, at) => (room -= places[at]) < 0 || at === words[ASK_LIMITS.maxChanges]);
+  if (over === -1) return 0;
+  const yes = steps.findIndex(needsYes);
+  return yes === -1 ? over : Math.min(over, yes);
+}
+
 /** One ask's request to the AI, built from one read of the site: everything but the key. The asks tooling (scripts/asks-cases.mjs) writes the same. */
 export interface BuiltAsk {
   outline: PlanOutline;
@@ -283,9 +303,11 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     delete body.credits;
     const about = trace.landed.length > 0 ? trace.landed.flatMap((step) => step.about) : trace.about;
     const state = stateOf(answer);
+    // Do it on the rest of a big ask: the first part stays on the same turn.
+    const [did, lines] = [turn.did, trace.landed.map((step) => step.line)];
     return {
-      ...turn, ...(trace.photos ? { photos: trace.photos } : {}), state, said: saidIn(answer), did: trace.landed.map((step) => step.line), about: [...new Map(about.map((entry) => [JSON.stringify(entry), entry])).values()],
-      held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }), ...(trace.takes === null ? {} : { takes: trace.takes }),
+      ...turn, ...(trace.photos ? { photos: trace.photos } : {}), state, said: saidIn(answer), did: [...did, ...lines], about: [...new Map([...about, ...(did.length > 0 ? turn.about : [])].map((entry) => [JSON.stringify(entry), entry])).values()],
+      held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }), ...(trace.takes === null ? {} : { takes: trace.takes }), ...(did.length > 0 && lines.length > 0 ? { first: did.length } : {}),
       ...(state === "failed" ? { tries: trace.tries, ...(trace.paid ? { paid: trace.paid } : {}) } : {}),
     };
   }
@@ -385,7 +407,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // "No" may be the answer to a question; "never mind" is not.
     if (waiting !== undefined && NO.test(words) && (newest.state === "say-back" || !/^(?:no|nope|don't)\b/.test(words))) {
       await endWaiting(key);
-      return reply(200, { ok: true, outcome: "nothing", message: CANCELLED });
+      return reply(200, { ok: true, outcome: "nothing", message: cancelledLine(newest) });
     }
     if (!YES.test(words)) return null;
     const held = await heldAsk(key);
@@ -400,7 +422,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   /** A refusal of what waited too long, or was overtaken, with the words that ask for it again. */
   function offered(answer: { status: number; body: AskAnswer }, turns: readonly Turn[], turn: Turn): { status: number; body: AskAnswer } {
     if (!([HELD_GONE, HELD_OTHER, HELD_MOVED] as string[]).includes(answer.body.message)) return answer;
-    const whole = answeredBy(turns, turn).map((entry) => entry.ask).filter((words) => words !== "").join(" ");
+    // Of an ask that was made in part, only the rest is asked for again.
+    const rest = turn.did.length > 0 ? (turn.answer?.lines ?? turn.said.split("\n").slice(1)) : [];
+    const whole = rest.length > 0 ? cut(rest.map((line) => line.replace(/[.]?$/, ".")).join(" "), ASK_LIMITS.maxAskChars) : answeredBy(turns, turn).map((entry) => entry.ask).filter((words) => words !== "").join(" ");
     return { ...answer, body: { ...answer.body, again: whole.length > ASK_LIMITS.maxAskChars ? turn.ask : whole } };
   }
 
@@ -423,7 +447,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if ("status" in built) return built;
     const { outline, map, tools, system } = built;
     const last = newestStep(before, marks);
-    if (last?.step !== undefined) map.last = { step: last.step, says: last.did.join(" ") };
+    if (last?.step !== undefined) map.last = { step: last.step, says: lastDone(last) };
     trace.about = aboutTap(map);
     // The browser names what was tapped with every message, so one tap may stand behind several: then the newest message says what "it" is.
     const newest = before.findLast((turn) => turn.free !== true);
@@ -779,10 +803,6 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const size = calls.find((call) => call.name === SIZE_TOOL);
     if (size) return sizeOutcome(owner, key, body, words, size.input, tools, outline, catalog !== undefined);
 
-    const steps = calls.filter((call) => call.name !== LEAVE_TOOL);
-    const written = steps.reduce((sum, call) => sum + (isObject(call.input) && Array.isArray(call.input.changes) ? call.input.changes.length : 0), 0);
-    // Each photo sent may need a step of its own.
-    if (steps.length > Math.max(ASK_LIMITS.maxSteps, trace.pictures.length + 2) || written > ASK_LIMITS.maxChanges) return unusable();
     const read = readCalls(calls, tools, map, asked.ask, given);
     if (read.question !== undefined) return askBack(read.question, read.choices ?? []);
     const [only] = read.left;
@@ -795,72 +815,91 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (away.length > 0) read.left.push(...away);
     if (read.steps.length === 0) {
       // Nothing it named was there, and it did not say anything was left: that is no answer.
-      if (steps.length === calls.length && read.left.every((part) => part.kind !== undefined)) return unusable();
+      if (calls.every((call) => call.name !== LEAVE_TOOL) && read.left.every((part) => part.kind !== undefined)) return unusable();
       return leftOnly(key, asked, outline, read.left);
     }
-    return decide(owner, key, asked, outline, read.steps, read.left, saidBack(read.steps, map) && (!stale || saidBack(read.steps, { ...map, tapped: { section: null, target: null, id: null } })));
+    const untapped = { ...map, tapped: { section: null, target: null, id: null } };
+    // Each photo sent may need a step of its own.
+    const now = firstPart(read.steps, Math.max(ASK_LIMITS.maxSteps, trace.pictures.length + 2), (step) => saidBack([step], untapped));
+    return decide(owner, key, asked, outline, read.steps, read.left, saidBack(read.steps, map) && (!stale || saidBack(read.steps, untapped)), now);
   }
 
-  /** What landed, step by step. Until the steps say it themselves it is put together from what they were. */
-  function landedOf(run: Run, steps: readonly Step[], outline: PlanOutline, back: readonly About[]): LandedStep[] {
-    if (run.landed.length > 0) return run.landed;
-    const made = [...run.tour];
-    return steps.flatMap((step, at) => {
-      if (run.refused.includes(at)) return [];
-      const now = step.do === "section-add" ? made.find((stop) => stop.section !== undefined && stop.page === step.page && stop.label === stepLine(step, outline.site.today)) : undefined;
-      const heading = step.do === "section-add" ? (step.words.find((word) => /^(?:heading|title)$/.test(word.name))?.text ?? step.title) : "";
-      const line = step.do === "words" ? `${step.ref.name}: “${step.ref.now}” → “${step.text}”` : stepLine(step, outline.site.today);
-      return [{ line, about: [...(now?.section !== undefined && step.do === "section-add" ? [{ kind: "section" as const, page: now.page, key: now.section, was: { type: step.type, says: heading } }] : []), ...(step.do === "take_back" ? back : aboutOf(step, outline))] }];
-    });
-  }
+  /** What the owner may be offered at a limit: a build of their own only while one could start. */
+  const able = async (): Promise<{ build: boolean }> => {
+    const allowance = deps.big ? await deps.big.allowance() : null;
+    return { build: allowance !== null && allowance.left > 0 };
+  };
 
-  /** Runs the steps on the draft as one step of its history, and keeps what landed for the conversation. */
-  async function applySteps(owner: Owner, steps: readonly Step[], outline: PlanOutline): Promise<Awaited<ReturnType<Editor["planApply"]>>> {
-    // Taking a change back is about the things that change was about.
+  /** Runs the steps on the draft as one step of its history, and keeps what landed for the conversation. `more`: others are to be said back after them. */
+  async function applySteps(owner: Owner, steps: readonly Step[], outline: PlanOutline, more = false): Promise<Awaited<ReturnType<Editor["planApply"]>>> {
     const [first] = steps;
-    const back = first?.do === "take_back" ? ((await thread(await ownerKey(owner.email)).find((turn) => turn.step === first.step))?.about ?? []) : [];
     trace.back = first?.do === "take_back" ? first.says : null;
+    const can = await able();
     const applied = await editor.planApply(
       owner,
-      async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.count, value: run }; },
-      ({ value, label }) => ({ id: trace.id ?? "", said: changedWords(value, label, outline), did: landedOf(value, steps, outline, back) }),
+      async (ops) => { const run = await runSteps(ops, owner, steps, outline, can); return { landed: run.count, value: run }; },
+      ({ value, label }) => ({ id: trace.id ?? "", said: `${changedWords(value, label, outline)}${more ? ` ${REST_LOST}` : ""}`, did: value.landed }),
     );
     if (!applied.isError && applied.data && applied.data.value.count > 0) {
-      trace.landed = landedOf(applied.data.value, steps, outline, back);
+      trace.landed = applied.data.value.landed;
       trace.step = applied.data.step;
-      if (steps[0]?.do === "take_back" && !applied.data.value.refused.includes(0)) trace.takes = steps[0].step;
+      if (first?.do === "take_back" && !applied.data.value.refused.includes(0)) trace.takes = first.step;
     }
     return applied;
   }
 
-  /** Steps that are ready: words only the owner has are asked for, then they land at once or are said back. */
-  async function decide(owner: Owner, key: string, asked: Asked, outline: PlanOutline, steps: Step[], before: LeftPart[], back: boolean, was?: string): Promise<{ status: number; body: AskAnswer }> {
+  /** Steps that are ready: words only the owner has are asked for, then they land at once or are said back. `now`: how many are made before the rest is said back, when one answer does not hold them all. */
+  async function decide(owner: Owner, key: string, asked: Asked, outline: PlanOutline, steps: Step[], before: LeftPart[], back: boolean, now = 0, was?: string): Promise<{ status: number; body: AskAnswer }> {
     trace.about = steps.flatMap((step) => aboutOf(step, outline));
     const gap = firstGap(steps);
     if (gap) {
-      const held = await hold(key, { ...asked, steps, left: before, blank: null, gap, back, site: await fingerprint(steps, outline) });
+      const held = await hold(key, { ...asked, steps, left: before, blank: null, gap, back, now, site: await fingerprint(steps, outline) });
       await meter.recordEnd("question");
       return reply(200, { ok: true, outcome: "question", held, message: "I have one question before I change anything.", question: gap.question, choices: [], ...(gap.photo ? { photoWords: true as const } : {}) });
     }
+    if (now > 0) return inTwoParts(owner, key, asked, outline, steps, before, now, was);
     if (!back) {
       const applied = await applySteps(owner, steps, outline);
       return finished(key, was, await landed(key, asked, outline, before, applied));
     }
+    const said = await sayBack(owner, key, asked, outline, steps, before);
+    if ("failed" in said) return reply(502, { ok: false, outcome: "unavailable", message: said.failed });
+    if (said.lines === undefined) return said.left.length > 0 ? leftOnly(key, asked, outline, said.left) : already();
+    return reply(200, { ok: true, outcome: "say-back", message: "Here is what will change:", ...said, ...(await offerFor(said.left)) });
+  }
 
-    // Said back: every step is tried on a copy first, so the lines promise only what will land.
-    const blank = blankOf(steps, outline, asked.ask);
+  /** Holds steps for the owner's yes, with their lines. Every step is tried on a copy first, so the lines promise only what will land; without `lines` none would. */
+  async function sayBack(owner: Owner, key: string, asked: Asked, outline: PlanOutline, steps: Step[], before: readonly LeftPart[]): Promise<{ failed: string } | { left: LeftPart[]; lines?: undefined } | { held: string; lines: string[]; left: LeftPart[]; blank?: AskBlank }> {
     let whole = steps;
-    for (let next = blank; next; next = blankOf(whole, outline, asked.ask)) whole = filled(whole, next.choices[0] ?? "12:00");
-    const tried = await editor.planTry(owner, (ops) => runSteps(ops, owner, whole, outline));
-    if (tried.isError || !tried.data) return reply(502, { ok: false, outcome: "unavailable", message: tried.isError ? tried.text : GITHUB_DOWN });
+    for (let next = blankOf(steps, outline, asked.ask); next; next = blankOf(whole, outline, asked.ask)) whole = filled(whole, next.choices[0] ?? "12:00");
+    const can = await able();
+    const tried = await editor.planTry(owner, (ops) => runSteps(ops, owner, whole, outline, can));
+    if (tried.isError || !tried.data) return { failed: tried.isError ? tried.text : GITHUB_DOWN };
     const dry = tried.data;
     const left = [...before, ...dry.left];
+    if (dry.count === 0) return { left };
     const kept = steps.flatMap((step, at) => (dry.refused.includes(at) ? [] : [dry.instead.get(at) ?? step]));
-    if (dry.count === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
     const { today } = outline.site;
     const open = blankOf(kept, outline, asked.ask);
     const held = await hold(key, { ...asked, steps: kept, left, blank: open, site: await fingerprint(kept, outline) });
-    return reply(200, { ok: true, outcome: "say-back", held, message: "Here is what will change:", lines: listed(kept).map((step) => stepLine(step, today)), ...(open ? { blank: open } : {}), left, ...(await offerFor(left)) });
+    return { held, lines: listed(kept).map((step) => stepLine(step, today)), ...(open ? { blank: open } : {}), left };
+  }
+
+  /** More than one answer holds: the first steps are made, and the rest is said back on the site as it then is. */
+  async function inTwoParts(owner: Owner, key: string, asked: Asked, outline: PlanOutline, steps: Step[], before: readonly LeftPart[], now: number, was: string | undefined): Promise<{ status: number; body: AskAnswer }> {
+    const applied = await applySteps(owner, steps.slice(0, now), outline, true);
+    if (applied.isError || !applied.data) return landed(key, asked, outline, before, applied);
+    const run = applied.data.value as Run;
+    const read = await editor.planOutline(owner);
+    const more = [...before, ...run.left];
+    const said = read.isError || !read.data ? { failed: read.text } : await sayBack(owner, key, asked, read.data, steps.slice(now), more);
+    if ("failed" in said || said.lines === undefined) {
+      const left = "failed" in said ? [...more, { what: REST_LOST }] : said.left;
+      return finished(key, was, await landed(key, asked, outline, left, { ...applied, data: { ...applied.data, value: { ...run, left: [] } } }));
+    }
+    trace.ended = true;
+    const message = run.count > 0 ? moreStepsLine(said.lines.length) : "Here is what will change:";
+    return reply(200, { ok: true, outcome: "say-back", message, ...said, ...(run.count > 0 ? { count: applied.data.count, changed: run.changed, did: run.did, tour: run.tour } : {}), ...(await offerFor(said.left)) });
   }
 
   const already = async () => {
@@ -921,7 +960,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   }
 
   /** An ask that waits for Do it, or for the owner's words (`gap`). Once it is made, `done` is its answer, kept for as long: a reply that was lost can be asked for again. */
-  type Held = Asked & { id: string; steps: Step[]; left: LeftPart[]; blank: AskBlank | null; gap?: Gap; back?: boolean; site: string; done?: AskAnswer };
+  type Held = Asked & { id: string; steps: Step[]; left: LeftPart[]; blank: AskBlank | null; gap?: Gap; back?: boolean; now?: number; site: string; done?: AskAnswer };
 
   async function hold(key: string, what: Omit<Held, "id">): Promise<string> {
     const id = newId();
@@ -958,7 +997,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       await endWaiting(key);
       return refuse(HELD_MOVED);
     }
-    return decide(owner, key, { page: held.page, ask: held.ask, block: held.block }, read.data, withAnswer(held.steps, gap, said), held.left, held.back === true, held.id);
+    return decide(owner, key, { page: held.page, ask: held.ask, block: held.block }, read.data, withAnswer(held.steps, gap, said), held.left, held.back === true, held.now, held.id);
   }
 
   /** Runs what a button of a waiting reply does, and writes how it ended on that reply's own turn. A refusal that leaves it waiting changes nothing there. */
@@ -968,7 +1007,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (turn) {
       if (turn.state === "done" || turn.state === "partial") return repeat(turn);
       const { last } = await editor.askMarks(owner);
-      if (last?.id === turn.id) {
+      // A first part that was made leaves the same id: only a newer step is the answer to this button.
+      if (last?.id === turn.id && last.step !== turn.step) {
         await endWaiting(key);
         const kept = saved(turn, last);
         await thread(key).put(kept, true);
@@ -1359,8 +1399,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       if (!isObject(size) || size.sid === named) await kv.delete(`asksize:${key}`);
       if (!held || held.id === named) await kv.delete(`askheld:${key}`);
       const turn = await thread(key).find((entry) => entry.waiting && (named === null || entry.held === named));
-      if (turn) await thread(key).put({ ...turn, state: "nothing", said: CANCELLED, waiting: false }, false);
-      return { status: 200, body: { ok: true, count: 0, message: CANCELLED } };
+      const message = cancelledLine(turn);
+      if (turn) await thread(key).put({ ...turn, state: turn.did.length > 0 ? "done" : "nothing", said: message, waiting: false }, false);
+      return { status: 200, body: { ok: true, count: 0, message } };
     },
 
     async drop(owner: Owner): Promise<{ status: number; body: AskDropAnswer }> {

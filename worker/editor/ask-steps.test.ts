@@ -188,12 +188,14 @@ test("a part that cannot be done never stops the others: they land, and it is na
   assert.match(r.t.github.issues[0].body, /Online ordering needs to be set up by a person/);
 });
 
-test("more steps than one ask may do, and a question beside a change, are never half done", async () => {
+test("more steps than one answer holds are made in two parts, and a question beside a change changes nothing", async () => {
   const many = await rig();
   many.queue.push(() => toolsReply(Array.from({ length: ASK_LIMITS.maxSteps + 1 }, (_, n) => callOf.closure({ from: `2026-02-${10 + n}`, to: `2026-02-${10 + n}` }))));
   const answer = await ask(many, "closed on a lot of days");
-  assert.notEqual(answer.body.outcome, "done");
-  assert.equal((await state(many)).draft.count, 0);
+  assert.equal(answer.body.outcome, "say-back", JSON.stringify(answer.body));
+  assert.equal(answer.body.lines?.length, 1);
+  assert.equal(answer.body.did?.length, ASK_LIMITS.maxSteps);
+  assert.equal((await send(many, "ask/do", {})).body.outcome, "done");
   const asking = await rig();
   asking.queue.push(() => toolsReply([callOf.section({ section: 2, do: "hide" }), ["ask_owner", { question: "Which days?", choices: [] }]]));
   assert.equal((await ask(asking, "hide it and say when we are away")).body.outcome, "question");

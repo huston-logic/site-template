@@ -81,3 +81,17 @@ test("where nothing can be built the offer says what is left, and a list that is
   const big = await rigOf(true);
   for (const body of [{ page: "/", block: 9, list: "/photos", limit: 2 }, { page: "/", block: 2, list: "/nothing", limit: 2 }, { page: "/", block: 2, list: "/photos", limit: 0 }, {}]) assert.equal((await send(big, "ask/offer", body)).status, 400, JSON.stringify(body));
 });
+
+test("asked for one more than a full list holds: a bigger one is offered only while a build could start", async () => {
+  const items = Array.from({ length: 6 }, (_, n) => ({ lead: `Step ${n + 1}.`, body: "Do this." }));
+  const full = { ...pages, "src/content/pages/home.json": file("/", "Home of Example Co", [{ type: "hero", content: { title: "Things done well" } }, { type: "steps", content: { heading: "How it works", steps: items } }]) };
+  const said = async (big: boolean): Promise<AskAnswer> => {
+    const r = await makeOwnerRig({ ...seedFiles(), ...full }, { ai: big ? { bigAsks: { perMonth: 2, selfServe: false } } : {}, strictKv: true, ...(big ? { bigRunner: mockRunner() } : {}) });
+    r.queue.push((body) => toolsReply([["add_item", { list: /"list":"(l\d+)"/.exec(userMessageOf(body))?.[1] ?? "", words: [{ name: "lead", text: "Last step.", target: "" }, { name: "body", text: "Eat it.", target: "" }] }]]));
+    return (await ask(r, "add a last step: eat it", { block: 1 })).body;
+  };
+  const [could, not] = [await said(true), await said(false)];
+  assert.equal(could.left?.[0].button?.go, "build", JSON.stringify(could));
+  assert.equal(could.left?.[0].button?.list, "/steps");
+  assert.notEqual(not.left?.[0].button?.go, "build", JSON.stringify(not));
+});
