@@ -4,7 +4,8 @@ import { plainText } from "../../../../src/lib/marks.ts";
 import { aboutOf } from "./about-steps.ts";
 import type { About, Was } from "./about.ts";
 import type { PlanOutline } from "../drafts.ts";
-import { empties, stepLine, type NewPhoto, type Step } from "./steps.ts";
+import { doneLine } from "./done.ts";
+import { empties, type NewPhoto, type Step } from "./steps.ts";
 
 /** Where a step's change stands now: the names the draft gave, which the request did not have. */
 export interface Stands {
@@ -16,6 +17,8 @@ export interface Stands {
   page?: string;
   /** The words, or the photo's description, that stood there before. */
   before?: string;
+  /** What the layout said when a part or an item could not go where it was asked. */
+  said?: string;
   /** For a change that was taken back: what it had been about. */
   about?: About[];
 }
@@ -59,9 +62,8 @@ export function touchedNow(step: Step, outline: PlanOutline, now: Stands): About
 }
 
 /** The step in one line. Words that took others' place carry both, so the ones before can be asked for again. */
-export function landedLine(step: Step, now: Stands, today: string, instead?: string): string {
-  if (instead !== undefined) return instead;
-  const line = stepLine(step, today);
+export function landedLine(step: Step, now: Stands, today: string): string {
+  const line = doneLine(step, now, today);
   const before = clip(now.before ?? "");
   if (before === "" || empties(step)) return line;
   if (step.do === "words" && step.ref.kind !== "date" && step.ref.kind !== "datetime") return `${step.ref.name.charAt(0).toUpperCase()}${step.ref.name.slice(1)}${step.ref.where === "" || step.ref.target.startsWith("/") ? "" : ` of ${step.ref.where}`}: “${before}” → “${clip(step.text)}”`;

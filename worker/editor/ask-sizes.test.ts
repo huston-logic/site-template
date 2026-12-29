@@ -123,7 +123,7 @@ test("a medium ask is said back, costs 1 until Build, and Build costs 4 more and
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
   assert.equal(built.body.message, "Changed: 3 things, not yet published.");
   assert.equal(built.body.changed?.length, 2);
-  assert.equal(built.body.did?.length, 1);
+  assert.equal(built.body.did?.length, 3, "every change has its line");
   assert.equal(built.body.credits?.left, 95);
   assert.equal(built.body.credits?.dailyLeft, 25);
   assert.equal(r.requests.length, 2);
@@ -226,7 +226,7 @@ test("a plan with a step outside the list is partial: the rest lands and the box
   );
   const built = await build(r);
   assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
-  assert.equal(built.body.message, "Changed: 1 thing, not yet published.");
+  assert.equal(built.body.message, "Changed: Headline on Guide is now “Your friendly guide”, not yet published.");
   assert.ok(built.body.left?.some((part) => part.what === "A link to Instagram inside a photo." && part.kind === "person"));
   assert.equal(built.body.left?.length, 4);
   assert.equal(built.body.changed?.length, 1);
@@ -450,7 +450,7 @@ test("new pages count toward the cap of 5 pages", async () => {
   r.queue.push((body) => toolsReply([callOf.words([idOf(body, "/guide", "The guide"), "Your friendly guide"]), ...[1, 2, 3, 4, 5, 6].map(pageStep)]));
   const built = await build(r);
   assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
-  assert.equal(built.body.did?.length, 4, "the guide page and four new pages make five");
+  assert.equal(built.body.did?.length, 5, "the guide page and four new pages make five");
   assert.deepEqual(built.body.left, [{ what: "2 more changes did not fit: one publish changes at most 5 pages. Publish what you have, then go on.", limit: "publish", button: { label: "Publish", go: "publish" } }]);
 });
 
@@ -539,7 +539,7 @@ test("a photo that is not the owner's, or a photo put in a text field, is refuse
 const SITE: PlanOutline["site"] = { today: "2026-12-27", business: {}, showsHours: false, menu: null, notice: { text: "", endsOn: null }, brand: null, linkTo: { spots: [], files: [], booking: false, demo: false } } as unknown as PlanOutline["site"];
 const field = (pointer: string, value: string) => ({ pointer, kind: "text" as const, label: `Field ${pointer}`, max: 500, min: 0, required: false, value });
 type OutlinePage = PlanOutline["pages"][number];
-const outlinePage = (path: string, blocks: OutlinePage["blocks"], more: Partial<OutlinePage> = {}): OutlinePage => ({ path, name: path, isNew: false, blocks, layout: { page: path, isNew: false, entries: blocks.map((block) => ({ key: String(block.index), type: block.type, variant: "default", title: "Text", heading: "", isNew: false, removed: false, moved: false, hidden: false, fileHidden: false, keep: null, up: null, down: null })) }, lists: [], meta: [], buttons: [], rows: [], shows: [], designs: [], types: [], ...more }) as unknown as OutlinePage;
+const outlinePage = (path: string, blocks: OutlinePage["blocks"], more: Partial<OutlinePage> = {}): OutlinePage => ({ path, name: path, isNew: false, blocks, layout: { page: path, isNew: false, entries: blocks.map((block) => ({ key: String(block.index), type: block.type, variant: "default", title: "Text", heading: "", isNew: false, removed: false, moved: false, hidden: false, fileHidden: false, keep: null, up: null, down: null })) }, lists: [], meta: [], buttons: [], rows: [], shows: [], designs: [], holds: [], types: [], ...more }) as unknown as OutlinePage;
 const planOf = (pages: OutlinePage[], page: string) => buildContext({ outline: { pages, draftEdits: [], uploads: null, docs: [], site: SITE } as unknown as PlanOutline, choices: [], page, block: null, plan: pages.map((entry) => entry.path) });
 const partOf = (built: ReturnType<typeof planOf>): string => built.parts.map(String).find((part) => part.includes("<site_outline>")) ?? "";
 const parsedOf = (built: ReturnType<typeof planOf>): Outline => JSON.parse(/<site_outline>(.*)<\/site_outline>/s.exec(partOf(built))?.[1] ?? "{}") as Outline;

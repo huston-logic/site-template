@@ -91,7 +91,7 @@ test("a change comes back as a draft on the page, and Drop last ask puts the ori
   await axeClean(page);
   // The conversation has it too, with its own Undo.
   await seeChatOf(page, touch);
-  await expect(newestTurn(page)).toContainText(`Changed: ${HEADLINE_LABEL.toLowerCase()} on Home, not yet published.`);
+  await expect(newestTurn(page)).toContainText(`Changed: ${HEADLINE_LABEL} on Home is now “A shorter headline”, not yet published.`);
   await expect(newestTurn(page).getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -108,10 +108,11 @@ test("an ask that changes two fields says so", async ({ page, context, browserNa
   const touch = isTouch(testInfo);
   await ask(page, "say I am away over Christmas", touch);
   await expect(headline(page)).toHaveText("Closed December 24 and 25");
-  await expect(page.getByText("We reopen on the 26th.")).toBeVisible();
+  await expect(page.getByText("We reopen on the 26th.", { exact: true })).toBeVisible();
   await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
   await seeChatOf(page, touch);
   await expect(newestTurn(page).getByText(/^Changed: [^.]+ and [^.]+ on Home, not yet published\.$/)).toBeVisible();
+  await expect(newestTurn(page).getByRole("listitem")).toHaveText([`${HEADLINE_LABEL} on Home is now “Closed December 24 and 25”`, "Paragraph on Home is now “We reopen on the 26th.”"]);
 });
 
 test("a question back keeps the conversation open, and the answer finishes the job", async ({ page, context, browserName }, testInfo) => {

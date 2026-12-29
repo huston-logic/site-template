@@ -278,7 +278,7 @@ test("an announcement with new words keeps its last day unless the call says it 
   };
   assert.match(await change({ text: "Open late on Friday" }), /“Open late on Friday”, until Sunday, January 4, 2099/);
   assert.match(await change({ text: "Open late on Friday", last_day: null }), /until Sunday, January 4, 2099/);
-  assert.match(await change({ text: "Open late on Friday", last_day: "" }), /"did":\["The announcement at the top: “Open late on Friday”"\]/);
+  assert.match(await change({ text: "Open late on Friday", last_day: "" }), /"did":\["The announcement at the top is now “Open late on Friday”"\]/);
   assert.match(await change({ text: "Open late on Friday", last_day: "2099-02-01" }), /until Sunday, February 1, 2099/);
 });
 

@@ -33,7 +33,7 @@ test("a typed yes is Do it: free, no AI, and the new turn says what was made", a
     assert.deepEqual([yes.body.outcome, yes.body.credits?.left, r.requests.length], ["done", 99, 1], words);
     const turns = await threadOf(r);
     assert.deepEqual(turns.map((turn) => [turn.state, turn.waiting]), [["say-back", false], ["done", false]]);
-    assert.deepEqual(turns[1].did, ["Hide “Our breads”", "Hide “Our cakes”"]);
+    assert.deepEqual(turns[1].did, ["“Our breads” is hidden now", "“Our cakes” is hidden now"]);
   }
 });
 

@@ -24,6 +24,17 @@ test("only the heading at the top of a page is its headline, so \"put the headli
   assert.match(run.landed[0].line, /^Headline: “.*” → “Bread”$/);
 });
 
+test("Undo and the list of changes call it by the same name as the ask box", async () => {
+  const t = site();
+  for (const [pointer, value, undo] of [["/blocks/0/content/title", "Bread", "headline on Home"], ["/blocks/1/content/heading", "Three easy steps", "section heading on Home"]]) {
+    t.kv.resetRequest();
+    assert.ok(!(await t.editor.editSave({ email: "owner@example.test" }, { page: "/", pointer, value })).isError);
+    const { data } = await t.editor.editState({ email: "owner@example.test" }, "/");
+    assert.equal(data?.history.undo, undo);
+    assert.ok(data?.draft.changes?.some((row) => row.text.startsWith(undo.startsWith("section") ? "Section heading: " : "Headline: ")), JSON.stringify(data?.draft.changes));
+  }
+});
+
 test("a copy of a part is what the next message means, and then the part it came from", async () => {
   const t = site();
   const { run } = await runCalls(t, () => [["section", { section: 2, do: "duplicate" }]]);

@@ -21,6 +21,13 @@ export function changedLine(labels: string[], where: string): string {
   return `Changed: ${what}${where === "" ? "" : ` on ${where}`}, not yet published.`;
 }
 
+/** One change, said as it is now that it is made: "Changed: “Our tea” is hidden now, not yet published." A line of two sentences keeps them apart from the last part. */
+export function changedTo(line: string): string {
+  const said = line.trim();
+  const two = /[.!?] /.test(said.replace(/\u201c[^\u201d]*\u201d/g, "")) || /[.!?]$/.test(said);
+  return `Changed: ${said}${two ? `${/[.!?]$/.test(said) ? "" : "."} Not` : ", not"} yet published.`;
+}
+
 /** Said when a new announcement took the place of one that was showing: "It replaces “Now taking holiday orders”." Empty when none was, or when the words are the same. */
 export function replacedLine(was: { text: string; endsOn?: string | null }, now: string | null, today: string): string {
   const old = was.text.trim();

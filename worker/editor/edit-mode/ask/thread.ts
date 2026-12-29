@@ -52,6 +52,8 @@ export interface Turn {
   answers?: string;
   /** The stamp of its step of history, when it changed the draft. */
   step?: string;
+  /** What stands again once that step is taken back, in the editor's words. */
+  undone?: string;
   /** The stamp of the change it took back, when it did. */
   takes?: string;
   /** More was asked than one answer makes: this many lines of `did` were made first, by an older step than `step`. */
@@ -72,7 +74,7 @@ interface Stored {
 }
 
 /** A turn as the screens get it. */
-export type TurnView = Omit<Turn, "about" | "step" | "takes" | "first" | "tries" | "paid" | "answers">;
+export type TurnView = Omit<Turn, "about" | "step" | "undone" | "takes" | "first" | "tries" | "paid" | "answers">;
 
 export const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
 
@@ -151,7 +153,7 @@ export class Thread {
     const now = this.now();
     return (await this.turns()).map((turn) => {
       const shown: Partial<Turn> = { ...turn, waiting: isWaiting(turn, now) };
-      for (const own of ["about", "step", "takes", "first", "tries", "paid", "answers"] as const) delete shown[own];
+      for (const own of ["about", "step", "undone", "takes", "first", "tries", "paid", "answers"] as const) delete shown[own];
       return shown as TurnView;
     });
   }

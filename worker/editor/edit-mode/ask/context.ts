@@ -9,6 +9,7 @@ import { plainText } from "../../../../src/lib/marks.ts";
 import { isObject } from "../../json.ts";
 import type { Edit, EditorField, OutlineSite, PlanOutline, PlanOutlinePage, SectionChoice } from "../drafts.ts";
 import { ASK_LIMITS } from "./contract.ts";
+import type { Holds } from "./instead.ts";
 import type { Need, Take } from "./new-words.ts";
 import type { SectionRef as SectionKey } from "../lists.ts";
 import { safe } from "./prompt.ts";
@@ -60,7 +61,7 @@ export interface ListRef {
   pointer: string;
   word: string;
   /** Item n is items[n - 1]: the ones shown, in order, then the ones taken out. */
-  items: { ref: number | string; says: string; out?: true }[];
+  items: { ref: number | string; says: string; out?: true; hidden?: boolean }[];
   takes: Take[];
   needs: Need[];
 }
@@ -84,6 +85,10 @@ export interface SectionRef {
   isNew: boolean;
   designs: string[];
   design: string;
+  /** Its row of buttons has no room for one more. */
+  full: boolean;
+  /** What it holds, for one that is on the page. */
+  holds?: Holds;
 }
 export type Place = { href: string } | { spot: { page: string; block: number } };
 
@@ -210,7 +215,8 @@ export function buildContext(input: ContextInput): BuiltContext {
   const sectionsOf = (page: PlanOutlinePage): { refs: SectionRef[]; shown: Shown[] } => {
     const entries = page.layout?.entries ?? [];
     const ordered = [...entries.filter((entry) => !entry.removed), ...entries.filter((entry) => entry.removed)];
-    const refs = ordered.map((entry, at): SectionRef => ({ number: at + 1, key: entry.key, type: entry.type, says: plainName(entry.heading) || entry.title, out: entry.removed, hidden: entry.hidden, isNew: entry.isNew, designs: page.designs[entry.key] ?? [], design: entry.variant }));
+    const refs = ordered.map((entry, at): SectionRef => ({ number: at + 1, key: entry.key, type: entry.type, says: plainName(entry.heading) || entry.title, out: entry.removed, hidden: entry.hidden, isNew: entry.isNew, designs: page.designs[entry.key] ?? [], design: entry.variant, full: page.rows[entry.key]?.why === undefined && page.rows[entry.key]?.room === 0 }));
+    for (const ref of refs) if (Object.hasOwn(page.holds, ref.key)) ref.holds = page.holds[ref.key];
     const shown = refs.map((ref, at): Shown => {
       const entry = ordered[at];
       const before = { ...made };
@@ -252,7 +258,7 @@ export function buildContext(input: ContextInput): BuiltContext {
         const added = typeof item === "string" ? (list.added.find((entry) => `@${entry.id}` === item)?.fields ?? []).map((field) => ({ field, pointer: field.pointer })) : [];
         const words = [...live, ...added].filter(({ field }) => !field.label.endsWith(": button text")).flatMap(({ field, pointer }) => fieldOf(page, key, pointer, field) ?? []);
         const first = [...live, ...added].map(({ field, pointer }) => edited(page, pointer, field.value)).map((value: unknown) => (isObject(value) ? str(value.alt) : str(value))).find((value) => value !== "") ?? "";
-        ref.items.push({ ref: item, says: plainName(first) });
+        ref.items.push({ ref: item, says: plainName(first), hidden: typeof item === "number" && list.hidden.includes(item) });
         return { item: at + 1, ...(typeof item === "number" && list.hidden.includes(item) ? { hidden: true } : {}), words };
       });
       const out = list.removed.map((index) => {

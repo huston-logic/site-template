@@ -24,6 +24,7 @@ import { ALL_MARKS, markProblems, plainText, tokenize, visibleLength } from "../
 import { byItsWords, AREAS, EMPTY_LINE, OWN_BUTTON_FULL, UNFIT, aThing, changeName, endsNote, endsRow, isEnding, itemWords, neededButton, partHeading, partOfPage, thisThing, tooLong, type OwnerNames } from "../../../src/edit-mode/owner-words.ts";
 import { closureName, closureNotice, currentSpecialHours, isDay, shortDate, specialHoursChanges, specialHoursProblems, withSpecialHours, type SpecialHours } from "../../../src/settings/special-hours.ts";
 import { pathFromName, pickable } from "../../../src/edit-mode/sections.ts";
+import { holdsOf, type Holds } from "./ask/instead.ts";
 import { exampleSentences, sectionNeeds, sectionTakes, type Need, type Resolved, type Take } from "./ask/new-words.ts";
 import { uploadUsage } from "./upload-usage.ts";
 import { ADD_MORE, filesFull, itemsThatFit, NEW_FILES_PER_PUBLISH, newFiles, overFiles, TAKE_BACK_FIRST, twiceWhy } from "./files-cap.ts";
@@ -87,6 +88,7 @@ import {
   parseBases,
   parseLayouts,
   parseNewPages,
+  standsFor,
   structuralOperations,
   type Bases,
   type EntryView,
@@ -620,6 +622,8 @@ export interface LayoutInput {
   content?: unknown;
   /** `add` from an ask: the new section's own words (ask/new-words.ts), in place of its design's example. The layout route never passes it. */
   words?: unknown;
+  /** `add` from an ask, as `words` is: the section the new one takes the place of. */
+  insteadOf?: unknown;
   /** `add-item`: several whole new items in one step, in place of `content`. */
   items?: unknown;
   /** `remove-item`: the batch to take back (the change list's own row sends it), in place of `index`. */
@@ -759,6 +763,8 @@ export interface PlanOutlinePage {
   shows: Record<string, { kind: string; count?: number }>;
   /** The designs of each section that has more than one, by the section's key. */
   designs: Record<string, string[]>;
+  /** What each section that is on the page holds, by the section's key: an ask that makes one into another kind says what would be lost. */
+  holds: Record<string, Holds>;
   /** The kinds of section the page file holds, in order: a held ask is applied only while they are still these. */
   types: string[];
 }
@@ -2089,7 +2095,7 @@ function parseLayoutInput(input: LayoutInput): { page: string; action: LayoutAct
       const after = input.after ?? null;
       if (typeof input.type !== "string" || (after !== null && !key(after))) return ADD_WHY;
       if (input.variant !== undefined && input.variant !== null && typeof input.variant !== "string") return ADD_WHY;
-      return { page, action: { action: "add", after, type: input.type, ...(typeof input.variant === "string" ? { variant: input.variant } : {}), ...(Array.isArray(input.words) ? { words: input.words as Resolved[] } : {}) } };
+      return { page, action: { action: "add", after, type: input.type, ...(typeof input.variant === "string" ? { variant: input.variant } : {}), ...(Array.isArray(input.words) ? { words: input.words as Resolved[], ...(key(input.insteadOf) ? { insteadOf: input.insteadOf } : {}) } : {}) } };
     }
     case "move":
       if (!key(input.block)) return ADD_WHY;
@@ -2387,7 +2393,8 @@ function rowSigs(draft: Draft): Map<string, string> {
       const key = `s:${page}|${keyOf(entry)}`;
       if (isNewEntry(entry)) {
         if (entry.removed !== true) out.set(key, "added");
-      } else if (entry.removed === true) out.set(key, "removed");
+      } else if (standsFor(entries, entry)) continue;
+      else if (entry.removed === true) out.set(key, "removed");
       else if (moved.has(entry.from)) out.set(key, `moved${kept.indexOf(entry)}`);
     }
   }
@@ -2963,6 +2970,14 @@ function build(deps: DraftDeps): Built {
     return { fields: metaFieldsOf(page).filter((field) => !(deps.fixedMenu && field.pointer === MENU_POINTER)).map((field) => ({ ...field, value: draft.edits.find((edit) => edit.page === path && edit.pointer === field.pointer)?.value ?? valueAt(page, field.pointer) })) };
   }
 
+  /** The address a section has, when it has one of its own. */
+  function addressOf(snapshot: Snapshot, draft: Draft, page: string, key: string): string | undefined {
+    if (key.startsWith("@")) return own(draft.layouts, page)?.find((item): item is NewEntry => isNewEntry(item) && keyOf(item) === key)?.anchor;
+    const block = livePage(snapshot, page)?.blocks[Number(key)];
+    const made = heldAndDraft(draft).filter((edit) => edit.page === page && edit.pointer === `/blocks/${key}/anchor`).pop()?.value;
+    return [isObject(block) ? block.anchor : undefined, made].find((value): value is string => typeof value === "string");
+  }
+
   /** A section as it looks now, whole: its words, its lists and its design with the draft on them, for a copy. */
   function copyOf(snapshot: Snapshot, draft: Draft, page: string, key: string): Pick<NewEntry, "variant" | "content" | "hidden"> | undefined {
     const block: SectionRef = key.startsWith("@") ? key : Number(key);
@@ -3468,7 +3483,7 @@ function build(deps: DraftDeps): Built {
       if (said) shows = place(NOTICE_KEY, "/text");
       const ends = isEnding(edit.label) && typeof edit.value === "string" ? edit.value : null;
       const was = wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, todayNow()) : edit.before, edit.value);
-      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText({ ...edit, label: nameOnPage(edit.label, edit.page, edit.pointer, draft) }, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     const reordered = draft.edits.find((edit) => edit.pointer === MENU_ORDER);
     if (reordered) add({ id: "menu-order", text: "The order of your menu", where: "Menu", href: reordered.page, target: null, near: "menu", back: { route: "revert", body: { page: reordered.page, pointer: MENU_ORDER } } });
@@ -3483,8 +3498,12 @@ function build(deps: DraftDeps): Built {
         const part = partOfPage(view?.entries.find((item) => item.key === key)?.heading ?? "");
         const base = { id: `s:${page}|${key}`, where: where(page), href: page };
         if (isNewEntry(entry)) {
-          if (entry.removed !== true) add({ ...base, text: `Added ${entry.copyOf === undefined ? "" : "a copy of "}${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "remove", block: key } } });
-        } else if (entry.removed === true) add({ ...base, text: `Removed ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "restore", block: key } } });
+          const from = entry.insteadOf === undefined ? undefined : entries.find((item) => keyOf(item) === entry.insteadOf);
+          const was = from && standsFor(entries, from) === entry ? partOfPage(view?.entries.find((item) => item.key === entry.insteadOf)?.heading ?? "") : null;
+          if (was !== null) add({ ...base, text: `Changed ${was} to another kind of part`, target: `section:${key}`, back: { route: "layout", body: { page, action: "restore", block: entry.insteadOf } } });
+          else if (entry.removed !== true) add({ ...base, text: `Added ${entry.copyOf === undefined ? "" : "a copy of "}${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "remove", block: key } } });
+        } else if (standsFor(entries, entry)) continue;
+        else if (entry.removed === true) add({ ...base, text: `Removed ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "restore", block: key } } });
         else if (moved.has(entry.from)) add({ ...base, text: `Moved ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "move", block: key, to: backPlace(entries, entry) } } });
       }
     }
@@ -3653,6 +3672,14 @@ function build(deps: DraftDeps): Built {
   };
   const edited = (draft: Draft, page: string, pointer: string): Edit | undefined => draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
 
+  /** The headline is the one at the top of a page; the heading of any other part is a section heading, as the ask box says it (ask/context.ts). */
+  function nameOnPage(label: string, page: string, pointer: string, draft: Draft): string {
+    const key = /^\/blocks\/([^/]+)\//.exec(pointer)?.[1];
+    if (label.toLowerCase() !== "headline" || key === undefined || !isPageTarget(page)) return label;
+    const top = own(draft.layouts, page)?.find((entry) => entry.removed !== true);
+    return key === (top ? keyOf(top) : "0") ? label : "Section heading";
+  }
+
   /** "headline on Home", "your business facts", "look Classic": what a text, photo, brand or business change was, in the owner's words. */
   function editLabel(before: Draft, after: Draft, page: string, pointer: string, names: ReadonlyMap<string, string>, value?: unknown): string {
     const part = isPageTarget(page) && changesNewPart(pointer, value) ? NEW_PART_RE.exec(pointer) : null;
@@ -3669,7 +3696,7 @@ function build(deps: DraftDeps): Built {
     const addedPiece = isCatalogKey(page) ? after.items[page.slice("item:".length)] : undefined;
     if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? pointer.slice(1)} of ${String(addedPiece.added.name ?? "the new piece")}`;
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer) ?? (pointer === "/start" ? (edited(after, page, "/end") ?? edited(before, page, "/end")) : undefined);
-    const label = lowerFirst(edit?.label ?? "text");
+    const label = lowerFirst(nameOnPage(edit?.label ?? "text", page, pointer, after));
     if (page === BUSINESS_KEY) return pointer === SPECIAL_POINTER ? "your days off and different hours" : "your business details";
     if (page === NOTICE_KEY) return pointer === "/endsOn" ? "the announcement's last day" : value === "" || value === null ? "took the announcement down" : "the announcement";
     if (page === PRICING_KEY) return "your prices";
@@ -3688,7 +3715,7 @@ function build(deps: DraftDeps): Built {
     return askStepLabel(landed, only ? editLabel(before, after, only[1] ?? "", only[2] ?? "", namesFor(snapshot, after), value) : "");
   }
 
-  function layoutLabel(input: LayoutInput, data: unknown, names: ReadonlyMap<string, string>): string {
+  function layoutLabel(input: LayoutInput, data: unknown, names: ReadonlyMap<string, string>, before: Draft): string {
     const where = whereWords(pageOf(input.page), names);
     const shown = isObject(data) ? data : {};
     if (typeof input.action === "string" && LIST_ACTIONS.has(input.action)) {
@@ -3707,7 +3734,10 @@ function build(deps: DraftDeps): Built {
     const entries = isObject(shown.layout) && Array.isArray(shown.layout.entries) ? shown.layout.entries : [];
     const key = input.action === "add" || input.action === "duplicate" ? shown.id : input.block;
     const found = entries.find((entry): entry is Record<string, unknown> => isObject(entry) && entry.key === key);
-    const title = partOfPage(found && typeof found.heading === "string" ? found.heading : "");
+    // A section that was never published is gone from the page's entries once it is taken out: its name is the one it had.
+    const gone = found ? undefined : own(before.layouts, pageOf(input.page))?.find((entry): entry is NewEntry => isNewEntry(entry) && keyOf(entry) === key);
+    const title = partOfPage(found && typeof found.heading === "string" ? found.heading : gone ? partHeading(foldedContent(gone, pageOf(input.page), before.edits)) : "");
+    if (input.action === "add" && key !== undefined && input.insteadOf !== undefined) return `changed ${title} to another kind of part on ${where}`;
     if (input.action === "add") return `added ${title} on ${where}`;
     if (input.action === "duplicate") return `duplicated ${title} on ${where}`;
     if (input.action === "remove") return `removed ${title} from ${where}`;
@@ -4280,7 +4310,11 @@ function build(deps: DraftDeps): Built {
         if (stale.length > 0) return problemsOf(stale);
         const where = contextFor(snapshot, draft, page);
         if (!where) return problemsOf([CANT.page]);
-        const result = applyLayoutAction(where.entries, action.action === "duplicate" ? { ...action, copy: copyOf(snapshot, draft, page, action.block) } : action, where.ctx);
+        const asked: LayoutAction =
+          action.action === "duplicate" ? { ...action, copy: copyOf(snapshot, draft, page, action.block) }
+          : action.action === "add" && action.insteadOf !== undefined ? { ...action, anchor: addressOf(snapshot, draft, page, action.insteadOf) }
+          : action;
+        const result = applyLayoutAction(where.entries, asked, where.ctx);
         if (!result.ok) return problemsOf([result.problem], result.limit);
 
         const layouts = { ...draft.layouts };
@@ -4763,8 +4797,11 @@ function build(deps: DraftDeps): Built {
     };
     found?.blocks.forEach((block, index) => isObject(block) && seen(String(index), block.type, block.content));
     for (const entry of own(draft.layouts, path) ?? []) if (isNewEntry(entry)) seen(keyOf(entry), entry.type, entry.content);
+    const layout = layoutView(snapshot, draft, path);
+    const holds: PlanOutlinePage["holds"] = {};
+    for (const { key, type, removed } of layout?.entries ?? []) if (!removed) holds[key] = holdsOf(registry.find((entry) => entry.type === type), copyOf(snapshot, draft, path, key)?.content);
     for (const list of lists) if (list.row) rows[String(list.block)] = { room: list.canAdd ? list.max - list.refs.length : 0 };
-    return { path, name, isNew, blocks, layout: layoutView(snapshot, draft, path), lists: lists.filter((list) => !list.row), meta: metaState(snapshot, draft, path)?.fields.filter((field) => field.pointer !== MENU_LABEL) ?? [], buttons: outlineButtons(found, draft, path, blocks, lists), rows, shows, designs, types: (found?.blocks ?? []).map((block) => (isObject(block) ? String(block.type) : "")) };
+    return { path, name, isNew, blocks, layout, lists: lists.filter((list) => !list.row), meta: metaState(snapshot, draft, path)?.fields.filter((field) => field.pointer !== MENU_LABEL) ?? [], buttons: outlineButtons(found, draft, path, blocks, lists), rows, shows, designs, holds, types: (found?.blocks ?? []).map((block) => (isObject(block) ? String(block.type) : "")) };
   }
 
   /** Every button of a page as the draft has it, by the label field it is offered with. */
@@ -5204,7 +5241,7 @@ function build(deps: DraftDeps): Built {
         (before, _after, _result, names) => {
           if (input.page === BRAND_TARGET && input.pointer === "/look") return `took back look ${before.look?.name ?? ""}`.trim();
           const edit = edited(before, pageOf(input.page), String(input.pointer));
-          return `took back ${lowerFirst(edit?.label ?? "a change")}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), names)}` : ""}`;
+          return `took back ${lowerFirst(nameOnPage(edit?.label ?? "a change", pageOf(input.page), String(input.pointer), before))}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), names)}` : ""}`;
         },
       ),
     editApplyAsk: (owner, page, items) =>
@@ -5215,7 +5252,7 @@ function build(deps: DraftDeps): Built {
       }),
     editDropAsk: (owner) => tracked(owner, "/", (m) => m.editDropAsk(owner), () => "dropped your last ask"),
     saveClosure: (owner, input, options = {}) => tracked(owner, "/", (m) => m.saveClosure(owner, input, options), (_before, _after, result) => (isObject(result.data) && "closure" in result.data ? String(result.data.closure) : "different hours")),
-    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (_before, _after, result, names) => layoutLabel(input, result.data, names)),
+    layoutSave: (owner, input, options = {}) => tracked(owner, pageOf(input.page), (m) => m.layoutSave(owner, input, options), (before, _after, result, names) => layoutLabel(input, result.data, names, before)),
     pageSave: (owner, input) => tracked(owner, "/", (m) => m.pageSave(owner, input), () => `new page ${String(input.name).trim()}`),
     itemSave: (owner, input) =>
       tracked(owner, "/", (m) => m.itemSave(owner, input), (_before, after, result) => {

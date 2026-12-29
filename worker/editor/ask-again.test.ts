@@ -23,7 +23,7 @@ async function send(r: OwnerRig, path: string, body: unknown): Promise<{ status:
 const message = (id = ID, ask = "move what we make up") => ({ id, page: "/", block: null, ask });
 const threadOf = async (r: OwnerRig): Promise<TurnView[]> => ((await (await r.handle(new Request(`${RIG_SITE}/owner/edit/ask/thread`, { headers: { "Cf-Access-Jwt-Assertion": await accessToken() } }))).json()) as { thread: TurnView[] }).thread;
 const move = () => toolsReply([callOf.section({ section: 3, do: "move", to: 2, side: "before" })]);
-const LINE = "Move “What we make” to just above “Who we are”";
+const LINE = "“What we make” is now just above “Who we are”";
 const count = async (r: OwnerRig) => (await r.t.editor.editState({ email: "owner@example.test" }, "/")).data?.draft.count;
 const drop = (r: OwnerRig, prefix: string) => { for (const key of r.t.kv.store.keys()) if (key.startsWith(prefix)) r.t.kv.store.delete(key); };
 
