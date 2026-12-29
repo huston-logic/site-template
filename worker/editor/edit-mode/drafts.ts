@@ -47,6 +47,7 @@ import { MENU_FIXED_MESSAGE } from "../../../src/settings/menu-fixed.ts";
 import { exampleWarnings, nameOnlyWarning, type AddedLine } from "../../../src/pristine/example.ts";
 import { tidyWords, wordsWarnings, type WordsWarning } from "../../../src/pristine/words.ts";
 import { CURATED_FONTS, type FontRole } from "../../../src/brand/fonts.ts";
+import { colorUses } from "../../../src/brand/color-uses.ts";
 import { LOOK_PAIRINGS, looksFor, lookNow, type LookView } from "../../../src/edit-mode/looks.ts";
 import type { Palette } from "../../../src/brand/contrast-pairs.ts";
 import { log } from "../../env.ts";
@@ -811,7 +812,7 @@ export interface OutlineSite {
   /** Null where the menu is fixed. */
   menu: MenuPage[] | null;
   /** Null where the brand is fixed or cannot be read. */
-  brand: { looks: { id: string; name: string }[]; colors: { brand: string; accent: string }; fonts: Record<FontRole, string>; options: FontOptions } | null;
+  brand: { /** `fonts`: the ones a look brings, by name. */ looks: { id: string; name: string; fonts: string }[]; /** `buttons`: what the filled buttons are drawn in, whichever color sets it. */ colors: { brand: string; accent: string; buttons: string }; fonts: Record<FontRole, string>; options: FontOptions } | null;
   notice: { text: string; endsOn: string | null };
   business: Record<string, unknown>;
   showsHours: boolean;
@@ -4913,7 +4914,7 @@ function build(deps: DraftDeps): Built {
     return {
       linkTo: linkTargets(snapshot, draft),
       menu: deps.fixedMenu ? null : menuPages(snapshot, draft),
-      brand: state && !state.fixed ? { looks: offers.map(({ id, name }) => ({ id, name })), colors: state.colors, fonts: state.fonts, options: state.fontOptions } : null,
+      brand: state && !state.fixed ? { looks: offers.map(({ id, name, fontNames }) => ({ id, name, fonts: [...new Set([fontNames.display, fontNames.body])].join(" and ") })), colors: { ...state.colors, buttons: state.palette[colorUses().buttons.token] }, fonts: state.fonts, options: state.fontOptions } : null,
       notice: noticeWith(snapshot, heldAndDraft(draft)),
       business: isObject(business) ? business : {},
       showsHours: showsHours(snapshot, draft),

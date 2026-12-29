@@ -761,7 +761,8 @@ export const CHAT_SCRIPT = String.raw`
       note: a.note,
       offer: BIGHOOK,
       started: function () {},
-      send: chatPerson,
+      /* What the owner asked for, in their words, never the answer's. */
+      send: function (words1) { chatPerson(a.words || chatWords(t) || words1); },
       buttons: parts.length > 0 ? function (host) { chatButtons(host, t, a, parts); } : null
     });
   }
@@ -789,12 +790,21 @@ export const CHAT_SCRIPT = String.raw`
     list.forEach(function (b, i) {
       var btn = button(b.label, i === 0 ? "primary" : "", function () { chatPress(t, b, btn); });
       btn.setAttribute("data-act", "chat-" + b.go);
-      row.appendChild(btn);
+      if (!b.says) { row.appendChild(btn); return; }
+      /* An offer stands above its own button. */
+      var says = el("p", "", b.says);
+      says.id = "hl-ask-offer-" + i;
+      btn.setAttribute("aria-describedby", says.id);
+      host.appendChild(says);
+      var own = el("div", "acts");
+      own.appendChild(btn);
+      host.appendChild(own);
     });
-    host.appendChild(row);
+    if (row.firstChild) host.appendChild(row);
   }
   function chatPress(t, b, btn) {
     if (b.go === "add-photo") { linePick(); return; }
+    if (b.go === "ask") { chatSay(b.ask, t.photos); return; }
     if (b.go === "changes") { closeSheet({ noFocus: true }); openChanges(); return; }
     if (b.go === "publish") { closeSheet({ noFocus: true }); reviewDraft(); return; }
     if (b.go === "open-page") { chatThere(b.page, { ask: b.ask || t.ask, photos: t.photos.map(function (p) { return { id: p.id, name: p.name }; }) }); return; }

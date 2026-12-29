@@ -7,6 +7,7 @@ import { ASK_LIMITS } from "./edit-mode/ask/contract.ts";
 import { accessToken, callOf, makeOwnerRig, noteHeld, pageOf, RIG_SITE, toolsReply, userMessageOf, withHeld, type OwnerRig } from "./edit-mode-rig.ts";
 import type { AskMap } from "./edit-mode/ask/context.ts";
 import type { EditStateData } from "./edit-mode/drafts.ts";
+import { colorUses } from "../../src/brand/color-uses.ts";
 import { idOf, OWNER, runCalls } from "./steps-test-support.ts";
 import { makeTestEditor, seedFiles, seedSite } from "./test-support.ts";
 import { JPEG } from "./uploads-test-support.ts";
@@ -575,4 +576,30 @@ test("a color nobody could read is said as the one that was used", async () => {
   assert.equal(said.body.lines?.[0], done.body.did?.[0], "the say-back names it before Do it");
   await send(r, "ask/do", {});
   assert.equal((await state(r)).draft.edits.find((edit) => edit.pointer === "/colors/brand")?.value, used);
+});
+
+test("a look is always said back first, with the fonts it brings, and the request says what each color is seen on here", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([["set_style", { what: "look", value: "look1" }]]));
+  const said = await ask(r, "make it teal and lively");
+  assert.equal(said.body.outcome, "say-back", JSON.stringify(said.body));
+  assert.match(said.body.lines?.[0] ?? "", /^The look of the site: .+, with new fonts too: .+$/);
+  assert.equal((await state(r)).draft.count, 0, "nothing changes before Do it");
+  const site = JSON.parse(/<site>(.*?)<\/site>/s.exec(userMessageOf(r.requests[0]))?.[1] ?? "{}") as { colors: Record<string, { now: string; seen_on?: string[]; set_by?: string }> };
+  const uses = colorUses();
+  assert.deepEqual(site.colors.main_color.seen_on, uses.brand);
+  assert.deepEqual(site.colors.accent_color.seen_on, uses.accent);
+  assert.equal(site.colors.filled_buttons.set_by, uses.buttons.role === null ? "neither: no color here changes them" : uses.buttons.role === "brand" ? "main_color" : "accent_color");
+});
+
+test("a part left out comes with what can be done instead, as a button that says yes to it", async () => {
+  const r = await rig();
+  r.queue.push(() => toolsReply([["leave_out", { what: "Taking cards needs a payment service, which a person sets up.", kind: "person", page: "", instead: "I can also add a part that says how to order, with a button to call you." }]]));
+  const first = await ask(r, "let people order and pay online");
+  assert.deepEqual(first.body.left, [{ what: "Taking cards needs a payment service, which a person sets up.", kind: "person", button: { label: "Yes, do that", go: "ask", says: "I can add a part that says how to order, with a button to call you.", ask: "Yes, add a part that says how to order, with a button to call you" } }]);
+  assert.equal(first.body.words, "let people order and pay online", "what a person is sent is what the owner asked");
+  // A typed yes finds the offer in the conversation.
+  r.queue.push(() => toolsReply([["ask_owner", { question: "Which number?", choices: [] }]]));
+  await ask(r, "ok yes");
+  assert.match(userMessageOf(r.requests[1]), /<conversation>.*I can add a part that says how to order/);
 });

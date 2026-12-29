@@ -51,7 +51,7 @@ export function deriveFromBrand(current: Palette, brand: string): Palette {
   return next;
 }
 
-const ROLE_TOKENS: Record<Role, readonly ColorToken[]> = {
+export const ROLE_TOKENS: Record<Role, readonly ColorToken[]> = {
   brand: ["green", ...COMPANION_TOKENS],
   accent: ["rust"],
 };

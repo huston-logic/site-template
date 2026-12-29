@@ -151,7 +151,7 @@ test("something Edit mode cannot do can be sent to Huston Logic", async ({ page,
 
   await activate(page, sendUs, touch);
   const person = sheet(page, "Send to a person");
-  await expect(person.getByLabel("What do you need? Say it in your own words.")).toHaveValue("Booking online needs to be set up by a person.");
+  await expect(person.getByLabel("What do you need? Say it in your own words.")).toHaveValue("let people book online");
   await activate(page, person.getByRole("button", { name: "Send to a person", exact: true }), touch);
   const sentLine = person.getByRole("status").filter({ hasText: "Sent to Huston Logic. Grant replies within two business days." });
   await expect(sentLine).toBeVisible();

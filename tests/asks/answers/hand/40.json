@@ -1,9 +1,12 @@
 [
   {
-    "name": "set_style",
+    "name": "ask_owner",
     "input": {
-      "what": "main_color",
-      "value": "#1e3a8a"
+      "question": "Your buttons stay black: no color setting reaches them. Should I make the main color dark blue, for your links and small headings?",
+      "choices": [
+        "Yes, the main color",
+        "Leave the colors as they are"
+      ]
     }
   }
 ]

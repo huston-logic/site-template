@@ -96,8 +96,8 @@ test("an ask that lands nothing has no step and leaves the last mark as it is", 
 test("a part another page can do says which page, in the first call only", async () => {
   const { askTools, inputOf } = await import("./edit-mode/ask/tools.ts");
   const offer = { menu: true, style: true, files: true, catalog: false };
-  assert.deepEqual(inputOf(askTools(offer), "leave_out", { what: "Change the team photo." }), { what: "Change the team photo.", kind: "person", page: "" });
-  assert.deepEqual(inputOf(askTools(offer), "leave_out", { what: "Change it.", kind: "person", page: "/about" }), { what: "Change it.", kind: "person", page: "/about" });
+  assert.deepEqual(inputOf(askTools(offer), "leave_out", { what: "Change the team photo." }), { what: "Change the team photo.", kind: "person", page: "", instead: "" });
+  assert.deepEqual(inputOf(askTools(offer), "leave_out", { what: "Change it.", kind: "person", page: "/about", instead: "" }), { what: "Change it.", kind: "person", page: "/about", instead: "" });
   assert.deepEqual(inputOf(askTools(offer, true), "leave_out", { what: "Change it.", page: "/about" }), { what: "Change it.", kind: "person" });
   assert.equal(inputOf(askTools(offer, true), "take_back", {}), undefined);
 });

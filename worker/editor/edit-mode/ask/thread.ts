@@ -207,7 +207,7 @@ export function answerOf(turn: Turn): AskAnswer {
 /** What a reply said, whole: its line, then what it listed or asked. */
 export function saidIn(answer: AskAnswer): string {
   if (answer.outcome === "question") return [answer.question ?? answer.message, ...(answer.choices && answer.choices.length > 0 ? [answer.choices.join(" / ")] : []), ...(answer.chips && answer.chips.length > 0 ? [answer.chips.map((chip) => chip.label).join(" / ")] : [])].join("\n");
-  return [answer.message, ...(answer.lines ?? []), ...(answer.understood ?? []), ...(answer.blank ? [answer.blank.question] : []), ...(answer.left ?? []).map((part) => part.what), ...(answer.problems ?? [])].join("\n");
+  return [answer.message, ...(answer.lines ?? []), ...(answer.understood ?? []), ...(answer.blank ? [answer.blank.question] : []), ...(answer.left ?? []).flatMap((part) => [part.what, ...(part.button?.says ? [part.button.says] : [])]), ...(answer.problems ?? [])].join("\n");
 }
 
 /** The messages a new one answers, oldest first: a question may have been asked twice. */

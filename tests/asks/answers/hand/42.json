@@ -2,7 +2,7 @@
   {
     "name": "leave_out",
     "input": {
-      "what": "Taking payments through Square needs your account connected by a person.",
+      "what": "Taking payments through Square needs your account connected, which a person does with you.",
       "kind": "person"
     }
   }

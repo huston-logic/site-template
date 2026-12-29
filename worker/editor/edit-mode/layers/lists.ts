@@ -1120,7 +1120,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
 
   function addItem(list) {
     closeSheet({ noFocus: true, quiet: true });
-    if (session || pend || lay.busy || lay.frozen) return;
+    if (session || pend || lay.frozen) return;
+    if (lay.busy) { inTurn(function () { if (!lay.busy) addItem(freshList(list) || list); }); return; }
     if (showBefore) toggleBefore();
     var wrap = wrapOf(String(list.block));
     var found = wrap ? itemEls(wrap, list.pointer) : null;
@@ -1499,7 +1500,8 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   var CONSENT_OFF = "Tick the box to say these are a real customer's words.";
   /* From the page: the form is the sheet's first screen. item is one added in this draft, to change it again. */
   function openDocForm(c, item, sectionKey) {
-    if (session || lay.busy) return;
+    if (session) return;
+    if (lay.busy) { inTurn(function () { if (!lay.busy) openDocForm(c, item, sectionKey); }); return; }
     var opener = null;
     fur.hosts.forEach(function (h) { if (h.key === (item ? "new:" + item.key : sectionKey + c.kind)) opener = h.btn; });
     openSheet({ node: opener || ui.more, mark: opener ? opener.getRootNode().host : null, kind: "docform", col: c, fresh: item, slot: null, heading: "This " + c.word, note: "", sectionKey: sectionKey, sectionName: "", href: "", outDoc: null, alts: null });

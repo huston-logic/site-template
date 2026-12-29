@@ -13,7 +13,7 @@ export const CANT = {
   elsewhere: "That was sent from another address than your site's own. Open your site there and try again.",
   tooMuch: "That is too much to save in one go. Make the words shorter, or add fewer photos at a time.",
   back: "I can't take that back on its own from here. Your changes lists everything you changed, with Take back beside each one.",
-  noBack: "There is nothing to take back: you have no changes that aren't published.",
+  noBack: "You have no changes that aren't published, so there is nothing to take back. Tap what you want to change, or say it here.",
   review: "It has been too long since these changes were checked. Close this and press Publish again. Your changes are kept.",
   queue: "GitHub didn't take the change just now, so it was stopped and nothing is live. Publish again in a minute.",
   answer: "Your answer wasn't saved, because the site was busy. Try again in a moment.",

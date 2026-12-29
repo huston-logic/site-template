@@ -1,7 +1,7 @@
 // The asks, read from corpus.json. A case with a spoken form is two cases.
 import { readFileSync } from "node:fs";
 
-export type AskState = "typo" | "hiring-hidden" | "tasting-out" | "try-it-now" | "blog-out-of-menu" | "injection";
+export type AskState = "typo" | "hiring-hidden" | "tasting-out" | "try-it-now" | "blog-out-of-menu" | "injection" | "says-we";
 
 /** A message sent before a case's own, with what the AI answered to it. */
 export interface Earlier {
@@ -11,6 +11,8 @@ export interface Earlier {
   calls: { name: string; input: unknown }[];
   /** Its say-back is left waiting, not answered with Do it. */
   waits: boolean;
+  /** What the owner did themselves instead of asking: a request the editor sends. */
+  own?: { path: string; body: unknown };
 }
 
 export interface AskCase {

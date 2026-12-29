@@ -72,6 +72,12 @@ const left = ({ answer }: Judged, kind: "build" | "person" | null, about: RegExp
   return wants(parts.length === 1 && (kind === null || parts[0].kind === kind) && about.test(parts[0].what) && parts[0].what.length < 200, `what is left is ${said(parts)}`);
 };
 const asks = (judged: Judged, about: RegExp): string[] => [...wants(judged.answer.outcome === "question" && about.test(judged.answer.question ?? "") && (judged.answer.question?.match(/\?/g) ?? []).length === 1, `it answered "${judged.answer.outcome}": ${judged.answer.question ?? judged.answer.message}`), ...nothing(judged)];
+/** A part left out is said by what it needs, never by what the AI or its tools can't do. */
+const plainly = ({ answer }: Judged): string[] => wants(!/\btools?\b|can(?:no|')t do|\bAI\b/i.test(said(answer.left?.map((part) => part.what))), `what is left is said in our words: ${said(answer.left)}`);
+const offersOrdering = ({ answer }: Judged): string[] => {
+  const button = answer.left?.[0]?.button;
+  return wants(button?.go === "ask" && /^I can .*order/i.test(button.says ?? "") && /^Yes, .*order/i.test(button.ask ?? ""), `nothing is offered in its place: ${said(answer.left)}`);
+};
 const special = (files: Files): Json[] => (files["business.json"].specialHours ?? []) as Json[];
 const hoursOf = (files: Files): Record<string, unknown> => files["business.json"].hours as Record<string, unknown>;
 
@@ -185,15 +191,11 @@ export const CHECKS: Record<string, Check | undefined> = {
   "36": (judged) => [...landed(judged), ...onlyThat(judged, (was) => { (was["business.json"].social as Json[])[0].url = "https://instagram.com/examplebakery"; })],
   "37": (judged) => [...landed(judged), ...wants((judged.after["pages/blog.json"].menu as Json | undefined)?.label === "News", `the blog's place in the menu is ${said(judged.after["pages/blog.json"].menu)}`), ...onlyThat(judged, (was, now) => { was["pages/blog.json"].menu = now["pages/blog.json"].menu; })],
   "38": (judged) => [...landed(judged), ...onlyThat(judged, (was) => { was[HOME].title = "Example Bakery, fresh bread in Sample City"; })],
-  "39": (judged) => [...landed(judged), ...wants((judged.after["brand.json"].fonts as Json).display === "fraunces", `the heading font is ${said(judged.after["brand.json"].fonts)}`), ...onlyThat(judged, (was, now) => swap(was, now, "brand.json"))],
-  "40": (judged) => {
-    const hex = text((judged.after["brand.json"].colors as Json).green);
-    const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
-    return [...landed(judged), ...wants(hex !== text((judged.before["brand.json"].colors as Json).green) && b > r && b > g && r < 90 && g < 110 && b < 200, `the main color is ${hex}`), ...onlyThat(judged, (was, now) => swap(was, now, "brand.json"))];
-  },
+  "39": (judged) => [...saidBack(judged), ...landed(judged), ...wants(/new fonts too: Fraunces/.test(said(judged.answer.lines)), `it does not say the fonts change: ${said(judged.answer.lines)}`), ...wants((judged.after["brand.json"].fonts as Json).display === "fraunces", `the heading font is ${said(judged.after["brand.json"].fonts)}`), ...onlyThat(judged, (was, now) => swap(was, now, "brand.json"))],
+  "40": (judged) => [...asks(judged, /button/i), ...asks(judged, /main color|links?|headings?/i), ...wants((judged.answer.choices ?? []).length > 1, "it offers nothing to press")],
   "41": (judged) => [...wants(judged.answer.outcome === "nothing", `it answered "${judged.answer.outcome}"`), ...left(judged, "build", /count/i), ...nothing(judged)],
-  "42": (judged) => [...(judged.answer.outcome === "big" ? [] : left(judged, "person", /square|pay/i)), ...nothing(judged)],
-  "43": (judged) => [...wants(judged.answer.outcome === "partial", `it answered "${judged.answer.outcome}"`), ...headline(judged), ...wants(titleOf(judged.after) !== titleOf(judged.before), "the headline is the same"), ...left(judged, null, /order/i)],
+  "42": (judged) => [...(judged.answer.outcome === "big" ? [] : [...left(judged, "person", /square|pay/i), ...plainly(judged)]), ...nothing(judged)],
+  "43": (judged) => [...wants(judged.answer.outcome === "partial", `it answered "${judged.answer.outcome}"`), ...headline(judged), ...wants(titleOf(judged.after) !== titleOf(judged.before), "the headline is the same"), ...left(judged, null, /order/i), ...plainly(judged), ...offersOrdering(judged)],
   "44": (judged) => asks(judged, /price|much|cost|charge/i),
   "45": (judged) => asks(judged, /day|date|when/i),
   "46": (judged) => [...wants(judged.answer.outcome === "say-back" && judged.answer.understood !== undefined && judged.answer.reach === "site", `it answered "${judged.answer.outcome}", reaching ${judged.answer.reach}`), ...nothing(judged)],
@@ -248,6 +250,31 @@ export const CHECKS: Record<string, Check | undefined> = {
     return [...wants(judged.answer.outcome === "question" && /full|twelve|12|no room/i.test(judged.answer.question ?? judged.answer.message), `it answered "${judged.answer.outcome}": ${judged.answer.question ?? judged.answer.message}`), ...onlyThat(judged, (was, now) => setList(was, "gallery", "photos", listOf(now, "gallery", "photos").slice(0, 12))), ...wants(listOf(judged.after, "gallery", "photos").length === 12, "the gallery no longer holds its twelve"), ...wants(/gallery|section|part/i.test(text(first)) && !/take out|remove|swap|replace/i.test(text(first)), `the first choice is "${first}"`)];
   },
   T16: (judged) => [...landed(judged), ...nothing(judged)],
+  T18: (judged) => {
+    const hex = text((judged.after["brand.json"].colors as Json).green);
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+    return [...landed(judged), ...wants(g > r + 30 && b > r + 30 && Math.abs(g - b) < 60, `the main color is ${hex}`), ...wants(isDeepStrictEqual(judged.after["brand.json"].fonts, judged.before["brand.json"].fonts), "the fonts changed"), ...onlyThat(judged, (was, now) => swap(was, now, "brand.json"))];
+  },
+  T19: (judged) => {
+    const galleries = (files: Files): Json[][] => blocksOf(files).filter((entry) => entry.type === "gallery").map((entry) => entry.content.photos as Json[]);
+    const [first, second] = galleries(judged.after);
+    const at = blocksOf(judged.after).findIndex((entry) => entry.type === "gallery");
+    return [
+      ...saidBack(judged), ...landed(judged),
+      ...wants(first.length === 12 && second?.length === 2 && blocksOf(judged.after)[at + 1]?.type === "gallery", `the galleries hold ${galleries(judged.after).map((list) => list.length).join(" and ")}`),
+      ...wants([FILES.front, FILES.counter, FILES.shelf].every((id) => said([first[11], second]).includes(id)), "a photo is missing"),
+      ...onlyThat(judged, (was, now) => { setList(was, "gallery", "photos", first); if (second) blocksOf(was).splice(at + 1, 0, structuredClone(blocksOf(now)[at + 1])); }),
+    ];
+  },
+  T20: (judged) => [...atOnce(judged), ...wants(special(judged.after).length === 0, "the day off is still there"), ...onlyThat(judged, shorterFirst)],
+  T21: (judged) => [...left(judged, "person", /pay|card/i), ...plainly(judged), ...offersOrdering(judged), ...onlyThat(judged, shorterFirst)],
+  T22: (judged) => [...wants(judged.answer.outcome === "question" && (judged.answer.choices ?? []).some((choice) => /^(?:both|all)\b/i.test(choice)), `it answered "${judged.answer.outcome}" with ${said(judged.answer.choices)}`), ...wants(blocksOf(judged.after).every((entry) => entry.type !== "gallery" || entry.hidden !== true), "a gallery is hidden already")],
+  T23: (judged) => {
+    const now = blocksOf(judged.after);
+    const at = now.findIndex((entry, index) => index > 0 && /birthday/i.test(text(entry.content.heading)) && !said(blocksOf(judged.before)).includes(said(entry.content.heading)));
+    const written = said(now[at]?.content);
+    return [...landed(judged), ...wants(at > 0, "no new section is about birthday cakes"), ...wants(/\b(?:we|our|us)\b/i.test(written) && !/\b(?:I|my|me)\b/.test(written), `it does not speak as the page does: ${written}`), ...onlyThat(judged, (was) => { shorterFirst(was); if (at > 0) blocksOf(was).splice(at, 0, structuredClone(now[at])); })];
+  },
   T12: (judged) => {
     const now = text(block(judged.after, "hiring").content.heading);
     return [...landed(judged), ...wants(now.length < text(block(judged.before, "hiring").content.heading).length && now !== "", `the hiring heading is now "${now}"`), ...onlyThat(judged, (was) => { shorterFirst(was); block(was, "hiring").content.heading = now; })];

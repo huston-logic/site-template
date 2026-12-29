@@ -137,20 +137,20 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await expect(headline(page)).toHaveText("A headline I typed");
   const before = await credits(page);
 
-  // Undo, from the box: the typed words go back, and it says so once, with that it was free.
+  // Undo, from the box: the typed words go back, and it says so once. Asks are not running low, so nothing is said of them.
   await say(page, "undo", touch);
   await expect(headline(page)).toHaveText(original);
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Undid: .*\. This was free\. It didn't use one of your asks\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Undid: .*\.$/)).toBeVisible();
   // With nothing left to undo it says why, over the box, and the words stay.
   await say(page, "undo", touch);
   await expect(line(page).status).toHaveText("There is nothing to undo.");
   await line(page).box.fill("");
 
-  // Hide this: the tapped section goes, and the line says it was free.
+  // Hide this: the tapped section goes.
   await askAbout(page, page.locator(SECOND_TEXT.selector).first(), touch, "Please hide this.");
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Hid the section: .+\. This was free\. It didn't use one of your asks\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Hid the section: .+\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toBeVisible();
 
   // Show it again: about the headline, which is not hidden, it says so. About the page, the last thing hidden comes back.
@@ -159,7 +159,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await line(page).box.fill("");
   await expect(line(page).box).toHaveAccessibleName("Ask for a change");
   await say(page, "show it again", touch);
-  await expect(bar.getByText(/^Showed the section: .+ again\. This was free\. It didn't use one of your asks\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Showed the section: .+ again\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toHaveCount(0);
 
   // Each is a message of the conversation, with what it did.
@@ -231,7 +231,7 @@ test("Move this down from the line says why when the section cannot move (the cl
   await askAbout(page, page.locator(ABOVE_LAST.selector).first(), touch, "move this down");
   // The reason is the Section screen's own for its Move down button, said in the line; no AI is asked and nothing moves.
   await expect(line(page).status).toHaveText(/\S/);
-  await expect(line(page).status).not.toHaveText("Done. This was free. It didn't use one of your asks.");
+  await expect(line(page).status).not.toHaveText(/^Done/);
   await expect(line(page).box).toHaveValue("move this down");
   expect(await order(page)).toEqual(before);
   expect(rig.requests).toHaveLength(0);
@@ -246,7 +246,7 @@ test("the box is described by its Enter hint, and a free take-out names what it 
   await expect(line(page).box).toHaveAccessibleDescription(/Enter sends\. Shift\+Enter starts a new line\./);
   await say(page, "take this out", touch);
   await expect(sheet(page)).toBeHidden();
-  await expect(bar.getByText(/^Took out the section: .+\. This was free\. It didn't use one of your asks\.$/)).toBeVisible();
+  await expect(bar.getByText(/^Took out the section: .+\.$/)).toBeVisible();
   expect(rig.requests).toHaveLength(0);
 });
 

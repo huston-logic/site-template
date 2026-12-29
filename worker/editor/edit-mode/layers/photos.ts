@@ -251,7 +251,8 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
     if (!field) { photosBaseAdd(list); return; }
     quickEnd();
     closeSheet({ noFocus: true, quiet: true });
-    if (session || pend || lay.busy || lay.frozen) return;
+    if (session || pend || lay.frozen) return;
+    if (lay.busy) { inTurn(function () { if (!lay.busy) addItem(freshList(list) || list); }); return; }
     var key = list.block + list.pointer;
     var opener = null;
     fur.hosts.forEach(function (h) { if (h.key === key && h.btn) opener = h.btn; });

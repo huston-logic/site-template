@@ -186,7 +186,7 @@ test("a closure in a sentence never reaches the AI, with the ask box on; one it 
   await askBox(page).fill("We're closed tomorrow.");
   await press(editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
   const day = dayAfter(today, 1);
-  await expect(says(answered(page), `Done: closed ${days(day, day, today)}. This was free. It didn't use one of your asks.`)).toBeVisible();
+  await expect(says(answered(page), `Done: closed ${days(day, day, today)}.`)).toBeVisible();
   expect(sent.map((s) => s.name).filter((name) => name !== "ask/note")).toEqual(["closure"]);
   // Not scanned here: axe takes the bar's buttons, inert under the modal sheet, for things that cover the chips. The demo's spec scans this answer.
   await press(answered(page).getByRole("button", { name: "Undo", exact: true }), touch);
@@ -202,7 +202,8 @@ test("next Friday is asked about, free, with the two dates to tap", async ({ pag
   await openAsk(page, headline(page), touch);
   const { from, note } = await askWhichDay(page, touch, today);
   await expect(note).toBeVisible();
-  await expect(answered(page)).toContainText("This was free. It didn't use one of your asks.");
+  // Asks are not running low, so nothing is said of them.
+  await expect(answered(page)).not.toContainText("This was free");
   const asked = sent.filter((s) => s.name !== "ask/note");
   expect(asked.map((s) => s.name)).toEqual(["closure", "closure"]);
   expect(asked[1].body).toEqual({ entry: closed(from) });
@@ -215,7 +216,7 @@ test("next Friday is asked about, free, with the two dates to tap", async ({ pag
   };
   await again();
   await expect(says(editorHost(page), "Your site already says that, so nothing changed.")).toBeVisible();
-  await expect(editorHost(page).getByRole("button", { name: "Send", exact: true }).or(askBox(page)).and(page.locator(":focus"))).toHaveCount(1);
+  await expect(editorHost(page).getByRole("button", { name: /^(?:Send|See chat)$/ }).or(askBox(page)).and(page.locator(":focus"))).toHaveCount(1);
   await page.route("**/owner/edit/closure", (route) => route.abort());
   await again();
   await expect(editorHost(page).getByRole("group", { name: `Which ${day} do you mean?` })).toHaveCount(0);

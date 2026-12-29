@@ -432,7 +432,7 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       if (!brand) return "a change of look";
       if (what === "look") {
         const look = map.looks.get(value) ?? [...map.looks.values()].find((entry) => entry.name.toLowerCase() === value.toLowerCase());
-        return look ? [{ do: "style", pointer: "/look", value: look.id, line: `The look of the site: ${look.name}` }] : "a look this site does not have";
+        return look ? [{ do: "style", pointer: "/look", value: look.id, line: `The look of the site: ${look.name}, with new fonts too: ${look.fonts}` }] : "a look this site does not have";
       }
       if (what === "main_color" || what === "accent_color") {
         const hex = value.toLowerCase();
@@ -524,6 +524,14 @@ function onThisPage(call: Call, tools: readonly unknown[], map: AskMap): Call | 
   return page === undefined ? person("A change on a page I could not find") : { what: `A change on ${quote(page.name)}, which is another page. Open that page and ask there.` };
 }
 
+/** What the AI offers in place of a part it left out: a line and the button that says yes to it. */
+function offered(given: unknown): Pick<LeftPart, "button"> {
+  const offer = oneLine(typeof given === "string" ? given : "", ASK_LIMITS.maxReasonChars).replace(/^(?:instead,? )?i (?:can|could)(?: also)? /i, "").replace(/[.!\s]+$/, "");
+  if (offer === "") return {};
+  const does = offer.charAt(0).toLowerCase() + offer.slice(1);
+  return { button: { label: "Yes, do that", go: "ask", says: `I can ${does}.`, ask: `Yes, ${does}` } };
+}
+
 /** A new section that could not be made as it was written: where it was to go, and its words. */
 interface Unread { page: string; after: string | null; words: Resolved[] }
 const unreadOf = (input: Record<string, unknown>, map: AskMap): Unread => {
@@ -552,7 +560,7 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     }
     if (call.name === LEAVE_TOOL) {
       const what = oneLine(String(input.what), ASK_LIMITS.maxReasonChars);
-      if (what !== "") out.left.push({ what, kind: input.kind === "build" ? "build" : "person" });
+      if (what !== "") out.left.push({ what, kind: input.kind === "build" ? "build" : "person", ...offered(input.instead) });
       continue;
     }
     if (!(STEP_TOOLS as readonly string[]).includes(call.name)) continue;
@@ -850,7 +858,7 @@ function isAboutTap(step: Step, map: AskMap): boolean {
  * Whether the steps are said back first (5.3): the Worker decides, never the AI. They land at once when each is about what was tapped, or, with
  * nothing tapped, when there is one that takes nothing away. Emptying a line is always said back, whatever was tapped, and so is a section made
  * into another kind that has no place for all it held. A blank is always asked, and so is an announcement the owner did not ask for that
- * would take another one's place.
+ * would take another one's place, and a look, which changes the fonts too.
  */
 export function saidBack(all: readonly Step[], map: AskMap): boolean {
   // Taking back what the last ask did is no change of its own: "no, the other one" with one more change lands as that one does.
@@ -858,6 +866,8 @@ export function saidBack(all: readonly Step[], map: AskMap): boolean {
   if (steps.length === 0 && all.length > 0) return false;
   if (steps.some((step) => empties(step) || (step.do === "section-add" && step.instead !== undefined && step.instead.lost.length > 0))) return true;
   if (steps.some((step) => step.do === "closure" && ((!step.closed && (step.opens === null || step.closes === null)) || (step.added && map.site.notice.text !== "")))) return true;
+  // A look changes every page's fonts beside its colors: the owner reads that before it is made.
+  if (steps.some((step) => step.do === "style" && step.pointer === "/look")) return true;
   if (steps.length > 0 && steps.every((step) => isAboutTap(step, map))) return false;
   const whole = map.tapped.section === null && map.tapped.target === null;
   return !(whole && steps.length === 1 && !TAKES_AWAY(steps[0]));

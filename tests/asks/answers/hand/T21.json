@@ -1,0 +1,11 @@
+[
+  {
+    "name": "leave_out",
+    "input": {
+      "what": "Taking cards on your site needs a payment service, which a person sets up.",
+      "kind": "person",
+      "page": "",
+      "instead": "I can add a part that says how to order, with a button to call or email you."
+    }
+  }
+]
