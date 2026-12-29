@@ -174,7 +174,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (m && typeof m === "object" && !Array.isArray(m)) Object.keys(m).forEach(function (slug) { if (/^[a-z0-9-]{1,60}$/.test(slug) && (m[slug] === null || (m[slug] && typeof m[slug] === "object"))) T.pr[kind][slug] = m[slug]; });
       });
     }
-    if (d.lay && typeof d.lay === "object") T.lay = d.lay;
+    if (d.lay && typeof d.lay === "object") {
+      T.lay = d.lay;
+      Object.keys(T.lay).forEach(function (path) { (Array.isArray(T.lay[path]) ? T.lay[path] : []).forEach(function (e) { if (e && e.own !== undefined && !tryOwnOk(e.own)) delete e.own; }); });
+    }
     if (d.pages && typeof d.pages === "object") T.pages = d.pages;
     if (Array.isArray(d.order)) T.order = d.order;
     if (typeof d.nextId === "number") T.nextId = d.nextId;
@@ -376,7 +379,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var keep = i === 0 ? TOP_WHY : e.isNew ? null : e.keep;
       var gone = T.edits[tryEditKey("/blocks/" + e.key + "/hidden", path)];
       var fileHidden = !e.isNew && e.fileHidden === true;
-      return { key: e.key, type: e.type, variant: e.variant, title: e.title, heading: tryHeading(path, e), isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && !staying[e.from], hidden: !e.isNew && (gone ? gone.value === true : fileHidden), fileHidden: fileHidden, keep: keep, up: lim.up, down: lim.down };
+      return { key: e.key, type: e.type, variant: e.variant, title: e.title, heading: tryHeading(path, e), isNew: e.isNew, removed: e.removed, moved: !e.isNew && !e.removed && !staying[e.from], hidden: e.isNew ? e.hid === true : gone ? gone.value === true : fileHidden, fileHidden: fileHidden, keep: keep, up: lim.up, down: lim.down };
     });
   }
   function tryLayoutOf(path) {
@@ -472,6 +475,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* A section's design: one of the designs the build lists for its block (sections.json), kept as this tab's change to its /variant. */
   function trySaveVariant(page, body) {
+    var added = tryAddedEntry(String(body.pointer).split("/")[2]);
+    if (added) return trySections().then(function () {
+      if (!T.sec.some(function (x) { return x.type === added.type && x.variant === body.value; })) return tryRefuse("That isn't one of this section's designs.");
+      added.variant = body.value;
+      return { ok: true, count: tryCount(), design: partWords(tryHeading(pagePath, added)) };
+    });
     var m = /^\/blocks\/(\d+)\/variant$/.exec(String(body.pointer));
     var entry = null;
     ((page && page.layout) || []).forEach(function (e) { if (m && String(e.index) === m[1]) entry = e; });
@@ -508,7 +517,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var path = body && body.page;
     if (typeof path !== "string" || path !== pagePath) return Promise.resolve(tryRefuse("That isn't this page."));
     return tryPage().then(function (page) {
-      if (page && (body.action === "add-item" || body.action === "remove-item" || body.action === "restore-item" || body.action === "move-item" || body.action === "reset-order")) return T.pages[path] ? tryRefuse("Publish this new page first; then its lists can be changed.") : tryListAction(page, body);
+      if (/^(add-item|remove-item|restore-item|move-item|reset-order|remove-batch)$/.test(String(body.action))) return typeof body.block === "string" ? tryAddedList(page, body) : tryListAction(tryPageNowOf(page), body);
       var list = T.pages[path] ? T.lay[path] : tryEnsure(page);
       if (!list) return tryRefuse("Sections can't be changed on this page.");
       var at = -1;
@@ -748,13 +757,140 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryUsedUp() {
     return !!T.status && (!T.status.siteLeft || T.status.visitorLeft === 0);
   }
+  /* ---------- a section added in this tab, held whole ---------- */
+
+  function tryPieceOf(e) {
+    var piece = null;
+    T.sec.forEach(function (x) { if (x.type === e.type && x.variant === e.variant) piece = x; });
+    return piece;
+  }
+  function tryAddedEntry(key) {
+    var found = null;
+    (T.lay[pagePath] || []).forEach(function (e) { if (e.isNew && !e.removed && e.key === key) found = e; });
+    return found;
+  }
+  /* The page with the lists and words of the sections added to it, in the page file's own shape; an added section's are named by its key. */
+  function tryPageNowOf(page) {
+    if (page && page.whole) return page;
+    var lists = page && Array.isArray(page.lists) ? page.lists.slice() : [];
+    (T.lay[pagePath] || []).forEach(function (e) {
+      if (!e.isNew || e.removed) return;
+      var piece = tryPieceOf(e);
+      ((piece && piece.lists) || []).forEach(function (l) {
+        var held = e.own && e.own.lists[l.pointer];
+        var list = Object.assign({}, l, { block: e.key }, held ? { live: held.live, hidden: held.hidden } : {});
+        /* Its own button is gone from it for good, so its row has that place. */
+        if (l.own && e.own && !e.own.fields.some(function (f) { return f.pointer === l.own + "/label"; })) { delete list.own; list.max = l.max + 1; }
+        lists.push(list);
+      });
+    });
+    return Object.assign({ path: pagePath }, page, { blocks: tryBlocks(pagePath, page), lists: lists, whole: true });
+  }
+  /* A section's words so far go into it, before its list or its button changes: from then on its content is its own. Answers how to put it back. */
+  function tryFold(e) {
+    var was = JSON.stringify([e.own || null, T.edits]);
+    var head = "/blocks/" + e.key + "/content";
+    var fields = [];
+    tryBlocks(pagePath, null).forEach(function (b) { if (b.index === e.key) fields = b.fields.map(function (f) { return Object.assign({}, f); }); });
+    var lists = {};
+    var piece = tryPieceOf(e);
+    ((piece && piece.lists) || []).forEach(function (l) {
+      var held = e.own && e.own.lists[l.pointer];
+      lists[l.pointer] = held ? { live: held.live, hidden: held.hidden.slice() } : { live: l.live, hidden: [] };
+    });
+    var said = function (ptr) { var x = T.edits[tryEditKey(head + ptr)]; return x ? x.value : undefined; };
+    fields.forEach(function (f) {
+      if (said(f.pointer) !== undefined) f.value = said(f.pointer);
+      if (!/\/label$/.test(f.pointer)) return;
+      ["href", "style"].forEach(function (name) { var v = said(f.pointer.replace(/label$/, name)); if (v !== undefined) f[name] = v; });
+    });
+    Object.keys(T.edits).forEach(function (k) { if (k.indexOf(tryEditKey(head + "/")) === 0) delete T.edits[k]; });
+    e.own = { fields: fields, lists: lists };
+    e.heads = tryHeads(fields);
+    return function (res) {
+      var old = JSON.parse(was);
+      if (old[0]) e.own = old[0]; else delete e.own;
+      T.edits = old[1];
+      return res;
+    };
+  }
+  /* A list of an added section, changed by the same rules as any list and then held whole: every item is named by its place. */
+  function tryAddedList(page, body) {
+    var e = tryAddedEntry(body.block);
+    if (!e) return tryRefuse(HLLimits.CANT.list);
+    var back = tryFold(e);
+    var whole = tryPageNowOf(page);
+    var list = whole.lists.filter(function (l) { return l.block === e.key && l.pointer === body.list; })[0];
+    if (!list) return back(tryRefuse(HLLimits.CANT.list));
+    var key = tryItemKey(list);
+    delete T.items[key];
+    var res = tryListAction(whole, body);
+    var d = tryItemDraft(list);
+    var refs = tryShownRefs(list, d);
+    if (!res.ok) { delete T.items[key]; return back(res); }
+    var inside = function (p, ref) { return p === list.pointer + "/" + ref || p.indexOf(list.pointer + "/" + ref + "/") === 0; };
+    var fields = e.own.fields.filter(function (f) { return f.pointer.indexOf(list.pointer + "/") !== 0; });
+    refs.forEach(function (ref, at) {
+      var mine = e.own.fields;
+      var href;
+      if (typeof ref === "string") d.added.forEach(function (a) { if ("@" + a.id === ref) { mine = a.fields; href = a.href; } });
+      mine.forEach(function (f) {
+        if (!inside(f.pointer, ref)) return;
+        var copy = Object.assign({}, f, { pointer: list.pointer + "/" + at + f.pointer.slice((list.pointer + "/" + ref).length) });
+        if (f.row) copy.row = f.row.replace(/ \d+(?=,|$)/, " " + (at + 1));
+        if (href !== undefined && /\/label$/.test(copy.pointer)) copy.href = href;
+        fields.push(copy);
+      });
+    });
+    var hidden = [];
+    refs.forEach(function (ref, at) { if (typeof ref === "number" && (list.hidden || []).indexOf(ref) >= 0) hidden.push(at); });
+    e.own.fields = fields;
+    e.own.lists[list.pointer] = { live: refs.length, hidden: hidden };
+    delete T.items[key];
+    var now = tryPageNowOf(page);
+    res.list = tryListView(now, now.lists.filter(function (l) { return l.block === e.key && l.pointer === body.list; })[0]);
+    res.count = tryCount();
+    if (body.action === "add-item") res.id = String(refs.length - (res.added || 1));
+    else if (body.action === "move-item") res.id = String(refs.indexOf(body.index));
+    return res;
+  }
+  /* An added section is hidden or shown again, or one item of its lists; whether it shows is its own, so it is no change apart. */
+  function tryHideAdded(page, body, m) {
+    var e = tryAddedEntry(m[1]);
+    if (!e) return tryRefuse(HLLimits.CANT.part);
+    if (m[2] === undefined) {
+      if (body.value === true) e.hid = true; else delete e.hid;
+      return { ok: true, count: tryCount(), hid: partWords(tryHeading(pagePath, e)) };
+    }
+    var back = tryFold(e);
+    var list = tryPageNowOf(page).lists.filter(function (l) { return l.block === e.key && l.pointer === m[2]; })[0];
+    var at = Number(m[3]);
+    if (!list || at >= list.live) return back(tryRefuse(HLLimits.CANT.list));
+    var held = e.own.lists[list.pointer];
+    if (body.value === true && list.live - held.hidden.length <= list.min) return back(tryRefuse("This section needs at least " + list.min + " " + (list.min === 1 ? itemOne(list) : itemMany(list)) + ", so this one can't be hidden."));
+    held.hidden = held.hidden.filter(function (i) { return i !== at; }).concat(body.value === true ? [at] : []).sort(function (a, b) { return a - b; });
+    return { ok: true, count: tryCount(), hid: tryLower(list.itemWord) + " " + (at + 1) };
+  }
+  /* Read back from the tab by the save's rules: words are words, a photo is one of the site's or this tab's, a link goes where a link may. */
+  function tryOwnOk(own) {
+    if (!own || typeof own !== "object" || !Array.isArray(own.fields) || !own.lists || typeof own.lists !== "object") return false;
+    var whole = function (n) { return typeof n === "number" && n >= 0 && Math.floor(n) === n; };
+    return own.fields.every(function (f) {
+      if (!f || typeof f.pointer !== "string") return false;
+      if (f.href !== undefined && !(typeof f.href === "string" && /^(\/(?!\/)[^\s]*|#[a-z0-9-]*|https:\/\/[^\s]+|mailto:[^\s]+|tel:[+0-9]+|upload:t\d+)$/.test(f.href))) return false;
+      if (f.kind !== "image") return f.value === null || typeof f.value === "string";
+      var src = f.value && typeof f.value === "object" ? f.value.src : null;
+      return typeof src === "string" && (/^upload:t\d+$/.test(src) || /^\/[A-Za-z0-9._\/-]+$/.test(src));
+    }) && Object.keys(own.lists).every(function (p) { var l = own.lists[p]; return l && whole(l.live) && Array.isArray(l.hidden) && l.hidden.every(whole); });
+  }
   /* The page file's blocks, then each added section's (index "@id", its fields from the piece); a new page's top headline holds the page's name. */
   function tryBlocks(path, page) {
+    if (page && page.whole) return page.blocks;
     var blocks = page && Array.isArray(page.blocks) ? page.blocks.slice() : [];
     (T.lay[path] || []).forEach(function (e) {
       if (!e.isNew || e.removed) return;
-      var piece = null;
-      T.sec.forEach(function (x) { if (x.type === e.type && x.variant === e.variant) piece = x; });
+      if (e.own) { blocks.push({ index: e.key, type: e.type, fields: e.own.fields }); return; }
+      var piece = tryPieceOf(e);
       if (!piece || !Array.isArray(piece.fields)) return;
       /* A new page's top part holds the page's name and nothing else, as the Worker makes it (heroFor in drafts.ts). */
       var named = T.pages[path] && e.position === "first" ? piece.fields.filter(function (f) { return f.pointer === "/title"; }) : [];
@@ -784,7 +920,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       res.page = page ? Object.assign({}, page, { blocks: tryBlocks(page.path, page) }) : page;
       res.newPage = null;
       res.layout = page && Array.isArray(page.layout) ? (tryEnsure(page), tryLayoutOf(page.path)) : null;
-      res.lists = tryLists(page);
+      res.lists = tryLists(tryPageNowOf(page));
       res.collections = page && Array.isArray(page.collections) ? page.collections.map(function (c) {
         var out = [];
         Object.keys(T.dx).forEach(function (k) { if (T.dx[k].out && k.indexOf(c.kind + "/") === 0) out.push(k); });
@@ -1095,18 +1231,19 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (text.length < 1 || text.length > 1000) return tryRefuse("Type what you need, in up to 1000 characters.");
     return { ok: true, message: SENT_NOTE, left: 5 };
   }
-  var TRY_HIDDEN = /^\/blocks\/(\d+)\/(?:hidden|content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+)\/hidden)$/;
+  var TRY_HIDDEN = /^\/blocks\/(\d+|@[a-z0-9]+)\/(?:hidden|content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+)\/hidden)$/;
   /* Hide or show a section or one item of a list in this tab: the same checks as the Worker's (hidden is true, or null to show again; the top section and the last entries a list needs stay). */
   function tryHide(page, body, m) {
     var value = body.value;
     if (value !== true && value !== null && value !== false) return tryRefuse("A section or an item is either hidden or shown.");
+    if (m[1].charAt(0) === "@") return tryHideAdded(page, body, m);
     var wanted = value === true ? true : null;
     var path = pagePath;
     var edit = function (ptr) { return T.edits[tryEditKey(ptr, path)]; };
     if (m[2] === undefined) {
       var list = tryEnsure(page);
       var view = list ? tryEntries(path).filter(function (x) { return x.key === m[1]; })[0] : null;
-      if (!view || view.isNew) return tryRefuse("That can't be changed on this page.");
+      if (!view) return tryRefuse("That can't be changed on this page.");
       if (view.removed) return tryRefuse("Take this section back first.");
       if (wanted === true && view.keep) return tryRefuse(view.keep);
       var current = view.fileHidden ? true : null;
@@ -1131,7 +1268,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   function trySave(page, body) {
     if (!body || body.page !== pagePath) return tryRefuse("That isn't this page.");
-    var hid = page && body.pointer ? TRY_HIDDEN.exec(String(body.pointer)) : null;
+    var hid = body.pointer ? TRY_HIDDEN.exec(String(body.pointer)) : null;
     if (hid) return tryHide(page, body, hid);
     var field = tryField(page, body.pointer);
     if (!field) return tryRefuse("That can't be changed on this page.");
@@ -1330,6 +1467,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var field = tryField(page, ptr + "/label");
     if (!field || !field.ownButton) return tryRefuse("That can't be changed on this page.");
     if (field.ownButton === "needed") return tryRefuse(HLWords.neededButton(true));
+    var added = tryAddedEntry(ptr.split("/")[2]);
+    if (added) {
+      tryFold(added);
+      var gone = "/" + ptr.split("/").slice(4).join("/") + "/";
+      added.own.fields = added.own.fields.filter(function (f) { return f.pointer.indexOf(gone) !== 0; });
+      return { ok: true, count: tryCount(), out: true };
+    }
     Object.keys(T.edits).forEach(function (k) { if (k.indexOf(tryEditKey(ptr + "/")) === 0) delete T.edits[k]; });
     tryKeep(ptr, { word: "Button", label: "Button", value: { label: field.value } }, null);
     return { ok: true, count: tryCount() };
@@ -1676,6 +1820,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var e = edit(String(b.pointer)) || (b.pointer === "/start" ? edit("/end") : null);
       var label = tryLower(e ? e.label : "text");
       var lead = name === "revert" ? "took back " : "";
+      if (res && res.hid) return b.value === true ? "hid " + res.hid + " on " + where : "showed " + res.hid + " again on " + where;
+      if (res && res.design) return "design of " + res.design + " on " + where;
+      if (res && res.out) return "took out a button on " + where;
       if (TRY_HIDDEN.test(String(b.pointer))) {
         var shownLabel = e ? e.label : "section";
         if (name === "revert") return "took back " + (b.value === true ? "hiding " : "showing ") + shownLabel + " on " + where;
@@ -2184,8 +2331,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (body && body.page === BRAND_PAGE) return tryBrandFile().then(function (file) { return trySaveBrand(file, body); });
       /* A menu link is renamed from any page; the two lines for Google only on their own. */
       if (body && ((body.page === pagePath && /^\/(title|description)$/.test(String(body.pointer))) || body.pointer === "/menu/label")) return trySite().then(function (site) { return trySaveMeta(site, body); });
-      if (body && body.page === pagePath && /^\/blocks\/\d+\/variant$/.test(String(body.pointer))) return tryPage().then(function (page) { return trySaveVariant(page, body); });
-      if (body && body.page === pagePath && body.value === null && /^\/blocks\/\d+\/content\/[A-Za-z][A-Za-z0-9_-]*$/.test(String(body.pointer))) return tryPage().then(function (page) { return tryField(page, body.pointer + "/label") ? tryOwnButton(page, body) : trySave(page, body); });
+      if (body && body.page === pagePath && /^\/blocks\/(\d+|@[a-z0-9]+)\/variant$/.test(String(body.pointer))) return tryPage().then(function (page) { return trySaveVariant(page, body); });
+      if (body && body.page === pagePath && body.value === null && /^\/blocks\/(\d+|@[a-z0-9]+)\/content\/[A-Za-z][A-Za-z0-9_-]*$/.test(String(body.pointer))) return tryPage().then(function (page) { return tryField(page, body.pointer + "/label") ? tryOwnButton(page, body) : trySave(page, body); });
       if (body && body.page === pagePath && /\/href$/.test(String(body.pointer))) return trySite().then(function (site) { return trySaveHref(site, body); });
       if (body && body.page === pagePath && /\/style$/.test(String(body.pointer))) return Promise.resolve(trySaveStyle(body));
       if (body && typeof body.page === "string" && /^item:catalog\//.test(body.page)) return tryCatalog().then(function (file) { return tryCatSave(file, body); });

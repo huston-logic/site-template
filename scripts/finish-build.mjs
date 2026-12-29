@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
+import { exampleFor } from "../src/blocks/schema.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
 import { QUICK_CHANGES_PATH, quickJobs, quickOrder, reviewsOn, siteViewOf } from "../src/edit-mode/capabilities.ts";
 import { SAMPLE_PATH, sampleBlocks, sampleEvents, sampleSite } from "../src/content/sample-site.ts";
@@ -14,7 +15,7 @@ import { todayIn } from "../src/settings/notice.ts";
 import { editMarkersFor } from "../src/edit-mode/build.ts";
 import { tryItFor } from "../src/edit-mode/try-it-build.ts";
 import { tryItDocs } from "../src/edit-mode/try-it-docs.ts";
-import { tryItFileName, tryItPage } from "../src/edit-mode/try-it-pages.ts";
+import { tryItFileName, tryItLists, tryItPage } from "../src/edit-mode/try-it-pages.ts";
 import { blocksShowHours } from "../src/edit-mode/business-state.ts";
 import { tryItBrand, tryItSite } from "../src/edit-mode/try-it-site.ts";
 import { blockFields, valueAt } from "../src/edit-mode/fields.ts";
@@ -248,7 +249,8 @@ export function writeSectionPieces(outDir, { owner, tryIt, registry = blockRegis
     // Try-it keeps no server, so each section carries its tappable fields with the example's values (same shape as a try-it page's block fields).
     const withFields = shown.map((section) => {
       const def = defs.get(section.type);
-      return { ...section, ...(def.collection === undefined ? {} : { collection: def.collection }), fields: blockFields(def.type, def.fields, def.example).map((f) => ({ ...f, value: valueAt(def.example, f.pointer) ?? null })) };
+      const example = exampleFor(def, section.variant);
+      return { ...section, ...(def.collection === undefined ? {} : { collection: def.collection }), fields: blockFields(def.type, def.fields, example).map((f) => ({ ...f, value: valueAt(example, f.pointer) ?? null })), lists: tryItLists(def, example, -1, section.variant), ...(typeof def.buttons === "object" ? { noButtons: def.buttons.none } : {}) };
     });
     if (tryIt) write(TRY_IT_DIR, "sections.json", withFields);
     return { owner: owner ? sections.length : 0, tryIt: tryIt ? shown.length : 0 };

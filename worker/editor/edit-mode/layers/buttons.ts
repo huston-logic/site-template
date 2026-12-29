@@ -260,7 +260,6 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   /* Why a section has no room for one more, in one line; "" where it has. */
   function noRoomWhy(sectionKey) {
     if (sectionKey === null || sectionKey === undefined) return "";
-    if (String(sectionKey).charAt(0) === "@") return "Publish this new part first, then add a button to it.";
     var none = ((st && st.noButtons) || []).filter(function (n) { return String(n.block) === String(sectionKey); })[0];
     if (none) return none.reason;
     var list = rowOf(sectionKey);
@@ -272,6 +271,8 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     added.fields.forEach(function (f) { if (/\/action\/label$/.test(f.pointer)) found = f.value; });
     return String(found).replace(/\s*[\u2192\u2198\u2193]$/, "");
   }
+  /* How the list names a button that is not published yet: by its place where the part is new too. */
+  function addedRef(added) { return added.at === undefined ? "@" + added.id : added.at; }
   function labelPointer(list, ref) { return "/blocks/" + list.block + "/content" + list.pointer + "/" + ref + "/action/label"; }
 
   /* The Button screen of a button that is new or not published: its words, then where it goes, then Save as one change.
@@ -309,7 +310,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       var done = function () {
         closeSheet({ noFocus: true });
         announce(added ? "Changed the new button, not published." : "Added the new button, not published.");
-        focusStrip(list.block, added ? added.id : null);
+        focusStrip(list, added ? addedRef(added) : null);
       };
       var tell = function (text) { busy = false; err.textContent = text; };
       if (!added) {
@@ -320,7 +321,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
         return;
       }
       /* A button added earlier: its words, its place, or both in the one request, so one Save is one change. */
-      var pointer = labelPointer(list, "@" + added.id);
+      var pointer = labelPointer(list, addedRef(added));
       var reworded = says !== addedLabel(added);
       if (!reworded && !made.changed) { done(); return; }
       var body = { page: pagePath, pointer: pointer, value: says };
@@ -340,10 +341,11 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     host.appendChild(acts);
     host.appendChild(err);
     /* A move keeps this screen, with what is typed in it, and focus on the move there is now. */
-    if (added) rowActs(host, list, "@" + added.id, function (run) { run(); }, null, function () {
+    if (added) rowActs(host, list, addedRef(added), function (run) { run(); }, null, function (ref) {
       var live = freshList(list) || list;
       live.where = list.where;
-      buttonView(Object.assign({}, made, { list: live, moved: true }));
+      var here = live.added.filter(function (a) { return addedRef(a) === ref; })[0] || added;
+      buttonView(Object.assign({}, made, { list: live, added: here, moved: true }));
     });
     var at = made.moved ? host.querySelector('[data-act="button-move"]') : null;
     made.moved = false;
@@ -379,7 +381,6 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   function ownWhy(slot) {
     if (lay.frozen) return FROZEN;
     if (slot.field.ownButton === "needed") return HLWords.neededButton(!!ownHide(slot));
-    if (slot.full.indexOf("/blocks/@") === 0) return "Publish this new part first, then take its button out.";
     return "";
   }
   /* The section a needed button is in, where it can be hidden instead. */
@@ -401,7 +402,8 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var full = slot.full.replace(/\/label$/, "");
     return ownCall("draft", { page: slot.target, pointer: ownPointer(slot), value: null }, function () {
       closeSheet({ noFocus: true });
-      announce("Took out the button, not published. Take back is where it was.");
+      /* A part that is not on the site yet is held whole, so its button is gone from it. */
+      announce("Took out the button, not published. " + (full.indexOf("/blocks/@") === 0 ? "Undo brings it back." : "Take back is where it was."));
       var strip = lay.itemBars["own:" + full];
       if (strip) (strip.restore || strip.label).focus();
       else focusMark(full.split("/")[2]);
@@ -445,7 +447,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       var list = it && it.list.row ? freshList(it.list) : null;
       if (list || s.field.ownButton) out.push({ says: visible(s, shown(s)), slot: s, list: list, ref: list ? it.ref : null });
     });
-    ((st && st.lists) || []).forEach(function (l) { if (l.row) l.added.forEach(function (a) { out.push({ says: addedLabel(a), slot: null, list: l, ref: "@" + a.id }); }); });
+    ((st && st.lists) || []).forEach(function (l) { if (l.row) l.added.forEach(function (a) { if (!drawnButton(l, a)) out.push({ says: addedLabel(a), slot: null, list: l, ref: addedRef(a) }); }); });
     return out;
   }
   freeButton = function (name, asked) {
@@ -536,9 +538,14 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   };
 
   /* A button added and not published yet is one plain button under the section's words; it opens its screen again. */
-  function focusStrip(block, id) {
+  function focusStrip(list, ref) {
+    var block = list.block;
     var found = null;
-    fur.hosts.forEach(function (h) { if (h.btn && h.key && h.key.indexOf("button:" + block + "|") === 0 && (id === null || h.key === "button:" + block + "|" + id)) found = h; });
+    fur.hosts.forEach(function (h) { if (h.btn && h.key && h.key.indexOf("button:" + block + "|") === 0 && (ref === null || h.key === "button:" + block + "|" + ref)) found = h; });
+    var live = found ? null : freshList(list);
+    var node = live && live.refs.length > 0 && inNew(live) ? itemNode(live, ref === null ? live.refs[live.refs.length - 1] : ref) : null;
+    var first = node ? firstSlotIn(node) : null;
+    if (first) { stopOf(first.node).focus({ preventScroll: true }); return; }
     if (!found) { focusMark(block); return; }
     found.outer.scrollIntoView({ block: "nearest", behavior: "auto" });
     found.btn.focus({ preventScroll: true });
@@ -554,20 +561,22 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     }
     return last;
   }
+  /* In a new part whose design shows buttons, a button is drawn in its place like any other. */
+  function drawnButton(list, added) { return added.at !== undefined && !!itemNode(list, added.at); }
   function drawButtons(list) {
     var wrap = wrapOf(String(list.block));
     if (!wrap || list.added.length === 0 || lay.frozen) return;
     var row = underWords(wrap);
     if (!row) return;
-    var order = list.refs.filter(function (r) { return typeof r === "string"; });
+    var order = list.added.filter(function (a) { return !drawnButton(list, a); }).map(addedRef).sort(function (a, b) { return list.refs.indexOf(a) - list.refs.indexOf(b); });
     order.slice().reverse().forEach(function (ref) {
-      var added = list.added.filter(function (a) { return "@" + a.id === ref; })[0];
+      var added = list.added.filter(function (a) { return addedRef(a) === ref; })[0];
       if (!added) return;
-      var made = putAfter(row, "button:" + list.block + "|" + added.id);
+      var made = putAfter(row, "button:" + list.block + "|" + addedRef(added));
       var line = el("div", "addrow");
       var says = addedLabel(added);
       made.btn = button("New button, not published: " + says, "addone", function () { afterWords(function () { openButton(list, added); }); });
-      made.key = "button:" + list.block + "|" + added.id;
+      made.key = "button:" + list.block + "|" + addedRef(added);
       line.appendChild(made.btn);
       made.root.appendChild(line);
     });

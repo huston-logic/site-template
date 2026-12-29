@@ -369,8 +369,25 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function paintSame(slot) {
     slots.forEach(function (s) { if (s.full === slot.full) paint(s); });
   }
+  /* A new section whose heading is that of one above it is no landmark of its own, as the published page has it (src/blocks/sequence.ts). */
+  function nameRegions() {
+    if (!pageEl) return;
+    var seen = {};
+    pageEl.querySelectorAll("section[aria-labelledby],section[data-hl-named]").forEach(function (n) {
+      var id = n.getAttribute("data-hl-named") || n.getAttribute("aria-labelledby");
+      var head = document.getElementById(id);
+      var says = head ? head.textContent.trim() : "";
+      if (n.closest('[data-hl-b^="@"]')) {
+        n.setAttribute("data-hl-named", id);
+        if (says !== "" && seen["=" + says]) n.removeAttribute("aria-labelledby");
+        else n.setAttribute("aria-labelledby", id);
+      }
+      seen["=" + says] = true;
+    });
+  }
   function paintAll() {
     slots.forEach(paint);
+    nameRegions();
     slots.forEach(paintHref);
     slots.forEach(paintLook);
     paintLists();
@@ -842,7 +859,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (st.page) st.page.blocks.forEach(function (b) { typeOf[b.index] = b.type; });
     (st.lists || []).forEach(function (l) {
       l.added.forEach(function (a) {
-        a.fields.forEach(function (f) { byKey[l.block + "|" + typeOf[l.block] + "|" + f.pointer.replace(/^\/blocks\/\d+\/content/, "")] = f; });
+        a.fields.forEach(function (f) { byKey[l.block + "|" + typeOf[l.block] + "|" + f.pointer.replace(/^\/blocks\/(?:\d+|@[a-z0-9]{6})\/content/, "")] = f; });
       });
     });
     var docFields = {};
@@ -871,15 +888,28 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (field.value === "") clear(node);
         else renderText(node, arrow2 ? field.value.slice(0, -1).trimEnd() : field.value);
       }
-      if (index.charAt(0) === "@" && field.kind === "text" && typeof field.value === "string" && field.value !== "") {
-        formatBox(node, field);
-        var arrow = node.getAttribute("data-hl-arrow") || "";
-        renderText(node, arrow ? field.value.slice(0, -1).trimEnd() : field.value);
-      }
+      if (index.charAt(0) === "@") fillNew(node, field);
       var full = "/blocks/" + index + "/content" + pointer;
       addSlot(node, field, full, pagePath, full);
     });
     tieLinks();
+  }
+  /* A new section's button, photo or words as the draft holds them: the example it is drawn from has its own. */
+  function fillNew(node, field) {
+    if (field.kind === "image") {
+      var img = node.querySelector("img");
+      if (img && field.value && typeof field.value === "object" && (img.getAttribute("src") !== field.value.src || img.getAttribute("alt") !== field.value.alt)) fillClone(node, field);
+      return;
+    }
+    if (field.kind !== "text" || typeof field.value !== "string") return;
+    formatBox(node, field);
+    if (field.value !== "") fillClone(node, field);
+    var a = field.href ? node.closest("a[href]") : null;
+    if (!a) return;
+    a.setAttribute("href", field.href);
+    var look = field.style || "";
+    var known = looks();
+    if (look && known[look] && a.hasAttribute("data-hl-look")) { a.className = known[look]; a.setAttribute("data-hl-look", look); }
   }
   function docKeys() {
     var seen = {};
@@ -3244,8 +3274,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function partGroup(body, ctx) {
     var e = ctx.sectionKey !== null && !ctx.bare ? entryByKey(ctx.sectionKey) : null;
     if (!e || e.removed || !st || !st.layout) return;
-    var designs = /^\d+$/.test(String(ctx.sectionKey));
-    if (ctx.kind === "section" && !designs) return;
     var group = el("div", "grp");
     group.setAttribute("role", "group");
     group.setAttribute("aria-labelledby", "hl-part-label");
@@ -3254,12 +3282,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     group.appendChild(head);
     if (ctx.sectionName) group.appendChild(el("p", "partsub", ctx.sectionName));
     if (ctx.kind !== "section") { partPairs(group, e); dayRow(group, ctx); }
-    if (designs) addAct(group, DESIGN_ROW, function () { sh.tile = "design"; designView(ctx); }, lay.frozen ? FROZEN : "", "design");
+    addAct(group, DESIGN_ROW, function () { sh.tile = "design"; designView(ctx); }, lay.frozen ? FROZEN : "", "design");
     body.appendChild(group);
   }
   var DESIGN_ROW = "How this part looks";
   function hideWhyOf(e) {
-    return e.isNew ? "This new section isn't published yet, so it can't be hidden. Remove it instead." : e.keep;
+    return e.keep;
   }
   /* A photo: as it shows, one big button, and its two smaller ones. After a pick the screen asks whether the old description still fits. */
   function photoMain(body, ctx) {
@@ -6913,7 +6941,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   var RHYTHM = { hero: { full: "pt-18 pb-16", bottom: "pb-16" }, section: { full: "py-16 md:py-24", bottom: "pb-16 md:pb-24" }, compact: { full: "py-12 md:py-16", bottom: "pb-12 md:pb-16" } };
   var PADDING = ["pt-18", "pb-16", "py-16", "md:py-24", "md:pb-24", "py-12", "md:py-16", "pb-12", "md:pb-16"];
-  var lay = { pieces: null, loading: null, wraps: {}, bars: {}, busy: false, frozen: false, published: false, sheet: null, newFocus: null, home: null, shell: null, inPlace: false };
+  var lay = { pieces: null, loading: null, wraps: {}, sigs: {}, bars: {}, busy: false, frozen: false, published: false, sheet: null, newFocus: null, home: null, shell: null, inPlace: false };
   var LAYOUT_URL = "/owner/edit/layout";
   var NEW_PAGE_PROBLEM = "The new page wasn't made";
 
@@ -7007,9 +7035,58 @@ export const RAW_SCRIPT = String.raw`"use strict";
       gone.remove();
     });
   }
+  /* Whether this list is in a section that is not on the site yet: it is held whole, so each item is named by its place, and one taken out is gone (Undo brings it back). */
+  function inNew(list) { return String(list.block).charAt(0) === "@"; }
+  function pointerIn(n, pointer, from, to) {
+    var p = n.getAttribute("data-hl-f") || "";
+    var head = pointer + "/" + from;
+    if (p === head || p.indexOf(head + "/") === 0) n.setAttribute("data-hl-f", pointer + "/" + to + p.slice(head.length));
+  }
+  /* The example holds its own number of items: one is drawn for each the draft holds, with a place for every line it has. */
+  function fitLists(node, key) {
+    var held = {};
+    ((st.page && st.page.blocks) || []).forEach(function (b) { if (b.index === key) b.fields.forEach(function (f) { held[f.pointer] = true; }); });
+    ((st && st.lists) || []).forEach(function (list) {
+      if (list.block !== key) return;
+      var found = itemEls(node, list.pointer);
+      var template = listTemplate(found);
+      if (!template) return;
+      var from = found.order.filter(function (k) { return found.els[k] === template; })[0];
+      /* Taken before any is changed. */
+      template = plainCopy(template, "t");
+      var els = found.order.map(function (k) { return found.els[k]; }).filter(Boolean);
+      var last = null;
+      for (var i = 0; i < Math.max(els.length, list.live); i++) {
+        var n = els[i];
+        if (i >= list.live) { n.remove(); continue; }
+        var has = n ? Array.prototype.map.call([n].concat(Array.prototype.slice.call(n.querySelectorAll("[data-hl-f]"))), function (x) { return x.getAttribute("data-hl-f") || ""; }) : [];
+        var head = list.pointer + "/" + i;
+        var short = Object.keys(held).some(function (p) { return (p === head || p.indexOf(head + "/") === 0) && has.indexOf(p) < 0; });
+        if (!n || (short && n.querySelectorAll("[data-hl-f]").length < template.querySelectorAll("[data-hl-f]").length)) {
+          var c = template.cloneNode(true);
+          [c].concat(Array.prototype.slice.call(c.querySelectorAll("[data-hl-f]"))).forEach(function (x) { pointerIn(x, list.pointer, from, i); });
+          renumber(c, i + 1);
+          uniqueIds(c, String(i));
+          if (n) n.parentNode.replaceChild(c, n);
+          else last.parentNode.insertBefore(c, last.nextSibling);
+          n = c;
+        }
+        last = n;
+      }
+    });
+  }
+  /* What a new section is drawn from: drawn again when the draft holds other content for it, or another design. Words typed over it are painted, as anywhere. */
+  function newSig(e) {
+    var blocks = ((st.page && st.page.blocks) || []).filter(function (b) { return b.index === e.key; });
+    var own = ((st && st.lists) || []).filter(function (l) { return l.block === e.key; });
+    return JSON.stringify([e.variant, blocks.map(function (b) { return b.fields.map(function (f) { return [f.pointer, f.value, f.href, f.style]; }); }), own.map(function (l) { return [l.pointer, l.live]; })]);
+  }
   function newWrap(e) {
     var id = e.key.slice(1);
-    if (lay.wraps[id]) return lay.wraps[id];
+    var sig = newSig(e);
+    if (lay.wraps[id] && lay.sigs[id] === sig) return lay.wraps[id];
+    if (lay.wraps[id]) lay.wraps[id].remove();
+    lay.sigs[id] = sig;
     var piece = pieceFor(e.type, e.variant);
     var node = piece ? pieceNode(piece) : null;
     if (!node) {
@@ -7018,6 +7095,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       node.style.padding = "32px 16px";
       node.appendChild(el("p", "", "This new section can't be shown here. It will appear when it is published."));
     }
+    fitLists(node, e.key);
     dropUnheld(node, e.key);
     node.setAttribute("data-hl-b", e.key);
     node.removeAttribute("data-motion");
@@ -7160,14 +7238,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (e.isNew) wanted[e.key.slice(1)] = true;
       var item = { entry: e, wrap: wrap, strip: null };
       if (wrap) {
-        var kind = e.removed ? "removed" : e.isNew ? "new" : e.moved ? "moved" : e.hidden && !e.fileHidden ? "hidden" : "";
+        var kind = e.removed ? "removed" : e.isNew && e.hidden ? "hidden" : e.isNew ? "new" : e.moved ? "moved" : e.hidden && !e.fileHidden ? "hidden" : "";
         if (kind) wrap.setAttribute("data-hl-sect", kind);
         else wrap.removeAttribute("data-hl-sect");
         if (!e.removed) {
           var info = pieceFor(e.type, e.isNew ? e.variant : null);
           if (info) setSpacing(wrap, info, info.joinsHero === true && prev !== null && rhythmOf(prev.type) === "hero");
           if (!e.hidden) prev = e;
-          if (!e.isNew && (e.hidden || e.fileHidden)) {
+          if (e.hidden || e.fileHidden) {
             item.strip = makeHideBar(e);
             lay.bars[e.key] = item.strip;
           }
@@ -7267,14 +7345,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* ---------- list items: add, take out, take back (build 6, PR 2) ---------- */
 
   var ITEM_F = /^(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+|@\d+)(\/.*)?$/;
-  var FIELD_ITEM = /^\/blocks\/(\d+)\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+|@\d+)(\/.*)?$/;
+  var FIELD_ITEM = /^\/blocks\/(\d+|@[a-z0-9]{6})\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+|@\d+)(\/.*)?$/;
   lay.clones = {};
   lay.itemBars = {};
 
   function listsOf(sectionKey) {
-    if (sectionKey === null || sectionKey === undefined || !/^\d+$/.test(String(sectionKey)) || !st || !Array.isArray(st.lists)) return [];
-    var n = parseInt(sectionKey, 10);
-    return st.lists.filter(function (l) { return l.block === n; });
+    if (sectionKey === null || sectionKey === undefined || !st || !Array.isArray(st.lists)) return [];
+    return st.lists.filter(function (l) { return String(l.block) === String(sectionKey); });
   }
   function listsChanged() {
     return !!st && Array.isArray(st.lists) && st.lists.some(function (l) { return l.removed.length > 0 || l.added.length > 0 || l.moved === true; });
@@ -7286,7 +7363,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!m) return null;
     for (var i = 0; i < st.lists.length; i++) {
       var l = st.lists[i];
-      if (l.block === Number(m[1]) && l.pointer === m[2]) return { list: l, ref: m[3].charAt(0) === "@" ? m[3] : Number(m[3]) };
+      if (String(l.block) === m[1] && l.pointer === m[2]) return { list: l, ref: m[3].charAt(0) === "@" ? m[3] : Number(m[3]) };
     }
     return null;
   }
@@ -7531,6 +7608,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       else if (m && m.btn.isConnected) m.btn.focus({ preventScroll: true });
     }, fromSheet ? sheetSay : say);
   }
+  /* One item's element on the page, by how its list names it. */
+  function itemNode(list, ref) {
+    if (typeof ref === "string" && ref.charAt(0) === "@") return lay.clones[list.block + "|" + list.pointer + "|" + ref.slice(1)] || null;
+    var wrap = wrapOf(String(list.block));
+    return wrap ? itemEls(wrap, list.pointer).els[ref] || null : null;
+  }
   /* The items on the page in the owner's order: the nodes that show now swap places until they read in the order the list says. */
   function placeInOrder(list, found) {
     var want = [];
@@ -7638,7 +7721,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function removeItem(list, ref) {
     return layoutCall({ action: "remove-item", block: list.block, list: list.pointer, index: ref }, function () {
       closeSheet({ noFocus: true });
-      announce("Took out " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + ", not published." + (typeof ref === "number" ? " Take back is where it was." : ""));
+      announce("Took out " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + ", not published." + (inNew(list) ? " Undo brings it back." : typeof ref === "number" ? " Take back is where it was." : ""));
       var strip = typeof ref === "number" ? lay.itemBars[list.block + list.pointer + "|" + ref] : null;
       var target = strip ? strip.restore || strip.label : null;
       var m = marks[String(list.block)];
@@ -7718,14 +7801,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function designView(ctx) {
     var e = entryByKey(ctx.sectionKey);
     if (!e || e.removed) return;
-    var n = parseInt(ctx.sectionKey, 10);
-    var ptr = "/blocks/" + n + "/variant";
+    var ptr = "/blocks/" + e.key + "/variant";
     loadPieces().then(function (pieces) {
       if (!sh.open) return;
       var offered = pieces.filter(function (p) { return p.type === e.type; });
       if (offered.length < 2) { showView({ id: "design", title: DESIGN_ROW, sub: ctx.sectionName, nodes: [el("p", "snote", "This section has only one design here.")] }); return; }
       var now = edits[ptr] ? edits[ptr].value : e.variant;
-      var intro = el("p", "help", "Choose how this section looks. The page shows the new design once you publish.");
+      var intro = el("p", "help", "Choose how this section looks." + (e.isNew ? "" : " The page shows the new design once you publish."));
       var ul = el("ul", "picks");
       var err = el("p", "err");
       err.setAttribute("role", "alert");
@@ -7748,7 +7830,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
             if (!res.ok) { err.textContent = whyNot(res, "That wasn't saved"); return null; }
             return refresh().then(function () {
               closeSheet({ noFocus: true });
-              announce("Changed this section's design, not published. The page shows it once you publish.");
+              announce("Changed this section's design, not published." + (e.isNew ? "" : " The page shows it once you publish."));
             });
           }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(x); });
         });
@@ -8049,6 +8131,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (lay.shell) { lay.shell.remove(); lay.shell = null; }
     removeBars();
     lay.wraps = {};
+    lay.sigs = {};
     if (lay.home.page) lay.home.page.hidden = false;
     pageEl = lay.home.page;
     pagePath = lay.home.path;

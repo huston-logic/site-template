@@ -19,7 +19,7 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
   /* The new photos this tab's draft holds, each once, as the Worker counts them for one publish. */
   function tryFilesHeld() {
     var found = {};
-    JSON.stringify([Object.keys(T.edits).map(function (k) { return T.edits[k].value; }), Object.keys(T.items).map(function (k) { return T.items[k].added; }), Object.keys(T.dx).map(function (k) { return T.dx[k].added || null; })]).replace(/"upload:(t\d+)"/g, function (all, id) { found[id] = true; return all; });
+    JSON.stringify([Object.keys(T.edits).map(function (k) { return T.edits[k].value; }), Object.keys(T.items).map(function (k) { return T.items[k].added; }), Object.keys(T.dx).map(function (k) { return T.dx[k].added || null; }), T.lay]).replace(/"upload:(t\d+)"/g, function (all, id) { found[id] = true; return all; });
     return Object.keys(found).length;
   }
   var tryPhotosState = tryState;

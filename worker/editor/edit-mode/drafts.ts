@@ -70,6 +70,8 @@ import {
   countChanges,
   editIsLive,
   foldedContent,
+  foldSection,
+  setPointer,
   entryViews,
   isNatural,
   isNewEntry,
@@ -113,10 +115,13 @@ import {
   listOperations,
   listSpecs,
   listViews,
+  listAfter,
+  wholeItems,
   specNow,
   parseLists,
   shownItems,
   type ListAction,
+  type SectionRef,
   type ListSpec,
   type ListView,
   type Lists,
@@ -215,6 +220,13 @@ export type DraftWord = { page: string; pointer: string; word: string; text: str
 /** Words the draft holds; `fixable` says whether the draft route can take new ones at this place. */
 type Worded = { page: string; pointer: string; word: string; text: string; fixable: boolean };
 
+/** Where a button of a new section goes and its look, for its words' field. */
+function buttonParts(content: unknown, pointer: string): { href?: string; style?: string } {
+  const action = pointer.endsWith("/label") ? valueAt(content, pointer.slice(0, -"/label".length)) : undefined;
+  if (!isObject(action)) return {};
+  return { ...(typeof action.href === "string" ? { href: action.href } : {}), ...(typeof action.style === "string" ? { style: action.style } : {}) };
+}
+
 /** Pointers whose text is an address or a choice, never words to read. */
 const NOT_WORDS_RE = /\/(href|style|variant|url|serviceArea|anchor|menu)$|^\/menu\/order$/;
 
@@ -310,7 +322,7 @@ function emptyPages(registry: readonly AnyBlockDefinition[], draft: Draft): Draf
 }
 
 /** `label` is the definition's own name, for the AI; `word` (and `row` inside a list) is what the owner reads. */
-export type EditorField = EditableField & Partial<OwnerNames> & { value: unknown };
+export type EditorField = EditableField & Partial<OwnerNames> & { value: unknown; /** A button of a section the owner added: where it goes and its look, which the drawn example does not know. */ href?: string; style?: string };
 
 /** A document's editable fields (state answer): see src/edit-mode/doc-fields.ts. */
 export interface EditorDoc {
@@ -408,7 +420,7 @@ export type FilesHeld = { held: number; max: number; why?: string };
 export interface EditStateData {
   linkTo?: LinkTargets;
   /** The sections of this page that take no buttons of their own, each with why. */
-  noButtons?: { block: number; reason: string }[];
+  noButtons?: { block: SectionRef; reason: string }[];
   /** Null where the menu is fixed. */
   menuPages?: MenuPage[] | null;
   /** The page's editable fields; null when there is no live page file there; absent from a status answer, which never reads the site. A new block's index is "@<id>". For a draft new page, the page's own new blocks. */
@@ -741,7 +753,7 @@ export interface OutlineButton {
   href: string;
   style: string;
   /** A button of the row: its list and item, as `remove-item` takes them. */
-  row?: { block: number; list: string; ref: number | string };
+  row?: { block: SectionRef; list: string; ref: number | string };
   /** A section's own button that may be left out. */
   optional: boolean;
 }
@@ -1411,18 +1423,18 @@ function locateHref(registry: readonly AnyBlockDefinition[], snapshot: Snapshot,
   return checkedText(field, typeof value === "string" ? tidyAddress(value) : value, label.current);
 }
 
-const OWN_BUTTON_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content\/([A-Za-z][A-Za-z0-9_-]*)$/;
+const OWN_BUTTON_RE = /^\/blocks\/(0|[1-9][0-9]*|@[a-z0-9]{6})\/content\/([A-Za-z][A-Za-z0-9_-]*)$/;
 /** Whether an edit takes a section's own button out: what is changed inside that button goes with it. */
 const takesButtonOut = (page: string, pointer: string, value: unknown): boolean => value === null && isPageTarget(page) && OWN_BUTTON_RE.test(pointer);
 
 /** A section's own button taken out, where its design may do without one. A row's button is a list item, and goes as one. Null for anything else. */
-function locateOwnButton(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string): Located | null {
+function locateOwnButton(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, layouts: Layouts, edits: readonly Edit[]): Located | null {
   const match = OWN_BUTTON_RE.exec(pointer);
-  const block = match ? livePage(snapshot, page)?.blocks[Number(match[1])] : undefined;
+  const block = match ? sectionAt(snapshot, page, match[1], layouts, edits) : undefined;
   const field = match && isObject(block) ? registry.find((entry) => entry.type === block.type)?.fields[match[2]] : undefined;
   if (field?.kind !== "action") return null;
   if (field.required !== false) return { ok: false, problem: neededButton(true) };
-  const current = valueAt(snapshot.pages.get(page), pointer);
+  const current = valueAt(block?.content, `/${match?.[2]}`);
   return isObject(current) ? { ok: true, field: { pointer, kind: "text", label: field.label, word: "Button", max: 0, min: 0, required: false }, current, value: null } : { ok: false, problem: CANNOT };
 }
 
@@ -1584,23 +1596,38 @@ function locateFact(snapshot: Snapshot, pointer: string, value: unknown, today: 
 }
 
 const STYLE_RE = /\/style$/;
-const VARIANT_RE = /^\/blocks\/(0|[1-9][0-9]*)\/variant$/;
+const VARIANT_RE = /^\/blocks\/(0|[1-9][0-9]*|@[a-z0-9]{6})\/variant$/;
 
-/** The design a live section shows: the one its file names, else the first its block lists (so choosing the first is no change). */
-function variantNow(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string): string | undefined {
-  const block = livePage(snapshot, page)?.blocks[Number(VARIANT_RE.exec(pointer)?.[1])];
+/** A section of a page by its key: one of the page file's as it is there, or one the owner added with their words in it. */
+function sectionAt(snapshot: Snapshot, page: string, key: string | undefined, layouts: Layouts, edits: readonly Edit[]): Record<string, unknown> | undefined {
+  if (key === undefined) return undefined;
+  if (key.startsWith("@")) {
+    const entry = foldSection(own(layouts, page), page, key, edits)?.entry;
+    return entry ? { ...entry } : undefined;
+  }
+  const block = livePage(snapshot, page)?.blocks[Number(key)];
+  return isObject(block) ? block : undefined;
+}
+
+/** What a change to a section the owner added does to the section itself, not to its words: its design, whether it shows, whether one of its items does, or its own button out. */
+const NEW_PART_RE = /^\/blocks\/(@[a-z0-9]{6})\/(variant|hidden|content\/[A-Za-z][A-Za-z0-9_-]*(?:\/(?:0|[1-9][0-9]*)\/hidden)?)$/;
+/** A line of its words has a pointer of the same shape as its own button, which only null takes out. */
+const changesNewPart = (pointer: string, value: unknown): boolean => NEW_PART_RE.test(pointer) && (value === null || !OWN_BUTTON_RE.test(pointer));
+
+/** The design a section shows: the one its file names, else the first its block lists (so choosing the first is no change). */
+function variantNow(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, layouts: Layouts = {}): string | undefined {
+  const block = sectionAt(snapshot, page, VARIANT_RE.exec(pointer)?.[1], layouts, []);
   if (!isObject(block)) return undefined;
   return typeof block.variant === "string" ? block.variant : registry.find((entry) => entry.type === block.type)?.variants[0]?.name;
 }
 
 /** A section's design (build 9, T2): one of the variants its block definition lists, set with the existing `set` on the block's /variant. */
-function locateVariant(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown): Located {
-  const live = livePage(snapshot, page);
-  const block = live?.blocks[Number(VARIANT_RE.exec(pointer)?.[1])];
+function locateVariant(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts): Located {
+  const block = sectionAt(snapshot, page, VARIANT_RE.exec(pointer)?.[1], layouts, []);
   const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
   if (!definition || !isObject(block)) return { ok: false, problem: CANNOT };
   if (typeof value !== "string" || !definition.variants.some((entry) => entry.name === value)) return { ok: false, problem: "That isn't one of this section's designs." };
-  const current = variantNow(registry, snapshot, page, pointer);
+  const current = variantNow(registry, snapshot, page, pointer, layouts);
   return { ok: true, field: { pointer, kind: "text", label: "Design", max: 40, min: 1, required: true }, current, value };
 }
 
@@ -1702,8 +1729,8 @@ function catalogPathIn(snapshot: Snapshot): string | null {
   return null;
 }
 
-const HIDDEN_RE = /^\/blocks\/(0|[1-9][0-9]*)\/hidden$/;
-const ITEM_HIDDEN_RE = /^\/blocks\/(0|[1-9][0-9]*)\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(0|[1-9][0-9]*)\/hidden$/;
+const HIDDEN_RE = /^\/blocks\/(0|[1-9][0-9]*|@[a-z0-9]{6})\/hidden$/;
+const ITEM_HIDDEN_RE = /^\/blocks\/(0|[1-9][0-9]*|@[a-z0-9]{6})\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(0|[1-9][0-9]*)\/hidden$/;
 const isHiddenPointer = (pointer: string): boolean => HIDDEN_RE.test(pointer) || ITEM_HIDDEN_RE.test(pointer);
 
 /** Whether the page file hides the section or entry a hidden pointer names: true, or null for shown. */
@@ -1715,20 +1742,21 @@ function hiddenNow(snapshot: Snapshot, page: string, pointer: string): true | nu
 function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapshot, page: string, pointer: string, value: unknown, layouts: Layouts, lists: Lists, edits: readonly Edit[], contactPath: string, catalogPath: string | null): Located {
   if (value !== true && value !== null && value !== false) return { ok: false, problem: "A section or an item is either hidden or shown." };
   const wanted = value === true ? true : null;
-  const live = livePage(snapshot, page);
   const section = HIDDEN_RE.exec(pointer);
   const itemMatch = ITEM_HIDDEN_RE.exec(pointer);
-  const index = Number((section ?? itemMatch)?.[1]);
-  const block = live?.blocks[index];
-  const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
-  if (!live || !isObject(block) || !definition) return { ok: false, problem: CANNOT };
+  const key = (section ?? itemMatch)?.[1] ?? "";
+  const isNew = key.startsWith("@");
+  const index = Number(key);
+  const block = sectionAt(snapshot, page, key, layouts, edits);
+  const definition = block ? registry.find((entry) => entry.type === block.type) : undefined;
+  if (!block || !definition) return { ok: false, problem: CANNOT };
   const entries = own(layouts, page);
-  if (entries?.some((entry) => !isNewEntry(entry) && entry.from === index && entry.removed === true)) return { ok: false, problem: "Take this section back first." };
-  const current = hiddenNow(snapshot, page, pointer);
+  if (entries?.some((entry) => keyOf(entry) === key && entry.removed === true)) return { ok: false, problem: "Take this section back first." };
+  const current = isNew ? (valueAt({ blocks: { [key]: block } }, pointer) === true ? true : null) : hiddenNow(snapshot, page, pointer);
   if (section) {
     if (wanted === true) {
       const kept = entries?.filter((entry) => entry.removed !== true);
-      const place = kept ? kept.findIndex((entry) => !isNewEntry(entry) && entry.from === index) : index;
+      const place = kept ? kept.findIndex((entry) => keyOf(entry) === key) : index;
       const keep = mustKeep({ page, type: definition.type, index: place === -1 ? index : place, contactPath, catalogPath });
       if (keep !== null) return { ok: false, problem: keep };
     }
@@ -1739,10 +1767,10 @@ function locateHidden(registry: readonly AnyBlockDefinition[], snapshot: Snapsho
   const spec = listSpecs(definition).find((entry) => entry.pointer === list);
   const liveList = isObject(block.content) && spec ? block.content[spec.name] : undefined;
   if (!spec || !Array.isArray(liveList) || at >= liveList.length) return { ok: false, problem: CANNOT };
-  const draft = listDraftFor(lists, page, index, list);
+  const draft = isNew ? undefined : listDraftFor(lists, page, index, list);
   if (draft?.removed.includes(at)) return { ok: false, problem: "Take this item back first." };
   if (wanted === true) {
-    const shown = shownItems(liveList, draft, page, index, list, edits.filter((edit) => edit.pointer !== pointer));
+    const shown = isNew ? wholeItems(liveList) : shownItems(liveList, draft, page, index, list, edits.filter((edit) => edit.pointer !== pointer));
     const visible = shown.filter((item) => !(isObject(item.content) && item.content.hidden === true)).length;
     if (visible <= spec.field.min) {
       return { ok: false, problem: `This section needs at least ${spec.field.min} ${spec.field.min === 1 ? spec.itemWord.toLowerCase() : itemWords(spec.itemWord)}, so this one can't be hidden.` };
@@ -1815,8 +1843,8 @@ export const POINTER_FAMILIES = {
   itemLink: { takes: ({ page, pointer }) => !isPageTarget(page) && isLinkEdit(page, pointer), find: locateItemLink },
   docField: { takes: ({ page }) => !isPageTarget(page), find: locateDocField },
   pageMeta: { takes: () => true, find: ({ snapshot, page, pointer, value }) => locateMeta(snapshot, page, pointer, value) },
-  sectionDesign: { takes: ({ pointer }) => VARIANT_RE.test(pointer), find: ({ registry, snapshot, page, pointer, value }) => locateVariant(registry, snapshot, page, pointer, value) },
-  ownButton: { takes: ({ pointer, value }) => OWN_BUTTON_RE.test(pointer) && value === null, find: ({ registry, snapshot, page, pointer }) => locateOwnButton(registry, snapshot, page, pointer) },
+  sectionDesign: { takes: ({ pointer }) => VARIANT_RE.test(pointer), find: ({ registry, snapshot, page, pointer, value, layouts }) => locateVariant(registry, snapshot, page, pointer, value, layouts) },
+  ownButton: { takes: ({ pointer, value }) => OWN_BUTTON_RE.test(pointer) && value === null, find: ({ registry, snapshot, page, pointer, layouts, edits }) => locateOwnButton(registry, snapshot, page, pointer, layouts, edits) },
   buttonLook: { takes: ({ pointer }) => pointer.endsWith("/style"), find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => locateStyle(registry, snapshot, page, pointer, value, layouts, lists) },
   hidden: { takes: ({ pointer }) => isHiddenPointer(pointer), find: ({ registry, snapshot, page, pointer, value, layouts, lists, edits }) => locateHidden(registry, snapshot, page, pointer, value, layouts, lists, edits, CONTACT_PATH, catalogPathIn(snapshot)) },
   buttonLink: { takes: ({ pointer }) => pointer.endsWith("/href"), find: ({ registry, snapshot, page, pointer, value, layouts, lists }) => locateHref(registry, snapshot, page, pointer, value, layouts, lists) },
@@ -2030,10 +2058,14 @@ export const ITEM_ACTIONS = ["add-doc", "change-doc", "remove-doc", "restore-doc
 const LIST_WHY = "Say which page, which section and which list.";
 
 /** One item action as a list action; or the plain reason it can't be read. */
+/** A section the owner added, by its key. */
+const NEW_KEY_RE = /^@[a-z0-9]{6}$/;
+
 function parseListInput(input: LayoutInput): { page: string; action: ListAction } | string {
   const { page, block, list, index } = input;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return LIST_WHY;
-  if (typeof block !== "number" || !Number.isInteger(block) || block < 0 || typeof list !== "string" || !LIST_POINTER_RE.test(list)) return LIST_WHY;
+  const isSection = (value: unknown): value is SectionRef => (typeof value === "number" ? Number.isInteger(value) && value >= 0 : typeof value === "string" && NEW_KEY_RE.test(value));
+  if (!isSection(block) || typeof list !== "string" || !LIST_POINTER_RE.test(list)) return LIST_WHY;
   if (input.action === "add-item") {
     if (input.content !== undefined && input.items !== undefined) return "Send one new item or a list of them, not both.";
     return { page, action: { action: "add-item", block, list, ...(input.content !== undefined ? { content: input.content } : {}), ...(input.items !== undefined ? { items: input.items } : {}) } };
@@ -2708,7 +2740,7 @@ function build(deps: DraftDeps): Built {
       if (!isNewEntry(entry) || entry.removed === true) continue;
       const fields = fieldsOf(registry, { type: entry.type, content: entry.content });
       if (!fields || fields.fields.length === 0) continue;
-      out.push({ index: `@${entry.id}`, type: fields.type, fields: fields.fields.map((field) => ({ ...field, value: valueAt(entry.content, field.pointer) })) });
+      out.push({ index: `@${entry.id}`, type: fields.type, fields: fields.fields.map((field) => ({ ...field, ...buttonParts(entry.content, field.pointer), value: valueAt(entry.content, field.pointer) })) });
     }
     return out;
   }
@@ -2877,32 +2909,37 @@ function build(deps: DraftDeps): Built {
       if (draft.published) return problemsOf([publishingWhy(draft)]);
       const stale = staleProblems(snapshot, draft);
       if (stale.length > 0) return problemsOf(stale);
-      if (has(draft.pages, page)) return problemsOf(["Publish this new page first; then its lists can be changed."]);
-      const block = livePage(snapshot, page)?.blocks[action.block];
-      const definition = isObject(block) ? registry.find((entry) => entry.type === block.type) : undefined;
+      // A section the owner added holds its lists whole: its words are folded in first, then the list itself changes.
+      const made = typeof action.block === "string" ? foldSection(own(draft.layouts, page), page, action.block, draft.edits) : null;
+      if (made) {
+        draft.layouts = { ...draft.layouts, [page]: made.entries };
+        draft.edits = made.edits;
+      }
+      const file = typeof action.block === "string" ? made?.entry : livePage(snapshot, page)?.blocks[action.block];
+      const block = isObject(file) ? file : undefined;
+      const definition = block ? registry.find((entry) => entry.type === block.type) : undefined;
       const designed: ListSpec | undefined = definition ? listSpecs(definition).find((entry) => entry.pointer === action.list) : undefined;
-      const spec = definition && designed && isObject(block) ? specNow(definition, designed, block.content, page, action.block, draft.edits) : undefined;
-      const liveList = isObject(block) && definition && spec ? liveListOf(definition, spec, block.content) : undefined;
+      const spec = definition && designed && block ? specNow(definition, designed, block.content, page, action.block, draft.edits) : undefined;
+      const liveList = block && definition && spec ? liveListOf(definition, spec, block.content) : undefined;
       if (!definition || !spec || !liveList) return problemsOf([CANT.list]);
-      if ((own(draft.layouts, page) ?? []).some((entry) => !isNewEntry(entry) && entry.from === action.block && entry.removed === true)) return problemsOf(["Take that section back first."]);
+      if ((own(draft.layouts, page) ?? []).some((entry) => keyOf(entry) === String(action.block) && entry.removed === true)) return problemsOf(["Take that section back first."]);
 
-      const current = listDraftFor(draft.lists, page, action.block, action.list);
-      const shown = shownItems(liveList, current, page, action.block, action.list, draft.edits);
+      const current = typeof action.block === "string" ? undefined : listDraftFor(draft.lists, page, action.block, action.list);
+      const shown = typeof action.block === "string" ? wholeItems(liveList) : shownItems(liveList, current, page, action.block, action.list, draft.edits);
       const example = isObject(definition.example) ? definition.example[spec.name] : undefined;
       // A new button's place: a spot on a page gives that section an address, in the same step.
       let asked: ListAction = action;
       if (action.action === "add-item" && isButtonRow(spec) && isObject(action.content) && isObject(action.content.action) && "spot" in action.content.action) {
         const { spot, ...rest } = action.content.action;
-        const made = spotHref(snapshot, draft, spot);
-        if (!made.ok) return problemsOf([made.problem]);
-        draft.edits = made.edits;
-        asked = { ...action, content: { action: { ...rest, href: made.href } } };
+        const place = spotHref(snapshot, draft, spot);
+        if (!place.ok) return problemsOf([place.problem]);
+        draft.edits = place.edits;
+        asked = { ...action, content: { action: { ...rest, href: place.href } } };
       }
       let result = applyListAction(current, asked, spec, liveList, shown, example);
       if (!result.ok) return problemsOf([result.problem]);
       if (asked.action === "add-item" && isButtonRow(spec)) {
-        const made = result.draft?.added[result.draft.added.length - 1]?.content;
-        const href = valueAt(made, "/action/href");
+        const href = valueAt(result.draft?.added[result.draft.added.length - 1]?.content, "/action/href");
         if (typeof href === "string") {
           const no = linkRefusal(href, await ruleSite(snapshot, draft, page, href));
           if (no !== null) return problemsOf([no]);
@@ -2926,13 +2963,24 @@ function build(deps: DraftDeps): Built {
         }
       }
 
-      const key = listKey(action.block, action.list);
-      const onPage = { ...(own(draft.lists, page) ?? {}) };
-      if (result.draft === null) delete onPage[key];
-      else onPage[key] = result.draft;
       const lists: Lists = { ...draft.lists };
-      if (Object.keys(onPage).length === 0) delete lists[page];
-      else lists[page] = onPage;
+      let id = result.id;
+      if (typeof action.block === "string") {
+        const after = listAfter(liveList, result.draft);
+        const content = made && isObject(made.entry.content) ? made.entry.content : {};
+        if (after.length === 0 && isButtonRow(spec)) delete content[spec.name];
+        else content[spec.name] = after;
+        // The new item is where it stands now; there is no page file for it to be apart from.
+        if (id !== undefined) id = String(liveList.length);
+        else if (action.action === "move-item" && typeof action.index === "number") id = String(after.indexOf(liveList[action.index]));
+      } else {
+        const key = listKey(action.block, action.list);
+        const onPage = { ...(own(draft.lists, page) ?? {}) };
+        if (result.draft === null) delete onPage[key];
+        else onPage[key] = result.draft;
+        if (Object.keys(onPage).length === 0) delete lists[page];
+        else lists[page] = onPage;
+      }
       const problems = await problemsWith(owner, snapshot, { edits: draft.edits, layouts: draft.layouts, pages: draft.pages, lists, items: draft.items }, false, action.action !== "add-item");
       if (problems) return problemsOf(problems);
 
@@ -2947,7 +2995,7 @@ function build(deps: DraftDeps): Built {
         ...(result.added === undefined ? {} : { added: result.added, left, max: spec.field.max, ...(why ? { why } : {}), files: filesState(snapshot, draft) }),
         ...(result.removed === undefined ? {} : { removed: result.removed }),
       };
-      return { text: countText(draft), data: { count: countOf(draft), layout, list, ...(result.id === undefined ? {} : { id: result.id }), ...counts } };
+      return { text: countText(draft), data: { count: countOf(draft), layout, list, ...(id === undefined ? {} : { id }), ...counts } };
     }, { problems: [GITHUB_DOWN] });
   }
 
@@ -3165,6 +3213,8 @@ function build(deps: DraftDeps): Built {
       const refused = await brandProblem(snapshot, draft, pointer, value);
       if (refused) return fail(refused.problems.join("\n"), { problems: refused.problems, ...(refused.nearest !== undefined ? { nearest: refused.nearest } : {}) });
     }
+
+    if (isPageTarget(page) && changesNewPart(pointer, located.value)) return saveNewPart(owner, snapshot, draft, page, pointer, located);
 
     const rule = ruleRefusal({ target: page, pointer, field: located.field, value: located.value, current: located.current }, await ruleSite(snapshot, draft, page, located.value));
     if (rule !== null) return problemsOf([rule]);
@@ -3387,6 +3437,36 @@ function build(deps: DraftDeps): Built {
     return result;
   }
 
+  /** The design of a section the owner added, whether it (or one of its items) shows, or its own button out: a change to the section itself, which goes on the page as it is then. */
+  async function saveNewPart(owner: Owner, snapshot: Snapshot, draft: Draft, page: string, pointer: string, located: Extract<Located, { ok: true }>): Promise<ToolResult<EditSaveData | { problems: string[] }>> {
+    const [, key = "", part = ""] = NEW_PART_RE.exec(pointer) ?? [];
+    if (draft.published) return problemsOf([publishingWhy(draft)]);
+    const stale = staleProblems(snapshot, draft);
+    if (stale.length > 0) return problemsOf(stale);
+    const made = foldSection(own(draft.layouts, page), page, key, draft.edits);
+    if (!made) return problemsOf([CANT.part]);
+    // Its words stay the owner's own changes while only its design changes, or whether it shows.
+    const words = part.startsWith("content/");
+    const entry: NewEntry | undefined = words ? made.entry : own(draft.layouts, page)?.filter(isNewEntry).find((item) => keyOf(item) === key);
+    if (!entry) return problemsOf([CANT.part]);
+    const next: NewEntry = { ...entry };
+    if (part === "variant") next.variant = String(located.value);
+    else if (part === "hidden") {
+      if (located.value === true) next.hidden = true;
+      else delete next.hidden;
+    } else setPointer(next.content, part.slice("content".length), located.value);
+    const edits = words ? made.edits : draft.edits;
+    const layouts = { ...draft.layouts, [page]: (own(draft.layouts, page) ?? []).map((item) => (keyOf(item) === key ? next : item)) };
+    const problems = await problemsWith(owner, snapshot, { edits, layouts, pages: draft.pages, lists: draft.lists, items: draft.items, look: draft.look });
+    if (problems) return problemsOf(problems);
+    await dropReview(draft);
+    forgetAsk(draft, page, pointer);
+    draft.edits = edits;
+    draft.layouts = layouts;
+    await write(owner, draft);
+    return { text: countText(draft), data: { count: countOf(draft) } };
+  }
+
   /** The words and the place of a button that is not published yet, from its one screen: both land as one step, or neither does. */
   async function saveNewButton(owner: Owner, { label, ...link }: Parameters<DraftMethods["editSave"]>[1]): ReturnType<DraftMethods["editSave"]> {
     const pointer = typeof link.pointer === "string" ? link.pointer : "";
@@ -3410,12 +3490,23 @@ function build(deps: DraftDeps): Built {
   }
 
   const pageOf = (value: unknown): string => (typeof value === "string" ? value : "/");
+  /** "photo 2" for an item of a section the owner added. */
+  const newItemName = (entry: NewEntry, pointer: string): string => {
+    const [, , list, at] = ITEM_HIDDEN_RE.exec(pointer) ?? [];
+    const definition = registry.find((item) => item.type === entry.type);
+    const spec = definition ? listSpecs(definition).find((item) => item.pointer === list) : undefined;
+    return `${(spec?.itemWord ?? "Item").toLowerCase()} ${Number(at) + 1}`;
+  };
   const edited = (draft: Draft, page: string, pointer: string): Edit | undefined => draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
 
   /** "headline on Home", "your business facts", "look Classic": what a text, photo, brand or business change was, in the owner's words. */
   function editLabel(before: Draft, after: Draft, page: string, pointer: string, names: ReadonlyMap<string, string>, value?: unknown): string {
+    const part = isPageTarget(page) && changesNewPart(pointer, value) ? NEW_PART_RE.exec(pointer) : null;
+    const entry = part ? own(after.layouts, page)?.filter(isNewEntry).find((item) => keyOf(item) === part[1]) : undefined;
+    if (entry && VARIANT_RE.test(pointer)) return `design of ${partOfPage(partHeading(foldedContent(entry, page, after.edits)))} on ${whereWords(page, names)}`;
+    if (entry && !isHiddenPointer(pointer)) return `took out a button on ${whereWords(page, names)}`;
     if (isPageTarget(page) && isHiddenPointer(pointer)) {
-      const label = (edited(after, page, pointer) ?? edited(before, page, pointer))?.label ?? "section";
+      const label = (edited(after, page, pointer) ?? edited(before, page, pointer))?.label ?? (entry && HIDDEN_RE.test(pointer) ? partOfPage(partHeading(foldedContent(entry, page, after.edits))) : entry ? newItemName(entry, pointer) : "section");
       return value === true ? `hid ${label} on ${whereWords(page, names)}` : `showed ${label} again on ${whereWords(page, names)}`;
     }
     if (isPageTarget(page) && pointer === MENU) return isObject(value) ? `put ${whereWords(page, names)} in the menu` : `took ${whereWords(page, names)} out of the menu`;
@@ -3735,13 +3826,16 @@ function build(deps: DraftDeps): Built {
                 jobs: jobsOf(snapshot).list,
                 collections: collectionViews(found?.blocks ?? [], draft, path ?? "", snapshot.items),
                 linkTo: linkTargets(snapshot, draft),
-                noButtons: (found?.blocks ?? []).flatMap((block, index) => {
-                  const rule = isObject(block) ? registry.find((entry) => entry.type === block.type)?.buttons : undefined;
-                  return typeof rule === "object" ? [{ block: index, reason: rule.none }] : [];
+                noButtons: [
+                  ...(found?.blocks ?? []).map((block, index) => ({ key: index as SectionRef, type: isObject(block) ? block.type : undefined })),
+                  ...(own(draft.layouts, path ?? "") ?? []).filter(isNewEntry).map((entry) => ({ key: keyOf(entry) as SectionRef, type: entry.type })),
+                ].flatMap(({ key, type }) => {
+                  const rule = registry.find((entry) => entry.type === type)?.buttons;
+                  return typeof rule === "object" ? [{ block: key, reason: rule.none }] : [];
                 }),
                 menuPages: deps.fixedMenu ? null : menuPages(snapshot, draft),
                 items: addedItems(draft),
-                lists: found ? listViews(found.blocks, registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
+                lists: found || newPage ? listViews(found?.blocks ?? [], registry, path ?? "", draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [],
                 uploads: withUsage(uploads, snapshot, draft),
                 pages: listPages(snapshot.pages.values()).map((entry) => ({ path: entry.path, name: entry.name })),
                 menu: deps.fixedMenu ? [] : listPages(snapshot.pages.values()).flatMap((entry) => (entry.menuLabel === null ? [] : [{ path: entry.path, label: entry.menuLabel }])),
@@ -4466,7 +4560,7 @@ function build(deps: DraftDeps): Built {
       blocks.push({ index, type: fields.type, fields: fields.fields.map((field) => ({ ...field, value: valueAt(content, field.pointer) })) });
     });
     blocks.push(...newBlocksOf(draft, path));
-    const lists = found ? listViews(found.blocks, registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined) : [];
+    const lists = listViews(found?.blocks ?? [], registry, path, draft.lists, draft.layouts, draft.edits, draft.published !== undefined);
     const rows: PlanOutlinePage["rows"] = {};
     const shows: PlanOutlinePage["shows"] = {};
     const designs: PlanOutlinePage["designs"] = {};
@@ -4494,16 +4588,17 @@ function build(deps: DraftDeps): Built {
         if (field.kind !== "text" || !field.label.endsWith(BUTTON_TEXT)) continue;
         const inside = field.pointer.slice(0, -"/label".length);
         const pointer = `/blocks/${index}/content${inside}`;
-        const item = itemPointer(pointer);
-        const list = item ? lists.find((entry) => entry.row && entry.block === item.block && entry.pointer === item.list) : undefined;
-        if (edit(pointer)?.value === null || (list && item?.original !== undefined && list.removed.includes(item.original))) continue;
+        const [, rowPointer, at] = /^(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+)(?:\/|$)/.exec(inside) ?? [];
+        const list = at === undefined ? undefined : lists.find((entry) => entry.row && entry.block === index && entry.pointer === rowPointer);
+        if (edit(pointer)?.value === null || (list && list.removed.includes(Number(at)))) continue;
         const now = (name: string): unknown => edit(`${pointer}/${name}`)?.value ?? valueAt(content, `${inside}/${name}`);
         const declared = definition?.fields[inside.slice(1)];
-        out.push({ section: String(index), pointer, label: String(now("label") ?? ""), max: field.max, href: String(now("href") ?? ""), style: String(now("style") ?? ""), ...(list && item?.original !== undefined ? { row: { block: item.block, list: item.list, ref: item.original } } : {}), optional: declared?.kind === "action" && declared.required === false });
+        out.push({ section: String(index), pointer, label: String(now("label") ?? ""), max: field.max, href: String(now("href") ?? ""), style: String(now("style") ?? ""), ...(list ? { row: { block: index, list: list.pointer, ref: Number(at) } } : {}), optional: declared?.kind === "action" && declared.required === false });
       }
     }
     for (const list of lists) {
-      if (!list.row) continue;
+      // A new section holds its buttons whole, so they are among its fields above.
+      if (!list.row || typeof list.block === "string") continue;
       for (const added of list.added) {
         const label = added.fields[0];
         if (label) out.push({ section: String(list.block), pointer: label.pointer.slice(0, -"/label".length), label: String(label.value ?? ""), max: label.kind === "text" ? label.max : 0, href: added.href ?? "", style: added.style ?? "", row: { block: list.block, list: list.pointer, ref: `@${added.id}` }, optional: false });

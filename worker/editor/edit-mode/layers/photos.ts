@@ -631,7 +631,8 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
         return item;
       }) }, function (res) {
         var went = typeof res.added === "number" ? res.added : sent.length;
-        var ids = (res.list ? res.list.added : []).slice(-went);
+        /* In a new section the last places, else the last items added. */
+        var ids = !res.list ? [] : inNew(list) ? res.list.refs.slice(-went) : res.list.added.slice(-went).map(function (a) { return "@" + a.id; });
         ctx.sending = false;
         /* Cut while it was on its way (another window added some): what did not fit is still waiting. */
         ctx.photos = sent.slice(went);
@@ -640,7 +641,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
         var open = photosHere(ctx);
         if (open) closeSheet({ noFocus: true });
         announce("Added " + plural(went, "new photo") + ", not published.");
-        var nodes = ids.map(function (a) { return lay.clones[list.block + "|" + list.pointer + "|" + a.id]; }).filter(Boolean);
+        var nodes = ids.map(function (id) { return itemNode(list, id); }).filter(Boolean);
         if (res.left > 0 || ctx.why) say(photosCut(res.left > 0 ? res.why : ctx.why, list, went), true);
         ctx.why = "";
         if (!open) return;

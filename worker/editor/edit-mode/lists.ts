@@ -12,7 +12,7 @@ import { UNFIT, itemWord, itemWords, distinctNames, ownerNames, tooLong, type Ow
 import { isObject } from "../json.ts";
 import { asksForPhoneCopy } from "../uploads.ts";
 import { PHONE_TWICE } from "./files-cap.ts";
-import { has, isNewEntry, own, setPointer, type EditLike, type Layouts } from "./layout.ts";
+import { foldedContent, has, isNewEntry, keyOf, own, setPointer, type EditLike, type Layouts } from "./layout.ts";
 import { RULE_WORDS } from "./own-rules.ts";
 
 export interface AddedItem {
@@ -65,8 +65,11 @@ export interface ListSpec {
 
 export type ValuedField = EditableField & OwnerNames & { value: unknown };
 
+/** A section of a page: its index in the page file, or "@<id>" for one the owner added. */
+export type SectionRef = number | string;
+
 export interface ListView {
-  block: number;
+  block: SectionRef;
   pointer: string;
   /** The definition's own names, for the AI. */
   label: string;
@@ -78,7 +81,7 @@ export interface ListView {
   live: number;
   removed: number[];
   /** `href` and `style`: an added button, whose place and look are not words. */
-  added: { id: number; fields: ValuedField[]; href?: string; style?: string }[];
+  added: { id: number; fields: ValuedField[]; href?: string; style?: string; /** In a section the owner added: the button's place, which is how it is named. */ at?: number }[];
   /** The items the list shows, in the owner's order (taken out ones left out; hidden ones in): an original index or "@<id>". */
   refs: (number | string)[];
   /** True when the owner moved an item (the order is not the page file's). */
@@ -300,6 +303,9 @@ export function shownItems(live: readonly unknown[], draft: ListDraft | undefine
   });
 }
 
+/** The items of a list that is held whole: each by its place. */
+export const wholeItems = (live: readonly unknown[]): ShownItem[] => live.map((content, ref) => ({ ref, content }));
+
 const isHiddenContent = (content: unknown): boolean => isObject(content) && content.hidden === true;
 
 /** An added item's fields, with the pointers a draft edit uses (`/<list>/@<id>/question`, relative to the block's content) and names numbered by its place. */
@@ -316,15 +322,82 @@ export function addedFields(spec: ListSpec, id: number, place: number, content: 
 
 /**
  * A list as it is now: a section's row of buttons takes two once the section's own button is out, here or on the live page
- * (`rowRoom`). `block` is the live block; every other list is as its design says.
+ * (`rowRoom`). `block` is the section; every other list is as its design says.
  */
-export function specNow(definition: AnyBlockDefinition, spec: ListSpec, content: unknown, page: string, block: number, edits: readonly EditLike[]): ListSpec {
+export function specNow(definition: AnyBlockDefinition, spec: ListSpec, content: unknown, page: string, block: SectionRef, edits: readonly EditLike[]): ListSpec {
   if (!isButtonRow(spec) || definition.buttons !== "row") return spec;
   const max = rowRoom(definition.fields, content, (name) => edits.some((edit) => edit.page === page && edit.pointer === `/blocks/${block}/content/${name}` && edit.value === null));
   return { ...spec, field: { ...spec.field, max } };
 }
 
-/** The block's lists as the owner sees them. `blocks` is the live page file's blocks; a block the layout removed has no lists. */
+/** Every item in the owner's order, whole: what a list of a new section holds after a change (it has no page file to keep apart from). */
+export function listAfter(live: readonly unknown[], draft: ListDraft | null): unknown[] {
+  if (draft === null) return [...live];
+  return shownRefs(live.length, draft).map((ref) => (typeof ref === "number" ? live[ref] : draft.added.find((item) => `@${item.id}` === ref)?.content));
+}
+
+/** A button of a new section's row: none is on the site yet, so the editor draws each and has to be told where it goes. */
+function newRowButton(spec: ListSpec, content: unknown, at: number, block: string): ListView["added"][number] {
+  const action = isObject(content) && isObject(content.action) ? content.action : {};
+  const prefix = `${spec.pointer}/${at}`;
+  return {
+    id: at,
+    at,
+    href: String(action.href ?? ""),
+    ...(typeof action.style === "string" ? { style: action.style } : {}),
+    fields: addedFields(spec, at, at + 1, content).map((field) => {
+      const rest = field.pointer.slice(`${spec.pointer}/@${at}`.length);
+      return { ...field, pointer: `/blocks/${block}/content${prefix}${rest}`, value: valueAt(content, rest) };
+    }),
+  };
+}
+
+/** One list as the owner sees it. */
+function viewOf(definition: AnyBlockDefinition, spec: ListSpec, live: readonly unknown[], block: SectionRef, draft: ListDraft | undefined, shown: readonly ShownItem[], publishing: boolean): ListView {
+  const row = isButtonRow(spec);
+  const visible = shown.filter((item) => !isHiddenContent(item.content)).length;
+  return {
+    block,
+    pointer: spec.pointer,
+    label: spec.field.label,
+    itemLabel: spec.item.label,
+    itemWord: spec.itemWord,
+    min: spec.field.min,
+    max: spec.field.max,
+    live: live.length,
+    removed: draft?.removed ?? [],
+    moved: draft?.order !== undefined,
+    refs: shown.map((item) => item.ref),
+    hidden: shown.flatMap((item) => (typeof item.ref === "number" && isHiddenContent(item.content) ? [item.ref] : [])).sort((a, b) => a - b),
+    // A new section is in no page file yet, so none of its items is hidden there.
+    fileHidden: typeof block === "string" ? [] : live.flatMap((item, at) => (isHiddenContent(item) ? [at] : [])),
+    added: row && typeof block === "string" ? live.map((content, at) => newRowButton(spec, content, at, block)) : (draft?.added ?? []).map((item) => {
+      const place = shown.findIndex((entry) => entry.ref === `@${item.id}`);
+      const content = shown[place].content;
+      const action = row && isObject(content) && isObject(content.action) ? content.action : null;
+      return {
+        id: item.id,
+        ...(action ? { href: String(action.href), ...(typeof action.style === "string" ? { style: action.style } : {}) } : {}),
+        fields: addedFields(spec, item.id, place + 1, content).map((field) => ({
+          ...field,
+          pointer: `/blocks/${block}/content${field.pointer}`,
+          value: valueAt(content, field.pointer.slice(`${spec.pointer}/@${item.id}`.length)),
+        })),
+      };
+    }),
+    canAdd: !publishing && shown.length < spec.field.max,
+    canRemove: !publishing && visible > spec.field.min,
+    needsPhoto: needsPhoto(spec.field, shown.map((item) => item.content)),
+    fields: newItemFields(spec.type, spec.field, isObject(definition.example) ? definition.example[spec.name] : undefined),
+    ...(row ? { row: true as const } : {}),
+    ...(asksForPhoneCopy(spec.item) ? { filesEach: 2 as const, filesWhy: PHONE_TWICE } : {}),
+  };
+}
+
+/**
+ * The lists of a page's sections as the owner sees them. `blocks` is the live page file's blocks (none for a new page); a section the
+ * layout removed has no lists. A section the owner added holds its list whole, so its items are plain places and none is "added".
+ */
 export function listViews(
   blocks: readonly unknown[],
   registry: readonly AnyBlockDefinition[],
@@ -343,47 +416,20 @@ export function listViews(
       const spec = specNow(definition, asDesigned, block.content, page, index, edits);
       const live = liveListOf(definition, spec, block.content);
       if (!live) continue;
-      const row = isButtonRow(spec);
       const draft = listDraftFor(lists, page, index, spec.pointer);
-      const shown = shownItems(live, draft, page, index, spec.pointer, edits);
-      const visible = shown.filter((item) => !isHiddenContent(item.content)).length;
-      out.push({
-        block: index,
-        pointer: spec.pointer,
-        label: spec.field.label,
-        itemLabel: spec.item.label,
-        itemWord: spec.itemWord,
-        min: spec.field.min,
-        max: spec.field.max,
-        live: live.length,
-        removed: draft?.removed ?? [],
-        moved: draft?.order !== undefined,
-        refs: shown.map((item) => item.ref),
-        hidden: shown.flatMap((item) => (typeof item.ref === "number" && isHiddenContent(item.content) ? [item.ref] : [])).sort((a, b) => a - b),
-        fileHidden: live.flatMap((item, at) => (isHiddenContent(item) ? [at] : [])),
-        added: (draft?.added ?? []).map((item) => {
-          const place = shown.findIndex((entry) => entry.ref === `@${item.id}`);
-          const content = shown[place].content;
-          const action = row && isObject(content) && isObject(content.action) ? content.action : null;
-          return {
-            id: item.id,
-            ...(action ? { href: String(action.href), ...(typeof action.style === "string" ? { style: action.style } : {}) } : {}),
-            fields: addedFields(spec, item.id, place + 1, content).map((field) => ({
-              ...field,
-              pointer: `/blocks/${index}/content${field.pointer}`,
-              value: valueAt(content, field.pointer.slice(`${spec.pointer}/@${item.id}`.length)),
-            })),
-          };
-        }),
-        canAdd: !publishing && shown.length < spec.field.max,
-        canRemove: !publishing && visible > spec.field.min,
-        needsPhoto: needsPhoto(spec.field, shown.map((item) => item.content)),
-        fields: newItemFields(spec.type, spec.field, isObject(definition.example) ? definition.example[spec.name] : undefined),
-        ...(row ? { row: true as const } : {}),
-        ...(asksForPhoneCopy(spec.item) ? { filesEach: 2 as const, filesWhy: PHONE_TWICE } : {}),
-      });
+      out.push(viewOf(definition, spec, live, index, draft, shownItems(live, draft, page, index, spec.pointer, edits), publishing));
     }
   });
+  for (const entry of own(layouts, page) ?? []) {
+    const definition = isNewEntry(entry) && entry.removed !== true ? registry.find((item) => item.type === entry.type) : undefined;
+    if (!definition || !isNewEntry(entry)) continue;
+    const content = foldedContent(entry, page, edits);
+    for (const asDesigned of listSpecs(definition)) {
+      const spec = specNow(definition, asDesigned, content, page, keyOf(entry), []);
+      const live = liveListOf(definition, spec, content);
+      if (live) out.push(viewOf(definition, spec, live, keyOf(entry), undefined, wholeItems(live), publishing));
+    }
+  }
   return out;
 }
 
@@ -391,13 +437,13 @@ export function listViews(
 
 export type ListAction =
   /** `content` is the whole new item as the owner filled it in; `items` is several of them; with neither, the item starts as a copy of the last one. */
-  | { action: "add-item"; block: number; list: string; content?: unknown; items?: unknown }
+  | { action: "add-item"; block: SectionRef; list: string; content?: unknown; items?: unknown }
   /** Takes back the items added together. */
-  | { action: "remove-batch"; block: number; list: string; batch: number }
-  | { action: "remove-item"; block: number; list: string; index: number | string }
-  | { action: "restore-item"; block: number; list: string; index: number }
-  | { action: "move-item"; block: number; list: string; index: number | string; direction: "up" | "down" }
-  | { action: "reset-order"; block: number; list: string };
+  | { action: "remove-batch"; block: SectionRef; list: string; batch: number }
+  | { action: "remove-item"; block: SectionRef; list: string; index: number | string }
+  | { action: "restore-item"; block: SectionRef; list: string; index: number }
+  | { action: "move-item"; block: SectionRef; list: string; index: number | string; direction: "up" | "down" }
+  | { action: "reset-order"; block: SectionRef; list: string };
 
 /** `added` and `left` answer an add of several items (how many went in, how many did not fit); `removed` a batch taken back. */
 export type ListResult = { ok: true; draft: ListDraft | null; id?: string; added?: number; left?: number; removed?: number } | { ok: false; problem: string };

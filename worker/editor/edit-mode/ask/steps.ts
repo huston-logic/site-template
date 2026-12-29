@@ -811,6 +811,29 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
   const orders = new Map(outline.pages.map((page) => [page.path, (page.layout?.entries ?? []).filter((entry) => !entry.removed).map((entry) => entry.key)]));
   /** Each list's items in order, and which of them are hidden: a move counts only the ones that show. */
   const lists = new Map<string, { refs: (number | string)[]; hidden: Set<number | string> }>(outline.pages.flatMap((page) => page.lists.map((list) => [`${page.path}|${list.block}|${list.pointer}`, { refs: list.refs, hidden: new Set<number | string>(list.hidden) }] as const)));
+  for (const page of outline.pages) for (const { row } of page.buttons) {
+    if (!row || typeof row.block !== "string") continue;
+    const key = `${page.path}|${row.block}|${row.list}`;
+    lists.set(key, { refs: [...(lists.get(key)?.refs ?? []), row.ref], hidden: new Set() });
+  }
+  /**
+   * A section the owner added holds its lists whole, so an item there is named by its place, and the place moves as steps land. Its list above keeps
+   * the places the ask was given, in the order they stand now; null once the item is gone.
+   */
+  const placeNow = (key: string, ref: number | string): number | string | null => {
+    if (!/\|@/.test(key)) return ref;
+    const at = lists.get(key)?.refs.indexOf(ref) ?? -1;
+    return at === -1 ? null : at;
+  };
+  /** The same for a pointer into such an item, or its text unchanged. */
+  const pointerNow = (page: string, pointer: string): string | null => {
+    const [, block, list, at, rest] = /^\/blocks\/(@[a-z0-9]{6})\/content(\/[A-Za-z][A-Za-z0-9_-]*)\/(\d+)(\/.*)?$/.exec(pointer) ?? [];
+    if (block === undefined) return pointer;
+    const place = placeNow(`${page}|${block}|${list}`, Number(at));
+    return place === null ? null : `/blocks/${block}/content${list}/${place}${rest ?? ""}`;
+  };
+  const GONE = "it was taken out in the same ask";
+  let made = 0;
   /** The order a section's or an item's save left, as the draft has it now. */
   const entriesOf = (saved: Saved): string[] | null => {
     const layout = isObject(saved.data) && isObject(saved.data.layout) && Array.isArray(saved.data.layout.entries) ? saved.data.layout.entries : null;
@@ -818,6 +841,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
   };
   const relist = (key: string, saved: Saved | null): void => {
     const list = lists.get(key);
+    if (/\|@/.test(key)) return;
     const now = isObject(saved?.data) && isObject(saved.data.list) && Array.isArray(saved.data.list.refs) ? (saved.data.list.refs as (number | string)[]) : null;
     if (list && now) list.refs = now;
   };
@@ -874,7 +898,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         const photo = ref.image ? (photos.get(`${ref.target}|${ref.pointer}`) ?? (isObject(at) ? at : ref.image)) : null;
         if (text === (photo ? photo.alt : renewed === null ? ref.now : at)) { run.already += 1; break; }
         const doc = ref.target.slice("item:".length);
-        const pointer = ref.pointer;
+        const pointer = pointerNow(ref.target, ref.pointer);
+        if (pointer === null) { refuse(step, GONE); break; }
         let saved: Saved;
         if (ref.kind === "answer") {
           const values = { ...(answers.get(doc) ?? {}), [pointer.slice(1)]: text };
@@ -906,12 +931,14 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         const kept = step.file ? { src: rest.src, alt: rest.alt } : rest;
         const shows = step.shows === "same" ? focus : step.shows;
         const value = { ...kept, ...(shows === undefined || shows === "center" ? {} : { focus: shows }) };
-        const saved = await ops.editSave(owner, { page: ref.target, pointer: ref.pointer, value });
+        const pointer = pointerNow(ref.target, ref.pointer);
+        if (pointer === null) { refuse(step, GONE); break; }
+        const saved = await ops.editSave(owner, { page: ref.target, pointer, value });
         if (saved.isError) { refuse(step, why(saved)); break; }
         photos.set(key, value);
         const page = ref.target.startsWith("/");
-        run.changed.push(page ? { page: ref.target, pointer: ref.pointer, label: ref.name } : { pointer: `${ref.target}${ref.pointer}`, label: ref.name });
-        land(step, page ? { page: ref.target, pointer: ref.pointer, label: ref.name } : docStop(ref.target, ref.pointer, ref.name));
+        run.changed.push(page ? { page: ref.target, pointer, label: ref.name } : { pointer: `${ref.target}${pointer}`, label: ref.name });
+        land(step, page ? { page: ref.target, pointer, label: ref.name } : docStop(ref.target, pointer, ref.name));
         break;
       }
       case "section-add": {
@@ -957,7 +984,9 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         const saved: Saved = await ops.layoutSave(owner, { page: list.page, action: "add-item", block: list.block, list: list.pointer, content: itemContent(step.words.map(beforeSpot)) });
         if (saved.isError) { refuse(step, why(saved)); break; }
         const id = isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : null;
-        relist(`${list.page}|${list.block}|${list.pointer}`, saved);
+        const key = `${list.page}|${list.block}|${list.pointer}`;
+        relist(key, saved);
+        if (typeof list.block === "string") lists.get(key)?.refs.push(`new${made++}`);
         for (const { name, text, spot } of step.words) if (spot && id !== null) spotted(step, await ops.editSave(owner, { page: list.page, pointer: `/blocks/${list.block}/content${list.pointer}/${id}/${name}`, value: text, spot }));
         land(step, { page: list.page, section: String(list.block), label });
         break;
@@ -968,6 +997,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
         const at = { page: list.page, block: list.block, list: list.pointer };
         const key = `${list.page}|${list.block}|${list.pointer}`;
         let saved: Saved | null = null;
+        const place = placeNow(key, step.ref);
+        if (place === null) { refuse(step, GONE); break; }
         if (step.act === "move" && step.next) {
           const shown = lists.get(key);
           const refs = shown ? shown.refs.filter((ref) => !shown.hidden.has(ref)) : [];
@@ -978,40 +1009,57 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
           if (now === place) { run.already += 1; break; }
           saved = await ops.whole(async () => {
             let moved: Saved | null = null;
-            for (; now !== place && !moved?.isError; now += now < place ? 1 : -1) moved = await ops.layoutSave(owner, { ...at, action: "move-item", index: step.ref, direction: now < place ? "down" : "up" });
+            for (; now !== place && !moved?.isError; now += now < place ? 1 : -1) {
+              const by = now < place ? 1 : -1;
+              moved = await ops.layoutSave(owner, { ...at, action: "move-item", index: placeNow(key, step.ref), direction: by === 1 ? "down" : "up" });
+              // In a list held whole the two have changed places.
+              if (shown && !moved.isError && typeof list.block === "string") {
+                const from = shown.refs.indexOf(step.ref);
+                const to = shown.refs.indexOf(refs[now + by]);
+                [shown.refs[from], shown.refs[to]] = [shown.refs[to], shown.refs[from]];
+                [refs[now], refs[now + by]] = [refs[now + by], refs[now]];
+              }
+            }
             return moved;
           });
           if (!saved?.isError) relist(key, saved);
         } else if (step.act === "hide" || step.act === "show") {
-          saved = await ops.editSave(owner, { page: list.page, pointer: `/blocks/${list.block}/content${list.pointer}/${step.ref}/hidden`, value: step.act === "hide" ? true : null });
+          saved = await ops.editSave(owner, { page: list.page, pointer: `/blocks/${list.block}/content${list.pointer}/${place}/hidden`, value: step.act === "hide" ? true : null });
           if (!saved.isError) lists.get(key)?.hidden[step.act === "hide" ? "add" : "delete"](step.ref);
         } else {
-          saved = await ops.layoutSave(owner, { ...at, action: step.act === "remove" ? "remove-item" : "restore-item", index: step.ref });
+          saved = await ops.layoutSave(owner, { ...at, action: step.act === "remove" ? "remove-item" : "restore-item", index: place });
           if (!saved.isError) relist(key, saved);
+          const whole = typeof list.block === "string" && !saved.isError ? lists.get(key) : undefined;
+          if (whole) whole.refs = whole.refs.filter((ref) => ref !== step.ref);
         }
         if (saved?.isError) refuse(step, why(saved));
         else land(step, { page: list.page, section: String(list.block), label });
         break;
       }
       case "button-add": {
-        const block = Number(step.section);
-        if (!Number.isInteger(block)) { refuse(step, "Publish this new part first, then add a button to it"); break; }
+        const block = step.section.startsWith("@") ? step.section : Number(step.section);
         const why1 = outline.pages.find((page) => page.path === step.page)?.rows[step.section]?.why;
         if (why1 !== undefined) { refuse(step, why1); break; }
         const saved = await ops.layoutSave(owner, { page: step.page, action: "add-item", block, list: "/buttons", content: { action: { label: step.words, ...("spot" in step.goes ? { spot: step.goes.spot } : { href: step.goes.href }), ...(step.look === "same" ? {} : { style: step.look }) } } });
-        if (saved.isError) refuse(step, why(saved));
-        else land(step, { page: step.page, section: step.section, label });
+        if (saved.isError) { refuse(step, why(saved)); break; }
+        if (typeof block === "string") {
+          const key = `${step.page}|${block}|/buttons`;
+          lists.set(key, { refs: [...(lists.get(key)?.refs ?? []), `new${made++}`], hidden: new Set() });
+        }
+        land(step, { page: step.page, section: step.section, label });
         break;
       }
       case "button": {
-        const { ref } = step;
+        const pointer = pointerNow(step.ref.page, step.ref.pointer);
+        if (pointer === null) { refuse(step, GONE); break; }
+        const ref = { ...step.ref, pointer };
         const at = { page: ref.page };
         const saved = await ops.whole(async () => {
-          let made: Saved | null = null;
-          if (step.goes !== null) made = "spot" in step.goes ? await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: null, spot: step.goes.spot }) : await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: step.goes.href });
-          if (!made?.isError && step.words !== "") made = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/label`, value: step.words });
-          if (!made?.isError && step.look !== "same") made = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/style`, value: step.look });
-          return made;
+          let now: Saved | null = null;
+          if (step.goes !== null) now = "spot" in step.goes ? await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: null, spot: step.goes.spot }) : await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/href`, value: step.goes.href });
+          if (!now?.isError && step.words !== "") now = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/label`, value: step.words });
+          if (!now?.isError && step.look !== "same") now = await ops.editSave(owner, { ...at, pointer: `${ref.pointer}/style`, value: step.look });
+          return now;
         });
         if (saved === null || saved.isError) { refuse(step, saved === null ? "nothing to change" : why(saved)); break; }
         run.changed.push({ page: ref.page, pointer: `${ref.pointer}/label`, label: "Button" });
@@ -1020,16 +1068,26 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
       }
       case "button-move": {
         const { ref } = step;
-        const saved: Saved | null = ref.row && step.other !== null ? await ops.layoutSave(owner, { page: ref.page, action: "move-item", block: ref.row.block, list: ref.row.list, index: ref.row.ref, direction: step.direction }) : null;
-        if (saved === null || saved.isError) refuse(step, saved === null ? "it has no other button beside it" : why(saved));
-        else land(step, { page: ref.page, section: ref.section, label });
+        const key = ref.row ? `${ref.page}|${ref.row.block}|${ref.row.list}` : "";
+        const place = ref.row ? placeNow(key, ref.row.ref) : null;
+        const saved: Saved | null = ref.row && place !== null && step.other !== null ? await ops.layoutSave(owner, { page: ref.page, action: "move-item", block: ref.row.block, list: ref.row.list, index: place, direction: step.direction }) : null;
+        if (saved === null || saved.isError) { refuse(step, saved === null ? "it has no other button beside it" : why(saved)); break; }
+        // A row holds two at most, so a move swaps them.
+        if (typeof ref.row?.block === "string") lists.get(key)?.refs.reverse();
+        land(step, { page: ref.page, section: ref.section, label });
         break;
       }
       case "button-out": {
         const { ref } = step;
-        const saved = ref.row ? await ops.layoutSave(owner, { page: ref.page, action: "remove-item", block: ref.row.block, list: ref.row.list, index: ref.row.ref }) : ref.optional ? await ops.editSave(owner, { page: ref.page, pointer: ref.pointer, value: null }) : null;
+        const row = ref.row ? lists.get(`${ref.page}|${ref.row.block}|${ref.row.list}`) : undefined;
+        const place = ref.row ? placeNow(`${ref.page}|${ref.row.block}|${ref.row.list}`, ref.row.ref) : null;
+        if (ref.row && place === null) { refuse(step, GONE); break; }
+        const saved = ref.row ? await ops.layoutSave(owner, { page: ref.page, action: "remove-item", block: ref.row.block, list: ref.row.list, index: place }) : ref.optional ? await ops.editSave(owner, { page: ref.page, pointer: ref.pointer, value: null }) : null;
         if (saved === null || saved.isError) refuse(step, saved === null ? "This part needs its button. Its words and where it goes can change" : why(saved));
-        else land(step, { page: ref.page, section: ref.section, label });
+        else {
+          if (row && typeof ref.row?.block === "string") row.refs = row.refs.filter((entry) => entry !== ref.row?.ref);
+          land(step, { page: ref.page, section: ref.section, label });
+        }
         break;
       }
       case "doc-add": {

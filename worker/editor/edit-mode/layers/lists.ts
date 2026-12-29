@@ -218,7 +218,6 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       var key = wrap.getAttribute("data-hl-b");
       var e = entryByKey(key);
       if (e && e.removed) return;
-      if (key.charAt(0) === "@") drawWaiting(wrap, key);
       collectionsOf(key).forEach(function (c) { drawCollection(wrap, key, c); });
       drawDay(wrap, key);
       drawEnded(wrap, key, e);
@@ -256,19 +255,6 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var key = list.block + list.pointer;
     if (list.canAdd) addButton(last, key, addLabel(list), part, function () { addItem(freshList(list) || list); });
     else addNote(last, key, "This list holds " + list.max + " " + itemMany(list) + ".");
-  }
-  /* A section that is not on the site yet: the draft keeps its words apart from its lists, so its lists wait. */
-  function drawWaiting(wrap, key) {
-    var seen = {};
-    wrap.querySelectorAll("[data-hl-f]").forEach(function (n) {
-      var m = ITEM_F.exec(n.getAttribute("data-hl-f") || "");
-      if (m && m[3]) seen[m[1]] = true;
-    });
-    Object.keys(seen).forEach(function (pointer) {
-      var els = itemEls(wrap, pointer).els;
-      var last = lastOf(Object.keys(els).map(function (k) { return els[k]; }));
-      if (last) addNote(last, key + pointer, "Publish this section first, then add to it.");
-    });
   }
   /* A day or a line of one item as the page shows it now, or before the changes under Show before. */
   function docValue(key, pointer) {
@@ -604,12 +590,14 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     if (itemPairs(group, ctx)) body.appendChild(group);
   }
   function moveItem(list, ref, dir, after) {
-    return layoutCall({ action: "move-item", block: list.block, list: list.pointer, index: ref, direction: dir }, function () {
+    return layoutCall({ action: "move-item", block: list.block, list: list.pointer, index: ref, direction: dir }, function (res) {
+      /* In a new section an item is named by its place, so it has another name now. */
+      if (inNew(list) && res.id !== undefined) ref = Number(res.id);
       var thing = null;
       fur.things.forEach(function (t) { if (t.list && t.list.block === list.block && t.list.pointer === list.pointer && t.ref === ref) thing = t; });
       if (list.row) announce("Moved this button " + (dir === "up" ? "first" : "second") + ", not published.");
       else announce("Moved this " + itemOne(list) + " " + dir + (thing ? ", now " + thing.place + " of " + thing.total : "") + ", not published.");
-      if (after && sh.open) { after(); return; }
+      if (after && sh.open) { after(ref); return; }
       var stays = sh.open && (sh.view === "more" || (sh.view === "main" && sh.ctx.kind === "item"));
       if (stays) {
         if (thing) thing.el.scrollIntoView({ block: "center", behavior: "auto" });
@@ -996,7 +984,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   /* The same button under words being typed: what was typed is kept first, as a tap on another thing keeps it. */
   function dayUnderWords(host, before) {
     var slot = session && session.slot;
-    var at = slot && !slot.pending && slot.target === pagePath ? /^\/blocks\/(\d+)\/content\//.exec(String(slot.full)) : null;
+    var at = slot && !slot.pending && slot.target === pagePath ? /^\/blocks\/(\d+|@[a-z0-9]{6})\/content\//.exec(String(slot.full)) : null;
     var day = at ? lastDayOf(at[1]) : null;
     if (!day || lay.frozen) return;
     var row = el("div", "dayoffer");
@@ -1304,7 +1292,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     layoutCall({ action: "add-item", block: list.block, list: list.pointer, content: content }, function (res) {
       closeCard();
       pend = null;
-      var node = lay.clones[list.block + "|" + list.pointer + "|" + String(res.id || "").replace("@", "")];
+      var node = itemNode(list, inNew(list) ? Number(res.id) : "@" + String(res.id || "").replace("@", ""));
       announce("Added the new " + itemOne(list) + ", not published.");
       if (!node) return;
       if (!next) showNew(node);
