@@ -37,8 +37,7 @@ export function namesOn(page: PlanOutlinePage, edits: readonly Edit[]): PageName
     const gone = list.removed.map((ref) => ({ ref, place: ref + 1, copy: false, out: true, values: live(ref) }));
     const all = [...shown, ...gone].map((entry) => ({ ...entry, ...onIt(entry.values), section, list: list.pointer, word: list.itemWord.toLowerCase() }));
     const some = (out: boolean) => { const mine = all.filter((entry) => entry.out === out); return whichOf(mine).map((which, at) => ({ ...mine[at], which })); };
-    // One that only repeats another new one is no copy of something on the site: which of them it is says enough.
-    return [...some(false), ...some(true)].map((entry) => ({ ...entry, which: entry.which && !all.some((other) => !other.copy && called(other.words) === called(entry.words)) ? { ...entry.which, after: "" } : entry.which }));
+    return [...some(false), ...some(true)];
   });
   const entries = new Map<string, EntryName>();
   for (const entry of found) {

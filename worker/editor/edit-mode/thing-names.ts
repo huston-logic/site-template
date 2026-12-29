@@ -48,7 +48,8 @@ export function whichOf(all: readonly Named[]): Which[] {
   return all.map((one) => {
     const alike = all.filter((other) => other.words !== "" && same(other.words, one.words));
     if (alike.length < 2) return null;
-    return { before: `the ${nth(alike.indexOf(one))} `, after: !one.copy ? "" : alike.filter((other) => other.copy).length > 1 ? " (a copy)" : " (the copy)" };
+    // One that only repeats another new one is no copy of something on the site: which of them it is says enough.
+    return { before: `the ${nth(alike.indexOf(one))} `, after: !one.copy || alike.every((other) => other.copy) ? "" : alike.filter((other) => other.copy).length > 1 ? " (a copy)" : " (the copy)" };
   });
 }
 
