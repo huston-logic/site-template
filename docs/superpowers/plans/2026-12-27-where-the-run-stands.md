@@ -36,10 +36,10 @@ What that became:
 
 The sections of 28 December are in `docs/history/2026-12-27-where-the-run-stood.md`.
 
-## State at 19:47 UTC, 29 December
+## State at 21:06 UTC, 29 December
 
 - **Live on hustonlogic.com:** the film (its #151) and the ask box as a conversation (its #152, merge b023b77; Cloudflare built it at 19:45). The template has everything through #168.
-- **In work:** the last small faults a pretend owner found in the demo, template first, on `claude/b13-last` (Undo's words after Take back, a new button that looks like one, hide and show by name, a label out of its box, three faults from the port). Then its pull request, queued while its checks run, and one port to hustonlogic.com.
+- **In work:** the last small faults a pretend owner found in the demo. Template pull request 169 (`claude/b13-last`, fe67bf8) is reviewed and queued. Its port to hustonlogic.com is being built on `claude/b13-last-port` (worktree `wt/hl-chat`, range 75c9fb5..fe67bf8); then its pull request, queued while its checks run, and a look at the deploy ("Workers Builds: huston-site").
 - **Held by Grant (29 December):** the ports to Dylan's site (its #48 says so) and to the jewelry site (its #32 says so; open, for Grant to merge, never queued).
 - **After that:** both STATUS pages, this note, and the final summary with the iPhone walk. Build it for me has had no real run yet.
 
