@@ -1,6 +1,7 @@
 // Duplicate, and limits that bend before they refuse, on the page (docs/EDITING.md, "When something is full"): a part, an item and a person
 // get a copy right after the original; a full design changes to the one that holds more and says so first; a full list says what can be done.
 // Signed in as the owner over the Worker's real routes, and in the demo. Phone (390 wide, touch) and 1280 by 800.
+import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { activate, axeClean, exampleItems, holding, isTouch, openMore, openOwnerDemo, openTryDemo, press, sheet } from "./edit-sheet-support";
 import { openSample } from "./taps/driver";
@@ -128,3 +129,21 @@ for (const demo of [false, true]) {
     });
   });
 }
+
+test("a person an ask added with a photo is drawn with it, beside people who have none", async ({ page, browserName }) => {
+  const sam = { status: "live", name: "Sam Reed", role: "Baker", order: 1 };
+  const alt = "Maria taking loaves out of the oven";
+  await openOwnerDemo(page, browserName, ["team", "steps"], {
+    files: { "src/content/collections/team/example.json": JSON.stringify(sam) },
+    domTweak: async (_, rig) => {
+      const t = rig.t as unknown as { store: { add(bytes: Uint8Array, name: string): Promise<{ ok: boolean; upload: { id: string } }> }; editor: { itemSave(owner: { email: string }, input: unknown): Promise<{ isError?: boolean; text: string }> } };
+      const file = await t.store.add(readFileSync("tests/fixtures/pictures/photo.webp"), "maria.webp");
+      const made = await t.editor.itemSave({ email: "owner@example.test" }, { action: "add-doc", kind: "team", values: { name: "Maria Lopez", role: "Baker", photo: { src: `upload:${file.upload.id}`, alt } } });
+      expect(made.isError, made.text).toBeFalsy();
+    },
+  });
+  const made = page.locator('[data-block="team"]').first().locator("[data-hl-newdoc]");
+  await expect(made).toContainText("Maria Lopez");
+  await expect(made.getByRole("img", { name: alt })).toBeVisible();
+  await expect(made).not.toHaveAttribute("data-hl-nophoto", /.*/);
+});
