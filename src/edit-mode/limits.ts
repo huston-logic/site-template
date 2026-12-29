@@ -62,6 +62,8 @@ export const PUT_LAST = "This part closes a page, so I put it at the end.";
 /** A part a page has once by its place: what to do in place of a copy. */
 export const ONE_TOP = "A page has one top section, so this one can't be duplicated. Add another part under it instead.";
 export const ONE_CLOSING = "A page has one closing section, so this one can't be duplicated. Add another part above it instead.";
+/** A review is somebody's own words about the shop: there is no second one of it. */
+export const NO_REVIEW_COPY = "A review is somebody's own words, so it isn't duplicated. Add another review with its own words instead.";
 
 /** A page with the most of one kind of section. `near`: the title of one that says the same kind of thing and still fits. */
 export const mostLine = (most: number, title: string, near: string | null): string =>

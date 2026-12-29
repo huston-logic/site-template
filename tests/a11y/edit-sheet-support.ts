@@ -455,6 +455,14 @@ async function openQuiet(page: Page, thing: Locator, touch: boolean, which: "Ask
 export const openMore = (page: Page, thing: Locator, touch: boolean, name?: string): Promise<Locator> => openQuiet(page, thing, touch, "More", name);
 /** The ask line and what fits under it, from a tap on `thing`. */
 export const openAsk = (page: Page, thing: Locator, touch: boolean, name?: string): Promise<Locator> => openQuiet(page, thing, touch, "Ask", name);
+/** Types `words` in the ask box of the sheet that is open and sends them with the keyboard. */
+export async function sayInSheet(page: Page, words: string, touch: boolean): Promise<void> {
+  const dlg = page.locator("dialog.sheet[open]");
+  const quiet = dlg.locator('.quietrow [data-act="ask"]');
+  if (await quiet.isVisible()) await activate(page, quiet, touch);
+  await dlg.locator("#hl-line-box").fill(words);
+  await dlg.locator("#hl-line-box").press("Enter");
+}
 /** Reaches the tiles from a tap on `thing`: what most specs start from. */
 export const openSheet = openMore;
 

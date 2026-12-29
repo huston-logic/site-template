@@ -2033,6 +2033,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (text === CHANGED && !session && !sh.open) return;
     /* A modal card makes the rest of the editor inert, so while it is open its own region speaks. */
     var out = session && session.live ? session.live : ui.sr;
+    ui.heard = text;
     out.textContent = "";
     out.textContent = text;
     if (sh.live) {
@@ -3517,7 +3518,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var ANSWER_FIRST = "Answer the question first, then change what the ask is about.";
   var LINE_HINT = "Enter sends. Shift+Enter starts a new line.";
   var BUSY_WORDS = "One moment, then try again.";
-  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, usWrap: null, aiNote: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, hint: null };
+  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, usWrap: null, aiNote: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, also: "", hint: null };
   /* Sample asks that sit under the line on the Ask screen: a function of what was tapped that returns their node, or null (only the demo sets it). */
   var SAMPLES = null;
 
@@ -3859,7 +3860,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A free command done, said with what it did: in the line while the sheet is up, in the bar once it has gone. One speaker either way. */
   function freeDone(what) {
-    var text = (what || "Done.") + freeNote();
+    var text = what + freeNote();
     if (sh.open) { lineClear(); lineSay(text, true); line.box.focus({ preventScroll: true }); }
     else say(text, true);
   }
@@ -3873,11 +3874,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (lay.frozen) return freeWhy(FROZEN);
     if (sh.open) sh.err = lineErr;
     line.mute = true;
+    line.also = "";
     var p;
     try { p = start(); } finally { /* the promise settles below */ }
     Promise.resolve(p).then(function (ok) {
       line.mute = false;
-      if (ok) freeDone(what);
+      if (ok) freeDone((what || "Done.") + (line.also ? " " + line.also : ""));
       else if (!line.status.textContent) lineSay(whyNot(null, "That wasn't done"));
     }, function (err) { line.mute = false; if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else lineSay(lostWords(err)); });
     return true;
@@ -3931,13 +3933,19 @@ export const RAW_SCRIPT = String.raw`"use strict";
       }
       if (name === "duplicate") {
         if (list.row) return freeWhy("A button isn't duplicated. Add another with its own words and where it goes.");
-        return list.canAdd ? freeAct(function () { return duplicateItem(list, ref); }, "Duplicated " + thing + ".") : freeWhy(HLLimits.fullLine(mostOf(list), listWord(list)));
+        if (list.canAdd) return freeAct(function () { return duplicateItem(list, ref); }, "Duplicated " + thing + ".");
+        /* Nothing is added while a publish is on its way, so a list that only waits for that is not called full. */
+        if (lay.frozen) return freeWhy(FROZEN);
+        lineClear();
+        fullView(list);
+        return true;
       }
       if (!list.canRemove) return freeWhy(fewWhy(list, "taken out"));
       return freeAct(function () { return removeItem(list, ref); }, "Took out " + thing + ".");
     }
     if (t.doc) {
-      if (name === "duplicate" && t.doc.kind !== "testimonials" && t.doc.kind !== "catalog") return freeAct(function () { return duplicateDoc(t.doc); }, "Duplicated the " + t.doc.word + ".");
+      if (name === "duplicate" && t.doc.kind === "testimonials") return freeWhy(HLLimits.NO_REVIEW_COPY);
+      if (name === "duplicate" && t.doc.kind !== "catalog") return freeAct(function () { return duplicateDoc(t.doc); }, "Duplicated the " + t.doc.word + ".");
       if (name !== "remove") return freeWhy("That only works on a section or a list item. Use Remove to take this out.");
       return freeAct(function () { return takeOutDoc(t.doc, t.sectionKey); }, "Took out the " + t.doc.word + ".");
     }
@@ -6903,6 +6911,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (st.uploads.some(function (u) { return u.id === record.id; })) return;
     st.uploads.unshift({ id: record.id, name: record.name, kind: record.kind === "pdf" ? "pdf" : "photo", onSite: false });
   }
+  /* Uploads that were stopped twice, by the fingerprint of the file: the same file chosen again keeps its number, so one that had arrived after all is not kept twice. */
+  var stoppedFiles = {};
+  function fingerprint(file) {
+    if (!window.crypto || !window.crypto.subtle || !file.arrayBuffer) return Promise.resolve("");
+    return file.arrayBuffer().then(function (bytes) { return window.crypto.subtle.digest("SHA-256", bytes); }).then(function (sum) {
+      return Array.prototype.map.call(new Uint8Array(sum), function (n) { return ("0" + n.toString(16)).slice(-2); }).join("");
+    }).catch(function () { return ""; });
+  }
   function upload(input, ctl, prev, note, chosen) {
     var file = input.files && input.files[0];
     if (!file) return;
@@ -6920,6 +6936,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ctl.busy(false);
       note.textContent = "";
       ctl.error(said);
+      fingerprint(file).then(function (mark) { if (mark) stoppedFiles[mark] = id; });
     };
     var send = function () {
       var xhr = new XMLHttpRequest();
@@ -6943,6 +6960,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (!res && xhr.status >= 500) { stopped(cutOff(xhr.status, xhr.responseText, true).said); return; }
         ctl.busy(false);
         if (!res) { note.textContent = ""; ctl.close(); signedOut(); return; }
+        Object.keys(stoppedFiles).forEach(function (mark) { if (stoppedFiles[mark] === id) delete stoppedFiles[mark]; });
         if (!res.ok || !res.upload) { note.textContent = ""; ctl.error(whyNot(res, "That photo wasn't added")); return; }
         chosen.id = res.upload.id;
         chosen.record = res.upload;
@@ -6954,7 +6972,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       xhr.onerror = function () { stopped(NETWORK); };
       xhr.send(form);
     };
-    send();
+    if (Object.keys(stoppedFiles).length === 0) { send(); return; }
+    fingerprint(file).then(function (mark) {
+      if (ctl.stopped && ctl.stopped()) return;
+      if (mark && stoppedFiles[mark]) id = stoppedFiles[mark];
+      send();
+    });
   }
 
   /* ---------- sections: add, move and remove sections, and make a new page (edit mode build 4) ---------- */
@@ -7345,7 +7368,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* The change is in: only drawing it is left. When the page cannot be asked for, it is asked again, and never sent a second time. Answers "kept" when it is in and not drawn yet. */
   function kept(res, done) {
-    var drawn = function () { lay.busy = false; update(); done(res); tellInstead(res); return true; };
+    var drawn = function () { lay.busy = false; update(); ui.heard = ""; done(res); tellInstead(res); return true; };
     return refresh().then(drawn, function (err) {
       if (isSignin(err)) throw err;
       return new Promise(function (go) { window.setTimeout(go, 1500); }).then(refresh).then(drawn, function (again) {
@@ -7357,12 +7380,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
       });
     });
   }
-  /* What was done in place of what was asked: another design that has the room, or the nearest place there is. A live part's design shows once it is published. */
-  function tellInstead(res) {
-    var words1 = res.bent ? res.bent + (String(res.block || (res.list || {}).block || "").charAt(0) === "@" ? "" : " The page shows the new design once you publish.") : res.said || "";
+  /* What was done in place of what was asked: another design that has the room, or the nearest place there is. A live part's design shows once it is published;
+     a new part (its key starts with @) is drawn in it at once. The bar's line reads itself out. Behind an open sheet or card it cannot, so there the words
+     join what was just announced. A free command says them in its own line. */
+  function tellInstead(res, block) {
+    var words1 = res.bent ? res.bent + (String(block || res.block || (res.list || {}).block || "").charAt(0) === "@" ? "" : " The page shows the new design once you publish.") : res.said || "";
     if (!words1) return;
-    announce(words1);
-    if (!line.mute) say(words1, true);
+    if (line.mute) { line.also = words1; return; }
+    if (session || sh.open) announce(((ui.heard || "") + " " + words1).trim());
+    say(words1, true);
   }
   function listWord(list) { return { one: itemOne(list), many: itemMany(list) }; }
   /* The design a list's part changes to when it has this many more (or fewer): null while the one it has will do, or none does. */
@@ -7663,7 +7689,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     report("");
     return api("POST", "/owner/edit/draft", { page: pagePath, pointer: pointer, value: value }).then(function (res) {
       if (!res.ok) { lay.busy = false; update(); report(whyNot(res, "That wasn't changed")); return false; }
-      return refresh().then(function () { lay.busy = false; update(); done(res); tellInstead(res); return true; });
+      return refresh().then(function () {
+        lay.busy = false;
+        update();
+        ui.heard = "";
+        done(res);
+        tellInstead(res, (/^\/blocks\/([^/]+)\//.exec(pointer) || [])[1]);
+        return true;
+      });
     }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
   }
   /* One thin bar: what is hidden, and one button to show it again (or hide it again). It stands where the hidden thing was. */
