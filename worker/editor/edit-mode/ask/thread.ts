@@ -114,6 +114,13 @@ export class Thread {
     return this.joined(this.stored).turns;
   }
 
+  /** Whether the owner started over after this moment. */
+  async clearedSince(at: string): Promise<boolean> {
+    this.stored ??= await this.read();
+    const cleared = this.cleared ?? this.stored.clearedAt;
+    return cleared !== undefined && cleared >= at;
+  }
+
   async find(match: (turn: Turn) => boolean): Promise<Turn | undefined> {
     return (await this.turns()).findLast(match);
   }

@@ -48,6 +48,36 @@ test("an older message is answered with what it said and did", async () => {
   assert.equal(r.requests.length, 2);
 });
 
+test("a page opened while a message is still being worked on is told which one, with its words, until it is answered", async () => {
+  const r = await rigOf();
+  const thread = async (): Promise<{ running?: unknown; thread: unknown[] }> => {
+    const response = await r.handle(new Request(`${RIG_SITE}/owner/edit/ask/thread`, { headers: { "Cf-Access-Jwt-Assertion": await accessToken() } }));
+    return (await response.json()) as { running?: unknown; thread: unknown[] };
+  };
+  let during: { running?: unknown; thread: unknown[] } | null = null;
+  r.queue.push(async () => {
+    during = await thread();
+    return move();
+  });
+  await send(r, "ask", message());
+  const seen = during as { running?: unknown; thread: unknown[] } | null;
+  const sent = message() as { id: string; ask: string; page: string };
+  assert.deepEqual([seen?.running, seen?.thread], [{ id: sent.id, ask: sent.ask, page: sent.page, photos: [] }, []]);
+  assert.equal((await thread()).running, null);
+
+  // Started over meanwhile: the conversation stays empty, also while that message is finished.
+  const over = await rigOf();
+  over.queue.push(async () => {
+    over.clock.advance(1000);
+    await send(over, "ask/clear", {});
+    over.t.kv.resetRequest();
+    return move();
+  });
+  await send(over, "ask", message());
+  const left = await over.handle(new Request(`${RIG_SITE}/owner/edit/ask/thread`, { headers: { "Cf-Access-Jwt-Assertion": await accessToken() } }));
+  assert.deepEqual(await left.json(), { ok: true, thread: [], running: null });
+});
+
 test("still running: it says so and starts nothing; long after, it runs again on the ask already taken", async () => {
   const r = await rigOf();
   let during: { status: number; body: AskAnswer } | null = null;

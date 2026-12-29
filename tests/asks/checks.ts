@@ -230,6 +230,10 @@ export const CHECKS: Record<string, Check | undefined> = {
   T9: (judged) => [...landed(judged), ...ovenPhoto(judged, FILES.counter), ...onlyThat(judged, swapOven)],
   T10: (judged) => [...landed(judged), ...onlyThat(judged, (was) => { block(was, "gallery").content.heading = "In the shop"; })],
   T11: (judged) => [...landed(judged), ...onlyThat(judged, (was) => { listOf(was, "price-list", "items")[1].price = "$9.50"; })],
+  T13: (judged) => {
+    const last = judged.done ?? judged.answer;
+    return [...wants(blocksOf(judged.after)[1]?.type === "business-details", "it does not stand second"), ...wants(/Nothing can go above the top section/.test(said([last.message, last.did, last.left])), `the owner is not told why: ${said([last.message, last.left])}`), ...onlyThat(judged, (was) => { shorterFirst(was); const list = blocksOf(was); const [one] = list.splice(list.findIndex((entry) => entry.type === "business-details"), 1); list.splice(1, 0, one); })];
+  },
   T12: (judged) => {
     const now = text(block(judged.after, "hiring").content.heading);
     return [...landed(judged), ...wants(now.length < text(block(judged.before, "hiring").content.heading).length && now !== "", `the hiring heading is now "${now}"`), ...onlyThat(judged, (was) => { shorterFirst(was); block(was, "hiring").content.heading = now; })];
