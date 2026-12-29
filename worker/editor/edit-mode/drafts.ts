@@ -766,6 +766,8 @@ export interface PlanOutlinePage {
   shows: Record<string, { kind: string; count?: number }>;
   /** The designs of each section that has more than one, by the section's key: each by its name, as a person sees it. */
   designs: Record<string, Record<string, string>>;
+  /** What a phone shows of each, where that is something else (`onPhone` in its definition). */
+  phones: Record<string, Record<string, string>>;
   /** What each section that is on the page holds, by the section's key: an ask that makes one into another kind says what would be lost. */
   holds: Record<string, Holds>;
   /** The kinds of section the page file holds, in order: a held ask is applied only while they are still these. */
@@ -4831,10 +4833,14 @@ function build(deps: DraftDeps): Built {
     const rows: PlanOutlinePage["rows"] = {};
     const shows: PlanOutlinePage["shows"] = {};
     const designs: PlanOutlinePage["designs"] = {};
+    const phones: PlanOutlinePage["phones"] = {};
     const seen = (key: string, type: unknown, content: unknown): void => {
       const definition = registry.find((entry) => entry.type === type);
       if (definition?.collection !== undefined) shows[key] = { kind: definition.collection, ...(isObject(content) && typeof content.count === "number" ? { count: content.count } : {}) };
-      if (definition && definition.variants.length > 1) designs[key] = Object.fromEntries(definition.variants.map((variant) => [variant.name, looksOf(variant)]));
+      if (definition && definition.variants.length > 1) {
+        designs[key] = Object.fromEntries(definition.variants.map((variant) => [variant.name, looksOf(variant)]));
+        phones[key] = Object.fromEntries(definition.variants.flatMap((variant) => (variant.onPhone === undefined ? [] : [[variant.name, variant.onPhone]])));
+      }
       if (typeof definition?.buttons === "object") rows[key] = { room: 0, why: definition.buttons.none };
     };
     found?.blocks.forEach((block, index) => isObject(block) && seen(String(index), block.type, block.content));
@@ -4843,7 +4849,7 @@ function build(deps: DraftDeps): Built {
     const holds: PlanOutlinePage["holds"] = {};
     for (const { key, type, removed } of layout?.entries ?? []) if (!removed) holds[key] = holdsOf(registry.find((entry) => entry.type === type), copyOf(snapshot, draft, path, key)?.content);
     for (const list of lists) if (list.row) rows[String(list.block)] = { room: list.canAdd ? list.max - list.refs.length : 0 };
-    return { path, name, isNew, blocks, layout, lists: lists.filter((list) => !list.row), meta: metaState(snapshot, draft, path)?.fields.filter((field) => field.pointer !== MENU_LABEL) ?? [], buttons: outlineButtons(found, draft, path, blocks, lists), rows, shows, designs, holds, types: (found?.blocks ?? []).map((block) => (isObject(block) ? String(block.type) : "")) };
+    return { path, name, isNew, blocks, layout, lists: lists.filter((list) => !list.row), meta: metaState(snapshot, draft, path)?.fields.filter((field) => field.pointer !== MENU_LABEL) ?? [], buttons: outlineButtons(found, draft, path, blocks, lists), rows, shows, designs, phones, holds, types: (found?.blocks ?? []).map((block) => (isObject(block) ? String(block.type) : "")) };
   }
 
   /** Every button of a page as the draft has it, by the label field it is offered with. */

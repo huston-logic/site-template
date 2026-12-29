@@ -121,6 +121,16 @@ for (const demo of [false, true]) test(`a closing asked for in words shows its a
   await expect(shown).toBeInViewport();
   await expect(shown.getByRole("region", { name: "Announcement, not published" })).toContainText(/closed/i);
   await expect(shown).toContainText("New, not published");
+  // The line over the page is short enough to be read whole; the reason is in the chat.
+  if (touch) {
+    const line = editorHost(page).locator(".chatline p").first();
+    await expect(line).toHaveText(/^Done: closed .+\. The announcement says so\.$/);
+    for (const width of [375, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      expect(await line.evaluate((node) => node.scrollHeight - node.clientHeight), `read whole at ${width}`).toBeLessThanOrEqual(1);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
   await axeClean(page);
   await press(shown.getByRole("button", { name: "Change the announcement" }), touch);
   await expect(sheet(page, "Announcement").getByLabel("Words", { exact: true })).toHaveValue(/closed/i);
@@ -177,7 +187,7 @@ test("another design of a new part: it stays in view, and is said as a person se
   const heading = page.getByRole("heading", { name: "Order ahead" });
   await expect(heading).toBeInViewport();
   await say(page, "the photo on the other side", touch);
-  await expect(editorHost(page).getByText(/^(?:Changed: )?\u201cOrder ahead\u201d has the photo on the right now/).filter({ visible: true }).first()).toBeVisible();
+  await expect(editorHost(page).getByText(/^(?:Changed: )?On a computer, \u201cOrder ahead\u201d has the photo on the right now\. On a phone it stays above the words/).filter({ visible: true }).first()).toBeVisible();
   // Long enough for the page's own scroll to be over.
   await page.waitForTimeout(1200);
   await expect(heading).toBeInViewport();

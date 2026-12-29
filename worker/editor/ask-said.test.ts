@@ -134,9 +134,9 @@ test("a design is said as a person sees it, on every line an owner reads, and th
   const other = (more: readonly (readonly [string, unknown])[] = []) => () => toolsReply([["section", { section: 2, do: "design", to: 0, side: "none", design: "photo-end" }], ...more]);
   r.queue.push(other([["section", { section: 3, do: "hide" }]]), other());
   const said = await ask(r, "the photo on the other side, and hide the tea");
-  assert.equal(said.lines?.[0], "“Order ahead”: the photo on the right");
+  assert.equal(said.lines?.[0], "“Order ahead”: on a computer, the photo on the right");
   const done = await ask(r, "just the photo, on the other side");
-  assert.equal(done.message, "Changed: “Order ahead” has the photo on the right now, not yet published.");
-  assert.equal(done.tour?.[0].label, "“Order ahead” has the photo on the right now");
+  assert.equal(done.message, "Changed: On a computer, “Order ahead” has the photo on the right now. On a phone it stays above the words. Not yet published.");
+  assert.equal(done.tour?.[0].label, "On a computer, “Order ahead” has the photo on the right now. On a phone it stays above the words");
   assert.deepEqual((pageOf(r.requests[0]).sections as { designs?: unknown }[])[1].designs, { "photo-start": "the photo on the left", "photo-end": "the photo on the right" });
 });

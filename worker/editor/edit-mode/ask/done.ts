@@ -43,7 +43,11 @@ export function doneLine(step: Step, now: Stands, today: string, short = false):
     case "section": {
       const it = upper(nameOf(step));
       if (step.act === "move") return now.said === undefined ? `${it} is now ${sideWords(step.next?.side ?? "after")} ${nameOf(step.next)}` : went(`${it} moved`, now.said);
-      if (step.act === "design") return `${it} has ${looksOf({ name: step.design ?? "", looks: step.looks })} now`;
+      if (step.act === "design") {
+        const line = `${step.onPhone === undefined ? it : nameOf(step)} has ${looksOf({ name: step.design ?? "", looks: step.looks })} now`;
+        // The page may be read on either: what a wide screen shows is not what a phone does.
+        return step.onPhone === undefined ? line : `On a computer, ${line}. On a phone ${step.onPhone}`;
+      }
       return { hide: `${it} is hidden now`, show: `${it} shows again`, remove: `${it} is taken out`, put_back: `${it} is back`, duplicate: went(`${it} has a copy right below it`, now.said) }[step.act];
     }
     case "item": {

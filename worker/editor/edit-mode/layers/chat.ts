@@ -1063,7 +1063,7 @@ export const CHAT_SCRIPT = String.raw`
       ".me .sampletag{margin:4px 0 0}",
       "button.samplechip .sampletag{margin:2px 0 0 2px}",
       ".chatline:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);border:0}",
-      ".chatline p{flex:1 1 10rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}"
+      ".chatline p{flex:1 1 10rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}"
     ].join("\n");
   };
 `;

@@ -95,6 +95,7 @@ export interface SectionRef {
   designs: string[];
   /** Each of them as a person sees it, by its name. */
   looks?: Record<string, string>;
+  onPhone?: Record<string, string>;
   design: string;
   /** Its row of buttons has no room for one more. */
   full: boolean;
@@ -227,7 +228,7 @@ export function buildContext(input: ContextInput): BuiltContext {
     const names = namesOn(page, outline.draftEdits);
     const entries = page.layout?.entries ?? [];
     const ordered = [...entries.filter((entry) => !entry.removed), ...entries.filter((entry) => entry.removed)];
-    const refs = ordered.map((entry, at): SectionRef => ({ number: at + 1, key: entry.key, type: entry.type, says: plainName(entry.heading) || entry.title, out: entry.removed, hidden: entry.hidden, isNew: entry.isNew, designs: Object.keys(page.designs[entry.key] ?? {}), looks: page.designs[entry.key] ?? {}, design: entry.variant, full: page.rows[entry.key]?.why === undefined && page.rows[entry.key]?.room === 0 }));
+    const refs = ordered.map((entry, at): SectionRef => ({ number: at + 1, key: entry.key, type: entry.type, says: plainName(entry.heading) || entry.title, out: entry.removed, hidden: entry.hidden, isNew: entry.isNew, designs: Object.keys(page.designs[entry.key] ?? {}), looks: page.designs[entry.key] ?? {}, onPhone: page.phones[entry.key] ?? {}, design: entry.variant, full: page.rows[entry.key]?.why === undefined && page.rows[entry.key]?.room === 0 }));
     for (const ref of refs) {
       if (Object.hasOwn(page.holds, ref.key)) ref.holds = page.holds[ref.key];
       const whole = names.parts.get(ref.key);

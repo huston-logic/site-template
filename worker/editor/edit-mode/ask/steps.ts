@@ -51,7 +51,7 @@ export type Step =
   | { do: "words"; ref: FieldRef; text: string; spot?: Resolved["spot"] }
   | { do: "photo"; ref: PhotoRef; file: { id: string; name: string } | null; alt: string; shows: string }
   | { do: "section-add"; page: string; where: string; /** The section it goes under; no key asks for the very top. */ after: { key: string | null; says: string; called?: string }; type: string; variant: string; title: string; words: Resolved[]; needs: Need[]; spots: { name: string; spot: { page: string; block: number } }[]; /** Its design as a person sees it. */ looks?: string; /** The section it takes the place of: the two are one change. */ instead?: Instead }
-  | { do: "section"; page: string; where: string; key: string; says: string; called?: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "design" | "duplicate"; next?: Beside<string>; design?: string; looks?: string }
+  | { do: "section"; page: string; where: string; key: string; says: string; called?: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "design" | "duplicate"; next?: Beside<string>; design?: string; looks?: string; onPhone?: string }
   | { do: "item-add"; list: ListTarget; words: Resolved[]; needs: Need[] }
   | { do: "item"; list: ListTarget; ref: number | string; says: string; called?: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "duplicate"; next?: Beside<number | string> }
   | { do: "button-add"; page: string; where: string; section: string; says: string; called?: string; words: string; goes: Going; look: string }
@@ -313,7 +313,7 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       if (!section || onNew(pagePath)) return `a part of ${where} I could not find`;
       const act = input.do as (typeof SECTION_DOES)[number];
       const base = { do: "section" as const, page: pagePath, where, key: section.key, says: section.says, ...whole(section), act };
-      if (act === "design") return section.designs.includes(s("design")) ? [{ ...base, design: s("design"), ...(section.looks?.[s("design")] === undefined ? {} : { looks: section.looks[s("design")] }) }] : `a design ${nameOf(section)} does not have`;
+      if (act === "design") return section.designs.includes(s("design")) ? [{ ...base, design: s("design"), ...(section.looks?.[s("design")] === undefined ? {} : { looks: section.looks[s("design")] }), ...(section.onPhone?.[s("design")] === undefined ? {} : { onPhone: section.onPhone[s("design")] }) }] : `a design ${nameOf(section)} does not have`;
       if (act !== "move") return [base];
       // Above the top or past the end: the layout's own rule says how far it could go.
       const [next, side] = beside((page?.sections ?? []).filter((one) => !one.out), section, () => sectionAt(n("to")));
@@ -669,7 +669,7 @@ export function stepLine(step: Step, today: string): string {
     case "section": {
       const it = nameOf(step);
       if (step.act === "move") return `Move ${it} to ${sideWords(step.next?.side ?? "after")} ${nameOf(step.next)}`;
-      if (step.act === "design") return `${upper(it)}: ${looksOf({ name: step.design ?? "", looks: step.looks })}`;
+      if (step.act === "design") return `${upper(it)}: ${step.onPhone === undefined ? "" : "on a computer, "}${looksOf({ name: step.design ?? "", looks: step.looks })}`;
       return { hide: `Hide ${it}`, show: `Show ${it} again`, remove: `Take out ${it}`, put_back: `Put back ${it}`, duplicate: `Duplicate ${it}` }[step.act];
     }
     case "item-add": return `A new ${step.list.word.toLowerCase()}${step.list.part ? ` in ${step.list.part}` : ""} on ${step.list.where}${newItemSays(step)}`;

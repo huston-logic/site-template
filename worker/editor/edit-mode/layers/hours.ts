@@ -1146,7 +1146,10 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
         lineBusy(false);
         if (Array.isArray(res.changed) && res.changed.length === 0) { lineClear(); lineSay("Your site already says that, so nothing changed."); return; }
         lineSay("");
-        freeDone("Done: " + res.closure + "." + (res.showsHours === false ? " " + NO_HOURS_SHOWN : "") + (res.announced ? (" " + HLSteps.replacedLine(was, res.text, hrToday())).trimEnd() : ""), false, asked);
+        /* The line over the page is the first of these; why, and what the announcement replaced, stay in the chat. */
+        freeDone(["Done: " + res.closure + "." + (res.announced ? " The announcement says so" + (res.showsHours === false ? "." : " too.") : ""),
+          res.showsHours !== false ? "" : res.announced ? "Your site doesn't show opening hours, so that is where visitors read it." : NO_HOURS_SHOWN,
+          res.announced ? HLSteps.replacedLine(was, res.text, hrToday()) : ""].filter(Boolean).join("\n"), false, asked);
         var shows = res.announced ? foundNode(NOTICE + "/text") : null;
         if (shows) { shows.scrollIntoView({ block: "center", behavior: "instant" }); pop(shows); }
       });

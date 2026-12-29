@@ -29,7 +29,7 @@ export const beforeAfterDefinition = defineBlock({
   buttons: "row",
   variants: [
     { name: "side-by-side", looks: "the two photos side by side", description: "The two photos of a pair sit beside each other on every screen." },
-    { name: "stacked", looks: "the two photos one above the other on a phone", description: "The two photos of a pair sit beside each other on wide screens and tablets, and one above the other on phones, where each is larger." },
+    { name: "stacked", looks: "photos stacked on a phone", description: "The two photos of a pair sit beside each other on wide screens and tablets, and one above the other on phones, where each is larger." },
   ],
   placement: { position: "any", maxPerPage: 2, rhythm: "section" },
   motion: { entrance: "default" },

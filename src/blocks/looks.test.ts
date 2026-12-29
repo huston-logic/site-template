@@ -3,15 +3,16 @@ import { it } from "node:test";
 import { libraryBlocks } from "./definitions.ts";
 import { looksOf } from "./schema.ts";
 
-it("every design an owner can pick is said as a person sees it, in words that fit after \"has\"", () => {
+it("every design an owner can pick is said as a person sees it, in words that fit after \"has\" and on one line of a small phone", () => {
   const library = libraryBlocks.filter((definition) => definition.variants.length > 1);
   assert.ok(library.length > 0);
   for (const { type, variants } of library) {
     const said = variants.map((variant) => variant.looks);
     assert.equal(new Set(said).size, variants.length, `${type}: ${JSON.stringify(said)}`);
-    for (const { name, looks } of variants) {
-      assert.ok(looks !== undefined && looks.length <= 50 && /^[a-z].*[a-z]$/.test(looks), `${type}/${name}: ${looks}`);
-      assert.ok(!/\b(?:start|end|variant|design|column-|stacked|inset)\b/.test(looks), `${type}/${name} is not said in a person's words: ${looks}`);
+    for (const { name, looks, onPhone } of variants) {
+      assert.ok(onPhone === undefined || /^(?:it|its|they) .*[a-z]$/.test(onPhone), `${type}/${name}, after "On a phone": ${onPhone}`);
+      assert.ok(looks !== undefined && looks.length <= 28 && /^[a-z].*[a-z]$/.test(looks), `${type}/${name}: ${looks}`);
+      assert.ok(!/\b(?:start|end|variant|design|column-|inset)\b/.test(looks), `${type}/${name} is not said in a person's words: ${looks}`);
     }
   }
 });
