@@ -29,6 +29,7 @@ import { MENU_WORDS } from "../places.ts";
 import type { LandedStep } from "./about.ts";
 import { inNew, movedOn, placeNow, placesAfter, pointerNow, type Places } from "./places.ts";
 import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftButton, type LeftPart } from "./contract.ts";
+import { insteadLine, insteadOf, type Instead } from "./instead.ts";
 import { regularHours, type AskMap, type ButtonRef, type DocRef, type FieldRef, type ListRef, type PhotoRef, type Place, type SectionRef } from "./context.ts";
 import { itemContent, missingLines, withLine, type MissingLine, type Need, type NewWord, type Resolved, type Take } from "./new-words.ts";
 import { DOC_DOES, ITEM_DOES, KEEP, LEAVE_TOOL, NEW_PAGE, QUESTION_TOOL, SECTION_DOES, STEP_TOOLS, USUAL, inputOf, schemaOf } from "./tools.ts";
@@ -46,7 +47,7 @@ type Going = Place & { says: string };
 export type Step =
   | { do: "words"; ref: FieldRef; text: string; spot?: Resolved["spot"] }
   | { do: "photo"; ref: PhotoRef; file: { id: string; name: string } | null; alt: string; shows: string }
-  | { do: "section-add"; page: string; where: string; /** The section it goes under; no key asks for the very top. */ after: { key: string | null; says: string }; type: string; variant: string; title: string; words: Resolved[]; needs: Need[]; spots: { name: string; spot: { page: string; block: number } }[] }
+  | { do: "section-add"; page: string; where: string; /** The section it goes under; no key asks for the very top. */ after: { key: string | null; says: string }; type: string; variant: string; title: string; words: Resolved[]; needs: Need[]; spots: { name: string; spot: { page: string; block: number } }[]; /** The section it takes the place of: the two are one change. */ instead?: Instead }
   | { do: "section"; page: string; where: string; key: string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "design" | "duplicate"; next?: Beside<string>; design?: string }
   | { do: "item-add"; list: ListTarget; words: Resolved[]; needs: Need[] }
   | { do: "item"; list: ListTarget; ref: number | string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "duplicate"; next?: Beside<number | string> }
@@ -519,12 +520,21 @@ function onThisPage(call: Call, tools: readonly unknown[], map: AskMap): Call | 
   return page === undefined ? person("A change on a page I could not find") : { what: `A change on ${quote(page.name)}, which is another page. Open that page and ask there.` };
 }
 
+/** A new section that could not be made as it was written: where it was to go, and its words. */
+interface Unread { page: string; after: string | null; words: Resolved[] }
+const unreadOf = (input: Record<string, unknown>, map: AskMap): Unread => {
+  const page = typeof input.page === "string" && input.page.trim() !== "" ? input.page.trim() : map.page;
+  const after = map.pages.get(page)?.sections.filter((section) => !section.out && section.number <= Number(input.after)).at(-1);
+  return { page, after: after?.key ?? null, words: (input.words as NewWord[]).filter((word) => word.target.trim() === "").map((word) => ({ ...word })) };
+};
+
 /**
  * Reads a reply's step calls in order. A call that cannot be read, or names what is not on the map, is left out and named. `asked` is this ask, with
  * the ones it answers; `said` is all the owner said in the conversation, read only for web addresses, phone numbers and email addresses.
  */
 export function readCalls(calls: readonly Call[], tools: readonly unknown[], map: AskMap, asked: string, said = asked): ReadCalls {
   const out: ReadCalls = { steps: [], left: [] };
+  const unread: Unread[] = [];
   const stray = writesStray(map, said);
   /** Two calls for the regular hours are one change: the second starts from the week the first left. */
   let week: Extract<Step, { do: "hours" }> | null = null;
@@ -544,6 +554,7 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     if (!(STEP_TOOLS as readonly string[]).includes(call.name)) continue;
     if (givesNothing(call.name, input, map)) continue;
     const read = readStep(call.name, input, week === null ? map : { ...map, site: { ...map.site, business: { ...map.site.business, hours: week.hours } } }, asked);
+    if (call.name === "add_section" && (typeof read === "string" || "question" in read || read.some((step) => stray(step) || missingOf(step).some((line) => line.kind === "photo")))) unread.push(unreadOf(input, map));
     if (typeof read === "string") out.left.push(person(upper(read)));
     else if ("question" in read) {
       out.question = read.question;
@@ -561,6 +572,7 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
       else out.left.push({ what: `${upper(newThing(step))} needs ${photos === 1 ? "one of your photos" : `${photos} of your photos`}. Add ${photos === 1 ? "it" : "them"} to your files, then ask again.` });
     }
   }
+  out.steps = asOneChange(out.steps, unread, map);
   // It stands first, once: what the owner wants instead is made on the page as it was before.
   const back = out.steps.find((step) => step.do === "take_back");
   if (back) out.steps = [back, ...out.steps.filter((step) => step.do !== "take_back")];
@@ -585,6 +597,35 @@ export const empties = (step: Step): boolean => (step.do === "words" ? plainText
 /** The steps as they are listed: what is taken out of a line first, so it is never the last of many. */
 export const listed = (steps: readonly Step[]): Step[] => [...steps.filter(empties), ...steps.filter((step) => !empties(step))];
 
+/**
+ * An ask can only add a section and take one out, so a section made into another kind comes as both: a new one right beside the old, with its
+ * words. That is one change, at the old one's place. A new one that could not be read takes the taking out with it: alone it would only lose
+ * the words the owner meant to keep.
+ */
+function asOneChange(steps: readonly Step[], unread: readonly Unread[], map: AskMap): Step[] {
+  const out = [...steps];
+  for (const gone of steps) {
+    if (gone.do !== "section" || gone.act !== "remove") continue;
+    const shown = (map.pages.get(gone.page)?.sections ?? []).filter((section) => !section.out);
+    const at = shown.findIndex((section) => section.key === gone.key);
+    const old = shown[at];
+    if (old?.holds === undefined) continue;
+    const { key, says, type, holds } = old;
+    const beside = (after: string | null): boolean => after === key || after === (shown[at - 1]?.key ?? null);
+    for (const add of out) {
+      if (add.do !== "section-add" || add.instead !== undefined || add.page !== gone.page || !beside(add.after.key)) continue;
+      const instead = insteadOf({ key, says, type, holds }, add);
+      if (instead === null) continue;
+      const [first, second] = [out.indexOf(add), out.indexOf(gone)].sort((a, b) => a - b);
+      out.splice(second, 1);
+      out[first] = { ...add, instead };
+      break;
+    }
+    if (out.includes(gone) && unread.some((add) => add.page === gone.page && beside(add.after) && insteadOf({ key, says, type, holds }, { type: "", title: "", variant: "", words: add.words }) !== null)) out.splice(out.indexOf(gone), 1);
+  }
+  return out;
+}
+
 /** What a step will do, in one line of the editor's own words: made from the step, never from what the AI said about it. */
 export function stepLine(step: Step, today: string): string {
   switch (step.do) {
@@ -595,6 +636,7 @@ export function stepLine(step: Step, today: string): string {
     }
     case "photo": return `${upper(step.ref.name)} ${step.ref.target.startsWith("/") ? "on" : "of"} ${step.ref.where}: ${step.file ? `your photo ${quote(step.file.name)}` : `show ${step.shows === "center" ? "the middle" : step.shows === "left" || step.shows === "right" ? `the ${step.shows} side` : `the ${step.shows}`} of it`}`;
     case "section-add": {
+      if (step.instead) return insteadLine(step.instead, false);
       const heading = step.words.find((word) => word.name === "heading" || word.name === "title");
       return `A new part on ${step.where}${step.after.says === "" ? "" : `, under ${quote(step.after.says)}`}: ${heading ? quote(heading.text) : step.title.toLowerCase()}`;
     }
@@ -771,7 +813,7 @@ function isAboutTap(step: Step, map: AskMap): boolean {
     case "words":
     case "photo":
       return step.ref.target.startsWith("/") ? inSection(step.ref.target, step.ref.section) : mine(step.ref.target) || (target === null && shown !== undefined && step.ref.target.startsWith(`item:${shown}/`));
-    case "section-add": return false;
+    case "section-add": return inSection(step.page, step.instead?.key);
     case "section": return inSection(step.page, step.key);
     case "item-add":
     case "item": return inSection(step.list.page, step.list.section);
@@ -789,14 +831,15 @@ function isAboutTap(step: Step, map: AskMap): boolean {
 
 /**
  * Whether the steps are said back first (5.3): the Worker decides, never the AI. They land at once when each is about what was tapped, or, with
- * nothing tapped, when there is one that takes nothing away. Emptying a line is always said back, whatever was tapped. A blank is always asked, and so is an announcement the owner did not ask for that
+ * nothing tapped, when there is one that takes nothing away. Emptying a line is always said back, whatever was tapped, and so is a section made
+ * into another kind that has no place for all it held. A blank is always asked, and so is an announcement the owner did not ask for that
  * would take another one's place.
  */
 export function saidBack(all: readonly Step[], map: AskMap): boolean {
   // Taking back what the last ask did is no change of its own: "no, the other one" with one more change lands as that one does.
   const steps = all.filter((step) => step.do !== "take_back");
   if (steps.length === 0 && all.length > 0) return false;
-  if (steps.some(empties)) return true;
+  if (steps.some((step) => empties(step) || (step.do === "section-add" && step.instead !== undefined && step.instead.lost.length > 0))) return true;
   if (steps.some((step) => step.do === "closure" && ((!step.closed && (step.opens === null || step.closes === null)) || (step.added && map.site.notice.text !== "")))) return true;
   if (steps.length > 0 && steps.every((step) => isAboutTap(step, map))) return false;
   const whole = map.tapped.section === null && map.tapped.target === null;
@@ -1013,7 +1056,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (onNew(step.page) && !mine) { refuse(step, "its page was not made"); break; }
         const page = mine ? mine.path : step.page;
         const after = mine ? mine.keys[Math.min(Math.max(Number((step.after.key ?? "").slice(NEW_PAGE.length)), 1), mine.keys.length) - 1] : step.after.key;
-        const saved: Saved = await ops.layoutSave(owner, { page, action: "add", after, type: step.type, variant: step.variant, words: step.words.map(beforeSpot) });
+        const saved: Saved = await ops.layoutSave(owner, { page, action: "add", after, type: step.type, variant: step.variant, words: step.words.map(beforeSpot), ...(step.instead ? { insteadOf: step.instead.key } : {}) });
         const id = isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : null;
         if (saved.isError || id === null) { refuse(step, why(saved), saved); break; }
         for (const { name, spot } of step.spots) spotted(step, await ops.editSave(owner, { page, pointer: `/blocks/${id}/content/${placed(name)}/href`, value: null, spot }));
@@ -1022,7 +1065,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (now && mine) mine.keys = now;
         else if (now) orders.set(page, now);
         if (step.type === "event-list") run.addedEvents = true;
-        land(step, { page, section: id, label }, saved, undefined, { made: id, page });
+        const turned = step.instead && insteadLine(step.instead, true);
+        land(step, { page, section: id, label: turned ?? label }, saved, turned, { made: id, page });
         break;
       }
       case "section": {
