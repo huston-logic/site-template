@@ -318,7 +318,7 @@ test("an edit goes stale when the live value moves on: a meta edit after the tit
   t.github.commitToMain({ "src/content/pages/about.json": JSON.stringify(changedPage, null, 2) + "\n" });
   const late = await save(t, "/about", "/description", LONG);
   assert.equal(late.isError, true);
-  assert.match(problems(late)[0], /"Title on Google" on \/about has changed since you edited it/);
+  assert.match(problems(late)[0], /"Title on Google" on About has changed since you edited it/);
   const review = await t.editor.editReview(owner);
   assert.equal(review.isError, true);
   assert.match(review.text, /Title on Google/);

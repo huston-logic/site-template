@@ -7,6 +7,9 @@ test("F6: a step an ask made is named for what changed, never for what was typed
   assert.equal(askStepLabel(3, "headline on Home"), "3 changes you asked for");
   assert.equal(stepSentence("Undid", askStepLabel(3, "")), "Undid: 3 changes you asked for.");
   assert.equal(stepSentence("Redid", "headline on Home"), "Redid: headline on Home.");
+  // Undoing a Take back puts the change back, and says so.
+  assert.equal(stepSentence("Undid", "took back title of your post “Fresh bread”"), "Your change is back: title of your post “Fresh bread”.");
+  assert.equal(stepSentence("Redid", "took back title of your post “Fresh bread”"), "Taken back again: title of your post “Fresh bread”.");
 });
 
 test("the line has exactly one full stop, and none after a cut word", () => {

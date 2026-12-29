@@ -57,7 +57,7 @@ test("every draft-changing call pushes one step with a plain label and clears re
   ok(await t.editor.pageSave(owner, { name: "Pricing", title: "Pricing", description: "What the work costs and what you get for it, in plain words and numbers.", menu: true }));
   assert.equal((await state(t)).history.undo, "new page Pricing");
   ok(await t.editor.pageDrop(owner, "/pricing"));
-  assert.equal((await state(t)).history.undo, "dropped new page Pricing");
+  assert.equal((await state(t)).history.undo, "took back new page Pricing");
   ok(await t.editor.editRevert(owner, { page: "/help", pointer: TITLE }));
   assert.equal((await state(t)).history.undo, "took back headline on Help");
   const draft = JSON.parse(t.kv.store.get(`edithist:${await ownerKey(OWNER)}`)?.value ?? "{}") as { undo: unknown[]; redo: unknown[] };
@@ -163,7 +163,7 @@ test("Take back the AI's last change and a look's take-back still work, and are 
   assert.equal((await state(t)).draft.count, 2);
   ok(await t.editor.editDropAsk(owner));
   assert.equal((await state(t)).draft.count, 1);
-  assert.equal((await state(t)).history.undo, "dropped your last ask");
+  assert.equal((await state(t)).history.undo, "took back the AI's last change");
   ok(await undo(t));
   assert.equal((await state(t)).draft.count, 2);
 });

@@ -179,6 +179,11 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
   };
   var tryButtonsLabel = tryLabelFor;
   tryLabelFor = function (name, body, res, before, changes) {
+    if (name === "revert" && body && (body.pointer === "/menu" || body.pointer === MENU_KEY)) {
+      var had = (JSON.parse(before).edits || {})[tryEditKey(String(body.pointer), String(body.page))];
+      if (body.pointer === MENU_KEY) return "took back the order of your menu";
+      return "took back " + (had && had.value === null ? "taking " + tryWhere(body.page) + " out of the menu" : "putting " + tryWhere(body.page) + " in the menu");
+    }
     if (name === "draft" && body && (body.pointer === "/menu" || body.pointer === MENU_KEY)) {
       if (body.pointer === MENU_KEY) return "the order of your menu";
       return body.value === null ? "took " + tryWhere(body.page) + " out of the menu" : "put " + tryWhere(body.page) + " in the menu";

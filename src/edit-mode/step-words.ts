@@ -8,10 +8,14 @@ export function askStepLabel(count: number, one: string): string {
   return `${count} ${count === 1 ? "change" : "changes"} you asked for`;
 }
 
-/** "Undid: headline on Home." One full stop, and none after a label that already ends a sentence or was cut with "…". */
+/**
+ * "Undid: headline on Home." One full stop, and none after a label that already ends a sentence or was cut with "…". Undoing a Take
+ * back brings the owner's change back, so it says that ("Your change is back: headline on Home."), and never undoes a taking back in words.
+ */
 export function stepSentence(verb: "Undid" | "Redid", label: string): string {
-  const said = label.trim();
-  return `${verb}: ${said}${/[.!?…]$/.test(said) ? "" : "."}`;
+  const back = /^took back /.test(label.trim());
+  const said = label.trim().replace(/^took back /, "");
+  return `${!back ? verb : verb === "Undid" ? "Your change is back" : "Taken back again"}: ${said}${/[.!?…]$/.test(said) ? "" : "."}`;
 }
 
 /** "Changed: headline on Home, not yet published." Up to three things are named; more are counted. */
