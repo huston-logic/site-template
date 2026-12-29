@@ -201,6 +201,21 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
   return { ok: true, slug, item: { status, title: kept.title, url: kept.url, date: today } };
 }
 
+/** A review is somebody's own words about the shop: there is no second one of it. */
+export const NO_REVIEW_COPY = "A review is somebody's own words, so it isn't duplicated. Add another review with its own words instead.";
+const COPY = " (copy)";
+const copied = (text: unknown, max: number): string => { const said = typed(text); return `${said.length + COPY.length > max ? said.slice(0, max - COPY.length).trimEnd() : said}${COPY}`; };
+/**
+ * A second one of an item as it is now, with an address of its own. A person or an event keeps its place beside the first. A post starts today, and
+ * its title and summary say "(copy)", because no two pages of a site may have the same ones.
+ */
+export function copyItem(kind: string, was: unknown, today: string, taken: ReadonlySet<string>): { slug: string; item: Record<string, unknown> } {
+  const item: Record<string, unknown> = { ...(isRecord(was) ? structuredClone(was) : {}), status: "live" };
+  for (const [name, value] of Object.entries(item)) if (value === null || value === "") delete item[name];
+  if (kind === "posts") Object.assign(item, { title: copied(item.title, 90), date: today }, item.description === undefined ? {} : { description: copied(item.description, 170) });
+  return { slug: slugFrom(typed(item[nameFieldOf(kind)]), kind, taken), item };
+}
+
 /** A body's first paragraph of plain words, the one the short form shows. */
 const plainParagraph = (body: readonly unknown[]): { type: "paragraph"; text: string } | undefined =>
   body.find((part): part is { type: "paragraph"; text: string } => isRecord(part) && part.type === "paragraph" && typeof part.text === "string");

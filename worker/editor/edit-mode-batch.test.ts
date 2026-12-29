@@ -107,7 +107,7 @@ test("more than fit: the first that fit are added, and the answer says how many"
 
 test("a full list refuses the batch as it refuses one item, and nothing is added", async () => {
   const t = make(12);
-  const full = "This section can show at most 12 photos. Take one out before adding another.";
+  const full = "This part holds 12 photos, and it is full.";
   assert.equal(problem(await addAll(t, photos(13, 14))), full);
   assert.equal(problem(await layout(t, { content: photo(13) })), full);
   assert.equal((await state(t)).draft.count, 0);

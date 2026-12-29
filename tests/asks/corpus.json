@@ -797,6 +797,31 @@
       "must": "The heading that is tapped now is shorter; the headline is left as it is"
     },
     {
+      "id": "T13",
+      "kind": "first",
+      "tapped": null,
+      "ask": "now put the visit the shop part at the very top",
+      "before": [
+        {
+          "ask": "make the headline shorter",
+          "calls": [
+            {
+              "name": "change_text",
+              "input": {
+                "changes": [
+                  {
+                    "field": "f2",
+                    "text": "Bread baked every morning"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "must": "Nothing can go above the top section, so it stands second, and the answer says so"
+    },
+    {
       "id": "P1",
       "kind": "plan",
       "tapped": null,

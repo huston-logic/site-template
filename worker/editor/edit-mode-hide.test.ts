@@ -130,7 +130,7 @@ test("a list keeps its fewest visible entries: the last one it needs cannot be h
   ok(await save(t, "/blocks/2/content/steps/0/hidden", true));
   const second = await save(t, "/blocks/2/content/steps/1/hidden", true);
   assert.equal(second.isError, true);
-  assert.equal(problems(second)[0], "This section needs at least 2 steps, so this one can't be hidden.");
+  assert.equal(problems(second)[0], "This part needs at least 2 steps, so this one can't be hidden. Change it instead, add another first, or hide the whole part.");
   const gone = await layout(t, { action: "remove-item", block: 2, list: "/steps", index: 1 });
   assert.equal(gone.isError, true);
   ok(await layout(t, { action: "remove-item", block: 2, list: "/steps", index: 0 }));

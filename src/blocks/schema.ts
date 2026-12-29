@@ -248,6 +248,9 @@ export type Motion = ({ entrance: "default" } | { entrance: "none"; reason: stri
   signature?: { keyframes: string; reason: string };
 };
 
+/** The most sections a page takes. */
+export const MAX_BLOCKS = 20;
+
 /**
  * How many entries a design shows, where it takes fewer than the section's own list allows (a layout made for two photos). A list left out
  * takes what its field says. When a list is full and another design holds more, the editor changes the design (docs/EDITING.md).
@@ -341,11 +344,6 @@ export function designsBeside(definition: Designed, variant: unknown, content: u
   return definition.variants
     .filter((entry) => entry.name !== now && unheld(definition, entry.name, content).every((wrong) => wrong.list === list))
     .map((entry) => ({ name: entry.name, ...(heldBy(definition, entry.name, list) ?? { min: 0, max: 0 }) }));
-}
-
-/** Of these designs, the one that takes this many with the least room to spare: `all` entries, of which `shown` are not hidden. */
-export function designThatHolds(designs: readonly HeldDesign[], all: number, shown: number): HeldDesign | null {
-  return designs.filter((entry) => all <= entry.max && shown >= entry.min).sort((a, b) => a.max - b.max || b.min - a.min)[0] ?? null;
 }
 
 /** The section's example as one design shows it: a list is cut to what the design holds. */

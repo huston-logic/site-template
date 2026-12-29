@@ -460,8 +460,8 @@ test("one publish holds at most ten pieces: the existing words say publish first
   const form = (n: number) => ({ name: `Piece number ${n}`, description: "A piece.", photo: { src: "/images/plain-band.webp", alt: "A band" }, price: "ask" });
   for (let n = 1; n <= 10; n += 1) ok(await t.editor.catalogNew(owner, form(n)));
   const eleventh = await t.editor.catalogNew(owner, form(11));
-  assert.deepEqual(problems(eleventh), ["One publish can change at most 10 items. Publish these first, then add the next piece."]);
-  assert.deepEqual(problems(await t.editor.catalogStatus(owner, { slug: "plain-band", status: "archived" })), ["One publish can change at most 10 items. Publish these first, then hide the next piece."]);
+  assert.deepEqual(problems(eleventh), ["One publish carries changes to 10 items, and you have that many. Publish what you have, then add the next piece."]);
+  assert.deepEqual(problems(await t.editor.catalogStatus(owner, { slug: "plain-band", status: "archived" })), ["One publish carries changes to 10 items, and you have that many. Publish what you have, then hide the next piece."]);
 });
 
 // ---- the stale and the whole ----

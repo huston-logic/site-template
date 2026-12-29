@@ -10,8 +10,8 @@ type ListField = ListView["fields"][number];
 const kindOf = (field: ListField): Take["kind"] & Need["kind"] => (field.kind === "image" ? "photo" : field.kind === "date" ? "day" : "text");
 const isNeeded = (list: ListView, field: ListField): boolean => field.required || (field.kind === "image" && list.needsPhoto);
 
-/** How many more entries a list takes now. */
-export const roomFor = (list: ListView): number => Math.max(0, list.canAdd ? list.max - list.refs.length : 0);
+/** How many more entries a list takes: in the roomiest of the section's designs, since adding changes to it. */
+export const roomFor = (list: ListView): number => Math.max(0, list.canAdd ? Math.max(list.max, ...(list.designs ?? []).map((design) => design.max)) - list.refs.length : 0);
 
 /** The lines a new entry of a list takes. */
 export const takesOf = (list: ListView): Take[] =>

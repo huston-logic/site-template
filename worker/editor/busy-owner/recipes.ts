@@ -284,7 +284,7 @@ const closes = (type: string): boolean => registry.find((def) => def.type === ty
 const add = (player: Player, page: string, pick: SectionChoice, after: string | null) =>
   player.tap("layout add", `${pick.type} (${pick.variant}) on ${page}`, () => player.editor.layoutSave(player.owner, { page, action: "add", after, type: pick.type, variant: pick.variant }));
 
-/** On every page a section moved each way; one taken out and taken back. */
+/** On every page a section moved each way; one taken out and taken back. On the first two pages a section duplicated. */
 const moves: Recipe = async (player) => {
   for (const path of player.pages()) {
     await player.room(5);
@@ -293,6 +293,8 @@ const moves: Recipe = async (player) => {
       const done = await player.tap(`layout ${action}`, `section ${block} of ${path}`, () => player.editor.layoutSave(player.owner, { page: path, action, block, ...how }));
       if (done && "layout" in done) entries = done.layout.entries;
     };
+    const twin = player.pages().indexOf(path) < 2 ? entries.find((entry) => entry.dup === null) : undefined;
+    if (twin) await act("duplicate", twin.key);
     const down = entries.find((entry) => entry.down === null);
     if (down) await act("move", down.key, { direction: "down" });
     const up = entries.findLast((entry) => entry.up === null && !closes(entry.type));
@@ -337,7 +339,7 @@ const lists: Recipe = async (player) => {
   for (const path of player.pages()) {
     for (const start of (await player.outline(path)).lists) {
       if (!player.worth(`list ${start.fields.map((field) => field.name).join()} ${start.pointer}`)) continue;
-      await player.room(9);
+      await player.room(12);
       let list = start;
       const act = async (action: string, extra: Record<string, unknown>): Promise<string | undefined> => {
         const done = await player.tap(`layout ${action}`, `${list.pointer} of section ${list.block} on ${path}`, () => player.editor.layoutSave(player.owner, { page: path, action, block: list.block, list: list.pointer, ...extra }));
@@ -354,6 +356,8 @@ const lists: Recipe = async (player) => {
         await act("move-item", { index: second, direction: "up" });
         await act("reset-order", {});
       }
+      const copied = list.canAdd && first !== undefined && list.itemWord !== "Button" ? await act("duplicate-item", { index: first }) : undefined;
+      if (copied !== undefined) await act("move-item", { index: copied, direction: "down" });
       const added = list.canAdd ? await act("add-item", { content: await filledItem(player, list) }) : undefined;
       if (added !== undefined) await act("move-item", { index: added, direction: "up" });
       if (list.canAdd) await act("add-item", {});
@@ -473,6 +477,7 @@ const newItems: Recipe = async (player) => {
     }
     const [live] = player.items(kind);
     if (live !== undefined) {
+      if (kind !== "testimonials") await player.tap("layout duplicate-doc", `${kind}/${live}`, () => player.editor.itemSave(player.owner, { action: "duplicate-doc", item: `${kind}/${live}` }));
       await player.tap("layout remove-doc", `${kind}/${live}`, () => player.editor.itemSave(player.owner, { action: "remove-doc", item: `${kind}/${live}` }));
       await player.tap("layout restore-doc", `${kind}/${live}`, () => player.editor.itemSave(player.owner, { action: "restore-doc", item: `${kind}/${live}` }));
     }

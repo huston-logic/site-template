@@ -46,7 +46,7 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
       }
       return done || tryRefuse("That item isn't on this page any more. Reload the page and try again.");
     }
-    var room = list.max - tryShownRefs(list, d).length;
+    var room = tryRoom(list) - tryShownRefs(list, d).length;
     var fit = body.items.slice(0, Math.max(1, room));
     var first = d.nextId;
     for (var i = 0; i < fit.length; i++) {
@@ -54,7 +54,7 @@ export const TRY_IT_PHOTOS_SCRIPT = String.raw`  /* The tab's own storage holds 
       if (!done.ok) return back(room > 0 ? tryRefuse(list.itemWord + " " + (i + 1) + ": " + done.message) : done);
     }
     if (fit.length > 1) d.added.forEach(function (a) { if (a.id >= first) a.batch = first; });
-    return Object.assign(done, { count: tryCount(), id: "@" + first, added: fit.length, left: body.items.length - fit.length, max: list.max }, fit.length < body.items.length ? { why: "list" } : {});
+    return Object.assign(done, { count: tryCount(), id: "@" + first, added: fit.length, left: body.items.length - fit.length, max: tryRoom(list) }, fit.length < body.items.length ? { why: "list" } : {});
   };
   /* The items of one save, by the list they are in: two or more that are still there. */
   function tryBatches() {

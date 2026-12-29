@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { registry } from "../blocks/definitions.ts";
 import { CONTACT_PATH } from "../blocks/schema.ts";
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
-import { addLimit, moveLimits, mustKeep, pathFromName, pickable } from "./sections.ts";
+import { moveLimits, mustKeep, pathFromName, pickable, placeFor, roomLimit } from "./sections.ts";
 
 const def = (type: string): AnyBlockDefinition => {
   const found = registry.find((d) => d.type === type);
@@ -58,16 +58,19 @@ test("moveLimits: top fixed, nothing above it, closing section stays last", () =
   assert.equal(two[2]?.up, null);
 });
 
-test("addLimit: a section goes in only where the page's own check takes it", () => {
+test("roomLimit: a section goes in while the page has room for it, and the reason names another way", () => {
   const types = ["hero", "prose", "closing-cta"];
-  assert.equal(addLimit(types, 1, "faq", registry), null);
-  assert.equal(addLimit(types, 2, "faq", registry), null);
-  assert.equal(addLimit(types, 3, "faq", registry), "This section closes the page, so nothing can go after it.");
-  assert.equal(addLimit(types, 0, "faq", registry), "Nothing can go above the top section.");
-  assert.equal(addLimit(["hero", "prose"], 1, "closing-cta", registry), "This section closes the page, so it can only go at the end.");
-  assert.equal(addLimit(["hero", "prose"], 2, "closing-cta", registry), null);
-  assert.equal(addLimit(types, 2, "closing-cta", registry), "This page already has the most of that section it can hold.");
-  assert.equal(addLimit([], 0, "faq", registry), null);
+  const kinds = new Set<string>();
+  assert.equal(roomLimit(types, "faq", registry, kinds), null);
+  assert.deepEqual(roomLimit(types, "closing-cta", registry, kinds), { problem: "A page takes one “Closing call to action”, and this page has it. Put it on a new page instead?", limit: "most" });
+  assert.deepEqual(roomLimit(Array.from({ length: 20 }, () => "prose"), "faq", registry, kinds)?.limit, "page");
+});
+
+test("placeFor: a section stands at the nearest place it can have", () => {
+  const types = ["hero", "prose", "closing-cta"];
+  assert.deepEqual([0, 1, 2, 3].map((at) => placeFor(types, at, "faq", registry)), [1, 1, 2, 2]);
+  assert.deepEqual([0, 2].map((at) => placeFor(["hero", "prose"], at, "closing-cta", registry)), [2, 2]);
+  assert.equal(placeFor([], 0, "faq", registry), 0);
 });
 
 test("pathFromName", () => {

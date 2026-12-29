@@ -4,8 +4,9 @@
 // editor's own operations (in the fixed order of S5), judges the owner's actions up front and names each section's limits.
 import { sectionContent, type Resolved } from "./ask/new-words.ts";
 import { partHeading } from "../../../src/edit-mode/owner-words.ts";
-import { PAGE_PATH_RE, designThatHolds, designsBeside, exampleFor, unheld, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
-import { addLimit, mustKeep, moveLimits, pickable } from "../../../src/edit-mode/sections.ts";
+import { PAGE_PATH_RE, designsBeside, exampleFor, unheld, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
+import { PUT_ABOVE_CLOSING, PUT_LAST, PUT_UNDER_TOP, clampLine, designThatHolds, type LimitName } from "../../../src/edit-mode/limits.ts";
+import { copyLimit, mustKeep, moveLimits, pickable, placeFor, roomLimit } from "../../../src/edit-mode/sections.ts";
 import { isObject } from "../json.ts";
 
 export interface ExistingEntry {
@@ -23,6 +24,8 @@ export interface NewEntry {
   content: unknown;
   /** Set when the owner hid it: it goes on the page hidden. */
   hidden?: true;
+  /** The section it was made from ("3" or "@id"): the page draws it from that one while it is there. */
+  copyOf?: string;
   removed?: true;
 }
 export type LayoutEntry = ExistingEntry | NewEntry;
@@ -87,7 +90,7 @@ function parseEntry(value: unknown): LayoutEntry | null {
   const removed = value.removed === true ? ({ removed: true } as const) : {};
   if (typeof value.from === "number" && Number.isInteger(value.from) && value.from >= 0 && !("id" in value)) return { from: value.from, ...removed };
   if (typeof value.id === "string" && ID_RE.test(value.id) && typeof value.type === "string" && "content" in value) {
-    return { id: value.id, type: value.type, ...(typeof value.variant === "string" ? { variant: value.variant } : {}), content: value.content, ...(value.hidden === true ? { hidden: true as const } : {}), ...removed };
+    return { id: value.id, type: value.type, ...(typeof value.variant === "string" ? { variant: value.variant } : {}), content: value.content, ...(value.hidden === true ? { hidden: true as const } : {}), ...(typeof value.copyOf === "string" ? { copyOf: value.copyOf } : {}), ...removed };
   }
   return null;
 }
@@ -332,6 +335,10 @@ export interface EntryView {
   keep: string | null;
   up: string | null;
   down: string | null;
+  /** Why it can't be duplicated, or null when it can. */
+  dup: string | null;
+  /** The section it was made from, for one that is new. */
+  copyOf?: string;
 }
 
 const TAKE_BACK_FIRST = "Take this section back first.";
@@ -351,7 +358,8 @@ function headingEdited(content: unknown, ctx: LayoutContext, index: number): Rec
 /** The entries as the owner sees them: each section's name, state and what the owner may do with it. */
 export function entryViews(entries: readonly LayoutEntry[], ctx: LayoutContext): EntryView[] {
   const kept = entries.filter((entry) => entry.removed !== true);
-  const limits = moveLimits(kept.map((entry) => typeOf(entry, ctx)), ctx.registry);
+  const types = kept.map((entry) => typeOf(entry, ctx));
+  const limits = moveLimits(types, ctx.registry);
   const moved = movedFrom(entries);
   return entries.map((entry) => {
     const type = typeOf(entry, ctx);
@@ -362,10 +370,10 @@ export function entryViews(entries: readonly LayoutEntry[], ctx: LayoutContext):
     const hidden = isNewEntry(entry) ? entry.hidden === true : edit ? edit.value === true : fileHidden;
     const heading = partHeading(isNewEntry(entry) ? foldedContent(entry, ctx.page, ctx.edits ?? []) : headingEdited(ctx.liveContents?.[entry.from], ctx, entry.from));
     const base = { key: keyOf(entry), type, variant, title: def?.title ?? type, heading, isNew: isNewEntry(entry), hidden, fileHidden };
-    if (entry.removed === true) return { ...base, removed: true, moved: false, keep: null, up: TAKE_BACK_FIRST, down: TAKE_BACK_FIRST };
+    if (entry.removed === true) return { ...base, removed: true, moved: false, keep: null, up: TAKE_BACK_FIRST, down: TAKE_BACK_FIRST, dup: TAKE_BACK_FIRST };
     const at = kept.indexOf(entry);
     const keep = mustKeep({ page: ctx.page, type, index: at, contactPath: ctx.contactPath, catalogPath: ctx.catalogPath });
-    return { ...base, removed: false, moved: !isNewEntry(entry) && moved.has(entry.from), keep, up: limits[at].up, down: limits[at].down };
+    return { ...base, removed: false, moved: !isNewEntry(entry) && moved.has(entry.from), keep, up: limits[at].up, down: limits[at].down, dup: copyLimit(types, at, ctx.registry, ctx.liveKinds)?.problem ?? null, ...(isNewEntry(entry) && entry.copyOf !== undefined ? { copyOf: entry.copyOf } : {}) };
   });
 }
 
@@ -374,12 +382,14 @@ export type LayoutAction =
   | { action: "add"; after: string | null; type: string; variant?: string; words?: Resolved[] }
   | { action: "move"; block: string; direction: "up" | "down" }
   | { action: "move"; block: string; to: number }
+  /** `copy`: the section as it looks now, read by the draft. */
+  | { action: "duplicate"; block: string; copy?: Pick<NewEntry, "variant" | "content" | "hidden"> }
   | { action: "remove"; block: string }
   | { action: "restore"; block: string };
 
-export type LayoutResult = { ok: true; entries: LayoutEntry[]; id?: string; position?: number; total?: number } | { ok: false; problem: string };
+export type LayoutResult = { ok: true; entries: LayoutEntry[]; id?: string; position?: number; total?: number; said?: string } | { ok: false; problem: string; limit?: LimitName };
 
-const no = (problem: string): { ok: false; problem: string } => ({ ok: false, problem });
+const no = (problem: string, limit?: LimitName): { ok: false; problem: string; limit?: LimitName } => ({ ok: false, problem, ...(limit === undefined ? {} : { limit }) });
 const NOT_THERE = "That section isn't on this page any more. Reload the page and try again.";
 
 /** Applies one action to a page's entries. Refuses, in plain words, what the page must keep and what cannot move; the editor's own build judges the rest. */
@@ -398,16 +408,22 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
       if (found === -1) return no(NOT_THERE);
       at = found + 1;
     }
-    const before = list.slice(0, at).filter((item) => item.removed !== true).length;
-    const why = addLimit(list.filter((item) => item.removed !== true).map((item) => typeOf(item, ctx)), before, def.type, ctx.registry);
-    if (why !== null) return no(why);
+    const here = list.filter((item) => item.removed !== true);
+    const types = here.map((item) => typeOf(item, ctx));
+    const why = roomLimit(types, def.type, ctx.registry, ctx.liveKinds);
+    if (why !== null) return no(why.problem, why.limit);
+    // Asked for above the top, below the closing section or in the middle for a closing one: the nearest place it can have.
+    const asked = list.slice(0, at).filter((item) => item.removed !== true).length;
+    const before = placeFor(types, asked, def.type, ctx.registry);
+    if (before !== asked) at = before === 0 ? 0 : list.indexOf(here[before - 1]) + 1;
+    const said = before === asked ? undefined : before < asked ? PUT_ABOVE_CLOSING : def.placement.position === "last" ? PUT_LAST : before === 0 ? undefined : PUT_UNDER_TOP;
     const made = input.words === undefined ? { ok: true as const, content: structuredClone(exampleFor(def, variant)) as Record<string, unknown> } : sectionContent(def, input.words);
     if (!made.ok) return no(`${made.problem.charAt(0).toUpperCase()}${made.problem.slice(1)}.`);
     // More photos than the design asked for holds, or fewer than it needs: one of its other designs takes them.
     const fits = unheld(def, variant, made.content)[0];
     const entry: NewEntry = { id: newId(), type: def.type, variant: fits === undefined ? variant : (designThatHolds(designsBeside(def, variant, made.content, fits.list), fits.all, fits.shown)?.name ?? variant), content: made.content };
     list.splice(at, 0, entry);
-    return { ok: true, entries: list, id: `@${entry.id}`, position: before + 1, total: list.filter((item) => item.removed !== true).length };
+    return { ok: true, entries: list, id: `@${entry.id}`, position: before + 1, total: list.filter((item) => item.removed !== true).length, ...(said === undefined ? {} : { said }) };
   }
 
   const at = indexOfKey(input.block);
@@ -417,11 +433,19 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
   if (input.action === "restore") {
     if (entry.removed !== true) return no("That section is already on the page.");
     // A closing section was added in the meantime, or other sections were put after its place.
-    const why = addLimit(list.filter((item) => item.removed !== true).map((item) => typeOf(item, ctx)), list.slice(0, at).filter((item) => item.removed !== true).length, typeOf(entry, ctx), ctx.registry);
-    if (why !== null) return no(why);
+    const here = list.filter((item) => item.removed !== true);
+    const types = here.map((item) => typeOf(item, ctx));
+    const why = roomLimit(types, typeOf(entry, ctx), ctx.registry, ctx.liveKinds);
+    if (why !== null) return no(why.problem, why.limit);
     const back = { ...entry };
     delete back.removed;
+    const asked = list.slice(0, at).filter((item) => item.removed !== true).length;
+    const before = asked === 0 ? 0 : placeFor(types, asked, typeOf(entry, ctx), ctx.registry);
     list[at] = back;
+    if (before !== asked) {
+      list.splice(at, 1);
+      list.splice(list.indexOf(here[before - 1]) + 1, 0, back);
+    }
     return { ok: true, entries: list };
   }
 
@@ -429,30 +453,47 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
   const kept = list.filter((item) => item.removed !== true);
   const place = kept.indexOf(entry);
 
+  if (input.action === "duplicate") {
+    const why = copyLimit(kept.map((item) => typeOf(item, ctx)), place, ctx.registry, ctx.liveKinds);
+    if (why !== null) return no(why.problem, why.limit);
+    if (input.copy === undefined) return no(NOT_THERE);
+    const copy: NewEntry = { id: newId(), type: typeOf(entry, ctx), ...input.copy, copyOf: input.block };
+    list.splice(at + 1, 0, copy);
+    return { ok: true, entries: list, id: keyOf(copy), position: place + 2, total: kept.length + 1 };
+  }
+
   if (input.action === "remove") {
     const keep = mustKeep({ page: ctx.page, type: typeOf(entry, ctx), index: place, contactPath: ctx.contactPath, catalogPath: ctx.catalogPath });
-    if (keep !== null) return no(keep);
+    if (keep !== null) return no(keep, "stays");
     list[at] = { ...entry, removed: true };
     return { ok: true, entries: list };
   }
 
-  // move: step by step, so every step meets the limits of the order it starts from
-  const target = "to" in input ? input.to : place + (input.direction === "up" ? -1 : 1) + 1;
+  // move: step by step, so every step meets the limits of the order it starts from. Asked for a place it can't have, it goes as far as it can.
+  let edge: "top" | "closing" | null = null;
+  let target = "to" in input ? input.to : place + (input.direction === "up" ? -1 : 1) + 1;
   if (!Number.isInteger(target) || target < 1 || target > kept.length) return no("There is no such place on this page.");
   const types = kept.map((item) => typeOf(item, ctx));
   let now = place;
   while (now !== target - 1) {
     const dir = target - 1 < now ? "up" : "down";
     const limit = moveLimits(types, ctx.registry)[now][dir];
-    if (limit !== null) return no(limit);
+    if (limit !== null) {
+      const own = ctx.registry.find((def) => def.type === types[now])?.placement.position;
+      if (!("to" in input) || now === 0 || own === "first" || own === "last") return no(limit, now === 0 || own === "first" || own === "last" ? "stays" : dir === "up" ? "top" : "closing");
+      edge = dir === "up" ? "top" : "closing";
+      target = now + 1;
+      break;
+    }
     const next = now + (dir === "up" ? -1 : 1);
     [types[now], types[next]] = [types[next], types[now]];
     now = next;
   }
-  if (now === place) return { ok: true, entries: list, position: place + 1, total: kept.length };
+  const said = edge === null ? {} : { said: clampLine(edge, now === place ? null : target) };
+  if (now === place) return { ok: true, entries: list, position: place + 1, total: kept.length, ...said };
   const rest = list.filter((item) => item !== entry);
   const keptRest = rest.filter((item) => item.removed !== true);
   const before = keptRest[target - 1];
   rest.splice(before === undefined ? rest.length : rest.indexOf(before), 0, entry);
-  return { ok: true, entries: rest, position: target, total: kept.length };
+  return { ok: true, entries: rest, position: target, total: kept.length, ...said };
 }

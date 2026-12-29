@@ -161,7 +161,7 @@ test("actions: add, move, remove and take back, with the keep and move reasons i
   const up = applyLayoutAction(natural, { action: "move", block: "1", direction: "up" }, c);
   assert.equal(up.ok, false);
   const closing = applyLayoutAction(natural, { action: "move", block: "3", direction: "up" }, c);
-  assert.deepEqual(closing, { ok: false, problem: "This section closes the page, so it stays last." });
+  assert.deepEqual(closing, { ok: false, problem: "This section closes the page, so it stays last.", limit: "stays" });
   const down = applyLayoutAction(natural, { action: "move", block: "2", direction: "down" }, c);
   assert.equal(down.ok, false);
   const swap = applyLayoutAction(natural, { action: "move", block: "1", direction: "down" }, c);
