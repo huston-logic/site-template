@@ -132,6 +132,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var okRef = function (r) { return whole(r) || (typeof r === "string" && /^@[1-9][0-9]*$/.test(r)); };
         if (Array.isArray(it.order) && it.order.every(okRef)) { keptItem.order = it.order; }
         if (typeof it.word === "string") keptItem.word = it.word.slice(0, 60);
+        if (it.says && typeof it.says === "object") {
+          keptItem.says = {};
+          it.removed.forEach(function (i) {
+            var on = it.says[i];
+            if (on && ["words", "shows", "part"].every(function (f) { return typeof on[f] === "string"; })) keptItem.says[i] = { words: on.words.slice(0, 300), shows: on.shows.slice(0, 300), part: on.part.slice(0, 200) };
+          });
+        }
         T.items[k] = keptItem;
       });
     }
@@ -1836,6 +1843,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (typeof body.index !== "number" || body.index >= list.live) return tryRefuse("That item isn't on this page any more. Reload the page and try again.");
       if (d.removed.indexOf(body.index) >= 0) return tryRefuse("That " + one + " is already taken out.");
       if (visible <= tryHeld(list).min && !tryItemHidden(list, body.index)) return tryRefuse(tooFew, "few");
+      /* What was on it, for Your changes: its own page may not be open then. */
+      var out = itemOnIt(itemNode(list, body.index));
+      out.part = sectionName(wrapOf(String(list.block)), String(list.block));
+      d.says = d.says || {};
+      d.says[body.index] = out;
       d.removed.push(body.index);
       d.removed.sort(function (a, b) { return a - b; });
       return answer();
@@ -1923,6 +1935,26 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var one = HLMarks.plainText(old).replace(/\s+/g, " ").trim();
     return one === "" ? undefined : one.length > 120 ? one.slice(0, 119).trimEnd() + "…" : one;
   }
+  /* A list item in a row of Your changes: its place and its words; with none, its place, its part and what its photo shows. */
+  function tryTookOut(d, one, i) {
+    var on = d.says && d.says[i];
+    return !on ? one + " " + (i + 1) : on.words ? one + " " + (i + 1) + ": " + tryQuote(on.words) : HLNames.byItsPlace(one, i + 1, on.part, on.shows);
+  }
+  function tryFileNames(views) {
+    return HLNames.partNames(views.filter(function (v) { return !v.isNew; }).sort(function (a, b) { return Number(a.key) - Number(b.key); }).map(function (v) { return Object.assign({}, v, { removed: false }); }));
+  }
+  /* The same for a step of Undo: as the page stood before it. */
+  function tryNamesWas(was, path) {
+    var now = T.lay;
+    if (!was.lay || !was.lay[path]) return tryFileNames(tryEntries(path));
+    T.lay = was.lay;
+    try { return HLNames.partNames(tryEntries(path)); } finally { T.lay = now; }
+  }
+  /* A list item for Undo, by what is on it; the page still shows it as it stood before the step. */
+  function tryItemNamed(page, block, pointer, ref) {
+    var list = page === pagePath ? ((st && st.lists) || []).filter(function (l) { return String(l.block) === String(block) && l.pointer === pointer; })[0] : null;
+    return list && itemNode(list, ref) ? itemCalled(list, ref) : null;
+  }
   function tryRows() {
     var rows = [];
     var add = function (row) {
@@ -1957,14 +1989,16 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (T.pages[path]) return;
       var list = T.lay[path];
       var views = tryEntries(path);
+      /* The page's own parts as its file has them: which one a row means, where two have one heading. */
+      var names = tryFileNames(views);
       views.forEach(function (v, i) {
         var e = list[i];
         var here = path === pagePath;
         var base = { id: "s:" + path + "|" + e.key, where: tryWhere(path), href: path };
         if (v.isNew) {
           if (!v.removed) add(Object.assign(base, { text: "Added " + (e.copyOf ? "a copy of " : "") + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
-        } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
-        else if (v.moved) add(Object.assign(base, { text: "Moved " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
+        } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading, names.get(v.key)), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
+        else if (v.moved) add(Object.assign(base, { text: "Moved " + partWords(v.heading, names.get(v.key)), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
       });
     });
     Object.keys(T.items).forEach(function (k) {
@@ -1976,7 +2010,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       (T.lay[parts[0]] || []).forEach(function (x) { if (x.key === parts[1] && x.removed) blockGone = true; });
       if (blockGone) return;
       var one = tryLower(d.word || "Item");
-      d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out " + one + " " + (i + 1), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
+      d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out " + tryTookOut(d, one, i), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
       d.added.forEach(function (a) { add(Object.assign({}, base, { id: "l:" + k + "|a" + a.id, text: "Added " + one + tryItemWords(parts, a), back: here ? { route: "layout", body: { page: parts[0], action: "remove-item", block: Number(parts[1]), list: parts[2], index: "@" + a.id } } : null })); });
       if (tryMoveCount(d) > 0) add(Object.assign({}, base, { id: "l:" + k + "|o", text: "Reordered the " + one + "s", back: here ? { route: "layout", body: { page: parts[0], action: "reset-order", block: Number(parts[1]), list: parts[2] } } : null }));
     });
@@ -2060,11 +2094,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var e = edit(String(b.pointer)) || (b.pointer === "/start" ? edit("/end") : null);
       var label = tryLower(e ? tryNameOn(e.label, page, String(b.pointer)) : "text");
       var lead = name === "revert" ? "took back " : "";
+      var hidden = TRY_HIDDEN.exec(String(b.pointer));
+      var item = hidden && hidden[3] !== undefined ? tryItemNamed(page, hidden[1], hidden[2], Number(hidden[3])) : null;
+      if (res && res.hid && item) res.hid = item;
       if (res && res.hid) return b.value === true ? "hid " + res.hid + " on " + where : "showed " + res.hid + " again on " + where;
       if (res && res.design) return "design of " + res.design + " on " + where;
       if (res && res.out) return "took out a button on " + where;
       if (TRY_HIDDEN.test(String(b.pointer))) {
-        var shownLabel = e ? e.label : "section";
+        var shownLabel = item || (e ? e.label : "section");
         if (name === "revert") return "took back " + (b.value === true ? "hiding " : "showing ") + shownLabel + " on " + where;
         return b.value === true ? "hid " + shownLabel + " on " + where : "showed " + shownLabel + " again on " + where;
       }
@@ -2081,7 +2118,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         return (b.action === "duplicate-doc" ? "duplicated " : b.action === "remove-doc" ? "took out " : "put back ") + dword + " " + dname;
       }
       var one = tryLower((res && res.list && res.list.itemWord) || "Item");
-      var which = typeof b.index === "number" ? one + " " + (b.index + 1) : "the new " + one;
+      var which = tryItemNamed(page, b.block, b.list, b.index) || (typeof b.index === "number" ? one + " " + (b.index + 1) : "the new " + one);
       if (b.action === "add-item") return "added " + withA(one) + " on " + where;
       if (b.action === "duplicate-item") return "duplicated " + which + " on " + where;
       if (b.action === "remove-item") return "took out " + which + " on " + where;
@@ -2091,7 +2128,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var entries = res && res.layout ? res.layout.entries : [];
       var key = b.action === "add" || b.action === "duplicate" ? res.id : b.block;
       var title = partWords(b.action === "remove" && res && res.was || "");
-      entries.forEach(function (x) { if (x.key === key) title = partWords(x.heading); });
+      var names = b.action === "add" || b.action === "duplicate" ? new Map() : tryNamesWas(was, page);
+      if (b.action === "remove" && res && res.was) title = partWords(res.was, names.get(key));
+      entries.forEach(function (x) { if (x.key === key) title = partWords(x.heading, names.get(key)); });
       if (b.action === "add") return "added " + title + " on " + where;
       if (b.action === "duplicate") return "duplicated " + title + " on " + where;
       if (b.action === "remove") return "removed " + title + " from " + where;

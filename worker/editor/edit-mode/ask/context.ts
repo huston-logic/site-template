@@ -10,6 +10,7 @@ import { isObject } from "../../json.ts";
 import type { Edit, EditorField, OutlineSite, PlanOutline, PlanOutlinePage, SectionChoice } from "../drafts.ts";
 import { ASK_LIMITS } from "./contract.ts";
 import type { Holds } from "./instead.ts";
+import { entryKey, namesOn, partCalled, type PageNames } from "./names.ts";
 import type { Need, Take } from "./new-words.ts";
 import type { SectionRef as SectionKey } from "../lists.ts";
 import { safe } from "./prompt.ts";
@@ -50,6 +51,8 @@ export interface ButtonRef {
   words: string;
   /** Where it goes now. */
   href: string;
+  /** The part it is in, where another button of the page says the same. */
+  inPart?: string;
   row?: { block: SectionKey; list: string; ref: number | string };
   optional: boolean;
 }
@@ -60,8 +63,10 @@ export interface ListRef {
   block: SectionKey;
   pointer: string;
   word: string;
-  /** Item n is items[n - 1]: the ones shown, in order, then the ones taken out. */
-  items: { ref: number | string; says: string; out?: true; hidden?: boolean }[];
+  /** What the section is called (names.ts). */
+  part?: string;
+  /** Item n is items[n - 1]: the ones shown, in order, then the ones taken out. `called` is its whole name, where its words don't say which it is. */
+  items: { ref: number | string; says: string; called?: string; out?: true; hidden?: boolean }[];
   takes: Take[];
   needs: Need[];
 }
@@ -80,6 +85,8 @@ export interface SectionRef {
   type: string;
   /** The words at its top, else what kind of section it is. */
   says: string;
+  /** Its whole name, where another section of the page says the same: "the second “Our tea” (the copy)". */
+  called?: string;
   out: boolean;
   hidden: boolean;
   isNew: boolean;
@@ -213,23 +220,29 @@ export function buildContext(input: ContextInput): BuiltContext {
 
   /** A page's sections in the page's order, each whole. */
   const sectionsOf = (page: PlanOutlinePage): { refs: SectionRef[]; shown: Shown[] } => {
+    const names = namesOn(page, outline.draftEdits);
     const entries = page.layout?.entries ?? [];
     const ordered = [...entries.filter((entry) => !entry.removed), ...entries.filter((entry) => entry.removed)];
     const refs = ordered.map((entry, at): SectionRef => ({ number: at + 1, key: entry.key, type: entry.type, says: plainName(entry.heading) || entry.title, out: entry.removed, hidden: entry.hidden, isNew: entry.isNew, designs: page.designs[entry.key] ?? [], design: entry.variant, full: page.rows[entry.key]?.why === undefined && page.rows[entry.key]?.room === 0 }));
-    for (const ref of refs) if (Object.hasOwn(page.holds, ref.key)) ref.holds = page.holds[ref.key];
+    for (const ref of refs) {
+      if (Object.hasOwn(page.holds, ref.key)) ref.holds = page.holds[ref.key];
+      const whole = names.parts.get(ref.key);
+      if (whole !== undefined) ref.called = whole;
+    }
     const shown = refs.map((ref, at): Shown => {
       const entry = ordered[at];
       const before = { ...made };
-      const json: Record<string, unknown> = { section: ref.number, kind: entry.title, ...(entry.heading === "" ? {} : { heading: ref.says }), ...(ref.hidden ? { hidden: true } : {}), ...(ref.out ? { taken_out: true } : {}), ...(ref.key === map.tapped.section && page.path === input.page ? { tapped: true } : {}) };
+      const from = refs.find((other) => other.key === entry.copyOf)?.number;
+      const json: Record<string, unknown> = { section: ref.number, kind: entry.title, ...(entry.heading === "" ? {} : { heading: ref.says }), ...(ref.called === undefined ? {} : { called: ref.called }), ...(from === undefined ? {} : { copy_of: from }), ...(ref.hidden ? { hidden: true } : {}), ...(ref.out ? { taken_out: true } : {}), ...(ref.key === map.tapped.section && page.path === input.page ? { tapped: true } : {}) };
       Object.assign(json, designsOf(ref));
-      if (!ref.out) Object.assign(json, partsOf(page, ref.key));
+      if (!ref.out) Object.assign(json, partsOf(page, ref.key, names));
       const ids = (["f", "p", "b", "l"] as const).flatMap((letter) => Array.from({ length: made[letter] - before[letter] }, (_, n) => `${letter}${before[letter] + n + 1}`));
       return { json, ids };
     });
     return { refs, shown };
   };
 
-  const partsOf = (page: PlanOutlinePage, key: string): Record<string, unknown> => {
+  const partsOf = (page: PlanOutlinePage, key: string, names: PageNames): Record<string, unknown> => {
     const json: Record<string, unknown> = {};
     const block = page.blocks.find((entry) => String(entry.index) === key);
     const lists = page.lists.filter((list) => String(list.block) === key);
@@ -240,34 +253,35 @@ export function buildContext(input: ContextInput): BuiltContext {
     const fields = lines.filter((entry) => !("photo" in entry));
     if (fields.length > 0) json.fields = fields;
     if (photos.length > 0) json.photos = photos;
+    const twice = (label: string): boolean => page.buttons.filter((button) => plainName(button.label) === plainName(label)).length > 1;
     const buttons = page.buttons.filter((button) => button.section === key).map((button) => {
       const id = next("b");
-      map.buttons.set(id, { page: page.path, where: page.name, section: key, pointer: button.pointer, words: button.label, href: button.href, ...(button.row ? { row: button.row } : {}), optional: button.optional });
+      map.buttons.set(id, { page: page.path, where: page.name, section: key, pointer: button.pointer, words: button.label, href: button.href, ...(twice(button.label) ? { inPart: partCalled(page, names.parts, key) } : {}), ...(button.row ? { row: button.row } : {}), optional: button.optional });
       return { button: id, words: button.label, max: button.max, goes_to: says(button.href), ...(button.style === "" ? {} : { look: button.style }), ...(isTapped(page.path, `${button.pointer}/label`, id) ? { tapped: true } : {}) };
     });
     if (buttons.length > 0) json.buttons = buttons;
     const row = page.rows[key];
-    json.room_for_buttons = row?.room ?? 0;
+    // Without a row it takes no buttons, which is not a full row.
+    if (row && row.why === undefined) json.more_buttons_that_fit = row.room;
     if (lists.length > 0) json.lists = lists.map((list) => {
       const id = next("l");
-      const ref: ListRef = { page: page.path, where: page.name, section: key, block: list.block, pointer: list.pointer, word: list.itemWord, items: [], takes: takesOf(list), needs: needsOf(list) };
+      const ref: ListRef = { page: page.path, where: page.name, section: key, block: list.block, pointer: list.pointer, word: list.itemWord, part: partCalled(page, names.parts, key), items: [], takes: takesOf(list), needs: needsOf(list) };
       map.lists.set(id, ref);
       const items = list.refs.map((item, at) => {
         const prefix = `${list.pointer}/${item}/`;
         const live = (block?.fields ?? []).filter((field) => typeof item === "number" && field.pointer.startsWith(prefix)).map((field) => ({ field, pointer: `/blocks/${key}/content${field.pointer}` }));
         const added = typeof item === "string" ? (list.added.find((entry) => `@${entry.id}` === item)?.fields ?? []).map((field) => ({ field, pointer: field.pointer })) : [];
         const words = [...live, ...added].filter(({ field }) => !field.label.endsWith(": button text")).flatMap(({ field, pointer }) => fieldOf(page, key, pointer, field) ?? []);
-        const first = [...live, ...added].map(({ field, pointer }) => edited(page, pointer, field.value)).map((value: unknown) => (isObject(value) ? str(value.alt) : str(value))).find((value) => value !== "") ?? "";
-        ref.items.push({ ref: item, says: plainName(first), hidden: typeof item === "number" && list.hidden.includes(item) });
-        return { item: at + 1, ...(typeof item === "number" && list.hidden.includes(item) ? { hidden: true } : {}), words };
+        const name = names.entries.get(entryKey(key, list.pointer, item)) ?? { says: "" };
+        ref.items.push({ ref: item, ...name, hidden: typeof item === "number" && list.hidden.includes(item) });
+        return { item: at + 1, ...(name.called === undefined ? {} : { called: name.called }), ...(typeof item === "number" && list.hidden.includes(item) ? { hidden: true } : {}), words };
       });
       const out = list.removed.map((index) => {
-        const field = (block?.fields ?? []).find((entry) => entry.pointer.startsWith(`${list.pointer}/${index}/`));
-        const first = field ? (isObject(field.value) ? str(field.value.alt) : str(field.value)) : "";
-        ref.items.push({ ref: index, says: plainName(first), out: true });
-        return { item: ref.items.length, taken_out: true, was: first };
+        const name = names.entries.get(entryKey(key, list.pointer, index)) ?? { says: "" };
+        ref.items.push({ ref: index, ...name, out: true });
+        return { item: ref.items.length, taken_out: true, was: name.called ?? name.says };
       });
-      return { list: id, each_item: list.itemLabel, room_for: roomFor(list), takes: ref.takes, items: [...items, ...out] };
+      return { list: id, each_item: list.itemLabel, more_that_fit: roomFor(list), takes: ref.takes, items: [...items, ...out] };
     });
     const collection = page.shows[key];
     if (collection) {

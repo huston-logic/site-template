@@ -909,7 +909,9 @@ export const CHAT_SCRIPT = String.raw`
     line.box.focus({ preventScroll: true });
     (CHATHOOK ? CHATHOOK.clear() : Promise.resolve({ ok: true })).then(function (res) {
       if (!res || !res.ok) throw new Error("");
-      lineSay("Started over." + (st && st.draft.count > 0 ? " Your changes are still here." : ""), true);
+      /* A change that is still being drawn is not in the count yet. */
+      var drawing = was.some(function (t) { return !!t.answer && !t.landed && chatLanded(t.answer); });
+      lineSay("Started over." + (drawing || (st && st.draft.count > 0) ? " Your changes are still here." : ""), true);
     }).catch(function (err) {
       was.forEach(function (t) { delete chat.over[t.id]; });
       if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); return; }

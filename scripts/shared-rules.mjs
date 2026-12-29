@@ -26,6 +26,7 @@ export const SHARED_RULES = [
   { global: "HLNudges", entry: "src/nudges/rules.ts", exports: ["NUDGE_SAID", "NUDGE_SMALL", "nudgesFor", "pickNudges"] },
   { global: "HLSpots", entry: "src/edit-mode/spots.ts", exports: ["NEW_SPOT", "newAnchor", "withSpot"] },
   { global: "HLSteps", entry: "src/edit-mode/step-words.ts", exports: ["askStepLabel", "changedLine", "changedTo", "chipTime", "leftView", "replacedLine", "stepSentence"] },
+  { global: "HLNames", entry: "src/edit-mode/thing-names.ts", exports: ["byItsPlace", "called", "entryCalled", "partNames", "whichOf"] },
   { global: "HLShows", entry: "src/edit-mode/shows-where.ts", exports: ["showsWhere"] },
   { global: "HLClosure", entry: "src/settings/closure-sentence.ts", exports: ["closureName", "closureNotice", "currentSpecialHours", "formatSpecialHours", "isDay", "parseClosure", "shortDate", "specialHoursChanges", "specialHoursProblems", "withSpecialHours"] },
   { global: "HLPhoto", entry: "src/pristine/photo.ts", exports: ["scaleFor", "shapeRatio", "tooSmall", "widestShown"] },

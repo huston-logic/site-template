@@ -28,6 +28,7 @@ import { NEW_SPOT, withSpot } from "../../../../src/edit-mode/spots.ts";
 import { STRAY_LINK_STEP, givesOne, namesPage, strayAddress, strayLinks } from "./given-links.ts";
 import { MENU_WORDS } from "../places.ts";
 import type { LandedStep } from "./about.ts";
+import { called } from "../../../../src/edit-mode/thing-names.ts";
 import { inNew, movedOn, placeNow, placesAfter, pointerNow, type Places } from "./places.ts";
 import { ASK_DOC_KINDS, ASK_LIMITS, type AskBlank, type AskTarget, type LeftButton, type LeftPart } from "./contract.ts";
 import { insteadLine, insteadOf, type Instead } from "./instead.ts";
@@ -40,19 +41,20 @@ export interface Call {
   input: unknown;
 }
 
-interface Beside<T> { to: T; says: string; side: "before" | "after" }
-type ListTarget = Pick<ListRef, "page" | "where" | "section" | "block" | "pointer" | "word">;
+/** `called`: its whole name, where its words in quotes don't say which one it is (names.ts). */
+interface Beside<T> { to: T; says: string; called?: string; side: "before" | "after" }
+type ListTarget = Pick<ListRef, "page" | "where" | "section" | "block" | "pointer" | "word" | "part">;
 type Going = Place & { says: string };
 
 /** One checked step. It holds its real targets, so a held ask needs neither the AI nor the map again; plain data, so it can be stored. */
 export type Step =
   | { do: "words"; ref: FieldRef; text: string; spot?: Resolved["spot"] }
   | { do: "photo"; ref: PhotoRef; file: { id: string; name: string } | null; alt: string; shows: string }
-  | { do: "section-add"; page: string; where: string; /** The section it goes under; no key asks for the very top. */ after: { key: string | null; says: string }; type: string; variant: string; title: string; words: Resolved[]; needs: Need[]; spots: { name: string; spot: { page: string; block: number } }[]; /** The section it takes the place of: the two are one change. */ instead?: Instead }
-  | { do: "section"; page: string; where: string; key: string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "design" | "duplicate"; next?: Beside<string>; design?: string }
+  | { do: "section-add"; page: string; where: string; /** The section it goes under; no key asks for the very top. */ after: { key: string | null; says: string; called?: string }; type: string; variant: string; title: string; words: Resolved[]; needs: Need[]; spots: { name: string; spot: { page: string; block: number } }[]; /** The section it takes the place of: the two are one change. */ instead?: Instead }
+  | { do: "section"; page: string; where: string; key: string; says: string; called?: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "design" | "duplicate"; next?: Beside<string>; design?: string }
   | { do: "item-add"; list: ListTarget; words: Resolved[]; needs: Need[] }
-  | { do: "item"; list: ListTarget; ref: number | string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "duplicate"; next?: Beside<number | string> }
-  | { do: "button-add"; page: string; where: string; section: string; says: string; words: string; goes: Going; look: string }
+  | { do: "item"; list: ListTarget; ref: number | string; says: string; called?: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "duplicate"; next?: Beside<number | string> }
+  | { do: "button-add"; page: string; where: string; section: string; says: string; called?: string; words: string; goes: Going; look: string }
   | { do: "button"; ref: ButtonRef; words: string; goes: Going | null; look: string }
   | { do: "button-out"; ref: ButtonRef }
   | { do: "button-move"; ref: ButtonRef; direction: "up" | "down"; other: string | null }
@@ -304,26 +306,26 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       // A sentence of the design's example is nobody's words: it counts as not written.
       const made = wordsFor((input.words as NewWord[]).map((word) => (choice.examples.includes(word.text.trim()) ? { ...word, text: "" } : word)), choice.takes, map);
       if (failed(made)) return `a new part on ${where}: ${made}`;
-      return [{ do: "section-add", page: pagePath, where, after: { key: after.key, says: after.says }, type, variant, title: choice.title, needs: choice.needs, ...made }];
+      return [{ do: "section-add", page: pagePath, where, after: { key: after.key, says: after.says, ...whole(after) }, type, variant, title: choice.title, needs: choice.needs, ...made }];
     }
     case "section": {
       const section = sectionAt(n("section"));
       if (!section || onNew(pagePath)) return `a part of ${where} I could not find`;
       const act = input.do as (typeof SECTION_DOES)[number];
-      const base = { do: "section" as const, page: pagePath, where, key: section.key, says: section.says, act };
-      if (act === "design") return section.designs.includes(s("design")) ? [{ ...base, design: s("design") }] : `a design ${quote(section.says)} does not have`;
+      const base = { do: "section" as const, page: pagePath, where, key: section.key, says: section.says, ...whole(section), act };
+      if (act === "design") return section.designs.includes(s("design")) ? [{ ...base, design: s("design") }] : `a design ${nameOf(section)} does not have`;
       if (act !== "move") return [base];
       // Above the top or past the end: the layout's own rule says how far it could go.
       const [next, side] = beside((page?.sections ?? []).filter((one) => !one.out), section, () => sectionAt(n("to")));
-      if (next === null) return `moving ${quote(section.says)}, which is the only part there`;
-      if (!next || next.out || next.key === section.key) return `moving ${quote(section.says)}, which did not say where to`;
-      return [{ ...base, next: { to: next.key, says: next.says, side } }];
+      if (next === null) return `moving ${nameOf(section)}, which is the only part there`;
+      if (!next || next.out || next.key === section.key) return `moving ${nameOf(section)}, which did not say where to`;
+      return [{ ...base, next: { to: next.key, says: next.says, ...whole(next), side } }];
     }
     case "add_item":
     case "item": {
       const list = map.lists.get(s("list"));
       if (!list) return "a change to a list I could not find";
-      const target: ListTarget = { page: list.page, where: list.where, section: list.section, block: list.block, pointer: list.pointer, word: list.word };
+      const target: ListTarget = { page: list.page, where: list.where, section: list.section, block: list.block, pointer: list.pointer, word: list.word, ...(list.part === undefined ? {} : { part: list.part }) };
       if (name === "add_item") {
         const made = wordsFor(input.words as NewWord[], list.takes, map);
         return failed(made) ? `${aThing(list.word)} on ${list.where}: ${made}` : [{ do: "item-add", list: target, words: made.words, needs: list.needs }];
@@ -331,11 +333,11 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       const item = list.items[n("item") - 1];
       if (!item) return `${aThing(list.word)} on ${list.where} I could not find`;
       const act = input.do as (typeof ITEM_DOES)[number];
-      const base = { do: "item" as const, list: target, ref: item.ref, says: item.says, act };
+      const base = { do: "item" as const, list: target, ref: item.ref, says: item.says, ...whole(item), act };
       if (act !== "move") return [base];
       const [next, side] = beside(list.items.filter((one) => !one.out), item, () => list.items[n("to") - 1]);
       if (next === null) return `moving ${aThing(list.word)}, which is the only one there`;
-      return !next || next.out || next === item ? `moving ${aThing(list.word)}, which did not say where to` : [{ ...base, next: { to: next.ref, says: next.says, side } }];
+      return !next || next.out || next === item ? `moving ${aThing(list.word)}, which did not say where to` : [{ ...base, next: { to: next.ref, says: next.says, ...whole(next), side } }];
     }
     case "button": {
       const goes = s("goes_to") === "" ? null : placeOf(s("goes_to"), map);
@@ -343,12 +345,12 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       if (input.do === "add") {
         const section = sectionAt(n("section"));
         if (!section || section.out) return `a button on ${where} that did not say which part it goes in`;
-        if (goes === null) return `a button under ${quote(section.says)} that did not say where it goes`;
+        if (goes === null) return `a button under ${nameOf(section)} that did not say where it goes`;
         // A third button: which of the two it takes the place of is the owner's to say.
         // Only the buttons under its words count: the link an entry of a list carries is that entry's own.
         const there = [...map.buttons.values()].filter((entry) => entry.page === pagePath && entry.section === section.key && (entry.row !== undefined || !/\/content\/[^/]+\/(\d+|@[^/]+)\//.test(entry.pointer))).map((entry) => entry.words);
         if (section.full && there.length >= 2) return { question: twoButtonsLine(there), choices: there };
-        return [{ do: "button-add", page: pagePath, where, section: section.key, says: section.says, words: fitting(s("words"), undefined), goes, look: s("look") }];
+        return [{ do: "button-add", page: pagePath, where, section: section.key, says: section.says, ...whole(section), words: fitting(s("words"), undefined), goes, look: s("look") }];
       }
       const ref = map.buttons.get(s("button"));
       if (!ref) return "a change to a button I could not find";
@@ -586,7 +588,18 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
 // ---- Said back ----
 
 const inList = (step: { list: ListTarget }): string => step.list.word.toLowerCase();
-export const itemName = (step: { list: ListTarget; says: string }): string => `the ${inList(step)}${step.says === "" ? "" : ` ${quote(step.says)}`}`;
+type Name = { says: string; called?: string };
+const whole = (one: Name): { called?: string } => (one.called === undefined ? {} : { called: one.called });
+/** A part, or what a thing goes beside: its words in quotes, or its whole name where those don't say which it is. */
+export const nameOf = (one: Name | undefined): string => one?.called ?? (one ? called(one.says) : "");
+export const itemName = (step: { list: ListTarget } & Name): string => step.called ?? `the ${inList(step)}${step.says === "" ? "" : ` ${called(step.says)}`}`;
+export const buttonName = (ref: ButtonRef): string => `the button ${quote(ref.words)}${ref.inPart === undefined ? "" : ` in ${ref.inPart}`}`;
+/** What a visitor reads on a new entry, then what its photo shows: that one is only told to people who can't see it. */
+const newItemSays = (step: { list: ListTarget; words: readonly Resolved[] }): string => {
+  const texts = step.words.filter((word) => word.src === undefined).map((word) => quote(word.text, 90));
+  const photos = step.words.filter((word) => word.src !== undefined).map((word) => quote(word.text, 90));
+  return `${texts.length === 0 ? "" : `: ${texts.join(", ")}`}${photos.length === 0 ? "" : `, ${inList(step) === "photo" ? "showing" : "with a photo showing"} ${photos.join(" and ")}`}`;
+};
 export const sideWords = (side: "before" | "after"): string => (side === "before" ? "just above" : "just below");
 
 export function eventWhen(start: string, today: string): string {
@@ -614,17 +627,18 @@ function asOneChange(steps: readonly Step[], unread: readonly Unread[], map: Ask
     const old = shown[at];
     if (old?.holds === undefined) continue;
     const { key, says, type, holds } = old;
+    const it = { key, says, ...whole(old), type, holds };
     const beside = (after: string | null): boolean => after === key || after === (shown[at - 1]?.key ?? null);
     for (const add of out) {
       if (add.do !== "section-add" || add.instead !== undefined || add.page !== gone.page || !beside(add.after.key)) continue;
-      const instead = insteadOf({ key, says, type, holds }, add);
+      const instead = insteadOf(it, add);
       if (instead === null) continue;
       const [first, second] = [out.indexOf(add), out.indexOf(gone)].sort((a, b) => a - b);
       out.splice(second, 1);
       out[first] = { ...add, instead };
       break;
     }
-    if (out.includes(gone) && unread.some((add) => add.page === gone.page && beside(add.after) && insteadOf({ key, says, type, holds }, { type: "", title: "", variant: "", words: add.words }) !== null)) out.splice(out.indexOf(gone), 1);
+    if (out.includes(gone) && unread.some((add) => add.page === gone.page && beside(add.after) && insteadOf(it, { type: "", title: "", variant: "", words: add.words }) !== null)) out.splice(out.indexOf(gone), 1);
   }
   return out;
 }
@@ -641,24 +655,24 @@ export function stepLine(step: Step, today: string): string {
     case "section-add": {
       if (step.instead) return insteadLine(step.instead, false);
       const heading = step.words.find((word) => word.name === "heading" || word.name === "title");
-      return `A new part on ${step.where}${step.after.says === "" ? "" : `, under ${quote(step.after.says)}`}: ${heading ? quote(heading.text) : step.title.toLowerCase()}`;
+      return `A new part on ${step.where}${step.after.says === "" ? "" : `, under ${nameOf(step.after)}`}: ${heading ? quote(heading.text) : step.title.toLowerCase()}`;
     }
     case "section": {
-      const it = quote(step.says);
-      if (step.act === "move") return `Move ${it} to ${sideWords(step.next?.side ?? "after")} ${quote(step.next?.says ?? "")}`;
-      if (step.act === "design") return `${it}: the ${(step.design ?? "").replaceAll("-", " ")} design`;
+      const it = nameOf(step);
+      if (step.act === "move") return `Move ${it} to ${sideWords(step.next?.side ?? "after")} ${nameOf(step.next)}`;
+      if (step.act === "design") return `${upper(it)}: the ${(step.design ?? "").replaceAll("-", " ")} design`;
       return { hide: `Hide ${it}`, show: `Show ${it} again`, remove: `Take out ${it}`, put_back: `Put back ${it}`, duplicate: `Duplicate ${it}` }[step.act];
     }
-    case "item-add": return `${upper(aThing(step.list.word))} more on ${step.list.where}: ${step.words.map((word) => quote(word.text, 90)).join(", ")}`.replace(/^(An?) (.*?) more on/, "A new $2 on");
+    case "item-add": return `${upper(aThing(step.list.word))} more on ${step.list.where}${newItemSays(step)}`.replace(/^(An?) (.*?) more on/, "A new $2 on");
     case "item": {
       const it = itemName(step);
-      if (step.act === "move") return `Move ${it} to ${sideWords(step.next?.side ?? "after")} ${quote(step.next?.says ?? "")}`;
+      if (step.act === "move") return `Move ${it} to ${sideWords(step.next?.side ?? "after")} ${nameOf(step.next)}`;
       return { hide: `Hide ${it}`, show: `Show ${it} again`, remove: `Take out ${it}`, put_back: `Put back ${it}`, duplicate: `Duplicate ${it}` }[step.act];
     }
-    case "button-add": return `A new button under ${quote(step.says)}: ${quote(step.words)}, going to ${step.goes.says}`.replace(/going to (calls|emails) /, (_, verb: string) => `which ${verb} `);
-    case "button": return `The button ${quote(step.ref.words)}: ${[step.words === "" ? "" : `says ${quote(step.words)}`, step.goes === null ? "" : /^(calls|emails) /.test(step.goes.says) ? step.goes.says : `goes to ${step.goes.says}`, step.look === "same" ? "" : step.look === "link" ? "shown as a link" : "shown as a filled button"].filter((part) => part !== "").join(", ")}`;
-    case "button-move": return `Move the button ${quote(step.ref.words)}${step.other === null ? "" : ` to ${step.direction === "up" ? "before" : "after"} ${quote(step.other)}`}`;
-    case "button-out": return `Take out the button ${quote(step.ref.words)}`;
+    case "button-add": return `A new button under ${nameOf(step)}: ${quote(step.words)}, going to ${step.goes.says}`.replace(/going to (calls|emails) /, (_, verb: string) => `which ${verb} `);
+    case "button": return `${upper(buttonName(step.ref))}: ${[step.words === "" ? "" : `says ${quote(step.words)}`, step.goes === null ? "" : /^(calls|emails) /.test(step.goes.says) ? step.goes.says : `goes to ${step.goes.says}`, step.look === "same" ? "" : step.look === "link" ? "shown as a link" : "shown as a filled button"].filter((part) => part !== "").join(", ")}`;
+    case "button-move": return `Move ${buttonName(step.ref)}${step.other === null ? "" : ` to ${step.direction === "up" ? "before" : "after"} ${quote(step.other)}`}`;
+    case "button-out": return `Take out ${buttonName(step.ref)}`;
     case "doc-add": return `A new ${ITEM_WORD[step.kind] ?? "item"}: ${quote(step.name)}${step.kind === "events" ? eventWhen(String(step.values.start), today) : typeof step.values.role === "string" && step.values.role !== "" ? `, ${step.values.role}` : ""}${withPhoto(step.photo)}`;
     case "doc": return step.act === "duplicate" ? `Duplicate the ${step.doc.word} ${quote(step.doc.name)}` : step.act === "put_back" ? `Put back the ${step.doc.word} ${quote(step.doc.name)}` : step.doc.state === "new page" ? `Drop the new page ${quote(step.doc.name)}` : `Take the ${step.doc.word} ${quote(step.doc.name)} off the site`;
     case "announce": return `The announcement at the top${step.text === null ? "" : `: ${quote(step.text, 160)}`}${step.lastDay === null ? "" : `, until ${formatDates(step.lastDay, step.lastDay, today)}`}`;

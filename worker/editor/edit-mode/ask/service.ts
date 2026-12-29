@@ -55,11 +55,11 @@ import { aboutOf } from "./about-steps.ts";
 import { Thread, answerOf, answeredBy, conversation, cut, isWaiting, newestStep, saidIn, stateOf, type Turn, type TurnPhoto, type TurnView } from "./thread.ts";
 import { onlyGiven } from "./given-links.ts";
 import { RequestKv } from "./request-kv.ts";
-import { buildContext, offerOf, type AskMap } from "./context.ts";
+import { buildContext, offerOf, type AskMap, type SectionRef } from "./context.ts";
 import { askMessage, askSystem, planMessage, planSystem, type AskContext, type SentPhoto } from "./prompt.ts";
 import { callAsk, type ProviderInput } from "./provider.ts";
 import { undoneAll } from "./done.ts";
-import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, restOf, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
+import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, restOf, runSteps, withAnswer, type Gap, saidBack, stepLine, upper, type Call, type Run, type Step } from "./steps.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
 import { LEAVE_TOOL, QUESTION_TOOL, askTools, inputOf, schemaOf, wholeInput } from "./tools.ts";
@@ -553,12 +553,13 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   function photoPlaces(map: AskMap, many: boolean): { label: string; ask: string }[] {
     const what = many ? "these photos" : "this photo";
     const into = (label: string) => ({ label, ask: `Put ${what} in “${label}”` });
+    const intoPart = (section: SectionRef) => (section.called === undefined ? into(section.says) : { label: upper(section.called), ask: `Put ${what} in ${section.called}` });
     const takes = new Set([...[...map.photos.values()].filter((ref) => ref.target === map.page).map((ref) => ref.section), ...[...map.lists.values()].filter((list) => list.page === map.page && list.takes.some((take) => take.kind === "photo")).map((list) => list.section)]);
     const sections = (map.pages.get(map.page)?.sections ?? []).filter((section) => !section.out && takes.has(section.key));
     const first = sections.filter((section) => section.key === map.tapped.section);
-    const names = [...new Set([...first, ...sections].map((section) => section.says))].slice(0, ASK_LIMITS.maxPlaces);
+    const parts = [...new Set([...first, ...sections])].slice(0, ASK_LIMITS.maxPlaces);
     const post = map.pages.has(map.page) ? [] : [...map.photos.values()].slice(0, 1).map((ref) => ref.where);
-    return [...[...names, ...post].map(into), ...(map.choices.some((choice) => choice.takes.some((take) => take.kind === "photo")) && map.pages.has(map.page) ? [{ label: "A new part", ask: `Make a new part with ${what}` }] : [])];
+    return [...parts.map(intoPart), ...post.map(into), ...(map.choices.some((choice) => choice.takes.some((take) => take.kind === "photo")) && map.pages.has(map.page) ? [{ label: "A new part", ask: `Make a new part with ${what}` }] : [])];
   }
 
   /**

@@ -5,10 +5,12 @@ import { ITEM_WORD } from "../../../../src/edit-mode/item-forms.ts";
 import { clockWords, formatHours } from "../../../../src/settings/business-facts.ts";
 import { formatDates, isDay } from "../../../../src/settings/special-hours.ts";
 import type { PlanOutline } from "../drafts.ts";
+import { called } from "../../../../src/edit-mode/thing-names.ts";
 import type { About } from "./about.ts";
 import { insteadLine } from "./instead.ts";
 import type { Stands } from "./landed.ts";
-import { empties, eventWhen, itemName, quote, sideWords, stepLine, upper, type Step } from "./steps.ts";
+import { entryKey, namesOn, partCalled } from "./names.ts";
+import { buttonName, empties, eventWhen, itemName, nameOf, quote, sideWords, stepLine, upper, type Step } from "./steps.ts";
 
 const lower = (text: string): string => (text.length > 1 && text[1] !== text[1].toLowerCase() ? text : text.charAt(0).toLowerCase() + text.slice(1));
 /** "Bold opening words are", "Address lines are", "Headline is". */
@@ -37,14 +39,14 @@ export function doneLine(step: Step, now: Stands, today: string, short = false):
     }
     case "section-add": return step.instead ? insteadLine(step.instead, true) : went(stepLine(now.said === undefined ? step : { ...step, after: { ...step.after, says: "" } }, today), now.said);
     case "section": {
-      const it = quote(step.says);
-      if (step.act === "move") return now.said === undefined ? `${it} is now ${sideWords(step.next?.side ?? "after")} ${quote(step.next?.says ?? "")}` : went(`${it} moved`, now.said);
+      const it = upper(nameOf(step));
+      if (step.act === "move") return now.said === undefined ? `${it} is now ${sideWords(step.next?.side ?? "after")} ${nameOf(step.next)}` : went(`${it} moved`, now.said);
       if (step.act === "design") return `${it} has the ${(step.design ?? "").replaceAll("-", " ")} design now`;
       return { hide: `${it} is hidden now`, show: `${it} shows again`, remove: `${it} is taken out`, put_back: `${it} is back`, duplicate: went(`${it} has a copy right below it`, now.said) }[step.act];
     }
     case "item": {
       const it = upper(itemName(step));
-      if (step.act === "move") return `${it} is now ${sideWords(step.next?.side ?? "after")} ${quote(step.next?.says ?? "")}`;
+      if (step.act === "move") return `${it} is now ${sideWords(step.next?.side ?? "after")} ${nameOf(step.next)}`;
       return { hide: `${it} is hidden now`, show: `${it} shows again`, remove: `${it} is taken out`, put_back: `${it} is back`, duplicate: `${it} has a copy right below it` }[step.act];
     }
     case "button": {
@@ -53,10 +55,10 @@ export function doneLine(step: Step, now: Stands, today: string, short = false):
         ...(step.goes === null ? [] : [/^(calls|emails) /.test(step.goes.says) ? step.goes.says : `goes to ${step.goes.says}`]),
         ...(step.look === "same" ? [] : [`looks like a ${step.look === "link" ? "link" : "filled button"}`]),
       ];
-      return `The button ${quote(step.ref.words)} now ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}`;
+      return `${upper(buttonName(step.ref))} now ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]}`;
     }
-    case "button-move": return `The button ${quote(step.ref.words)} is now ${step.direction === "up" ? "before" : "after"} ${quote(step.other ?? "")}`;
-    case "button-out": return `The button ${quote(step.ref.words)} is taken out`;
+    case "button-move": return `${upper(buttonName(step.ref))} is now ${step.direction === "up" ? "before" : "after"} ${quote(step.other ?? "")}`;
+    case "button-out": return `${upper(buttonName(step.ref))} is taken out`;
     case "doc": {
       const it = `${step.doc.state === "new page" ? "new page" : step.doc.word} ${quote(step.doc.name)}`;
       return step.act === "duplicate" ? `The ${it} has a copy` : step.act === "put_back" ? `The ${it} is back on the site` : step.doc.state === "new page" ? `The ${it} is dropped` : `The ${it} is off the site`;
@@ -94,20 +96,23 @@ export function undoneLine(step: Step, now: Stands, today: string): string {
       return before === "" ? `${what} empty again` : `${what} ${day ? eventWhen(before, today).slice(2) : quote(before)} again`;
     }
     case "photo": return `${upper(step.ref.name)} is as it was`;
-    case "section-add": return step.instead ? `${quote(step.instead.says)} is as it was` : `The new part ${itsHeading(step)} is gone`;
+    case "section-add": return step.instead ? `${upper(nameOf(step.instead))} is as it was` : `The new part ${itsHeading(step)} is gone`;
     case "section": {
-      const it = quote(step.says);
-      return { move: `${it} is back where it was`, design: `${it} looks as it did`, hide: `${it} shows again`, show: `${it} is hidden again`, remove: `${it} is back`, put_back: `${it} is taken out again`, duplicate: `The copy of ${it} is gone` }[step.act];
+      const it = upper(nameOf(step));
+      return { move: `${it} is back where it was`, design: `${it} looks as it did`, hide: `${it} shows again`, show: `${it} is hidden again`, remove: `${it} is back`, put_back: `${it} is taken out again`, duplicate: `The copy of ${nameOf(step)} is gone` }[step.act];
     }
-    case "item-add": return `The new ${step.list.word.toLowerCase()} ${quote(step.words.find((word) => word.src === undefined && word.href === undefined)?.text ?? step.words[0]?.text ?? "")} is gone`;
+    case "item-add": {
+      const read = step.words.find((word) => word.src === undefined && word.href === undefined)?.text;
+      return `The new ${step.list.word.toLowerCase()}${read !== undefined ? ` ${called(read)}` : step.list.part ? ` in ${step.list.part}` : ""} is gone`;
+    }
     case "item": {
       const it = itemName(step);
       return { move: `${upper(it)} is back where it was`, hide: `${upper(it)} shows again`, show: `${upper(it)} is hidden again`, remove: `${upper(it)} is back`, put_back: `${upper(it)} is taken out again`, duplicate: `The copy of ${it} is gone` }[step.act];
     }
     case "button-add": return `The new button ${quote(step.words)} is gone`;
-    case "button": return `The button ${quote(step.ref.words)} is as it was`;
-    case "button-move": return `The button ${quote(step.ref.words)} is back where it was`;
-    case "button-out": return `The button ${quote(step.ref.words)} is back`;
+    case "button": return `${upper(buttonName(step.ref))} is as it was`;
+    case "button-move": return `${upper(buttonName(step.ref))} is back where it was`;
+    case "button-out": return `${upper(buttonName(step.ref))} is back`;
     case "doc-add": return `The new ${ITEM_WORD[step.kind] ?? "item"} ${quote(step.name)} is gone`;
     case "doc": {
       const it = `the ${step.doc.state === "new page" ? "new page" : step.doc.word} ${quote(step.doc.name)}`;
@@ -138,20 +143,33 @@ export function undoneAll(backs: readonly string[]): string {
  * now: a section by the page as it is, an item or a button by the words that change had put there (`about`).
  */
 export function calledNow(step: Step, outline: PlanOutline, about: readonly About[], held: ReadonlyMap<string, unknown>): Step {
-  const named = (page: string, key: string, says: string): string => { const entry = outline.pages.find((one) => one.path === page)?.layout?.entries.find((one) => one.key === key); return entry ? plainText(entry.heading).trim() || entry.title : says; };
-  const words = (page: string, key: string, says: string): string => {
+  const page = "list" in step ? step.list.page : step.do === "button" || step.do === "button-out" || step.do === "button-move" ? step.ref.page : step.do === "section" || step.do === "section-add" || step.do === "button-add" ? step.page : null;
+  const now = outline.pages.find((one) => one.path === page);
+  if (now === undefined) return step;
+  const names = namesOn(now, outline.draftEdits);
+  const part = (key: string): string => partCalled(now, names.parts, key);
+  const named = <N extends { says: string; called?: string }>(key: string, one: N): N => { const entry = now.layout?.entries.find((other) => other.key === key); return entry ? { ...one, says: plainText(entry.heading).trim() || entry.title, called: names.parts.get(key) } : one; };
+  const words = (key: string, says: string): string => {
     const wrote = about.find((one) => one.kind === "field" && one.page === page && one.pointer.startsWith(`/blocks/${key}/`) && one.was.says === says);
-    const now = wrote?.kind === "field" ? (held.get(`${page}|${wrote.pointer}/label`) ?? held.get(`${page}|${wrote.pointer}`)) : undefined;
-    return typeof now === "string" && plainText(now).trim() !== "" ? plainText(now).trim() : says;
+    const back = wrote?.kind === "field" ? (held.get(`${page}|${wrote.pointer}/label`) ?? held.get(`${page}|${wrote.pointer}`)) : undefined;
+    return typeof back === "string" && plainText(back).trim() !== "" ? plainText(back).trim() : says;
   };
+  // An entry that is not there any more keeps its name: in its place there may be another one.
+  const entry = <N extends { says: string; called?: string }>(list: { section: string; pointer: string }, ref: number | string, one: N): N => {
+    const says = words(list.section, one.says);
+    const found = names.entries.get(entryKey(list.section, list.pointer, ref));
+    return found?.says === says ? { ...one, says, called: found.called } : { ...one, says, called: says === one.says ? one.called : undefined };
+  };
+  const button = <R extends { section: string; words: string; inPart?: string }>(ref: R): R => ({ ...ref, words: words(ref.section, ref.words), ...(ref.inPart === undefined ? {} : { inPart: part(ref.section) }) });
   switch (step.do) {
-    case "section": return { ...step, says: named(step.page, step.key, step.says), ...(step.next ? { next: { ...step.next, says: named(step.page, step.next.to, step.next.says) } } : {}) };
-    case "section-add": return step.after.key === null ? step : { ...step, after: { ...step.after, says: named(step.page, step.after.key, step.after.says) } };
-    case "item": return { ...step, says: words(step.list.page, step.list.section, step.says), ...(step.next ? { next: { ...step.next, says: words(step.list.page, step.list.section, step.next.says) } } : {}) };
-    case "button-add": return { ...step, says: named(step.page, step.section, step.says) };
+    case "section": return { ...named(step.key, step), ...(step.next ? { next: named(step.next.to, step.next) } : {}) };
+    case "section-add": return step.after.key === null ? step : { ...step, after: named(step.after.key, step.after) };
+    case "item": return { ...entry(step.list, step.ref, step), list: { ...step.list, part: part(step.list.section) }, ...(step.next ? { next: entry(step.list, step.next.to, step.next) } : {}) };
+    case "item-add": return { ...step, list: { ...step.list, part: part(step.list.section) } };
+    case "button-add": return named(step.section, step);
     case "button":
-    case "button-out": return { ...step, ref: { ...step.ref, words: words(step.ref.page, step.ref.section, step.ref.words) } };
-    case "button-move": return { ...step, ref: { ...step.ref, words: words(step.ref.page, step.ref.section, step.ref.words) }, other: step.other === null ? null : words(step.ref.page, step.ref.section, step.other) };
+    case "button-out": return { ...step, ref: button(step.ref) };
+    case "button-move": return { ...step, ref: button(step.ref), other: step.other === null ? null : words(step.ref.section, step.other) };
     default: return step;
   }
 }

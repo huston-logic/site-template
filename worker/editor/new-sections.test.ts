@@ -50,7 +50,7 @@ test("Undo puts a taken out item of a new section back, with the words typed bef
   ok(await save(t, `/blocks/${key}/content/heading`, "Asked often"));
   const before = await stateOf(t);
   ok(await layout(t, { action: "remove-item", block: key, list: "/items", index: 0 }));
-  assert.match(String((await stateOf(t)).history?.undo), /^took out question 1 on /);
+  assert.match(String((await stateOf(t)).history?.undo), /^took out the question “A question a visitor might ask\?” on /);
   ok(await t.editor.editHistory(OWNER, "undo"));
   const after = await stateOf(t);
   assert.deepEqual([after.lists, after.draft.edits, after.page], [before.lists, before.draft.edits, before.page]);

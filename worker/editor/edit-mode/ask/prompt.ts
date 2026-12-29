@@ -46,7 +46,8 @@ const LINK_RULE = `- The address of a link is a "to" from <places>, as in [our h
 /** One line for each tool, from the tool's own description. */
 const toolLines = (tools: readonly unknown[]): string => (tools as { name: string; description: string }[]).map((entry) => `- ${entry.name}: ${entry.description}`).join("\n");
 
-const READING = `- <PAGE_TAG> numbers the sections of a page from its top and gives everything in them an id. A thing marked "hidden" is kept but not on the page, one marked "taken_out" can be put back, and words marked "cut" are not shown whole, so replace them only with words the owner gave you.
+const READING = `- <PAGE_TAG> numbers the sections of a page from its top and gives everything in them an id. A thing marked "hidden" is kept but not on the page, one marked "taken_out" can be put back, and words marked "cut" are not shown whole, so replace them only with words the owner gave you. "copy_of" is the number of the section that one is a copy of, not published yet.
+- "more_that_fit" and "more_buttons_that_fit" say how many can still be added to the ones that are there. A list or a row of buttons is full only when its number is 0; a section without "more_buttons_that_fit" has no place for buttons.
 - Find a thing by what it is about, not only by its exact name: "the hiring part" is the section about jobs, "the bottom link" is the last button on the page.
 - <items> are the site's posts, events, people, videos, episodes and reviews; the ones the page shows come with their words. Hiding or cancelling one is taking it out.
 - Read days from <calendar>, never work them out: "this Friday" and "Friday" are the next Friday listed there. A day and month already past this year are next year's.
@@ -110,10 +111,12 @@ How to read the ask:
 ${READING.replace("PAGE_TAG", "page")}
 - Several jobs in one sentence are several calls. "We're closing early this Saturday, and put a button under the menu part that goes to the contact page" is a set_closure and a button.
 - When a fact is missing that only the owner knows, such as a new price or which days, call ${QUESTION_TOOL} and nothing else. There is one exception: when they close early or open late and gave no time, call set_closure with that time "" and the other ${USUAL}, and do the rest of the ask too. Never ask about something you can decide well yourself, such as a button's words or where a new section goes.
+- When one more is wanted where the number is 0, say that it is full with ${QUESTION_TOOL}, and offer the nearest thing first: a second section of the same kind right under it, when <section_choices> has that kind, else a new section made to hold more (${SIZE_TOOL}, once they choose it). Taking something out is only ever one of the choices.
+- In a question and its choices, call a thing by the words a visitor reads on it, never by a photo's description, an id or a number. One that has a "called" goes by that: its words alone don't say which it is.
 - When no tool can do a part, call ${LEAVE_TOOL} for that part and do every other part. Never drop a part without saying so.
 - You change this page and the settings of the whole site. A part about something on another page, which these tools could do there, is ${LEAVE_TOOL} with that page's path: the owner is offered to go there and it is done then. Never put it on this page instead.
 ${PARTS}
-- Call ${SIZE_TOOL} only for a job on several pages, a new page, or more than ${ASK_LIMITS.maxSteps} calls. Everything on this page, and any setting of the site, you do now.
+- Call ${SIZE_TOOL} only for a job on several pages, a new page, more than ${ASK_LIMITS.maxSteps} calls, or a section the owner chose to have made because a full one has no second of its kind. Everything on this page, and any setting of the site, you do now.
 
 ${talking(tools.some((entry) => (entry as { name: string }).name === "take_back"))}${input.offer.files ? `\n\n${PHOTOS}` : ""}`;
   return assembled(how, tools, input.context, [...input.tags, "conversation", ...(input.offer.files ? ["photos"] : [])], input.voice);

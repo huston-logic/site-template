@@ -621,7 +621,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* The same for what an ask names: the section, and each item in it. */
   function stoodOf(t) {
     var wrap = t.section && t.page === pagePath ? wrapOf(String(t.section)) : null;
-    if (!wrap) return [];
+    if (!wrap || t.pointer) return [];
     var out = [stoodAt(wrap, String(t.section))];
     listsOf(t.section).forEach(function (l) {
       var els = itemEls(wrap, l.pointer).els;
@@ -2896,8 +2896,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function cutPart(text) {
     return HLWords.partHeading({ heading: String(text) });
   }
-  function partWords(heading) {
-    return HLWords.partOfPage(heading || "");
+  function partWords(heading, which) {
+    return HLWords.partOfPage(heading || "", which);
   }
   function sectionName(wrap, key) {
     var words1 = "";
@@ -2908,7 +2908,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!words1 && e && e.heading) words1 = e.heading;
     if (!words1 && !e && wrap) { var h = wrap.querySelector("h1,h2"); words1 = h ? h.textContent : ""; }
     words1 = cutPart(words1);
-    return words1 ? "\u201c" + words1 + "\u201d" : "";
+    /* Two parts of the page with one heading: which of them it is. */
+    var which = words1 && e ? HLNames.partNames(entries()).get(e.key) : "";
+    return which ? which : words1 ? "\u201c" + words1 + "\u201d" : "";
   }
   function sameSite(link) {
     try { return new URL(link.href, location.href).origin === location.origin; } catch (e) { return false; }
@@ -4307,8 +4309,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (t.item) {
       var list = t.item.list;
       var ref = t.item.ref;
-      var what = itemName(list, typeof ref === "number" ? ref : 0).toLowerCase();
-      var thing = typeof ref === "number" ? what : "the new " + itemOne(list);
+      var thing = itemCalled(list, ref);
       if (name === "hide") {
         if (typeof ref !== "number") return freeWhy("This new item isn't published yet, so it can't be hidden. Take it out instead.");
         return freeAct(function () { return toggleItem(list, ref, true, true); }, "Hid " + thing + ".");
@@ -4371,7 +4372,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var sec = found.section;
       return freeAct(function () { return toggleSection(sec, false, true); }, "Showed the section: " + nameOf(sec) + " again.");
     }
-    return freeAct(function () { return toggleItem(found.list, found.ref, false, true); }, "Showed " + itemName(found.list, found.ref).toLowerCase() + " again.");
+    return freeAct(function () { return toggleItem(found.list, found.ref, false, true); }, "Showed " + itemCalled(found.list, found.ref) + " again.");
   }
 
 
@@ -7959,6 +7960,27 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function itemName(list, index) {
     return list.itemWord + " " + (index + 1);
   }
+  /* What an item can be told by: the first words on it, and what its first photo shows. */
+  function itemOnIt(node) {
+    var on = { words: "", shows: "" };
+    if (!node) return on;
+    slots.forEach(function (s) {
+      if (!node.contains(s.node)) return;
+      var v = shown(s);
+      if (s.field.kind === "text" && !on.words && typeof v === "string") on.words = HLMarks.plainText(visible(s, v)).trim();
+      if (s.field.kind === "image" && !on.shows && v && typeof v.alt === "string") on.shows = v.alt.trim();
+    });
+    return on;
+  }
+  /* An item in the middle of a sentence, as an ask and Undo call it (src/edit-mode/thing-names.ts): by its caption, title or question; with none, by its place. */
+  function itemCalled(list, ref) {
+    var words1 = itemOnIt(itemNode(list, ref)).words;
+    if (!words1) return typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list);
+    var refs = list.refs || [];
+    var at = refs.indexOf(ref);
+    var which = at < 0 ? null : HLNames.whichOf(refs.map(function (r) { return { words: itemOnIt(itemNode(list, r)).words, copy: typeof r === "string" }; }))[at];
+    return HLNames.entryCalled(list.itemWord, words1, which);
+  }
   /* One item and several of a list, in the middle of a sentence ("question", "questions"). */
   function itemOne(list) { return list.itemWord.toLowerCase(); }
   function itemMany(list) { return HLWords.itemWords(list.itemWord); }
@@ -7982,7 +8004,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var host = made.outer;
     var root = made.root;
     addStyles(root);
-    var name = itemName(list, index);
+    var name = itemCalled(list, index);
     var text = "Item taken out, not published";
     var box = el("div", "sbar gone");
     box.setAttribute("role", "group");
@@ -8154,7 +8176,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A hidden item's bar: where the item was, when the page still holds it (hidden in this draft), else at the end of its section. */
   function makeItemHideBar(list, index, target, wrap) {
-    var name = hiddenItemName(list, index, wrap);
+    var name = target ? itemCalled(list, index) : hiddenItemName(list, index, wrap);
     var inFile = (list.fileHidden || []).indexOf(index) >= 0;
     var hidden = (list.hidden || []).indexOf(index) >= 0;
     var text = hidden ? (inFile ? "Hidden: " : "Hidden, not published: ") + name : "Will show when published: " + name;
@@ -8167,11 +8189,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function toggleItem(list, index, hide, fromSheet) {
     var stood = hide ? stoodAt(itemNode(list, index), "") : null;
+    var called = itemCalled(list, index);
     return hideCall(itemPointerOf(list, index), hide ? true : null, function () {
       line.lastHidden = hide ? { block: list.block, pointer: list.pointer, ref: index } : null;
       if (fromSheet) closeSheet({ noFocus: true });
       showGone(stood);
-      announce((hide ? "Hid " : "Showed ") + itemName(list, index).toLowerCase() + (hide ? "" : " again") + ", not published." + (hide ? " Show again is where it was." : ""));
+      announce((hide ? "Hid " : "Showed ") + called + (hide ? "" : " again") + ", not published." + (hide ? " Show again is where it was." : ""));
       var bar = lay.itemBars[list.block + list.pointer + "|" + index];
       var target = hide && bar ? bar.restore || bar.label : null;
       var m = marks[String(list.block)];
@@ -8291,10 +8314,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function removeItem(list, ref) {
     var stood = stoodAt(itemNode(list, ref), "");
+    var called = itemCalled(list, ref);
     return layoutCall({ action: "remove-item", block: list.block, list: list.pointer, index: ref }, function () {
       closeSheet({ noFocus: true });
       showGone(stood);
-      announce("Took out " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + ", not published." + (inNew(list) ? " Undo brings it back." : typeof ref === "number" ? " Take back is where it was." : ""));
+      announce("Took out " + called + ", not published." + (inNew(list) ? " Undo brings it back." : typeof ref === "number" ? " Take back is where it was." : ""));
       var strip = typeof ref === "number" ? lay.itemBars[list.block + list.pointer + "|" + ref] : null;
       var target = strip ? strip.restore || strip.label : null;
       var m = marks[String(list.block)];
@@ -8303,8 +8327,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }, sheetSay);
   }
   function restoreItem(list, index) {
+    var called = itemCalled(list, index);
     layoutCall({ action: "restore-item", block: list.block, list: list.pointer, index: index }, function () {
-      announce("Took back " + itemName(list, index).toLowerCase() + ", not published.");
+      announce("Took back " + called + ", not published.");
       var wrap = wrapOf(String(list.block));
       var n = wrap ? itemEls(wrap, list.pointer).els[index] : null;
       var first = n ? firstSlotIn(n) : null;

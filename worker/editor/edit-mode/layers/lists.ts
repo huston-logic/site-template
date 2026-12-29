@@ -82,7 +82,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   /* The heading of a part of the page, for the names of the controls drawn in it: two lists of one kind are told apart by it. */
   function partOf(wrap, key) {
-    return sectionName(wrap, key).replace(/^\u201c|\u201d$/g, "");
+    return sectionName(wrap, key).replace(/^\u201c([^\u201c\u201d]*)\u201d$/, "$1");
   }
   /* What the Add under a list is called. */
   function addLabel(list) { return "Add " + withA(itemOne(list)); }
