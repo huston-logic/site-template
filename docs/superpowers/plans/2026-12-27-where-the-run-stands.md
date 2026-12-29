@@ -36,22 +36,22 @@ What that became:
 
 The sections of 28 December are in `docs/history/2026-12-27-where-the-run-stood.md`.
 
-## State at 06:50 UTC, 29 December (the newest; it replaces what stands above)
+## State at 12:15 UTC, 29 December (the newest; it replaces what stands above)
 
 **The ask box as one conversation** (Grant's eight points of 28 December, word for word in the template's
 `docs/superpowers/specs/2026-12-29-ask-conversation-design.md`; section 10's decisions win). Template first, then hustonlogic.com, before the film.
 
-**Done since the last note:** Dylan's site's pull request 46 merged and deployed (everything off). The template's pull request 163 merged
-(cbc90dc: stopped saves, limits that bend, the closest thing, Duplicate, the conversation's memory; reviewed, 21 faults found and fixed).
-hustonlogic.com's pull request 148 is live: Ask AI at 60 asks a day and 300 a month (Grant: "Raise the limits").
+**Done since the last note:** hustonlogic.com's pull requests 149 (the first half of the conversation: Duplicate, limits that bend, stopped
+saves) and 150 ("The two of us" holds three or four photos, no lone cards) are live. The template's 164 merged (each color swatch judged
+once). The chat's screens are built (b4bc260: both browser projects and the full check pass). First-owner round 2 done, its faults fixed.
+The run stood still from 09:50 to 12:02 UTC: a read of the live site's log waited for an approval. Do not wait on that again.
 
 | What | Branch | State |
 | --- | --- | --- |
-| The chat's screens | template `claude/b13-chat` (`wt/tpl-ask`) | builder 3; the first whole state stands (e758604); about 30 older browser specs still to move, Build it for me's place, pictures, docs |
-| A section asked for at the very top goes second | template `claude/b13-chat-top` (c33451b) | done; builder 3 merges it |
-| First-time-owner round | `wt/tpl-look`, scratchpad `live-owner/` (never pushed) | round 1 found the fault above and a fault of the test's own page; round 2 is running |
-| The first half on hustonlogic.com | `claude/b13-bend-port` (`wt/hl-port`) | a builder is finishing; then designs that hold more photos for this site's own sections ("The two of us" first), pull request, look at the deploy |
-| The screens on hustonlogic.com | after the template's second pull request | a second, small port |
+| The chat's screens | template `claude/b13-chat` (b4bc260, `wt/tpl-ask`) | built; one review and first-owner round 3 are running; then fixes, merge main, full check, the second pull request |
+| Quicker checks | template pull request 166 (`claude/quicker-checks`) | open and queued; hustonlogic.com takes it with the chat (its busy-owner session goes from 119 to 80 seconds; slow GitHub machines ran out of time three times) |
+| The final proof round | `wt/tpl-look`, scratchpad `live-owner/` (never pushed) | three first-time owners, once the fixes are in |
+| The screens on hustonlogic.com | a new branch from its main (7aff0ca) | a Sonnet port after the template's pull request; then look at the deploy and at the log |
 | One real "Build it for me" | hustonlogic.com | waits for Grant's tap; watch the `big-ask` workflow |
 | The film | hustonlogic.com `claude/b13-film` (524fefe) | on hold until the chat is live; then the final shoot, before 2 January or with a new week |
 | Dylan's site | a new small pull request | a port of the chat, everything off |

@@ -198,3 +198,28 @@ his saves at 01:30 should be gone; his next edits will show it. He has been told
 **Asked, not answered yet:** Ask AI's limits from 30 a day and 100 a month to 60 and 300 (his setting; do not change it without his yes).
 
 Then the end of the run: `docs/STATUS.md` in all four repos and one summary for Grant.
+
+## State at 06:50 UTC, 29 December (the newest; it replaces what stands above)
+
+**The ask box as one conversation** (Grant's eight points of 28 December, word for word in the template's
+`docs/superpowers/specs/2026-12-29-ask-conversation-design.md`; section 10's decisions win). Template first, then hustonlogic.com, before the film.
+
+**Done since the last note:** Dylan's site's pull request 46 merged and deployed (everything off). The template's pull request 163 merged
+(cbc90dc: stopped saves, limits that bend, the closest thing, Duplicate, the conversation's memory; reviewed, 21 faults found and fixed).
+hustonlogic.com's pull request 148 is live: Ask AI at 60 asks a day and 300 a month (Grant: "Raise the limits").
+
+| What | Branch | State |
+| --- | --- | --- |
+| The chat's screens | template `claude/b13-chat` (`wt/tpl-ask`) | builder 3; the first whole state stands (e758604); about 30 older browser specs still to move, Build it for me's place, pictures, docs |
+| A section asked for at the very top goes second | template `claude/b13-chat-top` (c33451b) | done; builder 3 merges it |
+| First-time-owner round | `wt/tpl-look`, scratchpad `live-owner/` (never pushed) | round 1 found the fault above and a fault of the test's own page; round 2 is running |
+| The first half on hustonlogic.com | `claude/b13-bend-port` (`wt/hl-port`) | a builder is finishing; then designs that hold more photos for this site's own sections ("The two of us" first), pull request, look at the deploy |
+| The screens on hustonlogic.com | after the template's second pull request | a second, small port |
+| One real "Build it for me" | hustonlogic.com | waits for Grant's tap; watch the `big-ask` workflow |
+| The film | hustonlogic.com `claude/b13-film` (524fefe) | on hold until the chat is live; then the final shoot, before 2 January or with a new week |
+| Dylan's site | a new small pull request | a port of the chat, everything off |
+| The jewelry site | a new pull request | last; everything off; never queued; payment, booking and price files unchanged |
+
+**To look at in the port:** the speed check's copy of `/services` on hustonlogic.com passes with little to spare (0.85, 0.88 and 0.98 once).
+
+Then the end of the run: `docs/STATUS.md` in all four repos and one summary for Grant.
