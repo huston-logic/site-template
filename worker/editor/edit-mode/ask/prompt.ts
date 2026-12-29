@@ -89,7 +89,7 @@ ${READING.replace("PAGE_TAG", "page")}
 - When no tool can do a part, call ${LEAVE_TOOL} for that part and do every other part. Never drop a part without saying so.
 ${PARTS}
 - Call ${SIZE_TOOL} only for a job on several pages, a new page, or more than ${ASK_LIMITS.maxSteps} calls. Everything on this page, and any setting of the site, you do now.`;
-  return assembled(how, askTools(input.offer), input.context, input.tags, input.voice);
+  return assembled(how, askTools(input.offer), input.context, [...input.tags, "conversation"], input.voice);
 }
 
 /** The plan call's system text: the same tools, each with its page, after the owner said Build. */
@@ -113,12 +113,13 @@ ${PARTS}`;
 const roomLine = (room: number, pages = 1): string =>
   `There is room for ${room} more ${room === 1 ? "change" : "changes"} before the owner publishes. Each field, photo, item, button, section or setting you change is one, so a change_text with 12 fields is 12.${pages > 1 ? ` The outline has ${pages} pages: for an ask about all of them, that is at most ${Math.floor(room / pages)} on each.` : ""}`;
 
-/** The first call's message: the ask, then the data. */
-export function askMessage(input: { ask: string; earlier?: { ask: string; question: string }; tapped: string | null; parts: readonly string[]; context: AskContext | undefined; room: number }): string {
+/** The first call's message: the data, then the conversation so far, then the ask. */
+export function askMessage(input: { ask: string; conversation?: string; answers?: boolean; tapped: string | null; parts: readonly string[]; context: AskContext | undefined; room: number }): string {
   return [
     ...input.parts,
     ...contextParts(input.context),
-    ...(input.earlier ? [`<earlier>${safe({ first_ask: input.earlier.ask, your_question: input.earlier.question })}</earlier>`, "The owner's ask below answers that question. Do the first ask with it."] : []),
+    ...(input.conversation ? [`<conversation>${input.conversation}</conversation>`] : []),
+    ...(input.answers ? ["The owner's ask below answers your last question. Do what that question was about, with this answer."] : []),
     input.tapped === null ? "The owner tapped nothing before asking." : `The owner tapped ${input.tapped} before asking.`,
     ...(input.room < ASK_LIMITS.maxChanges ? [roomLine(input.room)] : []),
     `<owner_ask>${safe(input.ask)}</owner_ask>`,

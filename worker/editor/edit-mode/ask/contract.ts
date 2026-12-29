@@ -168,6 +168,8 @@ export interface AskCredits {
 
 /** POST /owner/edit/ask */
 export interface AskRequest {
+  /** The message's own id, made by the browser (12 to 64 letters, digits and dashes). The same id is the same message. */
+  id?: string;
   page: string;
   /** The page file's block index the ask is aimed at (`data-hl-b`), or null for the whole page. */
   block: number | null;
@@ -245,6 +247,20 @@ export interface AskDoRequest {
 }
 
 /** POST /owner/edit/ask/build takes no body and answers an AskAnswer; POST /owner/edit/ask/cancel takes the say-back's `held`, when it has one. */
+
+/** GET /owner/edit/ask/thread answers { ok, thread: TurnView[] } (ask/thread.ts), oldest first; POST /owner/edit/ask/clear and /ask/note answer this. */
+export interface AskThreadAnswer {
+  ok: boolean;
+  message: string;
+}
+/** POST /owner/edit/ask/note: a free command, after it ran. */
+export interface AskNoteRequest {
+  id: string;
+  page: string;
+  ask: string;
+  /** What was done, in the editor's words. */
+  said: string;
+}
 
 /** POST /owner/edit/ask/drop answers { ok, count, message }; POST /owner/edit/ask/send answers { ok, message, request? }. */
 export interface AskDropAnswer {
