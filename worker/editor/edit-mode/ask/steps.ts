@@ -481,10 +481,13 @@ function onThisPage(call: Call, tools: readonly unknown[], map: AskMap): Call | 
   return page === undefined ? person("A change on a page I could not find") : { what: `A change on ${quote(page.name)}, which is another page. Open that page and ask there.` };
 }
 
-/** Reads a reply's step calls in order. A call that cannot be read, or names what is not on the map, is left out and named. */
-export function readCalls(calls: readonly Call[], tools: readonly unknown[], map: AskMap, asked: string): ReadCalls {
+/**
+ * Reads a reply's step calls in order. A call that cannot be read, or names what is not on the map, is left out and named. `asked` is this ask, with
+ * the ones it answers; `said` is all the owner said in the conversation, read only for web addresses, phone numbers and email addresses.
+ */
+export function readCalls(calls: readonly Call[], tools: readonly unknown[], map: AskMap, asked: string, said = asked): ReadCalls {
   const out: ReadCalls = { steps: [], left: [] };
-  const stray = writesStray(map, asked);
+  const stray = writesStray(map, said);
   /** Two calls for the regular hours are one change: the second starts from the week the first left. */
   let week: Extract<Step, { do: "hours" }> | null = null;
   const each = calls.map((call) => onThisPage(call, tools, map)).flatMap((call): (Call | LeftPart)[] => ("what" in call ? [call] : oneByOne(call, tools)));
@@ -510,7 +513,7 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
     }
     else for (const step of read) {
       const kind = ownNumber(step);
-      if (kind !== null && !givesOne(asked, kind) && stray(step)) { out.own = true; out.choices = undefined; out.question = kind === "phone" ? "What phone number should your site show?" : "What email address should your site show?"; continue; }
+      if (kind !== null && !givesOne(said, kind) && stray(step)) { out.own = true; out.choices = undefined; out.question = kind === "phone" ? "What phone number should your site show?" : "What email address should your site show?"; continue; }
       // The owner's to give, so it has no other way beside it.
       if (stray(step)) { out.left.push({ what: `${stepLine(step, map.site.today)} (${STRAY_LINK_STEP}).` }); continue; }
       // A photo cannot be asked for in words: what it needs is said, and it is the owner's to add.

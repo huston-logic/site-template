@@ -26,3 +26,22 @@ export interface LandedStep {
   line: string;
   about: About[];
 }
+
+/** What the draft keeps of the newest ask whose change it holds, saved in the same write as the change: when its answer was lost, it is told from this. */
+export interface AskMark {
+  /** The message's own id, made by the browser. */
+  id: string;
+  /** The line that said what changed. */
+  said: string;
+  did: LandedStep[];
+}
+
+/** What the draft knows of the asks that changed it. */
+export interface AskMarks {
+  /** Kept until another ask changes the draft, or it is discarded. Undo and publishing leave it. `step` is the stamp of its step of history. */
+  last: (AskMark & { step: string; count: number }) | null;
+  /** The stamps of the steps Undo can still take, oldest first. */
+  steps: string[];
+  /** When the draft was last published, as the stamps are written: publishing clears the steps, so an older one was not taken back. */
+  published: string | null;
+}

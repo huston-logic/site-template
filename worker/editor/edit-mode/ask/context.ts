@@ -104,6 +104,8 @@ export interface AskMap {
   shows: Map<string, string>;
   /** What the owner tapped: the section, and the thing in it, as a target a step can be compared with and by its id. */
   tapped: { section: string | null; target: string | null; id: string | null };
+  /** The newest message whose change is still the newest step of the draft, which `take_back` puts back: its stamp and what it did. Null when there is none. */
+  last: { step: string; says: string } | null;
 }
 
 export interface BuiltContext {
@@ -154,6 +156,7 @@ export function buildContext(input: ContextInput): BuiltContext {
   const map: AskMap = {
     page: input.page, pages: new Map(), fields: new Map(), photos: new Map(), buttons: new Map(), lists: new Map(), docs: new Map(), places: new Map(), files: new Map(), looks: new Map(), choices, site, shows: new Map(),
     tapped: { section: block === null ? null : String(block), target: null, id: null },
+    last: null,
   };
   // The announcement and the hours are settings with no id of their own: a tap on one is still a tap.
   if (input.tapped !== undefined && /^settings:notice\//.test(input.tapped)) map.tapped.target = input.tapped.replace("/", "|/");
