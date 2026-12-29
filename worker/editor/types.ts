@@ -71,7 +71,9 @@ export interface Editor extends DraftMethods {
   /** `rows` adds `changes` to the data: what the undo does, one row per thing in the owner's words (Edit mode's review). The chat never asks for it. */
   undo(change: number, owner: Owner, options?: { rows?: boolean }): Promise<ToolResult>;
   discard(proposalId: string): Promise<ToolResult>;
-  requestFeature(input: { request: string; laneReason: string; fromSheet?: boolean }, owner: Owner): Promise<ToolResult>;
+  requestFeature(input: { request: string; laneReason: string; fromSheet?: boolean; /** What marks this request in its issue, so `requestOpened` can find it. */ mark?: string }, owner: Owner): Promise<ToolResult>;
+  /** The issue a request with this mark opened since then, or null: a send that was stopped before its answer was kept. GitHub out of reach is null too. */
+  requestOpened(mark: string, since: Date): Promise<{ request: number; url: string } | null>;
   waiting(): Promise<ToolResult<ProposalView[]>>;
   /** The owner's uploads, newest first (data: UploadView[]). */
   uploads(): Promise<ToolResult<UploadView[]>>;
@@ -85,12 +87,13 @@ export interface Editor extends DraftMethods {
   certificate(code: string): Promise<ToolResult>;
   /** Uses some of a gift certificate by hand (the owner's yes is `confirmation`). Never called without the owner's words. */
   useCertificate(input: { code: string; amount: string; balanceSeen: string; note: string; confirmation: string }, owner: Owner): Promise<ToolResult>;
-  /** Adds an upload for the owner page; a refusal is plain text with isError (data null). */
-  addUpload(bytes: Uint8Array, fileName: string): Promise<ToolResult<UploadView | null>>;
+  /** Adds an upload for the owner page; a refusal is plain text with isError (data null). `key` names the request it came with, so one sent again is the same upload. */
+  addUpload(bytes: Uint8Array, fileName: string, key?: string): Promise<ToolResult<UploadView | null>>;
   /** Renames an upload for the owner page. */
   renameUpload(id: string, name: string): Promise<ToolResult<UploadView | null>>;
   /** The preview JPEG bytes of a photo upload for the owner page, or null. */
   uploadPreview(id: string): Promise<Uint8Array | null>;
 }
 
+export const EXPIRED = "That proposal has expired or does not exist. Propose it again.";
 export const GITHUB_DOWN = "GitHub could not be reached right now, so nothing was changed. Try again in a minute.";

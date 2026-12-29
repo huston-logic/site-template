@@ -3,14 +3,15 @@
 // name. The Worker, not the AI, decides what lands at once and what is said back first. Credits are taken before the call and checked in code;
 // one ask is one ask however many steps its reply holds, and applying a held one is none.
 import type { Mark } from "../../../../src/lib/marks.ts";
+import { CANT } from "../../../../src/edit-mode/limits.ts";
 import { changedLine } from "../../../../src/edit-mode/step-words.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
 import { log } from "../../../env.ts";
 import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
-import type { Editor, Owner, ToolResult } from "../../types.ts";
+import type { Editor, Owner } from "../../types.ts";
 import { GITHUB_DOWN } from "../../types.ts";
-import { CATALOG_WARN_PIECES, type EditStateData, type PlanOps, type PlanOutline } from "../drafts.ts";
+import { CATALOG_WARN_PIECES, type EditStateData, type PlanOutline } from "../drafts.ts";
 import { BASE_PIECES_MAX, parsePriceChange, possessive, sayBackLines, type AskCatalog, type PriceChange } from "../price-change.ts";
 import type { RequestNotify } from "../../request-email.ts";
 import { cleanAt, cleanNote, noteLine, placeLine, REQUEST_NOTE_MAX, REQUEST_WHAT_MAX, REQUEST_WORDS_MAX, sendRequest } from "../request.ts";
@@ -47,7 +48,7 @@ import { createBigDesk, type BigBuildRunner, type BigDesk } from "./big-build.ts
 import { askKey } from "./key.ts";
 import { buildDescribePrompt, describeTools, readDescriptions } from "./describe.ts";
 import { createMeter, monthStamp, type Charged, type Taken } from "./meter.ts";
-import type { About, AskMark, AskMarks, LandedStep } from "./about.ts";
+import type { About, AskMarks, LandedStep } from "./about.ts";
 import { aboutOf } from "./about-steps.ts";
 import { Thread, answerOf, answeredBy, conversation, isWaiting, newestStep, saidIn, stateOf, type Turn, type TurnView } from "./thread.ts";
 import { RequestKv } from "./request-kv.ts";
@@ -115,11 +116,10 @@ export interface AskService {
   usage(): Promise<AskUsage>;
 }
 
-const UNUSABLE = "That didn't work, and it used one ask. Nothing changed.";
+const UNUSABLE = "I couldn't turn that into a change, so nothing changed. It used one ask. Say which words or which part you mean, or ask for one thing at a time.";
 const UNAVAILABLE = "The assistant could not be reached, so nothing changed and no ask was used. Try again in a minute.";
 const BROKE = "Something went wrong on our side. Try again: it won't use another ask.";
 const RUNNING = "Still working on it.";
-const NO_PAGE = "That page can't be changed here.";
 const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
 const HELD_GONE = "That waited too long, so the page may have changed.";
 const HELD_OTHER = "You asked for something else after this, so this was not done.";
@@ -136,7 +136,7 @@ const NOTHING_LANDED = `None of those changes could be made, so nothing changed.
 
 const PRICE_REFUSED = "That price change can't be made as asked, so nothing changed. The extra asks are spent. This change is gone: ask again from the start (that takes 1 ask).";
 
-const SUGGEST_UNUSABLE = "That didn't work, and nothing changed. Try again.";
+const SUGGEST_UNUSABLE = "The assistant gave no words that fit here, so nothing changed. Try again, or type the words yourself.";
 const SUGGEST_NOT_TEXT = "Only words can get suggestions. Tap the words you mean.";
 const SUGGEST_EMPTY = "There are no words here yet, so there is nothing to make shorter or friendlier. Type some first.";
 
@@ -173,14 +173,14 @@ const NO = /^(?:no|nope|cancel|cancel it|cancel that|never ?mind|forget it|forge
 const MESSAGE_ID = /^[A-Za-z0-9-]{12,64}$/;
 
 function parseBody(raw: unknown): Body | string {
-  if (!isObject(raw)) return "That wasn't understood.";
+  if (!isObject(raw)) return CANT.old;
   const { id, page, block, ask, answering, tapped, held } = raw;
-  if (id !== undefined && !(typeof id === "string" && MESSAGE_ID.test(id))) return "That wasn't understood.";
+  if (id !== undefined && !(typeof id === "string" && MESSAGE_ID.test(id))) return CANT.old;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return "Say which page the ask is about.";
   const section = (typeof block === "number" && Number.isInteger(block) && block >= 0) || (typeof block === "string" && /^@[a-z0-9]{6}$/.test(block));
   if (block !== null && block !== undefined && !section) return "Say which section the ask is about.";
   if (typeof ask !== "string") return "Type what you want changed.";
-  if (answering !== undefined && typeof answering !== "boolean") return "That wasn't understood.";
+  if (answering !== undefined && typeof answering !== "boolean") return CANT.old;
   return { id: id ?? crypto.randomUUID(), page, block: block ?? null, ask: ask.trim(), answering: answering === true, ...(typeof tapped === "string" ? { tapped } : {}), ...(typeof held === "string" ? { held } : {}) };
 }
 
@@ -199,12 +199,6 @@ function stringField(input: unknown, name: string): string | null {
 async function fingerprint(steps: readonly Step[], outline: PlanOutline): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(touchedBy(steps, outline))));
   return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-/** The draft's own part in the conversation, which it keeps in the same write as a change; where it does not yet, the newest step's stamp is all that is known. */
-interface MarkedEditor {
-  askMarks?: (owner: Owner) => Promise<AskMarks>;
-  planApply<V>(owner: Owner, run: (ops: PlanOps) => Promise<{ landed: number; value: V }>, mark?: (done: { value: V; count: number; label: string }) => AskMark): Promise<ToolResult<{ value: V; count: number; label?: string; step?: string | null } | null>>;
 }
 
 const newId = (): string => crypto.randomUUID().slice(0, 8);
@@ -242,14 +236,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   let threadOf: Thread | null = null;
   const thread = (key: string): Thread => (threadOf ??= new Thread(real, key, now));
   /** What this request did, for its turn of the conversation (`id`): the steps that landed and their stamp, or what a question or a say-back is about; which try it was, and the ask it took. */
-  const trace: { landed: LandedStep[]; about: About[]; step: string | null; ended: boolean; id: string | null; tries: number; paid: Charged | null } = { landed: [], about: [], step: null, ended: false, id: null, tries: 1, paid: null };
-
-  async function marksOf(owner: Owner): Promise<AskMarks> {
-    const marked = editor as MarkedEditor;
-    if (marked.askMarks) return marked.askMarks(owner);
-    const { undoAt } = await editor.historyLabels(owner);
-    return { last: null, steps: undoAt === null ? [] : [undoAt], published: null };
-  }
+  const trace: { landed: LandedStep[]; about: About[]; step: string | null; takes: string | null; back: string | null; ended: boolean; id: string | null; tries: number; paid: Charged | null } = { landed: [], about: [], step: null, takes: null, back: null, ended: false, id: null, tries: 1, paid: null };
 
   /** Nothing asked before this waits any more. */
   async function endWaiting(key: string): Promise<void> {
@@ -266,7 +253,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const state = stateOf(answer);
     return {
       ...turn, state, said: saidIn(answer), did: trace.landed.map((step) => step.line), about: [...new Map(about.map((entry) => [JSON.stringify(entry), entry])).values()],
-      held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }),
+      held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }), ...(trace.takes === null ? {} : { takes: trace.takes }),
       ...(state === "failed" ? { tries: trace.tries, ...(trace.paid ? { paid: trace.paid } : {}) } : {}),
     };
   }
@@ -304,7 +291,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const outline = read.data;
     const page = outline.pages.find((entry) => entry.path === body.page);
     const post = outline.docs.some((doc) => doc.kind === "posts" && doc.state === "live" && body.page === `/blog/${doc.key.slice("posts/".length)}`);
-    if (!page && !post) return refuse(NO_PAGE);
+    if (!page && !post) return refuse(CANT.page);
     // A section that is gone is no hint at all: the ask is about the page.
     const block = body.block !== null && page?.layout?.entries.some((entry) => entry.key === String(body.block) && !entry.removed) ? body.block : null;
     const offered = await editor.editSections();
@@ -339,7 +326,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       id: body.id, at: now().toISOString(), page: body.page, block: body.block, ask: body.ask, photos: [], tapped: body.tapped ?? null, state: "failed", said: "", did: [], about: [], held: null, waiting: false,
       ...(question ? { answers: question.id } : {}),
     };
-    const marks = await marksOf(owner);
+    const marks = await editor.askMarks(owner);
     if (marks.last?.id === body.id) {
       const kept = saved(turn, marks.last);
       await thread(key).put(kept, true);
@@ -459,17 +446,17 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   async function suggest(owner: Owner, raw: unknown): Promise<{ status: number; body: SuggestAnswer }> {
     const answer = async (status: number, body: Omit<SuggestAnswer, "credits">, withCredits = true) => ({ status, body: withCredits ? { ...body, credits: await meter.credits() } : body });
     const refused = (message: string, withCredits = true) => answer(400, { ok: false, outcome: "refused", message, problems: [message] }, withCredits);
-    if (!isObject(raw)) return refused("That wasn't understood.", false);
+    if (!isObject(raw)) return refused(CANT.old, false);
     const { page, pointer, style, typed } = raw;
     if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return refused("Say which page the words are on.", false);
-    if (typed !== undefined && typeof typed !== "string") return refused("That wasn't understood.", false);
+    if (typed !== undefined && typeof typed !== "string") return refused(CANT.old, false);
     if (typeof pointer !== "string" || !/^\/blocks\/(\d+|@[a-z0-9]{6})\/content\/.+/.test(pointer)) return refused("Say which words you mean.", false);
     if (typeof style !== "string" || !(SUGGEST_STYLES as readonly string[]).includes(style)) return refused("That kind of suggestion isn't available.", false);
 
     const state = await editor.editState(owner, page);
     if (state.isError || !state.data) return answer(502, { ok: false, outcome: "unavailable", message: state.isError ? state.text : GITHUB_DOWN });
     const data: EditStateData = state.data;
-    if (!data.page) return refused(NO_PAGE);
+    if (!data.page) return refused(CANT.page);
     const removedKeys = new Set((data.layout?.entries ?? []).filter((entry) => entry.removed).map((entry) => entry.key));
     let found: { label: string; kind: string; max: number; min: number; live: unknown; marks?: readonly Mark[] } | null = null;
     for (const block of withoutTakenOut(data)) {
@@ -479,7 +466,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         found = { label: field.label, kind: field.kind, max: field.kind === "text" ? field.max : 0, min: field.kind === "text" ? field.min : 0, live: field.value, marks: field.kind === "text" ? field.format : undefined };
       }
     }
-    if (found === null) return refused("Those words can't be changed here.");
+    if (found === null) return refused(CANT.part);
     if (found.kind !== "text") return refused(SUGGEST_NOT_TEXT);
     const draft = data.draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
     const value = draft ? draft.value : found.live;
@@ -622,7 +609,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   async function tidy(owner: Owner, raw: unknown): Promise<{ status: number; body: TidyAnswer }> {
     const refused = async (message: string, withCredits = true): Promise<{ status: number; body: TidyAnswer }> => ({ status: 400, body: { ok: false, outcome: "refused", message, ...(withCredits ? { credits: await meter.credits() } : {}) } });
-    if (!isObject(raw) || typeof raw.notes !== "string" || (raw.title !== undefined && typeof raw.title !== "string")) return refused("That wasn't understood.", false);
+    if (!isObject(raw) || typeof raw.notes !== "string" || (raw.title !== undefined && typeof raw.title !== "string")) return refused(CANT.old, false);
     const notes = raw.notes.trim();
     const title = (raw.title ?? "").trim();
     if (notes === "") return refused(NO_NOTES);
@@ -681,7 +668,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   }
 
   /** What landed, step by step. Until the steps say it themselves it is put together from what they were. */
-  function landedOf(run: Run, steps: readonly Step[], outline: PlanOutline): LandedStep[] {
+  function landedOf(run: Run, steps: readonly Step[], outline: PlanOutline, back: readonly About[]): LandedStep[] {
     if (run.landed.length > 0) return run.landed;
     const made = [...run.tour];
     return steps.flatMap((step, at) => {
@@ -689,20 +676,25 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       const now = step.do === "section-add" ? made.find((stop) => stop.section !== undefined && stop.page === step.page && stop.label === stepLine(step, outline.site.today)) : undefined;
       const heading = step.do === "section-add" ? (step.words.find((word) => /^(?:heading|title)$/.test(word.name))?.text ?? step.title) : "";
       const line = step.do === "words" ? `${step.ref.name}: “${step.ref.now}” → “${step.text}”` : stepLine(step, outline.site.today);
-      return [{ line, about: [...(now?.section !== undefined && step.do === "section-add" ? [{ kind: "section" as const, page: now.page, key: now.section, was: { type: step.type, says: heading } }] : []), ...aboutOf(step, outline)] }];
+      return [{ line, about: [...(now?.section !== undefined && step.do === "section-add" ? [{ kind: "section" as const, page: now.page, key: now.section, was: { type: step.type, says: heading } }] : []), ...(step.do === "take_back" ? back : aboutOf(step, outline))] }];
     });
   }
 
   /** Runs the steps on the draft as one step of its history, and keeps what landed for the conversation. */
   async function applySteps(owner: Owner, steps: readonly Step[], outline: PlanOutline): Promise<Awaited<ReturnType<Editor["planApply"]>>> {
-    const applied = await (editor as MarkedEditor).planApply(
+    // Taking a change back is about the things that change was about.
+    const [first] = steps;
+    const back = first?.do === "take_back" ? ((await thread(await ownerKey(owner.email)).find((turn) => turn.step === first.step))?.about ?? []) : [];
+    trace.back = first?.do === "take_back" ? first.says : null;
+    const applied = await editor.planApply(
       owner,
       async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.count, value: run }; },
-      ({ value, label }) => ({ id: trace.id ?? "", said: changedWords(value, label, outline), did: landedOf(value, steps, outline) }),
+      ({ value, label }) => ({ id: trace.id ?? "", said: changedWords(value, label, outline), did: landedOf(value, steps, outline, back) }),
     );
     if (!applied.isError && applied.data && applied.data.value.count > 0) {
-      trace.landed = landedOf(applied.data.value, steps, outline);
-      trace.step = applied.data.step ?? (await marksOf(owner)).steps.at(-1) ?? null;
+      trace.landed = landedOf(applied.data.value, steps, outline, back);
+      trace.step = applied.data.step;
+      if (steps[0]?.do === "take_back" && !applied.data.value.refused.includes(0)) trace.takes = steps[0].step;
     }
     return applied;
   }
@@ -769,6 +761,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /** What changed, in one line: each field by name when they are few and on one page, one other thing by its own name, more counted. */
   function changedWords(run: Run, label: string | undefined, outline: PlanOutline): string {
+    if (trace.back !== null && run.count === 1 && !run.refused.includes(0)) return trace.back === "" ? "Taken back. It is as it was before." : `Taken back: ${trace.back}`;
     const pages = [...new Set(run.changed.map((item) => item.page))];
     const fields = run.did.length === 0 && pages.length === 1 && pages[0] !== undefined && run.changed.length > 0;
     const line = fields ? changedLine(run.changed.map((item) => item.label), outline.pages.find((page) => page.path === pages[0])?.name ?? "") : run.count === 1 && label !== undefined ? changedLine([label], "") : `Changed: ${plural(run.count, "thing", "things")}, not yet published.`;
@@ -840,7 +833,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const turn = typeof held === "string" ? await thread(key).find((entry) => entry.held === held) : undefined;
     if (turn) {
       if (turn.state === "done" || turn.state === "partial") return repeat(turn);
-      const { last } = await marksOf(owner);
+      const { last } = await editor.askMarks(owner);
       if (last?.id === turn.id) {
         await endWaiting(key);
         const kept = saved(turn, last);

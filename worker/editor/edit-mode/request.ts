@@ -132,6 +132,14 @@ export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner,
     if (went) await keep(mailedKey, print);
     return went;
   }
+  /** What is left once the issue is there: the answer is kept for a second press, then the emails go. */
+  async function finish(issue: { request?: number; url: string }, left: number, repeat: boolean, emailed: boolean): Promise<SentRequest> {
+    const answered = (went: boolean): SentAnswer => ({ message: sentLine(owner.email, went), email: owner.email, emailed: went, left, ...(issue.request === undefined ? {} : { request: issue.request }) });
+    const mail: Mail = { request: issue.request ?? 0, issueUrl: issue.url, page: input.page, what: input.what, at: input.from.at, missing: input.missing };
+    // Before the emails: a second press must find it while they are still going.
+    await keep(lastKey, JSON.stringify({ print, answer: answered(emailed), mail }));
+    return { ok: true, repeat, ...answered(emailed || (await email(mail))) };
+  }
   const last: unknown = await kv.get(lastKey, "json");
   const before = heldAnswer(last, print);
   if (before) {
@@ -143,12 +151,20 @@ export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner,
   }
   const key = await keyFor(owner, now);
   const used = await read(kv, key);
+  const mark = print.slice(0, 16);
+  // Stopped after its issue was opened and before its answer was kept: the issue is found by its mark, and only the rest is done.
+  const opened = used > 0 ? await editor.requestOpened(mark, new Date(now.getTime() - REQUEST_REPEAT_SECONDS * 1000)) : null;
+  if (opened) {
+    log("edit_request_found");
+    const emailed = (await kv.get(mailedKey)) === print;
+    return finish(opened, REQUEST_DAILY_CAP - used, true, emailed);
+  }
   if (used >= REQUEST_DAILY_CAP) {
     log("edit_request_capped");
     return { ok: false, status: 429, message: REQUEST_CAP_MESSAGE };
   }
   await kv.put(key, String(used + 1), { expirationTtl: COUNT_TTL });
-  const sent = await editor.requestFeature({ request: input.text, laneReason: input.laneReason, fromSheet: true }, owner);
+  const sent = await editor.requestFeature({ request: input.text, laneReason: input.laneReason, fromSheet: true, mark }, owner);
   if (sent.isError) {
     // Nothing was recorded, so the send does not count against the day. KV may refuse a second write to a key within a second: the count then stays.
     const held = await read(kv, key);
@@ -158,12 +174,7 @@ export async function sendRequest(editor: Editor, kv: KVNamespace, owner: Owner,
   }
   log("edit_request_sent");
   const data = isObject(sent.data) ? sent.data : {};
-  const request = typeof data.request === "number" ? data.request : undefined;
-  const answered = (emailed: boolean): SentAnswer => ({ message: sentLine(owner.email, emailed), email: owner.email, emailed, left: REQUEST_DAILY_CAP - used - 1, ...(request === undefined ? {} : { request }) });
-  const mail: Mail = { request: request ?? 0, issueUrl: typeof data.url === "string" ? data.url : "", page: input.page, what: input.what, at: input.from.at, missing: input.missing };
-  // Before the emails: a second press must find it while they are still going.
-  await keep(lastKey, JSON.stringify({ print, answer: answered(false), mail }));
-  return { ok: true, repeat: false, ...answered(await email(mail)) };
+  return finish({ ...(typeof data.request === "number" ? { request: data.request } : {}), url: typeof data.url === "string" ? data.url : "" }, REQUEST_DAILY_CAP - used - 1, false, false);
 }
 
 /** `page` is the body's page after the route's same-site check (null when it failed). */

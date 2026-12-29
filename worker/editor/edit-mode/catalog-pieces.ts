@@ -1,6 +1,7 @@
 // Catalog pieces in Edit mode (docs/superpowers/specs/2026-12-20-catalog-editing-design.md, P1, P2, Q7): the plain checks of the
 // fields that are not words (photos, filter values, availability, price) and the file a new piece starts as. Pure: no I/O. The
 // build's own validator judges everything again; these checks say what is wrong in the owner's words before it does.
+import { CANT } from "../../../src/edit-mode/limits.ts";
 import { IMAGE_FOCUS } from "../../../src/blocks/schema.ts";
 import { MAX_ITEM_FILTER_VALUES, MAX_ITEM_OPTIONS, MAX_PHOTOS, NAME_MAX, DESCRIPTION_MAX, ORDER_MAX, PRICE_MAX, type CatalogSettings, type PricingTable } from "../../../src/catalog/schema.ts";
 import { shownPrice } from "../../../src/catalog/shown-price.ts";
@@ -188,6 +189,6 @@ export function checkPricingPart(pointer: string, value: unknown): Checked<unkno
     case "/note":
       return typeof value === "string" ? { ok: true, value: value.trim() } : { ok: false, problem: "The estimate note must be words." };
     default:
-      return { ok: false, problem: "That part of the prices can't be changed here. Ask your AI app instead." };
+      return { ok: false, problem: CANT.prices };
   }
 }

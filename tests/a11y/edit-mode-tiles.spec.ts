@@ -319,7 +319,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     await axeClean(page);
     await picker.getByRole("button", { name: "team", exact: true }).click();
     await expect(page.locator("dialog.sheet")).toBeHidden();
-    await expect(img).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
+    await expect(img).toHaveAttribute("src", /\/owner\/uploads\/[a-z0-9]{8}\/preview$/);
     await expect(img).toHaveAttribute("alt", alt!);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     // The Files screen now says where the photo is used, and the description written beside it.
@@ -418,7 +418,7 @@ test.describe("Files and list items for the owner, at 390 wide", () => {
     // The site never takes a [[placeholder]].
     await page.keyboard.type("[[Ask Sam]]");
     await press(card.getByRole("button", { name: "Done", exact: true }), touch);
-    await expect(card.getByRole("alert")).toHaveText("Something in this change doesn't fit. Send to a person.");
+    await expect(card.getByRole("alert")).toHaveText("Your site's own rules didn't take that change, so nothing was changed. Try it another way, or send to a person.");
     await press(card.getByRole("button", { name: "Cancel", exact: true }), touch);
     await expect(page.locator('[data-hl-item="new"]')).toHaveCount(0);
   });

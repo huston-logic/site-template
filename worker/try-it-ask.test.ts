@@ -263,7 +263,7 @@ describe("refusals before the AI cost nothing", () => {
   test("a missing page", async () => {
     const { response, answer } = await ask(GOOD, {}, env({ ASSETS: assets(null) }));
     assert.equal(response.status, 400);
-    assert.equal(answer.message, "That page can't be changed here.");
+    assert.equal(answer.message, "The demo doesn't have that page. Open another page of this site and ask there.");
     untouched();
   });
 
@@ -406,7 +406,7 @@ describe("refunds", () => {
     const { response, answer } = await ask(GOOD, {}, env(), w);
     assert.equal(response.status, 200);
     assert.equal(answer.outcome, "unusable");
-    assert.equal(answer.message, "That didn't work, and nothing changed. Try saying it another way.");
+    assert.equal(answer.message, "I couldn't turn that into a change, so nothing changed. Tap the words you mean, then say what they should be.");
     assert.equal(answer.changes, undefined);
     assert.equal(await stats(w), 1);
   });
@@ -647,7 +647,7 @@ describe("suggestions (build 5, P6)", () => {
     aiReply = () => offer("x".repeat(60));
     const unusable = await ask(SUGGEST, {}, env(), w);
     assert.equal(unusable.answer.outcome, "unusable");
-    assert.equal(unusable.answer.message, "That didn't work, and nothing changed. Try again.");
+    assert.equal(unusable.answer.message, "The assistant gave no words that fit here, so nothing changed. Try again, or type the words yourself.");
     assert.equal(await stats(w), 0);
   });
 

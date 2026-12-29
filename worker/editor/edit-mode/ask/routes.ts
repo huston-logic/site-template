@@ -4,6 +4,7 @@ import type { EditorConfig } from "../../../config.ts";
 import { jsonResponse } from "../../../http.ts";
 import { isObject } from "../../json.ts";
 import type { Editor, Owner, ToolResult } from "../../types.ts";
+import { CANT } from "../../../../src/edit-mode/limits.ts";
 import { TIDY_TOO_LONG } from "./contract.ts";
 import type { AskService } from "./service.ts";
 
@@ -22,7 +23,6 @@ export interface RouteTools {
   notFound: string;
 }
 
-const NOT_HERE = "That is not something this page does.";
 const BIG_ROUTES = new Set(["start", "status", "accept", "drop"]);
 /** Exported for the list of taps (tap-keys.ts). */
 export const ASK_POSTS: ReadonlySet<string> = new Set(["ask", "ask/drop", "ask/send", "ask/suggest", "ask/build", "ask/do", "ask/cancel", "ask/clear", "ask/note", "ask/describe", "ask/tidy"]);
@@ -61,7 +61,7 @@ async function postAsk(name: string, body: Record<string, unknown>, ask: AskServ
 async function bigRoute(request: Request, method: string, route: string, ask: AskService | undefined, owner: Owner, tools: RouteTools): Promise<Response> {
   const big = ask?.big;
   if (!big || !BIG_ROUTES.has(route)) return tools.no(404, tools.notFound);
-  if (method !== (route === "status" ? "GET" : "POST")) return tools.no(405, NOT_HERE);
+  if (method !== (route === "status" ? "GET" : "POST")) return tools.no(405, CANT.old);
   if (route === "status") {
     // A HEAD never asks the runner: it answers as an empty GET would.
     if (request.method === "HEAD") return jsonResponse(200, { ok: true });
@@ -79,11 +79,11 @@ export async function handleAsk(request: Request, method: string, sub: string, c
   const ask = askService(ctx);
   if (sub.startsWith("ask/big/")) return bigRoute(request, method, sub.slice("ask/big/".length), ask, owner, tools);
   if (ask && sub === "ask/thread") {
-    if (method !== "GET") return tools.no(405, NOT_HERE);
+    if (method !== "GET") return tools.no(405, CANT.old);
     return jsonResponse(200, { ok: true, thread: await ask.thread(owner) });
   }
   if (!ask || !ASK_POSTS.has(sub)) return null;
-  if (method !== "POST") return tools.no(405, NOT_HERE);
+  if (method !== "POST") return tools.no(405, CANT.old);
   const body = await tools.readJson(request);
   // Notes too long for any request get the words for notes that are too long, not the words for a request that is.
   if (body instanceof Response) return body.status === 413 && sub === "ask/tidy" ? tools.no(400, TIDY_TOO_LONG, { outcome: "refused" }) : body;

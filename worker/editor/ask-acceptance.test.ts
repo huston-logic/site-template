@@ -242,7 +242,7 @@ test("an unusable answer changes nothing and keeps the credit", async () => {
   assert.equal(unusable.status, 200);
   assert.equal(unusable.body.ok, false);
   assert.equal(unusable.body.outcome, "unusable");
-  assert.equal(unusable.body.message, "That didn't work, and it used one ask. Nothing changed.");
+  assert.equal(unusable.body.message, "I couldn't turn that into a change, so nothing changed. It used one ask. Say which words or which part you mean, or ask for one thing at a time.");
   assert.equal(unusable.body.credits?.left, 99);
   assert.equal((await draftOf(rig)).count, 0);
 });

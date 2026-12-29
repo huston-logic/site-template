@@ -187,7 +187,7 @@ test("options are filtered by the field's limits; if none is left it is unusable
   assert.equal(none.status, 200);
   assert.equal(none.body.ok, false);
   assert.equal(none.body.outcome, "unusable");
-  assert.equal(none.body.message, "That didn't work, and nothing changed. Try again.");
+  assert.equal(none.body.message, "The assistant gave no words that fit here, so nothing changed. Try again, or type the words yourself.");
   assert.equal(none.body.options, undefined);
   assert.equal(await left(rig), 97, "each answer kept its credit");
 });

@@ -607,7 +607,7 @@ export const FORMAT_SCRIPT = String.raw`
       pop(slot.node);
       announce(href ? "Link on." : "Link off.");
     }).catch(function (e) {
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else fail(NETWORK);
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else fail(lostWords(e));
     });
   }
 

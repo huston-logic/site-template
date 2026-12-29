@@ -93,9 +93,9 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
 
   function menuSaveChange(path, pointer, value, said, tell, after) {
     api("POST", "/owner/edit/draft", { page: path, pointer: pointer, value: value }).then(function (res) {
-      if (!res.ok) { tell(words(res.problems, res.message || "That could not be saved.")); return; }
+      if (!res.ok) { tell(whyNot(res, "That wasn't saved")); return; }
       return kept(res, function () { announce(said); after(); });
-    }).catch(function (e) { if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(NETWORK); });
+    }).catch(function (e) { if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(lostWords(e)); });
   }
   function menuScreen(focusKey) {
     var host = el("div", "");
@@ -180,7 +180,7 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
     var save = button("Save", "primary", function () {
       var value = input.value.trim();
       if (value === "") { boxErr(input, err, "Type a short name for the menu."); return; }
-      menuSaveChange(p.path, "/menu", { label: value }, value + " is in the menu, not published.", function (t) { if (t === NETWORK) err.textContent = t; else boxErr(input, err, t); }, function () { if (sh.open) menuScreen("in" + p.path); });
+      menuSaveChange(p.path, "/menu", { label: value }, value + " is in the menu, not published.", function (t) { if (isLostWords(t)) err.textContent = t; else boxErr(input, err, t); }, function () { if (sh.open) menuScreen("in" + p.path); });
     });
     var acts = el("div", "acts");
     acts.appendChild(save);

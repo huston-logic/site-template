@@ -120,7 +120,7 @@ test("a reply that could not be used says it used an ask; one that never came sa
   const r = await rigOf();
   r.queue.push(() => toolsReply([]), () => new Response("", { status: 500 }));
   const bad = await ask(r, "make it nicer");
-  assert.deepEqual([bad.body.outcome, bad.body.message, bad.body.credits?.left], ["unusable", "That didn't work, and it used one ask. Nothing changed.", 99]);
+  assert.deepEqual([bad.body.outcome, bad.body.message, bad.body.credits?.left], ["unusable", "I couldn't turn that into a change, so nothing changed. It used one ask. Say which words or which part you mean, or ask for one thing at a time.", 99]);
   const none = await ask(r, "make it nicer");
   assert.match(none.body.message, /no ask was used/);
   assert.deepEqual((await threadOf(r)).map((turn) => turn.state), ["refused", "failed"]);

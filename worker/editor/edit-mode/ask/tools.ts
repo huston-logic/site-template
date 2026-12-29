@@ -19,7 +19,7 @@ export interface Offer {
   catalog: boolean;
 }
 
-export const STEP_TOOLS = ["change_text", "set_photo", "add_section", "section", "add_item", "item", "button", "add_doc", "doc", "set_announcement", "set_closure", "set_hours", "set_social", "set_menu", "set_style", "new_page"] as const;
+export const STEP_TOOLS = ["change_text", "set_photo", "add_section", "section", "add_item", "item", "button", "add_doc", "doc", "set_announcement", "set_closure", "set_hours", "set_social", "set_menu", "set_style", "new_page", "take_back"] as const;
 export type StepTool = (typeof STEP_TOOLS)[number];
 export const LEAVE_TOOL = "leave_out";
 export const QUESTION_TOOL = "ask_owner";
@@ -178,9 +178,11 @@ export function askTools(offer: Offer, plan = false): unknown[] {
           words: list(object({ name: text("eyebrow, title or intro."), text: text("The words."), target: text("Always \"\".") }), "The words of its top section."),
         })]
       : []),
+    ...(plan ? [] : [tool("take_back", "Take back the change your last answer made, when the owner says it was wrong or not what they meant (\"no, the other one\", \"put it back\"). Then call the tools for what they want instead, if they said. Not when the owner only wants more on top of it.", {})]),
     tool(LEAVE_TOOL, "Say one part of the ask that no other tool can do. Do every other part.", {
       what: text("The part, as one plain sentence that says what it needs."),
       kind: one(["build", "person"], "build: something new has to be built for the site. person: it needs a person, an account, a payment or an outside service."),
+      ...(plan ? {} : { page: text("The path of the page it is on, when it can be done but on another page than this one. Otherwise \"\".") }),
     }),
     ...(plan ? [] : [tool(QUESTION_TOOL, "Ask the owner one short question when a fact you need is missing. It stands alone: nothing changes until they answer.", {
       question: text("One short question in plain words."),
@@ -291,7 +293,8 @@ const MAY_LEAVE_OUT: Record<StepTool | typeof LEAVE_TOOL | typeof QUESTION_TOOL 
   set_menu: (input) => ({ ...(input.do === "move" ? {} : { next_to: "", side: "none" }), ...(input.do === "rename" ? {} : { name: "" }) }),
   set_style: () => ({}),
   new_page: () => ({ title: "", description: "", menu: false, ...NEW_WORDS }),
-  [LEAVE_TOOL]: () => ({ kind: "person" }),
+  take_back: () => ({}),
+  [LEAVE_TOOL]: () => ({ kind: "person", page: "" }),
   [QUESTION_TOOL]: () => ({ choices: [] }),
   [SIZE_TOOL]: () => ({ needs: "", pages: [], photos: [], huston_part: "" }),
 };

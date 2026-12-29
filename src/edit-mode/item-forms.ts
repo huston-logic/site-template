@@ -3,6 +3,7 @@
 // `window.HLItems`) and the tests share one set of rules. Single-line imports only: the flattening drops them.
 import type { BodyPart } from "../blocks/schema.ts";
 import { parseAudioUrl, parseVideoUrl } from "../blocks/embeds.ts";
+import { CANT } from "./limits.ts";
 import { bodyProblems } from "./post-body.ts";
 
 export type ItemKindWord = "posts" | "team" | "videos" | "episodes" | "testimonials" | "events";
@@ -158,7 +159,7 @@ function eventParts(given: Record<string, unknown>, kept: Record<string, string>
  */
 export function newItemFor(kind: string, values: unknown, today: string, nextOrder: number, taken: ReadonlySet<string>, options: AddOptions = {}): NewItem {
   const form = addFormFor(kind, options);
-  if (!form) return { ok: false, problems: kind === "testimonials" ? [TESTIMONIAL_WHY] : ["That kind of item can't be added here."] };
+  if (!form) return { ok: false, problems: kind === "testimonials" ? [TESTIMONIAL_WHY] : [CANT.kind] };
   const given = isRecord(values) ? values : {};
   const wholeStart = kind === "events" && typed(given.start) !== "" && typed(given.day) === "";
   const problems: string[] = [];

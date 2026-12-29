@@ -111,10 +111,26 @@ export const UPLOADS_SCRIPT = String.raw`"use strict";
     grid.insertBefore(card(upload), grid.firstChild);
   }
 
-  function send(file, row, finish) {
+  // A send that was stopped on the way goes once more by itself, with the same id, so the file is added once.
+  function requestId() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    return "r" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+
+  function send(file, row, finish, again) {
+    var id = again || requestId();
+    function stopped(message) {
+      if (!again) {
+        window.setTimeout(function () { send(file, row, finish, id); }, 1200);
+        return;
+      }
+      row.status.textContent = message;
+      finish(false, message);
+    }
     var xhr = new XMLHttpRequest();
     xhr.open("POST", form.getAttribute("action") || "/owner/uploads");
     xhr.setRequestHeader("Accept", "application/json");
+    xhr.setRequestHeader("x-hl-request", id);
     xhr.upload.onprogress = function (event) {
       if (event.lengthComputable) {
         row.bar.max = event.total;
@@ -134,15 +150,16 @@ export const UPLOADS_SCRIPT = String.raw`"use strict";
         row.status.textContent = "Uploaded.";
         addCard(data.upload);
         finish(true, "");
+      } else if (!data && xhr.status >= 500) {
+        stopped("That took too long to upload. Try this file again.");
       } else {
-        var message = data && data.message ? data.message : "That file didn't upload. Try again.";
+        var message = data && data.message ? data.message : "Your sign-in has run out. Load this page again to sign in, then add the file.";
         row.status.textContent = message;
         finish(false, message);
       }
     };
     xhr.onerror = function () {
-      row.status.textContent = "The connection dropped. Try this file again.";
-      finish(false, "The connection dropped. Try this file again.");
+      stopped("The connection dropped. Try this file again.");
     };
     var body = new FormData();
     body.append("file", file, file.name);

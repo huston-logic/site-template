@@ -1,5 +1,7 @@
 // Edit mode build 12, PR 5, the Worker's half: a whole new list item in one request, an item added in this draft changed again, days as
 // a thing the owner can change, an event with a day and no time, and reviews behind their switch.
+import { UNFIT } from "../../src/edit-mode/owner-words.ts";
+import { CANT } from "../../src/edit-mode/limits.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_UPLOADS } from "../config.ts";
@@ -85,8 +87,8 @@ test("a refused item stores nothing and says what is wrong in the owner's words"
   const t = make();
   assert.deepEqual(problems(await addItem(t, 1, { question: "x".repeat(150), answer: "Yes." })), ["This question is 150 letters. It fits 140."]);
   assert.deepEqual(problems(await addItem(t, 1, { question: "Do you deliver?" })), ["This line can't be empty."]);
-  assert.deepEqual(problems(await addItem(t, 1, { question: "A?", answer: "B.", extra: "x" })), ["Something in this change doesn't fit. Send to a person."]);
-  assert.deepEqual(problems(await addItem(t, 1, null)), ["Something in this change doesn't fit. Send to a person."]);
+  assert.deepEqual(problems(await addItem(t, 1, { question: "A?", answer: "B.", extra: "x" })), [UNFIT]);
+  assert.deepEqual(problems(await addItem(t, 1, null)), [UNFIT]);
   assert.deepEqual(problems(await addItem(t, 2, { title: "Cakes", body: "Made to order." })), ["Every item here has a photo. Choose one for this item."]);
   assert.deepEqual(problems(await addItem(t, 2, { title: "Cakes", body: "Made to order.", image: { src: "upload:abcd1234", alt: "photo" } })), ["Say what the photo shows in a few words, like 'A baker shaping loaves'."]);
   const s = await state(t);
@@ -160,7 +162,7 @@ test("change-doc is checked as adding is, the same answers change nothing, and o
   assert.deepEqual(problems(await change(t, "team/ann", { name: "Ann", role: "Baker" })), [live]);
   assert.deepEqual(problems(await change(t, "nonsense", {})), ["Say which item."]);
   assert.deepEqual(problems(await change(t, undefined, {})), ["Say which item."]);
-  for (const kind of ["constructor", "nope"]) assert.deepEqual(problems(await add(t, kind, {})), ["That kind of item can't be added here."]);
+  for (const kind of ["constructor", "nope"]) assert.deepEqual(problems(await add(t, kind, {})), [CANT.kind]);
 });
 
 // ---- Days ----

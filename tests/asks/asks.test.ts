@@ -19,7 +19,8 @@ test("the corpus is whole: 48 first calls, ten of them spoken too, and 5 plans, 
   assert.equal(corpus.filter((entry) => entry.kind === "plan").length, 5);
   for (const { check } of corpus) assert.ok(CHECKS[check] && existsSync(new URL(`hand/${check}.json`, ANSWERS)), check);
   const used = new Set(corpus.flatMap((entry) => answers("hand", entry.check).map((call) => call.name)));
-  assert.deepEqual(STEP_TOOLS.filter((name) => !used.has(name)), [], "a step no good answer uses");
+  // "Take that back" needs an answer before it: worker/editor/ask-take-back.test.ts.
+  assert.deepEqual(STEP_TOOLS.filter((name) => name !== "take_back" && !used.has(name)), [], "a step no good answer uses");
 });
 
 describe("a good answer to each ask leaves the site as the ask says", () => {

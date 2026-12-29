@@ -1,6 +1,7 @@
 // The site asks, the owner says yes (build 12, 8.2): which questions an owner is asked now, and what each answer does. The rules are
 // src/nudges/; this adds what is remembered. No AI, and no answer publishes anything. EDITOR_KV holds `nudge:site` (days and holiday ids,
 // shared by the site's owners) and `nudge:<ownerKey>` (what that owner hid, and until when); nothing personal is in either.
+import { CANT } from "../../../src/edit-mode/limits.ts";
 import { nudgesFor, pickNudges, type Nudge, type NudgeAnswer, type NudgeFacts, type NudgeInput } from "../../../src/nudges/rules.ts";
 import { dayAfter, isDay } from "../../../src/settings/special-hours.ts";
 import type { QuickJob } from "../../../src/edit-mode/capabilities.ts";
@@ -22,7 +23,7 @@ export const nudgeOwnerKey = async (owner: Owner): Promise<string> => `nudge:${a
 /** "Not now" hides a question for this many days. */
 export const NOT_NOW_DAYS = 30;
 export const SETTLED = "That question is already settled.";
-const NOT_KEPT = "That wasn't saved. Try again in a moment.";
+const NOT_KEPT = CANT.answer;
 
 /** Where the browser goes to carry out an answer: a screen, a page and the thing on it, and the job that opens the same place: one of src/edit-mode/jobs.ts, or "publish" (the review before publishing), "item" (`item`, "<kind>/<slug>", with its sheet open) or "closure" (Closed or different hours, on `date`). */
 export interface NudgeGo {

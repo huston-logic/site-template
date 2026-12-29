@@ -56,9 +56,9 @@ const SHORT: [string, Input, Input][] = [
   ["section", { section: 2, do: "hide", words: "", after: 0, closed: false, items: [], target: null }, { section: 2, do: "hide", to: 0, side: "none", design: "" }],
   ["change_text", { changes: [{ field: "f1", text: "Hi", reason: "Shorter." }] }, { changes: [{ field: "f1", text: "Hi" }] }],
   // These three change nothing, so what they say is kept whatever comes with it.
-  ["leave_out", { what: "A shop.", kind: "build", why: "It is big." }, { what: "A shop.", kind: "build" }],
-  ["leave_out", { what: "A shop." }, { what: "A shop.", kind: "person" }],
-  ["leave_out", { what: "A shop.", kind: "huston" }, { what: "A shop.", kind: "person" }],
+  ["leave_out", { what: "A shop.", kind: "build", why: "It is big." }, { what: "A shop.", kind: "build", page: "" }],
+  ["leave_out", { what: "A shop." }, { what: "A shop.", kind: "person", page: "" }],
+  ["leave_out", { what: "A shop.", kind: "huston" }, { what: "A shop.", kind: "person", page: "" }],
   ["ask_owner", { question: "Which day?", why: "Two fit." }, { question: "Which day?", choices: [] }],
   ["ask_owner", { question: "Which day?" }, { question: "Which day?", choices: [] }],
 ];
@@ -154,7 +154,9 @@ test("a call without a thing it cannot go without stays refused, whatever else i
 });
 
 test("every tool says what its call may leave out, and with nothing in it none is a call", () => {
-  for (const tool of [...first, ...plan] as { name: string }[]) {
+  // take_back is whole by its name: there is one last answer to take back.
+  assert.deepEqual(inputOf(first, "take_back", {}), {});
+  for (const tool of ([...first, ...plan] as { name: string }[]).filter(({ name }) => name !== "take_back")) {
     assert.notEqual(wholeInput([tool], tool.name, {}), undefined, `${tool.name} is in the list`);
     assert.equal(inputOf([tool], tool.name, {}), undefined, `${tool.name} with nothing in it`);
   }

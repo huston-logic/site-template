@@ -52,6 +52,8 @@ export interface Turn {
   answers?: string;
   /** The stamp of its step of history, when it changed the draft. */
   step?: string;
+  /** The stamp of the change it took back, when it did. */
+  takes?: string;
   /** A free command, written down after it ran: no AI was asked. */
   free?: true;
   /** The newest turn's whole answer; dropped when a newer one comes. */
@@ -68,7 +70,7 @@ interface Stored {
 }
 
 /** A turn as the screens get it. */
-export type TurnView = Omit<Turn, "about" | "step" | "tries" | "paid" | "answers">;
+export type TurnView = Omit<Turn, "about" | "step" | "takes" | "tries" | "paid" | "answers">;
 
 const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
 
@@ -131,7 +133,7 @@ export class Thread {
     const now = this.now();
     return (await this.turns()).map((turn) => {
       const shown: Partial<Turn> = { ...turn, waiting: isWaiting(turn, now) };
-      for (const own of ["about", "step", "tries", "paid", "answers"] as const) delete shown[own];
+      for (const own of ["about", "step", "takes", "tries", "paid", "answers"] as const) delete shown[own];
       return shown as TurnView;
     });
   }
@@ -282,7 +284,7 @@ export function conversation(turns: readonly Turn[], map: AskMap, marks: AskMark
   const last = newestStep(turns, marks);
   const told = turns.slice(-THREAD_LIMITS.sentTurns).map((turn) => {
     const about = [...new Set(turn.about.map((entry) => found(entry, map, isSince(turn, marks))?.id ?? "gone"))];
-    const back = takenBack(turn, marks, map);
+    const back = turns.some((later) => later.takes !== undefined && later.takes === turn.step && !takenBack(later, marks, map)) || takenBack(turn, marks, map);
     return {
       owner: turn.ask,
       ...(turn.photos.length > 0 ? { photos: turn.photos } : {}),

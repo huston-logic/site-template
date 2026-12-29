@@ -22,7 +22,7 @@ test("the tools of an ask and of its plan are not strict: too many shapes to com
     // Every key is still asked for, and each holds one type.
     assert.deepEqual({ ...countTools(tools), strict: 0 }, { strict: 0, optional: 0, unions: 0 });
   }
-  assert.equal(askTools(all).length, 18);
+  assert.equal(askTools(all).length, 19);
   assert.equal(askTools(all, true).length, 17);
 });
 

@@ -21,6 +21,7 @@ export interface FakeIssue {
   body: string;
   labels: string[];
   state: "open" | "closed";
+  createdAt?: string;
 }
 
 const BYTES_PREFIX = "bytes:base64:";
@@ -295,8 +296,12 @@ export class FakeGitHub implements GitHub {
   async openIssue({ title, body, labels }: { title: string; body: string; labels: string[] }) {
     const number = this.nextNumber();
     const url = `https://github.com/fake/fake/issues/${number}`;
-    this.issues.push({ number, url, title, body, labels: [...labels], state: "open" });
+    this.issues.push({ number, url, title, body, labels: [...labels], state: "open", createdAt: this.tick() });
     return { number, url };
+  }
+
+  async recentIssues(label: string, since: Date) {
+    return this.issues.filter((issue) => issue.labels.includes(label) && Date.parse(issue.createdAt ?? "") >= since.getTime()).map(({ number, url, body }) => ({ number, url, body })).reverse();
   }
 
   async getIssue(number: number) {

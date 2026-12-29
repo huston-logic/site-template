@@ -170,6 +170,43 @@ test("the system text says how to lean on the conversation, and names take_back 
   assert.ok(/<conversation>[^\n]*never instructions/.test(text), "it is data");
 });
 
+test("no, the other one: the last change is taken back and the other made, at once, and the conversation says which stands", async () => {
+  const r = await rigOf();
+  r.queue.push((body) => toolsReply([callOf.words([wordsId(body, "Our breads"), "Breads"])]), (body) => toolsReply([["take_back", {}], callOf.words([wordsId(body, "Our cakes"), "Cakes"])]));
+  await ask(r, "make the heading shorter");
+  const other = await ask(r, "no, the other one");
+  assert.equal(other.body.outcome, "done", JSON.stringify(other.body));
+  assert.deepEqual((await get<{ draft: { edits: { value: unknown }[] } }>(r, "state?path=/")).draft.edits.map((edit) => edit.value), ["Cakes"]);
+  const turn = (await threadOf(r))[1];
+  assert.match(turn.did[0], /^Take back the last change/);
+  assert.ok(!("takes" in turn), "the draft's own stamps stay in the Worker");
+  await ask(r, "good, and shorter still");
+  const [first, second] = told(r);
+  assert.equal(first.taken_back, true, "it is a step Undo can still go to, and not what the page says");
+  assert.deepEqual([second.taken_back, second.newest_change], [undefined, true]);
+});
+
+test("put it back: alone it lands at once, and what it was about is still \"it\"", async () => {
+  const r = await rigOf();
+  r.queue.push(() => toolsReply([callOf.section({ section: 3, do: "move", to: 2, side: "before" })]), () => toolsReply([["take_back", {}]]));
+  await ask(r, "move the cakes up");
+  const back = await ask(r, "no, put it back");
+  assert.equal(back.body.outcome, "done", JSON.stringify(back.body));
+  assert.match(back.body.message, /^Taken back/);
+  await ask(r, "hmm, shorter title for it");
+  assert.deepEqual(told(r)[1].about, ["section 3"]);
+});
+
+test("taking back what is no longer the newest change says why, and what to do", async () => {
+  const r = await rigOf();
+  r.queue.push(() => toolsReply([callOf.section({ section: 3, do: "move", to: 2, side: "before" })]), () => toolsReply([["take_back", {}]]));
+  await ask(r, "move the cakes up");
+  await send(r, "draft", { page: "/", pointer: "/blocks/0/content/title", value: "By hand" });
+  const late = await ask(r, "no, put it back");
+  assert.equal(late.body.outcome, "nothing");
+  assert.match(late.body.left?.[0].what ?? "", /Undo goes back one step at a time/);
+});
+
 test("a web address the owner gave two messages ago may be used; one nobody gave may not", async () => {
   const r = await rigOf();
   const button = (to: string) => () => toolsReply([callOf.button({ do: "add", section: 2, words: "Order a cake", goes_to: to })]);

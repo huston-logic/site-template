@@ -3,6 +3,7 @@
 import { BASE_HEADERS, jsonResponse, plainText } from "../http.ts";
 import { readBytes } from "../read-body.ts";
 import { CHOOSE_FIRST, NOT_RECEIVED, tooMuchAtOnce } from "../uploads/messages.ts";
+import { requestIdOf } from "./edit-mode/again.ts";
 import type { UploadLine } from "./owner-page.ts";
 import type { Editor } from "./types.ts";
 import { UPLOADS_SCRIPT } from "./uploads-script.ts";
@@ -65,9 +66,10 @@ export async function postUploads(request: Request, editor: Editor, limits: Uplo
 
   const results: UploadLine[] = [];
   let first: { ok: boolean; message: string; upload: unknown } | null = null;
-  for (const file of files) {
+  const sent = requestIdOf(request);
+  for (const [index, file] of files.entries()) {
     // One copy of each file's bytes at a time; the store and the converter read it in place.
-    const added = await editor.addUpload(new Uint8Array(await file.arrayBuffer()), file.name);
+    const added = await editor.addUpload(new Uint8Array(await file.arrayBuffer()), file.name, sent === null ? undefined : `${sent}/${index}`);
     const line = { name: file.name, ok: !added.isError, message: added.text };
     results.push(line);
     first ??= { ok: line.ok, message: line.message, upload: added.data };

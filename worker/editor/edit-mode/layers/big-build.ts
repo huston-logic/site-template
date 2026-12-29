@@ -56,13 +56,13 @@ export const BIG_BUILD_SCRIPT = `
       };
       api("POST", "/owner/edit/ask/big/start", {}).then(function (r) {
         if (r.gone) { gone(r.message); return; }
-        if (!r.ok) { again(r.message || "That could not be started. Try again."); return; }
+        if (!r.ok) { again(whyNot(r, "The build wasn't started")); return; }
         big.busy = false;
         bigHear(r);
         if (started) started();
         if (sh.open) bigShow();
       }).catch(function (e) {
-        if (isSignin(e)) { big.busy = false; closeSheet({ noFocus: true }); signedOut(); } else again(NETWORK);
+        if (isSignin(e)) { big.busy = false; closeSheet({ noFocus: true }); signedOut(); } else again(lostWords(e));
       });
     });
     go.setAttribute("data-act", "big-build");
@@ -207,7 +207,7 @@ export const BIG_BUILD_SCRIPT = `
     };
     api("POST", "/owner/edit/ask/big/" + which, head ? { head: head } : {}).then(function (r) {
       /* Not what the owner looked at: it is being checked again. */
-      if (!r.ok && !r.state) { back(r.message || "That did not work. Try again."); return; }
+      if (!r.ok && !r.state) { back(whyNot(r, "That wasn't done")); return; }
       big.busy = false;
       bigHear(r.ok ? {} : r);
       if (!bigAlive(panel)) return;
@@ -216,7 +216,7 @@ export const BIG_BUILD_SCRIPT = `
       if (r.ok) bigStop();
       else bigLater(panel);
     }).catch(function (e) {
-      if (isSignin(e)) { big.busy = false; closeSheet({ noFocus: true }); signedOut(); } else back(NETWORK);
+      if (isSignin(e)) { big.busy = false; closeSheet({ noFocus: true }); signedOut(); } else back(lostWords(e));
     });
   }
 
@@ -244,7 +244,7 @@ export const BIG_BUILD_SCRIPT = `
       } else bigSay(big.now.message);
       if (bigGoing()) bigLater(panel);
     }).catch(function (e) {
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else if (bigAlive(panel)) { bigSay(NETWORK); bigLater(panel); }
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else if (bigAlive(panel)) { bigSay(lostWords(e)); bigLater(panel); }
     });
   }
 

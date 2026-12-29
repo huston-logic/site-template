@@ -1,5 +1,6 @@
 // "Describe them for me" and "Tidy it up" (Edit mode, build 12, spec 7.3, 7.4 and 9) through `handleOwner` with the fake AI: what each
 // costs, what is sent, what is kept of the answer. Nothing here touches the network or a key.
+import { CANT } from "../../src/edit-mode/limits.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ASK_LIMITS, DESCRIBE_TOOL, TIDY_TOOL, type DescribeAnswer, type TidyAnswer } from "./edit-mode/ask/contract.ts";
@@ -233,8 +234,8 @@ test("tidy: refused before any charge: no notes, notes or a title that are too l
   const rig = await rigOf();
   const long = "That's too long to tidy in one go. Tidy it in two parts.";
   for (const [body, words] of [
-    [{}, "That wasn't understood."],
-    [{ notes: NOTES, title: 5 }, "That wasn't understood."],
+    [{}, CANT.old],
+    [{ notes: NOTES, title: 5 }, CANT.old],
     [{ notes: " \n " }, "Type your notes first, then tidy them up."],
     [{ notes: "x".repeat(6001) }, long],
     [{ notes: "x".repeat(200_000) }, long],

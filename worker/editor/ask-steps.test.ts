@@ -446,7 +446,7 @@ test("a call that gives nothing is dropped: beside a real change that change lan
     assert.deepEqual([done.body.outcome, done.body.left ?? []], ["done", []], JSON.stringify([call, done.body]));
     r.queue.push(() => toolsReply([call]));
     const none = await ask(r, "and what about this one", { block: 0 });
-    assert.deepEqual([none.body.outcome, none.body.message], ["unusable", "That didn't work, and it used one ask. Nothing changed."], JSON.stringify([call, none.body]));
+    assert.deepEqual([none.body.outcome, none.body.message], ["unusable", "I couldn't turn that into a change, so nothing changed. It used one ask. Say which words or which part you mean, or ask for one thing at a time."], JSON.stringify([call, none.body]));
     assert.equal((await state(r)).draft.count, 1);
   }
 });
