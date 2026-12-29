@@ -178,7 +178,7 @@ export const BUSINESS_SCRIPT = String.raw`  /* ---------- Business: short screen
         }, function (why) {
           if (!bad) bad = { input: f.at(why), text: why };
           /* On the way out the others are saved beside the one that cannot be. */
-          if (leaving && why !== NETWORK) step();
+          if (leaving && !isLostWords(why)) step();
           else hrRefuse(err, bad.input, bad.text);
         });
       };

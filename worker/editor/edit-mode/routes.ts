@@ -8,9 +8,11 @@ import { OTHER_TARGETS, jobFragment } from "../../../src/edit-mode/capabilities.
 import { JOBS } from "../../../src/edit-mode/jobs.ts";
 import { MAX_DOC_KEYS } from "../../../src/edit-mode/doc-fields.ts";
 import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
+import { GitHubError } from "../github.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
 import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
+import { requestIdOf, type SentFacts } from "./again.ts";
 import { ASK_LIMITS, ASK_MARKER, TIDY_TOO_LONG, type AskBoot } from "./ask/contract.ts";
 import type { AskService } from "./ask/service.ts";
 import { ASK_SCRIPT } from "./ask-script.ts";
@@ -49,6 +51,7 @@ const MAX_WIDE_BODY = 64 * 1024;
 const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
 const TOO_BIG = "That is too much to send at once.";
+const SAVED_UNREAD = "That was saved, but this page couldn't be read again just now. Load it again to see it.";
 const NOT_FOUND = "There is nothing at this address.";
 
 /** Exported for the list of taps (tap-keys.ts). */
@@ -175,12 +178,56 @@ async function askExtra(ctx: EditRouteContext, owner: Owner, result: ToolResult<
 /** The routes that change the draft answer with what Undo and Redo would do now, so the bar never shows an old label. */
 const HISTORY_ROUTES = new Set(["draft", "revert", "layout", "page", "page/drop", "history", "closure", "nudge", "catalog/new", "catalog/status", "catalog/save"]);
 
-async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
-  const response = await postRoute(name, body, ctx, owner);
+/** The routes that save in the draft: sent again with the same id (again.ts), they answer what they saved and save nothing more. */
+const ONCE_ROUTES = new Set([...HISTORY_ROUTES, "discard"]);
+
+/** The parts of a repeated request's answer that are read again: what the browser draws from. */
+async function repeated(name: string, body: Record<string, unknown>, facts: SentFacts, ctx: EditRouteContext, owner: Owner): Promise<Response> {
+  const { editor } = ctx;
+  const closureAgain = async (): Promise<Record<string, unknown>> => {
+    const parts = await editor.editAgain(owner, { closure: true });
+    // The announcement's words belong to the answer only when the closure set them.
+    return facts.announced === true ? parts : { count: parts.count, changed: parts.changed };
+  };
+  const again = async (): Promise<Record<string, unknown>> => {
+    if (name === "draft") return "value" in facts ? editor.editAgain(owner, { page: body.page, saved: body.pointer }) : editor.editAgain(owner, {});
+    if (name === "closure") return closureAgain();
+    if (name === "nudge") {
+      const [parts, asked] = await Promise.all(["closure" in facts ? closureAgain() : "count" in facts ? editor.editAgain(owner, {}) : {}, nudgesOf(ctx)?.list(owner)]);
+      return { ...parts, nudges: asked?.data?.nudges ?? [] };
+    }
+    if (name === "catalog/save") {
+      const checked = await editor.catalogCheck(owner, { edits: body.edits, slug: body.slug });
+      return isObject(checked.data) ? checked.data : {};
+    }
+    if (name !== "layout" || typeof facts.item === "string") return "count" in facts ? editor.editAgain(owner, {}) : {};
+    return editor.editAgain(owner, { page: body.page, ...(body.list === undefined ? {} : { list: { block: body.block, pointer: body.list, files: "added" in facts } }) });
+  };
+  try {
+    return jsonResponse(200, { ...facts, ...(await again()), repeat: true });
+  } catch (caught) {
+    if (!(caught instanceof GitHubError)) throw caught;
+    return no(503, SAVED_UNREAD);
+  }
+}
+
+async function post(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner, id: string | null): Promise<Response> {
+  const response = await postOnce(name, body, ctx, owner, id);
   if (!HISTORY_ROUTES.has(name) || response.status !== 200) return response;
   const data: unknown = await response.json();
   if (!isObject(data)) return jsonResponse(200, data);
   return jsonResponse(200, { ...data, history: await ctx.editor.historyLabels(owner) });
+}
+
+async function postOnce(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner, id: string | null): Promise<Response> {
+  if (id === null || !ONCE_ROUTES.has(name)) return postRoute(name, body, ctx, owner);
+  const made: { response?: Response } = {};
+  const facts = await ctx.editor.editOnce(owner, id, async (methods) => {
+    made.response = await postRoute(name, body, { ...ctx, editor: { ...ctx.editor, ...methods } }, owner);
+    const answered: unknown = made.response.status === 200 ? await made.response.clone().json() : null;
+    return isObject(answered) ? answered : null;
+  });
+  return made.response ?? repeated(name, body, facts ?? {}, ctx, owner);
 }
 
 async function postRoute(name: string, body: Record<string, unknown>, ctx: EditRouteContext, owner: Owner): Promise<Response> {
@@ -354,5 +401,5 @@ export async function handleEditMode(
   const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY, wide);
   // Notes too long for any request get the words for notes that are too long, not the words for a request that is.
   if (body instanceof Response) return body.status === 413 && sub === "ask/tidy" ? no(400, TIDY_TOO_LONG, { outcome: "refused" }) : body;
-  return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner);
+  return ask ? postAsk(sub, body, ask, owner, ctx.editor) : post(sub, body, ctx, owner, requestIdOf(request));
 }

@@ -460,6 +460,8 @@ export function createEditor(deps: EditorDeps): Editor {
   async function publishChange(proposal: Proposal, confirmation: string, opened: { value: boolean }, awaited: number | null): Promise<ToolResult> {
     const pulls = await editorPulls(github, config, "all");
     for (const pull of pulls) if (pull.merged) landed.add(pull.number);
+    const mine = openedFor(proposal.id, pulls);
+    if (mine) return queue(mine, proposal, pulls, true);
     const today = madeToday(pulls);
     if (today >= config.dailyChangeLimit) return error(`This site has had ${today} changes today, the daily limit. Try again tomorrow. ${AGENCY_NAME} can help.`);
     const [inFlight] = await editorPulls(github, config, "open");
@@ -489,8 +491,22 @@ export function createEditor(deps: EditorDeps): Editor {
     }
     opened.value = true;
     const pull = await github.openPull({ head: branch, title: defuse(`change: ${proposal.summary}`), body: pullBody(proposal, confirmation) });
+    return queue(pull, proposal, pulls);
+  }
 
-    // From here a pull request exists: every way out either leaves it queued or stops it, never half open.
+  /** The pull request a publish of this proposal already opened: that publish was stopped before it could say so. One the editor closed again is not it. */
+  const openedFor = (id: string, pulls: readonly Pull[]): Pull | undefined => pulls.find((pull) => pull.headRef === `${BRANCH_PREFIX}${id}` && (pull.merged || pull.state === "open"));
+
+  const published = (change: number): ToolResult => ({
+    text: `Published as change ${change}. It goes live after the site's checks pass, usually in about 5 minutes. It is not live yet.`,
+    data: { change },
+  });
+
+  /**
+   * From here a pull request exists: every way out either leaves it queued or stops it, never half open. `again` is a publish that was
+   * stopped and sent again: its pull request may be queued or merged already.
+   */
+  async function queue(pull: Pull, proposal: Proposal, pulls: Pull[], again = false): Promise<ToolResult> {
     const stopped = async (text: string, event: string): Promise<ToolResult> => {
       await stopPull(pull);
       log(event, { change: pull.number });
@@ -505,7 +521,12 @@ export function createEditor(deps: EditorDeps): Editor {
       if (open.some((other) => other.number < pull.number)) {
         return await stopped("Another change was published at the same moment. This one was stopped; try again when that one is live.", "editor_race_stopped");
       }
-      const queued = await github.enableAutoMerge(pull.nodeId);
+      const queued = pull.merged ? "queued" : await github.enableAutoMerge(pull.nodeId).catch((caught: unknown) => {
+        // GitHub may refuse to queue what it has queued. If it is not queued after all, the watch says so (watch.ts).
+        if (!again || !(caught instanceof GitHubError)) throw caught;
+        log("editor_queue_again_failed", { change: pull.number });
+        return "queued" as const;
+      });
       if (queued === "not_allowed") {
         return await stopped(`Auto-merge is turned off for this site's repository, so nothing was published. ${AGENCY_NAME} needs to turn it on.`, "editor_auto_merge_off");
       }
@@ -523,11 +544,8 @@ export function createEditor(deps: EditorDeps): Editor {
     }
     await kv.delete(`proposal:${proposal.id}`);
     await inFlightNow(pull.number, pulls);
-    log("editor_publish", { change: pull.number });
-    return {
-      text: `Published as change ${pull.number}. It goes live after the site's checks pass, usually in about 5 minutes. It is not live yet.`,
-      data: { change: pull.number },
-    };
+    log("editor_publish", { change: pull.number, ...(again ? { again } : {}) });
+    return published(pull.number);
   }
 
   type Built = { input: Omit<Proposal, "id" | "createdAt"> } | { refused: ToolResult; /** The refusal is the validator's own words. */ rules?: true };
@@ -791,7 +809,13 @@ export function createEditor(deps: EditorDeps): Editor {
 
     async publish(id, confirmation, owner) {
       const proposal = await load(id);
-      if (!proposal) return error(EXPIRED);
+      if (!proposal) {
+        if (typeof id !== "string" || !ID_RE.test(id)) return error(EXPIRED);
+        return guarded(async () => {
+          const opened = openedFor(id, await editorPulls(github, config, "all"));
+          return opened ? published(opened.number) : error(EXPIRED);
+        });
+      }
       const words = typeof confirmation === "string" ? confirmation.trim() : "";
       if (words.length < 1 || words.length > 500) return error("Pass the owner's own words saying yes, 1 to 500 characters, as the confirmation.");
       if (proposal.kind !== "withdraw" && touchesBrand(proposal.files) && proposal.preview === undefined) {
@@ -894,7 +918,7 @@ export function createEditor(deps: EditorDeps): Editor {
           "",
           fromSheet ? `How it was sent: ${defuse(reason)}` : `Why it needs ${AGENCY_NAME} (from the owner's AI app): ${defuse(reason)}`,
           "",
-          `Date: ${now().toISOString().slice(0, 10)}. Recorded by the site editor.`,
+          `Date: ${now().toISOString().slice(0, 10)}. Recorded by the site editor.${input.mark ? ` Ref ${input.mark}.` : ""}`,
         ].join("\n");
         const issue = await github.openIssue({ title, body, labels: ["owner-request"] });
         return {
@@ -903,6 +927,16 @@ export function createEditor(deps: EditorDeps): Editor {
           data: fromSheet ? { request: issue.number, url: issue.url } : { request: issue.number },
         };
       }, () => "GitHub could not be reached right now, so the request was not recorded. Try again in a minute.");
+    },
+
+    async requestOpened(mark, since) {
+      try {
+        const found = (await github.recentIssues("owner-request", since)).find((issue) => issue.body.includes(` Ref ${mark}.`));
+        return found ? { request: found.number, url: found.url } : null;
+      } catch (caught) {
+        if (caught instanceof GitHubError) return null;
+        throw caught;
+      }
     },
 
     async waiting(): Promise<ToolResult<ProposalView[]>> {
@@ -990,9 +1024,9 @@ export function createEditor(deps: EditorDeps): Editor {
       return deps.certificates ? deps.certificates.spend({ ...input, by: await ownerKey(owner.email) }) : error(NO_CERTIFICATES);
     },
 
-    async addUpload(bytes, fileName) {
+    async addUpload(bytes, fileName, key) {
       if (!inbox) return { text: NO_UPLOADS, data: null, isError: true };
-      const result = await inbox.add(bytes, fileName);
+      const result = await inbox.add(bytes, fileName, key);
       return result.ok ? { text: `Added ${JSON.stringify(result.upload.name)}.`, data: uploadView(result.upload, false) } : { text: result.message, data: null, isError: true };
     },
 

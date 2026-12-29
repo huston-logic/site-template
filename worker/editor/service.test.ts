@@ -117,9 +117,10 @@ test("publish opens one pull request with the change list, the owner's words and
   assert.ok(pull.body.endsWith("\n````"));
   assert.match(t.github.filesOn(pull.headRef)["src/content/pages/hours.json"] ?? "", /``` call @someone at 3/);
   assert.equal(t.kv.store.has("proposal:p0000001"), false);
+  // The same yes again (the first answer may never have arrived): it says what it said, and opens nothing more.
   const again = await t.editor.publish(id, "Yes", OWNER);
-  assert.equal(again.text, "That proposal has expired or does not exist. Propose it again.");
-  assert.equal(again.isError, true);
+  assert.equal(again.text, result.text);
+  assert.deepEqual(again.data, { change: 1 });
   assert.equal(t.github.pulls.length, 1);
 });
 

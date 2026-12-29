@@ -43,6 +43,16 @@ A change is stopped when a required check finishes red; no check has started 30 
 - **With nobody watching,** a timer looks every 5 minutes while the editor is on (`npm run sync:config` writes it into `wrangler.jsonc`). It asks GitHub only while a change is in flight.
 - **When it is fixed** and merges, the bar says "It's live." as for any change.
 
+### A save that was stopped
+
+Cloudflare can stop a request on its time limit, and a phone can lose its connection after the request has left. Either way the page gets no answer, and it cannot know whether the change was saved. So:
+
+- Every POST of the editor carries a request id (the header `x-hl-request`, `worker/editor/edit-mode/again.ts`). The draft keeps the last 8 that saved something, in the same write as the change, with the short facts of the answer (a count, the id of what was made). The same id again changes nothing: it is answered from the draft as it is now. A refusal is not kept; it is judged again. The record is no part of a step of Undo, and a discard or a publish leaves it.
+- A change writes its step of Undo first and the draft last, so a step whose change never landed is newer than the draft's own newest step, and is left out. Undo and Redo write the draft first.
+- The page sends a stopped request once more by itself, 1.2 seconds later, with the same id. Pressed again after that, the same request still has its id. An ask is never sent again by itself, because it counts.
+- Stopped twice, it says which it was: **That took too long to save. Try again.** (Cloudflare's error 1102, and 522 and 524), **Something went wrong on our side. Try again.** (any other server error with a page of its own) or **Couldn't reach the site. Check your connection and try again.** What was typed stays where it was typed.
+- A publish that was stopped is found by the branch named after its proposal: its pull request is queued if it is still open, the draft is settled, and the answer is that change's number. A photo's id is made from its request id, so it is added, and counted, once. A request to Huston Logic carries a mark in its issue, by which a stopped one is found.
+
 ## Edit mode
 
 Edit mode lets the owner change the site by tapping it. The owner taps a piece of text or a photo, changes it, and sees the change on the page before it goes live. Tapping does not use AI. An optional ask box does: the owner types what they want, and an AI makes the edits (see "The ask box" below). Edits from either way run the same checks, show the same change list, publish the same way and have the same undo as a chat change. Edit mode is on by default once the editor is on, so a new client can edit at once. It is off while the editor is off. To keep the editor on without Edit mode, set `editor.editMode.enabled` to `false` (see "Set it up on one site" below). The ask box and uploads stay off by default. A visitor with no account can also try Edit mode in a demo, where nothing is saved (see "Try-it mode" below).

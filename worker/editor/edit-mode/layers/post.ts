@@ -912,7 +912,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
           sh.body.scrollTop = 0;
           title.focus({ preventScroll: true });
         }).catch(function (e) {
-          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) { said.textContent = ""; err.textContent = NETWORK; } else late(NETWORK);
+          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) { said.textContent = ""; err.textContent = lostWords(e); } else late(lostWords(e));
         }).then(function () { tidying = false; hold(false); cost.textContent = postAskNote(); });
         function hold(on) {
           [title, summary].forEach(function (n) { n.readOnly = on; });
@@ -1106,7 +1106,7 @@ export const POST_SCRIPT = String.raw`  /* ---------- a whole post, on one scree
           });
         }).catch(function (e) {
           over();
-          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) err.textContent = NETWORK; else late(NETWORK);
+          if (isSignin(e)) { if (onShow()) closeSheet({ noFocus: true }); signedOut(); } else if (onShow()) err.textContent = lostWords(e); else late(lostWords(e));
         });
         return;
       }

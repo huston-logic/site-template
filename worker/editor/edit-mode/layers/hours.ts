@@ -231,7 +231,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     err.textContent = hrStays(text);
     hrFit();
     if (!input) return;
-    if (text !== NETWORK) input.setAttribute("aria-invalid", "true");
+    if (!isLostWords(text)) input.setAttribute("aria-invalid", "true");
     setToken(input, err.id, true);
     input.focus({ preventScroll: true });
     showNear(input);
@@ -264,9 +264,9 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       free();
       if (hrLeaving()) hr.hold.lost = true;
       if (isSignin(e)) { hr.hold = null; closeSheet({ noFocus: true }); signedOut(); }
-      else if (here() && refused && hrLeaving()) refused(NETWORK);
-      else if (here()) { if (!hrLast(NETWORK)) err.textContent = hrStays(NETWORK); }
-      else sheetSay(NETWORK);
+      else if (here() && refused && hrLeaving()) refused(lostWords(e));
+      else if (here()) { if (!hrLast(lostWords(e))) err.textContent = hrStays(lostWords(e)); }
+      else sheetSay(lostWords(e));
     }).then(function () {
       var after = hr.after;
       if (!after || hr.busy) return;
@@ -386,7 +386,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   /* The last try on the way out was in vain too: it leaves when the site still cannot be reached, or for a reason that was already said. A reason heard for the first time keeps the screen. */
   function hrLast(text) {
-    if (!hrLeaving() || !hr.hold.last || (text !== NETWORK && text !== hr.hold.said)) return false;
+    if (!hrLeaving() || !hr.hold.last || (!isLostWords(text) && text !== hr.hold.said)) return false;
     hr.hold.out();
     return true;
   }
@@ -397,7 +397,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     hr.hold.leaving = false;
     hr.hold.stuck = hrTyped();
     hr.hold.said = text;
-    if (text === NETWORK) return LEAVE_LOST;
+    if (isLostWords(text)) return LEAVE_LOST;
     return ((text || "") + " " + (words1 || LEAVE_AGAIN)).trim();
   }
   /* Everything the open screen holds, to tell a second way out from a new try. */
@@ -643,7 +643,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       var bad = null;
       var refuse = function (input, text, on) {
         if (!bad) bad = { input: input, text: text };
-        if (leaving && text !== NETWORK) on();
+        if (leaving && !isLostWords(text)) on();
         else hrRefuse(err, bad.input, bad.text);
       };
       var end = function (res) { if (bad) hrRefuse(err, bad.input, bad.text); else next(res); };
@@ -979,7 +979,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
   }
   function hrFailed(err) {
     if (session) session.saving = false;
-    if (isSignin(err)) { if (session && session.card) closeCard(); else endEdit(); signedOut(); } else hrSessionErr(NETWORK);
+    if (isSignin(err)) { if (session && session.card) closeCard(); else endEdit(); signedOut(); } else hrSessionErr(lostWords(err));
   }
   /* What was typed is let go: the announcement goes, its link and its last day with it. */
   function hrTakeDown() {
@@ -1111,6 +1111,6 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
         if (!useCard()) line.box.focus({ preventScroll: true });
         else if (picked) hr.undo.focus({ preventScroll: true });
       });
-    }).catch(function (e) { lineBusy(false); if (isSignin(e)) { closeSheet({}); signedOut(); } else lineSay(NETWORK); });
+    }).catch(function (e) { lineBusy(false); if (isSignin(e)) { closeSheet({}); signedOut(); } else lineSay(lostWords(e)); });
     return true;
   }`;

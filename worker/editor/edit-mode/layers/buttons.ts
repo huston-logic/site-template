@@ -247,7 +247,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
         });
       }).catch(function (e) {
         busy = false;
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(NETWORK);
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(lostWords(e));
       });
     } });
   };
@@ -332,7 +332,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       api("POST", "/owner/edit/draft", body).then(function (r) {
         if (!r.ok) { tell(words(r.problems, r.message || "That could not be saved.")); return; }
         return kept(r, done);
-      }).catch(function (e) { busy = false; if (isSignin(e)) signedOut(); else err.textContent = NETWORK; });
+      }).catch(function (e) { busy = false; if (isSignin(e)) signedOut(); else err.textContent = lostWords(e); });
     });
     label.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); save.click(); } });
     var acts = el("div", "acts");

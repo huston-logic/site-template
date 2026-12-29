@@ -62,7 +62,7 @@ export const BIG_BUILD_SCRIPT = `
         if (started) started();
         if (sh.open) bigShow();
       }).catch(function (e) {
-        if (isSignin(e)) { big.busy = false; closeSheet({ noFocus: true }); signedOut(); } else again(NETWORK);
+        if (isSignin(e)) { big.busy = false; closeSheet({ noFocus: true }); signedOut(); } else again(lostWords(e));
       });
     });
     go.setAttribute("data-act", "big-build");
@@ -216,7 +216,7 @@ export const BIG_BUILD_SCRIPT = `
       if (r.ok) bigStop();
       else bigLater(panel);
     }).catch(function (e) {
-      if (isSignin(e)) { big.busy = false; closeSheet({ noFocus: true }); signedOut(); } else back(NETWORK);
+      if (isSignin(e)) { big.busy = false; closeSheet({ noFocus: true }); signedOut(); } else back(lostWords(e));
     });
   }
 
@@ -244,7 +244,7 @@ export const BIG_BUILD_SCRIPT = `
       } else bigSay(big.now.message);
       if (bigGoing()) bigLater(panel);
     }).catch(function (e) {
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else if (bigAlive(panel)) { bigSay(NETWORK); bigLater(panel); }
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else if (bigAlive(panel)) { bigSay(lostWords(e)); bigLater(panel); }
     });
   }
 

@@ -746,7 +746,7 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
       if (next) next();
     }).catch(function (err) {
       s.saving = false;
-      if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = NETWORK;
+      if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = lostWords(err);
     });
   }
 

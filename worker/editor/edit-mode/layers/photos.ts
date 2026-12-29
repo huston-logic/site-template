@@ -516,7 +516,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
         });
       };
       step(0).catch(function (e) {
-        if (isSignin(e)) { if (photosHere(ctx)) closeSheet({ noFocus: true }); signedOut(); } else wrong = NETWORK;
+        if (isSignin(e)) { if (photosHere(ctx)) closeSheet({ noFocus: true }); signedOut(); } else wrong = lostWords(e);
       }).then(function () {
         ctx.asking = false;
         if (!photosHere(ctx) || !ctx.fill) return;

@@ -245,7 +245,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     /* No reply came. What was asked for may have been made, so the page is read again; a second press gets the first one's answer. */
     function lost(err, control) {
       if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); return; }
-      if (alive()) { show([NETWORK]); control.focus({ preventScroll: true }); }
+      if (alive()) { show([lostWords(err)]); control.focus({ preventScroll: true }); }
       loadPieces().then(refresh).catch(function () {});
     }
     /* Changes that landed while this screen was away: shown as any are, then the part that is left is said in the bar. */
@@ -385,7 +385,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       }).catch(function (err) {
         busy = false;
         buildBtn.removeAttribute("aria-disabled");
-        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([NETWORK]); buildBtn.focus(); }
+        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (alive()) { show([lostWords(err)]); buildBtn.focus(); }
       });
     }
     function onBuilt(res, buildBtn) {
@@ -562,7 +562,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       }).catch(function (err) {
         var current = reqNow === req;
         if (current) { busy = false; reqNow = null; sendOff(false); }
-        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (current && alive()) { show([NETWORK]); box.focus({ preventScroll: true }); }
+        if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else if (current && alive()) { show([lostWords(err)]); box.focus({ preventScroll: true }); }
       });
     }
     ask.go = send;

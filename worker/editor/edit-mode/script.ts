@@ -80,6 +80,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function panelMode() { return !!(window.matchMedia && window.matchMedia(PANEL_QUERY).matches); }
   var marks = {};
   var NETWORK = "Couldn't reach the site. Check your connection and try again.";
+  var SLOW = "That took too long. Try again.";
+  var SLOW_SAVE = "That took too long to save. Try again.";
+  var OURS = "Something went wrong on our side. Try again.";
   var SAVED = "Saved. It goes on your site when you tap Publish.";
   var GOING = "Going live. About five minutes. You can close this.";
   var LIVE = "It's live.";
@@ -128,10 +131,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function isSignin(err) {
     return !!err && err.message === "signin";
   }
-  /* A reply that is not JSON is Access's sign-in page, unless it is a server error; that and a fetch that throws are the network. */
+  /* What an answer that never came says: the server's time limit, another fault of its own, or no connection. */
+  function lostWords(err) { return (err && err.said) || NETWORK; }
+  function isLostWords(text) { return text === NETWORK || text === SLOW || text === SLOW_SAVE || text === OURS; }
+  /* A reply that is not JSON is Access's sign-in page, unless it is a server error (cutOff). */
   function failed(err, report) {
     if (isSignin(err)) signedOut();
-    else (report || say)(NETWORK);
+    else (report || say)(lostWords(err));
   }
   /* Loads the page again (or another one). A closed sheet's step back in the browser's history can still be on its way, and one that lands
      while a page is loading puts an end to that load: then it is asked for once more. */
@@ -152,17 +158,54 @@ export const RAW_SCRIPT = String.raw`"use strict";
     showSaved();
     showAlso();
   }
+  /* A server error with a page of its own: Cloudflare stopped the request (error 1102 is its time limit; 522 and 524 are no answer in time). */
+  function cutOff(status, page, saving) {
+    var err = new Error("cut");
+    err.said = /\b1102\b/.test(page) || status === 522 || status === 524 ? (saving ? SLOW_SAVE : SLOW) : OURS;
+    return err;
+  }
+  function requestId() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    return "r" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+  /* The routes that save in the draft, and the asks: the asks count, so they are never sent again by themselves. */
+  var SAVES = /\/owner\/edit\/(draft|revert|layout|page|page\/drop|history|discard|closure|nudge|catalog\/(new|status|save))$/;
+  var ASKS = /\/owner\/edit\/ask(\/|$)/;
+  /* Long enough for the first try to have ended, and for the store, which takes one write a second. */
+  var AGAIN_MS = 1200;
+  /* Requests that were stopped twice, by what they asked: the same one pressed again keeps its id, so what was saved after all is not saved twice. */
+  var stoppedIds = {};
   function api(method, url, body) {
+    var posting = method === "POST";
     var init = { method: method, credentials: "same-origin", headers: { accept: "application/json" } };
-    if (method === "POST") {
+    var what = "";
+    var id = "";
+    if (posting) {
       init.headers["content-type"] = "application/json";
       init.body = JSON.stringify(body || {});
+      what = url + "\n" + init.body;
+      id = stoppedIds[what] || requestId();
+      init.headers["x-hl-request"] = id;
     }
-    return fetch(url, init).then(function (response) {
-      /* A server error with a page of its own (Cloudflare stopped the request) is no sign-in page: it reads as not reached, and can be tried again. */
-      if ((response.headers.get("content-type") || "").indexOf("application/json") < 0) throw new Error(response.status >= 500 ? "cut" : "signin");
-      return response.json();
-    }).then(function (res) { noteHistory(res); if (method === "POST") noteSaved(String(url).split("/edit/")[1], body, res); return res; });
+    function once() {
+      return fetch(url, init).then(function (response) {
+        if ((response.headers.get("content-type") || "").indexOf("application/json") >= 0) return response.json();
+        if (response.status < 500) throw new Error("signin");
+        return response.text().catch(function () { return ""; }).then(function (page) { throw cutOff(response.status, page, SAVES.test(url)); });
+      });
+    }
+    return once().catch(function (err) {
+      if (!posting || isSignin(err) || ASKS.test(url)) throw err;
+      return new Promise(function (go) { window.setTimeout(go, AGAIN_MS); }).then(once).catch(function (second) {
+        if (!isSignin(second)) stoppedIds[what] = id;
+        throw second;
+      });
+    }).then(function (res) {
+      if (posting) stoppedIds = {};
+      noteHistory(res);
+      if (posting) noteSaved(String(url).split("/edit/")[1], body, res);
+      return res;
+    });
   }
   /* A change was kept: one line says so and says what happens next. A step that leaves nothing to publish, and Undo, say their own words. */
   function noteSaved(name, body, res) {
@@ -1927,7 +1970,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       place();
     }).catch(function (err) {
       if (!end()) return;
-      if (isSignin(err)) signedOut(); else tell(NETWORK);
+      if (isSignin(err)) signedOut(); else tell(lostWords(err));
     });
   }
   /* What stands beside Done and Cancel: Format between them where the field takes marks (layers/format.ts), or, for a button, a row of its own that says where it goes. */
@@ -2180,7 +2223,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (next) next();
     }).catch(function (err) {
       s.saving = false;
-      if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = NETWORK;
+      if (isSignin(err)) { closeCard(); signedOut(); } else s.err.textContent = lostWords(err);
     });
   }
 
@@ -3931,7 +3974,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (explicit && cur !== name) offerSame({ page: slot.target, pointer: sp }, cur, name);
       }).catch(function (e) {
         control.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else if (errBox.n) errBox.n.textContent = NETWORK;
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else if (errBox.n) errBox.n.textContent = lostWords(e);
       });
     };
     Object.keys(looks()).forEach(function (name) {
@@ -4025,7 +4068,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return edit && typeof edit.value === "string" ? Object.assign({}, found, { value: edit.value }) : found;
   }
   function catFail(e) {
-    if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else sheetSay(NETWORK);
+    if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else sheetSay(lostWords(e));
   }
   /* A group with its own heading, as the Business screen's parts. */
   function catPart(nodes, id, title) {
@@ -5183,7 +5226,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       };
       next().catch(function (e) {
         save.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
       });
     });
     var bar = el("div", "savebar");
@@ -5268,7 +5311,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       return refresh().then(function () { if (sh.open && sh.view === from) after(); else announce("Saved, not published."); });
     }).catch(function (e) {
       if (control) control.removeAttribute("aria-disabled");
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
     });
   }
   /* A swatch is named by a plain color word, so a screen reader (or anyone who can't tell the colors apart) knows which it is. */
@@ -5509,7 +5552,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           return refresh().then(function () { sh.lastAct = "look-now"; styleView(ctx, "look-now"); showChange("look", "Your look is back as it was", "look-now"); announce("Your look is back as it was."); });
         }).catch(function (e) {
           back.removeAttribute("aria-disabled");
-          if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+          if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
         });
       });
       back.appendChild(el("span", "", "Take it back"));
@@ -6010,7 +6053,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       }).catch(function (e) {
         done();
         status.textContent = "";
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
       });
     });
     acts.appendChild(go);
@@ -6174,7 +6217,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
             announce(CHANGED);
           }).catch(function (e2) {
             b.removeAttribute("aria-disabled");
-            if (isSignin(e2)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+            if (isSignin(e2)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e2);
           });
         });
         list.appendChild(b);
@@ -6184,7 +6227,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (first) first.focus({ preventScroll: true });
     }).catch(function (e3) {
       if (!sh.open || sh.view !== mineView) return;
-      if (isSignin(e3)) { closeSheet({ noFocus: true }); signedOut(); } else status.textContent = NETWORK;
+      if (isSignin(e3)) { closeSheet({ noFocus: true }); signedOut(); } else status.textContent = lostWords(e3);
     });
   }
 
@@ -6464,7 +6507,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         announce("Took back: " + row.text + ".");
         sheetSay("");
       });
-    }).catch(function (err) { btn.removeAttribute("aria-disabled"); if (isSignin(err)) { closeSheet({}); signedOut(); } else sheetSay(NETWORK); });
+    }).catch(function (err) { btn.removeAttribute("aria-disabled"); if (isSignin(err)) { closeSheet({}); signedOut(); } else sheetSay(lostWords(err)); });
   }
   function changesView() {
     var rows = changeRows();
@@ -6530,7 +6573,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         say(text, true);
         afterStep(pressed);
       });
-    }).catch(function (err) { if (!isSignin(err)) result.message = NETWORK; failed(err); }).then(function () { ui.stepping = false; tourPaint(); return result; });
+    }).catch(function (err) { if (!isSignin(err)) result.message = lostWords(err); failed(err); }).then(function () { ui.stepping = false; tourPaint(); return result; });
   }
   /* Redo is pressed in Your changes: the list is drawn again there, and what happened is said there too, where the owner is looking. */
   function redone(result) {
@@ -6579,7 +6622,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       startPolling();
     }).catch(function (err) {
       ctl.busy(false);
-      if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(NETWORK);
+      if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(lostWords(err));
     });
   }
 
@@ -6590,7 +6633,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         ctl.busy(true);
         api("POST", "/owner/edit/discard").then(function () { location.reload(); }).catch(function (err) {
           ctl.busy(false);
-          if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(NETWORK);
+          if (isSignin(err)) { ctl.close(); signedOut(); } else ctl.error(lostWords(err));
         });
       } },
       { label: "Keep them", cls: "", first: true, run: function (ctl) { ctl.close(); } }
@@ -6741,7 +6784,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (then) then.done();
     }).catch(function (e) {
       busy(false);
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(NETWORK);
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(lostWords(e));
     });
   }
   function busyOf(button2) {
@@ -6815,10 +6858,21 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var form = new FormData();
     form.append("file", file);
     ctl.busy(true);
+    var id = requestId();
+    var tries = 0;
+    /* Stopped on the way: once more by itself, with the same id, so the photo is added once. */
+    var stopped = function (said) {
+      tries += 1;
+      if (tries < 2) { window.setTimeout(function () { if (!ctl.stopped || !ctl.stopped()) send(); }, AGAIN_MS); return; }
+      ctl.busy(false);
+      note.textContent = "";
+      ctl.error(said);
+    };
     var send = function () {
       var xhr = new XMLHttpRequest();
       xhr.open("POST", "/owner/uploads");
       xhr.setRequestHeader("accept", "application/json");
+      xhr.setRequestHeader("x-hl-request", id);
       xhr.upload.onprogress = function (e) {
         if (e.lengthComputable) note.textContent = "Uploading " + Math.round((e.loaded / e.total) * 100) + "%";
       };
@@ -6833,6 +6887,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           window.setTimeout(function () { if (!ctl.stopped || !ctl.stopped()) send(); }, res.wait * 1000);
           return;
         }
+        if (!res && xhr.status >= 500) { stopped(cutOff(xhr.status, xhr.responseText, true).said); return; }
         ctl.busy(false);
         if (!res) { note.textContent = ""; ctl.close(); signedOut(); return; }
         if (!res.ok || !res.upload) { note.textContent = ""; ctl.error(res.message || "That photo could not be added."); return; }
@@ -6843,7 +6898,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         noteUpload(res.upload);
         if (ctl.done) ctl.done(res.upload);
       };
-      xhr.onerror = function () { ctl.busy(false); note.textContent = ""; ctl.error(NETWORK); };
+      xhr.onerror = function () { stopped(NETWORK); };
       xhr.send(form);
     };
     send();
@@ -7690,7 +7745,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
               closeSheet({ noFocus: true });
               announce("Changed this section's design, not published. The page shows it once you publish.");
             });
-          }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK; });
+          }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(x); });
         });
         li.appendChild(pick);
         ul.appendChild(li);
@@ -7735,7 +7790,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           closeSheet({ noFocus: true });
           announce("Changed the address, not published. It plays from the new address once you publish.");
         });
-      }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK; });
+      }).catch(function (x) { if (isSignin(x)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(x); });
     });
     var acts = el("div", "acts");
     acts.appendChild(save);
@@ -7839,7 +7894,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       });
     }).catch(function (e) {
       lay.busy = false;
-      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = NETWORK;
+      if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else err.textContent = lostWords(e);
     });
   }
 
@@ -7924,7 +7979,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         });
       }).catch(function (e) {
         make.removeAttribute("aria-disabled");
-        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else fail(NETWORK, null);
+        if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else fail(lostWords(e), null);
       });
     });
     var bar = el("div", "savebar");
@@ -8006,7 +8061,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           if (lay.inPlace) { c.close(); dropped(np); } else location.assign("/");
         }).catch(function (err) {
           c.busy(false);
-          if (isSignin(err)) { c.close(); signedOut(); } else c.error(NETWORK);
+          if (isSignin(err)) { c.close(); signedOut(); } else c.error(lostWords(err));
         });
       } },
       { label: "Keep it", cls: "", first: true, run: function (c) { c.close(); } }

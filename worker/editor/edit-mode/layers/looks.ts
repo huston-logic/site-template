@@ -594,7 +594,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
       return refresh().then(function () { return run === LG.run ? lgLook(run, null, i, true) : null; });
     }).catch(function (e) {
       if (run !== LG.run) return;
-      if (isSignin(e)) lgStop("", e); else undo(NETWORK);
+      if (isSignin(e)) lgStop("", e); else undo(lostWords(e));
     });
   }
   /* Up to three shorter versions under the warning; the one picked is the change. */
@@ -633,7 +633,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
       if (over()) return;
       clear(host);
       btn.removeAttribute("aria-disabled");
-      if (isSignin(e)) lgStop("", e); else err.textContent = NETWORK;
+      if (isSignin(e)) lgStop("", e); else err.textContent = lostWords(e);
     });
   }
   /* The warnings as a list, each with its sentence and its buttons. firsts gets each row's Show me. */

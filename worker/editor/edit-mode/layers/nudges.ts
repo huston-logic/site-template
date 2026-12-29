@@ -182,7 +182,7 @@ export const NUDGES_SCRIPT = `
         nudgeFocus();
       });
     }).catch(function (err) {
-      if (isSignin(err)) { free(); signedOut(); } else refuse(NETWORK);
+      if (isSignin(err)) { free(); signedOut(); } else refuse(lostWords(err));
     });
   }
 

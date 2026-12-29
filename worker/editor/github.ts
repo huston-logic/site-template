@@ -88,6 +88,8 @@ export interface GitHub {
   compare(base: string, head: string): Promise<"identical" | "ahead" | "behind" | "diverged">;
   commitParent(sha: string): Promise<string>;
   openIssue(input: { title: string; body: string; labels: string[] }): Promise<{ number: number; url: string }>;
+  /** The newest issues with this label that were opened since then, at most 20, with their text. */
+  recentIssues(label: string, since: Date): Promise<{ number: number; url: string; body: string }[]>;
   /** An issue's state and labels, or null when there is none. */
   getIssue(number: number): Promise<Issue | null>;
   /** Adds labels to an issue or a pull request (GitHub numbers them together). A label already there stays as it is. */
@@ -551,6 +553,14 @@ export function createGitHub(opts: GitHubOptions): GitHub {
     async openIssue({ title, body, labels }) {
       const issue = asJson((await call("open issue", "POST", `${repoPath}/issues`, { title, body, labels })).data);
       return { number: typeof issue.number === "number" ? issue.number : 0, url: str(issue.html_url) };
+    },
+
+    async recentIssues(label, since) {
+      const { data } = await call("list issues", "GET", `${repoPath}/issues?labels=${encodeURIComponent(label)}&state=all&since=${encodeURIComponent(since.toISOString())}&sort=created&direction=desc&per_page=20`);
+      const listed = Array.isArray(data) ? data.map(asJson) : [];
+      return listed
+        .filter((issue) => issue.pull_request === undefined && Date.parse(str(issue.created_at)) >= since.getTime())
+        .map((issue) => ({ number: typeof issue.number === "number" ? issue.number : 0, url: str(issue.html_url), body: str(issue.body) }));
     },
 
     async getIssue(number) {
