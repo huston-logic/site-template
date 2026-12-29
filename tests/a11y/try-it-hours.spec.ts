@@ -144,7 +144,7 @@ test("a sentence saves the day off with no AI and no credit, and its Undo takes 
   await expect(special(page)).toBeHidden();
   await box.fill("We're closed the week of the 4th");
   await press(editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
-  await expect(editorHost(page).getByText("You can do that yourself:").filter({ visible: true })).toBeVisible();
+  await expect(editorHost(page).getByText("On your own site, this asks the AI. You can also do it yourself:").filter({ visible: true })).toBeVisible();
   await expect(editorHost(page).locator('[data-act="own-job"]').filter({ visible: true })).toHaveText("We're closed or have different hours for a day");
 });
 

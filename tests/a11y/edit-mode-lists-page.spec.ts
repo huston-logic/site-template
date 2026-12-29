@@ -198,7 +198,7 @@ test("an item's handle: Hide and Show again, Remove and Take back, and empty spa
   await activate(page, handle(1), touch);
   const one = sheet(page, "Item");
   await expect(one.locator(".ssub")).toHaveText(/^\u201c.+\u201d$/);
-  await expect(one.getByRole("button", { name: /^(Move up|Move down|Hide|Remove|Ask|More)$/ })).toHaveCount(6);
+  await expect(one.getByRole("button", { name: /^(Move up|Move down|Hide|Remove|More)$/ })).toHaveCount(5);
   await axeClean(page);
   // Moved twice without opening the sheet again.
   await activate(page, one.getByRole("button", { name: "Move down", exact: true }), touch);
@@ -281,7 +281,7 @@ test("a price: only its number is typed, a big change asks once, and words are r
   const price = block(page, "price-list").locator('[data-hl-f="/items/2/price"]');
   await activate(page, price, touch);
   await expect(card(page).getByText("from $", { exact: true })).toBeVisible();
-  const box = card(page).getByRole("textbox", { name: "Price" });
+  const box = card(page).getByRole("textbox", { name: "Price", exact: true });
   await expect(box).toBeFocused();
   await expect(box).toHaveValue("45");
   await expect(box).toHaveAttribute("inputmode", "decimal");

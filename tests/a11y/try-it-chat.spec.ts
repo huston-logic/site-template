@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { askAbout, askBox, axeClean, chat, chooseFile, demoHeadline, editorHost, expectNoWrites, isTouch, newestTurn, openLiveDemo, openTryDemo, press, say, seeChat, watch } from "./edit-sheet-support";
+import { askAbout, askBox, axeClean, changeWords, chat, chooseFile, demoHeadline, editorHost, expectNoWrites, isTouch, newestTurn, openLiveDemo, openTryDemo, press, say, seeChat, watch } from "./edit-sheet-support";
 
 // The demo's twin of the conversation (edit-mode-chat.spec.ts): the same box and the same screen, answered in the tab. With the
 // demo's AI off a message gets a prepared answer; with it on the tab sends the visitor's own last messages along.
@@ -101,4 +101,17 @@ test("with the demo's AI on: the tab sends the visitor's own last messages, and 
   expect(asked[1]).toMatchObject({ ask: "Mondays", earlier: { ask: "say when we are closed", question: "Which days are you closed?" }, turns: [{ ask: "say when we are closed", reply: "Which days are you closed?" }] });
   await axeClean(page);
   await shot(page, "demo-live");
+});
+
+test("the demo's bar is two rows at 390 with changes waiting", async ({ page, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "a phone's width");
+  await open(page, browserName);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [at, pointer] of ["/heading", "/items/0/question", "/items/1/question"].entries()) {
+    await changeWords(page, page.locator(`[data-block="faq"] [data-hl-f="${pointer}"]`), true, `New words ${at + 1}`);
+    await expect(bar(page).getByText(at === 0 ? "1 change" : `${at + 1} changes`, { exact: true })).toBeVisible();
+  }
+  const rows = await bar(page).getByRole("button").evaluateAll((nodes) => new Set(nodes.filter((n) => n.getClientRects().length > 0 && !n.closest(".over")).map((n) => Math.round(n.getBoundingClientRect().bottom / 10))).size);
+  expect(rows).toBeLessThanOrEqual(2);
+  await expect(button(page, "Publish")).toBeInViewport({ ratio: 1 });
 });

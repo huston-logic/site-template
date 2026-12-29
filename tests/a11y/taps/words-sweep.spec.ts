@@ -6,7 +6,7 @@ import { registry } from "../../../src/blocks/definitions";
 import type { Fields } from "../../../src/blocks/schema";
 import { JOBS } from "../../../src/edit-mode/jobs";
 import { OWNER_WORDS } from "../../../src/edit-mode/owner-words";
-import { headline, openAsk, openLiveDemo, ownerSession, pageFiles, sheet, SITE, editorHost, askBox } from "../edit-sheet-support";
+import { headline, openAsk, openLiveDemo, ownerSession, pageFiles, sheet, SITE, editorHost, askBox, newestTurn } from "../edit-sheet-support";
 import { openSample } from "./driver";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -52,9 +52,9 @@ const read = (page: Page): Promise<Surface | null> =>
     if (!root || !open) return null;
     const line = (node: Element | null | undefined): string => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
     const shown = (node: Element): boolean => node.getClientRects().length > 0;
-    const buttons = [...open.querySelectorAll("button")].filter(shown);
     // A sample ask is a sentence to send, not a label: it may take two lines.
-    const wrapped = buttons.filter((b) => !b.hasAttribute("data-sample")).filter((b) => {
+    const buttons = [...open.querySelectorAll("button:not([data-sample])")].filter(shown);
+    const wrapped = buttons.filter((b) => {
       const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const range = document.createRange();
@@ -167,9 +167,9 @@ test("every section's sheet, what the box is about, its More and the screens the
     await see(type);
     const sub = (await read(page))!.sub;
     if (sub !== "") expect(sub, type).toMatch(/^\u201c.+\u201d$/);
-    // The box says what it is about once it is tapped.
+    // The box says what it is about, to whoever hears it too.
+    await expect(askBox(page)).toHaveAccessibleName(/^Ask about this /);
     await askBox(page).focus();
-    await expect(page.locator("dialog[open]").getByText(/^About this /).first()).toBeVisible();
     await see(type);
     await press("More");
     await see(type);
@@ -261,6 +261,10 @@ for (const door of DOORS) {
       await person.tap();
       await expect(sheet(page, PEOPLE)).toBeVisible();
       found.push(...problems("the request", await look(page)));
+    } else if (door.name.startsWith("the demo")) {
+      // Its answer is a message of the conversation, with the samples under it.
+      await expect(newestTurn(page).getByText(/^On your own site, this asks the AI\./)).toBeVisible();
+      found.push(...problems("the answer", await look(page)));
     } else {
       await expect(page.locator("dialog[open] #hl-line-status")).not.toBeEmpty();
       const now = (await look(page))!;
@@ -278,18 +282,18 @@ for (const door of DOORS) {
   });
 }
 
-test("the Ask screen, before and after asking, has at most one way to a person, with both lines", async ({ page, context, browserName }) => {
-  test.slow();
+test("asked from the words card with the ask box off: the box says why, with one way to a person and the line under it, and what was typed goes along", async ({ page, context, browserName }) => {
   await openOwner(page, context, browserName, {});
   await openAsk(page, headline(page), true);
-  const see = async (where: string): Promise<string[]> => problems(where, await look(page));
-  const found = await see("Ask");
-  await say(page, "let people book online");
-  await expect(page.locator("dialog[open]").getByRole("button", { name: PEOPLE, exact: true })).toHaveCount(1);
-  found.push(...(await see("Ask, asked")));
-  await say(page, "");
-  found.push(...(await see("Ask, nothing typed")));
-  expect(found).toEqual([]);
+  await askBox(page).fill("let people book online");
+  await editorHost(page).getByRole("button", { name: "Send", exact: true }).tap();
+  await expect(editorHost(page).getByText("That needs the ask box, which isn't on for this site.").filter({ visible: true })).toBeVisible();
+  const person = editorHost(page).getByRole("button", { name: PEOPLE, exact: true });
+  await expect(person).toHaveCount(1);
+  await expect(editorHost(page).getByText(/^Goes to Grant at Huston Logic\./).filter({ visible: true })).toHaveCount(1);
+  await person.tap();
+  await expect(sheet(page, PEOPLE).getByLabel("What do you need? Say it in your own words.")).toHaveValue("let people book online");
+  expect(problems("the request", await look(page))).toEqual([]);
 });
 
 test("a \"can't\" in the demo never says a request goes to Grant or that he replies", async ({ page, browserName }) => {

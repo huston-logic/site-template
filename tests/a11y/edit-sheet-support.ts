@@ -151,18 +151,21 @@ export async function ownerSession(page: Page, context: BrowserContext, browserN
 }
 
 /**
- * Behind an open sheet the page is inert, but axe measures a control there that the sheet's edge cuts in two, or that has
+ * The page scrolls under the editor's bar, and is inert behind an open sheet, but axe measures a control there that the edge of either cuts in two, or that has
  * scrolled under a control of the site's own top bar, as a small target. The page is scrolled until there is none; how far it went, to put it back.
  */
 async function clearEdge(page: Page): Promise<number> {
   return page.evaluate(() => {
     const open = [...(document.getElementById("hl-edit-host")?.shadowRoot?.querySelectorAll("dialog[open]") ?? [])].pop()?.getBoundingClientRect();
-    if (!open || open.top < 1 || open.width < window.innerWidth) return 0;
-    const controls = [...document.querySelectorAll("a, button, input, select, textarea, [tabindex]")];
+    // With nothing open it is the bar's edge, which the page scrolls under.
+    const edge = open ? (open.width < window.innerWidth ? 0 : open.top) : (document.getElementById("hl-edit-host")?.shadowRoot?.querySelector(".bar")?.getBoundingClientRect().top ?? 0);
+    if (edge < 1) return 0;
+    // The editor's own buttons on the page (an item's three dots, Add) stand in hosts of their own.
+    const controls = [document, ...[...document.querySelectorAll("[data-hl-strip]")].map((n) => n.shadowRoot!)].flatMap((root) => [...(root?.querySelectorAll("a, button, input, select, textarea, [role=button]") ?? [])]);
     const boxes = (all: Element[]): DOMRect[] => all.map((n) => n.getBoundingClientRect()).filter((r) => r.height > 0 && r.height < 200);
     const held = boxes(controls.filter((n) => n.closest("header")));
     const spans = boxes(controls.filter((n) => !n.closest("header")));
-    const cut = (by: number): boolean => spans.some((r) => (r.top - by < open.top + 1 && r.bottom - by > open.top - 1) || held.some((h) => h.top >= 0 && r.top - by < h.bottom + 13 && r.bottom - by > h.top - 13));
+    const cut = (by: number): boolean => spans.some((r) => (r.top - by < edge + 1 && r.bottom - by > edge - 1) || held.some((h) => h.top >= 0 && r.top - by < h.bottom + 13 && r.bottom - by > h.top - 13));
     for (let by = 0; by < 400; by += 4) for (const way of [by, -by]) {
       if (cut(way)) continue;
       const from = window.scrollY;
@@ -526,6 +529,8 @@ export async function openSamples(page: Page, thing: Locator, touch: boolean): P
 }
 /** The bar's own buttons (Quick changes, the count, Undo, Publish or Exit), without the ask box's. */
 export const ownButtons = (bar: Locator): Locator => bar.locator(".row").getByRole("button");
+/** The buttons of a screen or a card without the ask box's. */
+export const screenButtons = (scope: Locator): Locator => scope.locator(":not(.askline *)").and(scope.page().getByRole("button"));
 /** Opens the conversation from the line over the bar. */
 export async function seeChat(page: Page, touch: boolean): Promise<Locator> {
   await press(editorHost(page).getByRole("button", { name: "See chat", exact: true }), touch);

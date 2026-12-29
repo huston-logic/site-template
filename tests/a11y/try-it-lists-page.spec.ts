@@ -91,7 +91,7 @@ test("a price and two days: the offer's last day, and an event that keeps its le
   await openSample(page, browserName);
   const price = field(page, "price-list", "/items/0/price");
   await activate(page, price, touch);
-  await card(page).getByRole("textbox", { name: "Price" }).fill("75");
+  await card(page).getByRole("textbox", { name: "Price", exact: true }).fill("75");
   await activate(page, cardButton(page, "Done"), touch);
   await expect(card(page).getByText("That's a big change: $7.50 to $75.00. Is that right?")).toBeVisible();
   await activate(page, cardButton(page, "Yes, $75.00"), touch);

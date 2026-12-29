@@ -958,7 +958,7 @@ Try-it mode is a demo of Edit mode for a visitor with no account. The visitor tr
 #### What it is
 
 - A visitor taps a headline and types over it, swaps a photo, presses **Show before**, and sees the change on the page.
-- It is the same editor an owner gets. The bar's title says **Demo**. Its count says "No changes yet" or "3 changes", and its saved line says "Saved in this demo. Your real site does not change.".
+- It is the same editor an owner gets. The bar's title says **Demo** (on a phone, until the first change needs the room). Its count says "No changes yet" or "3 changes", and its saved line says "Saved in this demo. Your real site does not change.".
 - A tap does what it does for an owner: words get the cursor, anything else opens the same sheet. When the demo ask box is on, **More** offers suggestions too.
 - Page names, search text and a button's link work in the tab too, under the same limits. A button or a link in words goes to the same kinds of place as in the owner's editor ("Buttons and where they go" above), all but a booking link.
 - On the **Style** screen the demo offers the same choices as the owner's editor: approved colors, other colors, any color, the three fonts and the logo. It judges each color in the browser, with the same rules, and marks it readable or hard to read. A color that is hard to read is not used, and the screen offers the nearest readable shade. Nothing is saved and nothing is uploaded. A chosen logo stays in the tab.

@@ -51,7 +51,7 @@ test("a tap on another thing keeps the open words and opens that thing: words, a
   await tapAt(page, price, touch);
   await expect(label(page)).toHaveText("Price");
   await expect(name).toHaveText("Dark rye loaf");
-  await expect(card(page).getByRole("textbox", { name: "Price" })).toBeFocused();
+  await expect(card(page).getByRole("textbox", { name: "Price", exact: true })).toBeFocused();
   // Nothing changed here, and the next thing opens all the same.
   await tapAt(page, name, touch);
   await expect(card(page).or(page.locator("[contenteditable]")).first()).toBeVisible();
@@ -87,10 +87,10 @@ test("a refused save stays open and says why, and the tapped thing does not open
   const name = field(page, "price-list", "/items/1/name");
   await center(price);
   await press(price, touch);
-  await card(page).getByRole("textbox", { name: "Price" }).fill("a lot");
+  await card(page).getByRole("textbox", { name: "Price", exact: true }).fill("a lot");
   await tapAt(page, name, touch);
   await expect(label(page)).toHaveText("Price");
-  const box = card(page).getByRole("textbox", { name: "Price" });
+  const box = card(page).getByRole("textbox", { name: "Price", exact: true });
   await expect(card(page).getByRole("alert")).toHaveText("Type the price as a number, like 45 or 12.50.");
   await expect(box).toHaveAttribute("aria-invalid", "true");
   await expect(box).toBeFocused();
@@ -200,7 +200,7 @@ test("events stand by their day: a new one, and one whose day changes, move at o
   expect(before.length).toBeGreaterThan(2);
   await activate(page, add(page, "event-list", "Add an event"), touch);
   const form = sheet(page, "Add an event");
-  await expect(form.locator("label").filter({ hasNotText: "Ask for" })).toHaveText(["Name", "Day", "Starts (optional)", "Ends (optional)", "Where (optional)", "Description (optional)"]);
+  await expect(form.locator(".sbody label")).toHaveText(["Name", "Day", "Starts (optional)", "Ends (optional)", "Where (optional)", "Description (optional)"]);
   await page.keyboard.type("Pie day");
   await form.getByLabel("Day", { exact: true }).fill("2000-01-01");
   await form.getByLabel("Ends (optional)").fill("12:00");

@@ -380,7 +380,7 @@ export const CHAT_SCRIPT = String.raw`
   function chatFoot() {
     clear(chat.foot);
     if (SAMPLES && !chatSending()) {
-      var samples = SAMPLES(line.chip.on ? line.ctx : null, chat.turns.length > 0);
+      var samples = SAMPLES(line.ctx, chat.turns.length > 0);
       if (samples) chat.foot.appendChild(samples);
     }
     creditNote(chat.foot);
@@ -742,7 +742,7 @@ export const CHAT_SCRIPT = String.raw`
   }
   /* Another page, and the message sent there as soon as it is open. */
   function chatThere(page, message) {
-    try { window.sessionStorage.setItem(CHAT_LATER, JSON.stringify(Object.assign({ page: page }, message))); } catch (e) { /* no storage: the page opens, and the words are in the chat */ }
+    try { window.sessionStorage.setItem(CHAT_LATER, JSON.stringify(Object.assign({ page: page, at: Date.now() }, message))); } catch (e) { /* no storage: the page opens, and the words are in the chat */ }
     chatSave();
     var made = lay.inPlace && ((st && st.newPages) || []).some(function (p) { return p.path === page; });
     if (made) Promise.resolve(gotoNewPage(page)).then(chatLater);
@@ -750,8 +750,13 @@ export const CHAT_SCRIPT = String.raw`
   }
   function chatLater() {
     var kept = null;
-    try { kept = JSON.parse(window.sessionStorage.getItem(CHAT_LATER) || "null"); window.sessionStorage.removeItem(CHAT_LATER); } catch (e) { kept = null; }
-    if (!kept || kept.page !== pagePath || typeof kept.ask !== "string") return false;
+    try { kept = JSON.parse(window.sessionStorage.getItem(CHAT_LATER) || "null"); } catch (e) { kept = null; }
+    if (!kept) return false;
+    /* The page being left may look here too: it leaves the message for the page it is for. One that never got there in time is let go. */
+    var late = !(Date.now() - kept.at < 60000);
+    if (kept.page !== pagePath && !late) return false;
+    try { window.sessionStorage.removeItem(CHAT_LATER); } catch (e) { /* no storage */ }
+    if (late || typeof kept.ask !== "string") return false;
     lineAim(null);
     chatSay(kept.ask, Array.isArray(kept.photos) ? kept.photos : [], { answering: false, held: null, answers: undefined });
     return true;

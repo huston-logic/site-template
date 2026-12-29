@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test, type FileChooser, type Locator, type Page } from "@playwright/test";
 import { siteConfig } from "../../site.config";
 import { LOGO_WORDS } from "../../src/edit-mode/logo-rules";
-import { assets, axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, isTouch, makePng, makeRig, openScreen, ownerSession, pageFiles, photoPage, press, routeOwner, sheet, SVG, tile, openMore, fromChanges, startWords, webkitHeaders, SITE_NAME, askBox } from "./edit-sheet-support";
+import { assets, axeClean, brandColors, brandFixedRefusal, changeWords, chooseFile, drawPhotoPage, headline, isTouch, makePng, makeRig, openScreen, ownerSession, pageFiles, photoPage, press, routeOwner, sheet, SVG, tile, openMore, fromChanges, startWords, webkitHeaders, SITE_NAME } from "./edit-sheet-support";
 
 // Edit mode build 7 (docs/superpowers/specs/2026-12-12-edit-mode-build-7-design.md, E1 to E3, E5), as the owner sees it at 390 wide:
 // the Logo screen, fonts that show at once, approved colors first with a warning for the others, an unreadable color with its
@@ -138,7 +138,7 @@ test.describe("Edit mode build 7: Style for the owner, at 390 wide", () => {
     await logo.getByLabel("Describe your logo").fill("x".repeat(201));
     await press(logo.getByRole("button", { name: "Use this logo" }), touch);
     await expect(logo.getByRole("alert").filter({ hasText: LOGO_WORDS.altTooLong })).toBeVisible();
-    await expect(logo.getByRole("button", { name: "Send to a person" }).or(askBox(page))).toBeVisible();
+    await expect(logo.getByRole("button", { name: "Send to a person" })).toBeVisible();
   });
 
   test("a picked font shows on the page at once, and Show before takes it off", async ({ page }, testInfo) => {

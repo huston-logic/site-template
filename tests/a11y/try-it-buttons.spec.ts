@@ -38,7 +38,7 @@ test("a button is added, goes to a spot or a number, and comes out again, kept i
   await activate(page, again.getByRole("button", { name: /^Where it goes/ }), touch);
   await activate(page, sheet(page, "Change where it goes").getByRole("button", { name: "A spot on a page", exact: true }), touch);
   await activate(page, sheet(page, "Pick the page").getByRole("button", { name: "Try demo", exact: true }), touch);
-  await activate(page, sheet(page, "A spot on Try demo").getByRole("button").filter({ hasNotText: /^(Back|Close)$/ }).last(), touch);
+  await activate(page, sheet(page, "A spot on Try demo").locator(".sbody").getByRole("button").last(), touch);
   await activate(page, sheet(page, "This button").getByRole("button", { name: "Save", exact: true }), touch);
   await expect(strip).toBeVisible();
   await activate(page, strip, touch);

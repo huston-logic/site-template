@@ -33,7 +33,7 @@ test("a button is added under a section's words, sent to a spot on a page, and t
   await activate(page, sheet(page, "Pick the page").getByRole("button", { name: "Edit demo", exact: true }), touch);
   const parts = sheet(page, "A spot on Edit demo");
   await axeClean(page);
-  await activate(page, parts.getByRole("button").filter({ hasNotText: /^(Back|Close)$/ }).last(), touch);
+  await activate(page, parts.locator(".sbody").getByRole("button").last(), touch);
   await expect(sheet(page, "New button").getByRole("button", { name: /^Where it goes: Edit demo, at / })).toBeVisible();
   await activate(page, sheet(page, "New button").getByRole("button", { name: "Save", exact: true }), touch);
   const strip = page.getByRole("button", { name: "New button, not published: See the steps" });

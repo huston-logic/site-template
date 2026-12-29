@@ -1123,7 +1123,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       /* The keyboard is up for the box: what else its home holds waits until it is down. */
       ".bar.typing .row,dialog.sheet.typing .savebar,dialog.sheet.typing .lfoot,dialog.sheet.typing .ptools{display:none}",
       "button.seechat{flex:none;height:46px;border-radius:23px;padding-inline:12px;white-space:nowrap}",
-      "@media (max-width:480px){.bar .row{gap:6px}.bar .row button{padding-inline:9px}.bar .row button.linkbtn{padding-inline:2px}.bar .row.full{gap:4px}.bar .row.full button{padding-inline:6px;font-size:.875rem}.bar .row.full button.linkbtn{padding-inline:2px}.askline.talk .seechat{padding-inline:9px;font-size:.9375rem}.askline.talk:not(.open) textarea{padding-inline:11px}.askline.talk:not(.open) textarea::placeholder{font-size:.875rem}}",
+      "@media (max-width:480px){.bar .row{gap:6px}.bar .row button{padding-inline:9px}.bar .row button.linkbtn{padding-inline:2px}.bar .row.full{gap:4px}.bar .row.full button{padding-inline:6px;font-size:.875rem}.bar .row.full button.linkbtn{padding-inline:2px}.bar .row.full .title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.askline.talk .seechat{padding-inline:9px;font-size:.9375rem}.askline.talk:not(.open) textarea{padding-inline:11px}.askline.talk:not(.open) textarea::placeholder{font-size:.875rem}}",
       "@media (min-width:900px){.bar{display:flex;align-items:flex-end;gap:16px}.bar .askline{flex:1 1 26rem;max-width:44rem;padding:0}.bar .row{flex:1 0 auto;min-height:46px}}",
       ".samples{margin:0 0 8px}",
       ".samples .cl{margin:0 0 4px}",
@@ -3840,6 +3840,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     chip.text = LINE_WHOLE;
     chip.block = null;
     chip.tapped = null;
+    line.ctx = null;
     line.tappedNow = false;
     lineChipPaint();
     announce(LINE_WHOLE + ".");

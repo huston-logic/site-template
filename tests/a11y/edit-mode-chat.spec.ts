@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { askAbout, askBox, assets, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, headline, newestTurn, openOwnerDemo, ownerSession, press, rigs, say, seeChat, sheet, SITE, type OwnerRig } from "./edit-sheet-support";
+import { askAbout, askBox, assets, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, headline, newestTurn, openOwnerDemo, otherPageUrl, OTHER_PAGE, ownerSession, press, rigs, say, seeChat, sheet, SITE, type OwnerRig } from "./edit-sheet-support";
 
 // The ask box and its answers as one conversation (docs/superpowers/specs/2026-12-29-ask-conversation-design.md), in the owner's
 // editor against the real Worker routes with the rig's scripted fake AI. The demo's twin is try-it-chat.spec.ts.
@@ -440,4 +440,78 @@ test("the note on the page says what the answer says, and the first visit's ring
   }
   await page.keyboard.press("Escape");
   await expect(editorHost(page).getByText("Tap to change")).toHaveCount(0);
+});
+
+test("Send pressed while a photo is on its way: it goes by itself once the photo is here, and only once", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const asked = sent(page, "ask");
+  let release = (): void => undefined;
+  const held = new Promise<void>((go) => { release = go; });
+  await page.route((url) => url.pathname === "/owner/uploads", async (route) => { await held; await route.fallback(); });
+  const chooser = page.waitForEvent("filechooser");
+  await press(button(page, "Add photo"), touch);
+  await chooseFile(page, await chooser, { name: "New oven.jpg", mimeType: "image/jpeg", buffer: PICTURE });
+  await askBox(page).fill("use this one in the part below it");
+  await press(button(page, "Send"), touch);
+  await expect(editorHost(page).getByText("Your photos are on their way. This goes by itself once they are here.").filter({ visible: true }).first()).toBeVisible();
+  await expect(askBox(page)).toHaveValue("use this one in the part below it");
+  expect(asked).toHaveLength(0);
+  release();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toMatchObject({ ask: "use this one in the part below it" });
+  expect(asked[0]!.photos).toHaveLength(1);
+  await expect(askBox(page)).toHaveValue("");
+});
+
+test("a photo that did not get here says why, holds the message back, and goes with Try again or out with Remove", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const asked = sent(page, "ask");
+  let broken = true;
+  await page.route((url) => url.pathname === "/owner/uploads", (route) => (broken ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: false, message: "That photo is too large. Pick one under 10 MB." }) }) : route.fallback()));
+  const add = async (name: string): Promise<void> => {
+    const chooser = page.waitForEvent("filechooser");
+    await press(button(page, "Add photo"), touch);
+    await chooseFile(page, await chooser, { name, mimeType: "image/jpeg", buffer: PICTURE });
+  };
+  await add("New oven.jpg");
+  await expect(editorHost(page).getByRole("alert").filter({ hasText: "That photo is too large. Pick one under 10 MB." })).toBeVisible();
+  await shot(page, "chat-photo-refused");
+  await askBox(page).fill("use this one below");
+  await press(button(page, "Send"), touch);
+  await expect(editorHost(page).getByText("One photo didn't get here. Try it again or take it out, then press Send.").filter({ visible: true }).first()).toBeVisible();
+  expect(asked).toHaveLength(0);
+  await axeClean(page);
+  broken = false;
+  await press(button(page, "Try again: New oven.jpg"), touch);
+  await expect(button(page, "Try again: New oven.jpg")).toHaveCount(0);
+  await expect(editorHost(page).locator('[data-state="ready"]')).toHaveCount(1);
+  await press(button(page, "Remove New oven.jpg"), touch);
+  await expect(editorHost(page).locator("[data-state]")).toHaveCount(0);
+  await expect(button(page, "Add photo")).toBeFocused();
+  await expect(askBox(page)).toHaveValue("use this one below");
+});
+
+test("a change on another page: one button opens it, and the message goes there by itself", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await ownerSession(page, context, browserName, undefined, { ai: {}, site: SITE, assets });
+  const asked = sent(page, "ask");
+  await page.goto("/");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await replies(rig, () => [["leave_out", { what: "Change its heading.", kind: "person", page: OTHER_PAGE.path }]], () => [["ask_owner", { question: "Which heading?", options: ["The first", "The last"] }]]);
+  await say(page, "make the heading there warmer", touch);
+  const there = editorHost(page).getByRole("button", { name: /^Open .* and do it there$/ });
+  await expect(there).toBeVisible();
+  await shot(page, "chat-other-page");
+  await press(there, touch);
+  await expect(page).toHaveURL(otherPageUrl("(\\?.*)?"));
+  await expect(chat(page).getByText("Which heading?").first()).toBeVisible();
+  expect(asked).toHaveLength(2);
+  expect(asked[1]).toMatchObject({ ask: "make the heading there warmer", page: OTHER_PAGE.path });
+  // Once: another load of the page sends nothing.
+  await page.reload();
+  await expect(askBox(page)).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(asked).toHaveLength(2);
 });

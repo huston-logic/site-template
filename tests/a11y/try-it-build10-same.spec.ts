@@ -66,7 +66,7 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     expect((await page.locator("dialog.sheet").boundingBox())!.height).toBeLessThanOrEqual(844 * 0.85 + 1);
     await activate(page, switcher, touch);
     await expect(say.getByText("Reach: the whole site")).toBeVisible();
-    await expect(say.getByText(/In this demo the sample still plays on this page only/)).toBeVisible();
+    await expect(say.getByText(/On your own site the plan would look at every page\. Here it plays on this page only\./)).toBeVisible();
     await expect(say.getByRole("button", { name: "Switch to this page", exact: true })).toBeFocused();
     await axeClean(page);
     await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);

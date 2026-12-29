@@ -251,9 +251,13 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await axeClean(page);
 
-  // The demo's asks are used up for today: the sheet says when they are back and offers none.
+  // The demo's asks are used up for today: More offers none, and Send says when they are back and keeps the words.
   const again = await openMore(page, headline, touch, HEADLINE_LABEL);
-  await expect(again.getByText("Asks are back tomorrow.")).toBeVisible();
+  await askBox(page).fill("Make it shorter");
+  await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
+  await expect(editorHost(page).getByText("Asks are back tomorrow.").filter({ visible: true }).first()).toBeVisible();
+  await expect(askBox(page)).toHaveValue("Make it shorter");
+  await askBox(page).fill("");
   await expect(again.getByRole("group", { name: /^Have the AI write it/ })).toHaveCount(0);
   await axeClean(page);
   await page.keyboard.press("Escape");
