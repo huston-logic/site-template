@@ -1878,7 +1878,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return !!H && typeof v === "string" && /(?:\bdate|^ends)$/i.test(String(e.label)) && (H.isDay(v) || H.isDayAndTime(v));
   }
   function tryEditWords(kept) {
-    var e = kept.item ? Object.assign({}, kept, { label: HLWords.byItsWords(String(kept.label), String(kept.item)) }) : kept;
+    var e = Object.assign({}, kept, { label: kept.item ? HLWords.byItsWords(String(kept.label), String(kept.item)) : tryNameOn(kept.label, kept.page, kept.pointer) });
     var v = e.value;
     if (/^\/blocks\/\d+\/hidden$/.test(String(e.pointer))) return (v === true ? "Hid " : "Showed again ") + e.label;
     if (TRY_HIDDEN.test(String(e.pointer))) return v === true ? "Hidden: " + e.label : "Shown again: " + e.label;

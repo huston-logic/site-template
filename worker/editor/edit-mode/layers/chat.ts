@@ -46,9 +46,10 @@ export const CHAT_SCRIPT = String.raw`
     return t && t.waiting && t.state === "question" && !(t.answer && t.answer.photoWords) ? t : null;
   }
   /* See chat, in the bar while there is a conversation, unless a line over the bar has it. With nothing in the box there is nothing to send, so it stands in Send's place;
-     the first letter or photo brings Send back beside it. */
+     the first letter or photo brings Send back beside it. While a change is being shown the bar stays as it is: the note that is coming has See chat. */
   function chatWay() {
-    var on = chat.turns.length > 0 && !dead && !!st && line.wrap.parentNode === ui.bar && !ui.root.querySelector("[data-act=see-chat]");
+    var coming = !!tour && (!tour.note || tour.note.hidden);
+    var on = chat.turns.length > 0 && !dead && !!st && !coming && line.wrap.parentNode === ui.bar && !ui.root.querySelector("[data-act=see-chat]");
     var bare = on && line.box.value.trim() === "" && line.photos.length === 0 && !line.listening;
     var held = ui.root.activeElement;
     line.wrap.classList.toggle("talk", on);

@@ -579,3 +579,23 @@ test("a published part made into another kind is one part on the page: no box sa
   await expect(page.locator('[data-block="photo-text"]')).toHaveCount(0);
   await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(0);
 });
+
+test("on a phone the bar's buttons stay as they are until the note about the change is there", async ({ page, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "beside a computer's page the conversation stays open and there is no note");
+  await open(page, browserName);
+  await page.evaluate(() => {
+    const seen: boolean[] = ((window as unknown as { seen: boolean[] }).seen = []);
+    const look = (): void => {
+      const root = document.querySelector("#hl-edit-host")!.shadowRoot!;
+      const way = root.querySelector<HTMLElement>("[data-act=line-chat]");
+      if (!root.querySelector("dialog[open]")) seen.push(!!way && way.offsetHeight > 0);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await say(page, "make this shorter", true);
+  await expect(page.getByRole("region", { name: "What changed" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { seen: boolean[] }).seen.filter(Boolean).length), "See chat stood in the bar, then left it again").toBe(0);
+  await press(page.getByRole("region", { name: "What changed" }).getByRole("button", { name: "Done", exact: true }), true);
+  await expect(editorHost(page).locator("[data-act=line-chat]")).toBeVisible();
+});

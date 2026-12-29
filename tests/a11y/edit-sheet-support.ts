@@ -321,6 +321,8 @@ const secondBlock = seconds.find((b) => !linkedTo(b)) ?? seconds[0];
 if (!secondBlock) throw new Error("src/content/pages/home.json needs a second section with a required text field for the specs to tap.");
 export const SECOND_TEXT: TappableText = firstTextOf(secondBlock.type);
 export const SECOND_LABEL = SECOND_TEXT.label;
+/** How Undo and Your changes name it: the headline is the one at the top of a page, the heading of a part below it is a section heading. */
+export const SECOND_SAID = SECOND_LABEL === "Headline" ? "Section heading" : SECOND_LABEL;
 /** A link leads to it, so the signed-in editor refuses to take it out: there is then no part to take out in the specs that do. */
 export const SECOND_LINKED: boolean = linkedTo(secondBlock);
 /** The type of the last section Home shows (the template's closing call to action). */
