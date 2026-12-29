@@ -1,7 +1,7 @@
 // The one call to the AI (design A3): a plain `fetch` to the Messages API, no SDK. No tool results go back and nothing loops, so
 // one ask is one billed request, however many tool calls its reply holds. The key, the request body and every word in it are never logged.
 import { isObject } from "../../json.ts";
-import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_TOOLS, type AskModel } from "./contract.ts";
+import { ANTHROPIC_URL, ANTHROPIC_VERSION, ASK_LIMITS, ASK_TOOLS, FORCED_TOOL_MODELS, type AskModel } from "./contract.ts";
 import type { TokenCounts } from "./meter.ts";
 import { thrownReason } from "../../fail-reason.ts";
 
@@ -15,13 +15,13 @@ export interface ProviderInput {
   tools: unknown[];
   /** The reply may hold several tool calls, read in order (an owner's ask and its plan). Otherwise it holds exactly one. */
   several?: boolean;
-  /** The reply must be tool calls (the plan). */
+  /** The reply must be tool calls (the plan). Forced where the model takes that; see `askBody`. */
   mustCall?: boolean;
   /** Pictures sent after the text: base64 WebP. */
   images?: string[];
   /** The most the answer may write; the plan call needs more than an ask. */
   maxTokens?: number;
-  /** Makes this tool the only answer. */
+  /** Makes this tool the only answer, forced in the same way. */
   forceTool?: string;
   /** How long to wait for the answer; a small ask's `ASK_LIMITS.timeoutMs` when absent. */
   timeoutMs?: number;
@@ -31,8 +31,8 @@ export interface ProviderInput {
 /**
  * No answer at all (network, timeout, a non-200 reply): the credit is given back. `reason` is one fixed word for the log:
  * "timeout", "limit" (the platform's call limit), "request" (the request could not be built or sent as written, such as a
- * key that cannot be a header), "network", the API's own error type ("authentication_error", "invalid_request_error", ...)
- * or "http".
+ * key that cannot be a header), "network", one of the words of `refusedReason`, the API's own error type
+ * ("authentication_error", "invalid_request_error", ...) or "http".
  */
 export type ProviderResult =
   | { kind: "no-answer"; status: number; reason: string }
@@ -80,16 +80,24 @@ export function demoTools(fieldIds: string[]): unknown[] {
   ];
 }
 
-/** The request body: no sampling parameters and no thinking setting (the API version refuses the first, and the model's default is fine). */
+/**
+ * The request body, right for its model. A call that must be answered with a tool forces it only where the model takes that
+ * (`FORCED_TOOL_MODELS`); on any other the message ends by saying so in words, and an answer in words is still one that cannot be used.
+ * No sampling parameters and no thinking setting (the API version refuses the first, and the model's default is fine). What the API refuses is
+ * written down in anthropic-rules.ts, and the tests hold every request to it.
+ */
 export function askBody(input: Omit<ProviderInput, "apiKey" | "fetch" | "timeoutMs">): Record<string, unknown> {
-  const content = input.images && input.images.length > 0 ? [{ type: "text", text: input.user }, ...input.images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/webp", data } }))] : input.user;
-  const one = input.several === true ? {} : { disable_parallel_tool_use: true };
+  const forced = input.forceTool ? { type: "tool", name: input.forceTool } : input.mustCall === true ? { type: "any" } : null;
+  const takes = FORCED_TOOL_MODELS.includes(input.model);
+  const inWords = input.forceTool ? `Answer only by calling the tool ${input.forceTool}, once, and write no text.` : "Answer only with calls to your tools, and write no text.";
+  const text = forced === null || takes ? input.user : `${input.user}\n${inWords}`;
+  const content = input.images && input.images.length > 0 ? [{ type: "text", text }, ...input.images.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/webp", data } }))] : text;
   return {
     model: input.model,
     max_tokens: input.maxTokens ?? ASK_LIMITS.maxOutputTokens,
     system: [{ type: "text", text: input.system, cache_control: { type: "ephemeral" } }],
     tools: input.tools,
-    tool_choice: input.forceTool ? { type: "tool", name: input.forceTool, ...one } : { type: input.mustCall === true ? "any" : "auto", ...one },
+    tool_choice: { ...(forced !== null && takes ? forced : { type: "auto" }), ...(input.several === true ? {} : { disable_parallel_tool_use: true }) },
     output_config: { effort: "low" },
     messages: [{ role: "user", content }],
   };
@@ -118,15 +126,28 @@ export function parseAnswer(body: unknown, several = false): Exclude<ProviderRes
   return { kind: "tool", name: call.name, input: call.input, usage };
 }
 
-/** The API's own error type when it is a short word, else "http". The message is never read. */
+/** The refusals somebody has to act on, by the documented opening of the API's message. The message is matched here and goes nowhere else. */
+const REFUSALS: readonly (readonly [opens: string, reason: string])[] = [
+  ["You have reached your specified workspace API usage limits", "spend_limit_workspace"],
+  ["You have reached your specified API usage limits", "spend_limit_organization"],
+  ["Schema is too complex", "schema_too_complex"],
+  ['tool_choice: type "tool" and "any" are not supported', "tool_choice_refused"],
+];
+
+/** Why the API refused, as one fixed word: ours for a refusal it documents, else its own error type when that is a short word, else "http". */
 async function refusedReason(response: Response): Promise<string> {
+  let error: Record<string, unknown> = {};
   try {
     const body: unknown = await response.json();
-    const type = isObject(body) && isObject(body.error) ? body.error.type : null;
-    return typeof type === "string" && /^[a-z_]{1,40}$/.test(type) ? type : "http";
+    if (isObject(body) && isObject(body.error)) error = body.error;
   } catch {
-    return "http";
+    // Not JSON: the status is all there is.
   }
+  const { type, message, details } = error;
+  if (response.status === 402 || type === "billing_error") return "billing";
+  if (isObject(details) && details.error_code === "enforced_spend_limit_reached") return "spend_limit_tier";
+  const known = typeof message === "string" ? REFUSALS.find(([opens]) => message.startsWith(opens)) : undefined;
+  return known?.[1] ?? (typeof type === "string" && /^[a-z_]{1,40}$/.test(type) ? type : "http");
 }
 
 export async function callAsk(input: ProviderInput): Promise<ProviderResult> {

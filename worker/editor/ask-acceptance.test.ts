@@ -330,8 +330,9 @@ test("outside text: ids that were not offered and shapes that are not the tool's
     () => toolReply("change_text", { changes: [{ field: "/blocks/2/content/heading", text: "Hacked" }] }),
     () => toolReply("change_text", { changes: [{ field: "f1", text: "A" }, { field: "f1", text: "B" }] }),
     () => toolReply("change_text", { changes: [] }),
-    () => toolReply("change_text", { changes: [{ field: "f1", text: "A", extra: true }] }),
-    () => toolReply("change_text", { changes: [{ field: "f1", text: "A" }], extra: true }),
+    () => toolReply("change_text", { changes: [{ field: "f1" }] }),
+    () => toolReply("change_text", { changes: [{ field: "f1", text: 3 }] }),
+    () => toolReply("change_text", { changes: { field: "f1", text: "A" } }),
     () => toolReply("ask_owner", { question: "", choices: [] }),
   ]) {
     rig.queue.push(reply);

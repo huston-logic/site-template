@@ -53,7 +53,7 @@ import { callAsk, type ProviderInput } from "./provider.ts";
 import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
-import { LEAVE_TOOL, QUESTION_TOOL, askTools, fits, schemaOf } from "./tools.ts";
+import { LEAVE_TOOL, QUESTION_TOOL, askTools, inputOf, wholeInput } from "./tools.ts";
 
 /** The page's blocks without the words of list items the owner has taken out: like a removed section's, they are not published. */
 export function withoutTakenOut(data: EditStateData): NonNullable<EditStateData["page"]>["blocks"] {
@@ -509,13 +509,14 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // A question or a size stands alone: with anything beside it, only it counts, and nothing changes.
     const question = calls.find((call) => call.name === QUESTION_TOOL);
     if (question) {
-      if (!fits(schemaOf(tools, QUESTION_TOOL), question.input) || !isObject(question.input)) return unusable();
-      const words = oneLine(question.input.question, ASK_LIMITS.maxQuestionChars);
-      const choices = (question.input.choices as string[]).flatMap((choice) => oneLine(choice, ASK_LIMITS.maxChoiceChars) ?? []);
+      const input = inputOf(tools, QUESTION_TOOL, question.input);
+      if (input === undefined) return unusable();
+      const words = oneLine(input.question, ASK_LIMITS.maxQuestionChars);
+      const choices = (input.choices as string[]).flatMap((choice) => oneLine(choice, ASK_LIMITS.maxChoiceChars) ?? []);
       return words === null ? unusable() : askBack(key, body, earlier, words, [...new Set(choices)].slice(0, ASK_LIMITS.maxChoices));
     }
     const size = calls.find((call) => call.name === SIZE_TOOL);
-    if (size) return sizeOutcome(owner, key, body, earlier, size.input, outline, catalog !== undefined);
+    if (size) return sizeOutcome(owner, key, body, earlier, size.input, tools, outline, catalog !== undefined);
 
     const steps = calls.filter((call) => call.name !== LEAVE_TOOL);
     const written = steps.reduce((sum, call) => sum + (isObject(call.input) && Array.isArray(call.input.changes) ? call.input.changes.length : 0), 0);
@@ -579,7 +580,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // A part the owner does here themself (a photo's words, publishing first) is nothing to send.
     const others = left.filter((part) => part.kind !== undefined);
     if (others.length === 0) return;
-    const needs = others.map((part) => part.what).join(" ").slice(0, ASK_LIMITS.maxNeedsChars);
+    const needs = oneLine(others.map((part) => part.what).join(" "), ASK_LIMITS.maxNeedsChars) ?? "";
     await kv.put(`askout:${key}`, JSON.stringify({ page: asked.page, ask: asked.ask, needs, ...(left.some((part) => part.kind === "build") ? { build: true } : {}), where: `${page?.name ?? asked.page} (${asked.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
   }
 
@@ -712,12 +713,13 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   const parsed_huston = (value: unknown): string => (typeof value === "string" ? (oneLine(value, ASK_LIMITS.maxHustonPartChars) ?? "") : "");
 
-  /** size_up's input: its five keys (and `huston_part`, `reach`), a size from the list, one to three understood lines; the rest cleaned to what the plan may use. */
-  function parseSize(input: unknown, page: string, withCatalog: boolean): SizeInput | null {
-    if (!isObject(input)) return null;
-    // With catalog editing off the key set is exactly what it was before price_change existed: a size_up that carries the key is unusable.
-    const keys = Object.keys(input).filter((key) => key !== "reach" && key !== "huston_part" && !(withCatalog && key === "price_change")).sort().join(",");
-    if (keys !== "needs,pages,photos,size,understood" || Object.keys(input).length > (withCatalog ? 8 : 7)) return null;
+  /** size_up's input: a size from the list, one to three understood lines; the rest cleaned to what the plan may use. Only a size and those lines must be there. */
+  function parseSize(raw: unknown, tools: readonly unknown[], page: string, withCatalog: boolean): SizeInput | null {
+    const input = wholeInput(tools, SIZE_TOOL, raw);
+    if (!isObject(raw) || input === undefined) return null;
+    const price = raw.price_change ?? null;
+    // With catalog editing off no price can be changed here, so a size_up that carries one is unusable, never a plain medium ask.
+    if (price !== null && !withCatalog) return null;
     const { size, understood, needs, pages, photos, reach } = input;
     if (input.huston_part !== undefined && typeof input.huston_part !== "string") return null;
     if (reach !== undefined && !(REACHES as readonly unknown[]).includes(reach)) return null;
@@ -728,8 +730,10 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const listed = unique(pages, (value) => PAGE_PATH_RE.test(value), ASK_LIMITS.maxPlanPages);
     // A price_change that cannot be read is told to the owner in sizeOutcome, never built as a plain medium ask.
     const given = withCatalog && size === "medium" ? (input.price_change ?? null) : null;
-    const priceAsked = given !== null && !(isObject(given) && given.target === "none");
-    const priceChange = priceAsked && isObject(given) ? parsePriceChange(Object.fromEntries(Object.entries(given).filter(([, value]) => value !== "" && value !== null))) : null;
+    const priceAsked = given !== null && !(isObject(price) && (price.target === "none" || Object.values(price).every((value) => value === null || value === "" || value === 0)));
+    // Money: a key it does not have may be a condition of the owner's, so it is not dropped here as it is elsewhere, and the change is told.
+    const known = isObject(given) && isObject(price) && Object.entries(price).every(([key, value]) => value === null || key in given);
+    const priceChange = priceAsked && known ? parsePriceChange(Object.fromEntries(Object.entries(given).filter(([, value]) => value !== "" && value !== null))) : null;
     return {
       ...(priceAsked ? { priceAsked: true as const } : {}),
       ...(priceChange ? { priceChange } : {}),
@@ -744,8 +748,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   }
 
   /** A medium ask is held for Build; a big or Huston Logic ask is held for Send. */
-  async function sizeOutcome(owner: Owner, key: string, body: Body, earlier: { ask: string; question: string } | undefined, input: unknown, outline: PlanOutline, withCatalog: boolean): Promise<{ status: number; body: AskAnswer }> {
-    const parsed = parseSize(input, body.page, withCatalog);
+  async function sizeOutcome(owner: Owner, key: string, body: Body, earlier: { ask: string; question: string } | undefined, input: unknown, tools: readonly unknown[], outline: PlanOutline, withCatalog: boolean): Promise<{ status: number; body: AskAnswer }> {
+    const parsed = parseSize(input, tools, body.page, withCatalog);
     if (parsed === null) {
       log("ask_unusable");
       return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });

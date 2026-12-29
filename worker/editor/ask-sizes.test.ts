@@ -130,7 +130,8 @@ test("a medium ask is said back, costs 1 until Build, and Build costs 4 more and
   const planRequest = r.requests[1] as { model: string; tools: { name: string }[]; tool_choice: { type: string }; max_tokens: number };
   assert.equal(planRequest.model, "claude-sonnet-5-5");
   assert.ok(planRequest.tools.some((t) => t.name === "new_page") && !planRequest.tools.some((t) => ["ask_owner", SIZE_TOOL].includes(t.name)), "the steps of a small ask, and a page");
-  assert.deepEqual(planRequest.tool_choice, { type: "any" });
+  assert.deepEqual(planRequest.tool_choice, { type: "auto" }, "the plan's model takes no forced tool");
+  assert.match(userMessageOf(planRequest), /<\/owner_ask>\nAnswer only with calls to your tools, and write no text\.$/);
   assert.equal(planRequest.max_tokens, ASK_LIMITS.maxPlanOutputTokens);
 
   const after = await stateOf(r);
