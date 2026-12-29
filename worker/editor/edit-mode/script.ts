@@ -2488,7 +2488,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var b = sh.body;
       /* Two fingers, or a page already zoomed in: the owner is zooming or moving about, which is never held back. */
       if (e.touches.length > 1 || (window.visualViewport && window.visualViewport.scale > 1)) return;
-      if (e.target.closest && e.target.closest("textarea,.linephotos")) return;
+      if (e.target.closest && e.target.closest(sh.dlg.classList.contains("short") ? ".askline" : "textarea,.linephotos")) return;
       if (!b.contains(e.target) || b.scrollHeight <= b.clientHeight) { if (e.cancelable) e.preventDefault(); }
     }, { passive: false });
     ui.root.appendChild(d);
@@ -3798,6 +3798,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.bar.classList.toggle("typing", touch && inBar);
     ui.bar.style.bottom = inBar && up ? up + "px" : "";
     sh.dlg.classList.toggle("typing", touch && inSheet);
+    sh.dlg.classList.toggle("short", (vv && vv.scale <= 1.01 ? vv.height : window.innerHeight) < 430);
     sh.dlg.style.bottom = inSheet && up ? up + "px" : "";
     sh.dlg.style.maxHeight = inSheet && up ? Math.floor(vv.height) - 8 + "px" : "";
     fitBody();

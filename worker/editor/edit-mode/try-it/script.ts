@@ -16,6 +16,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   var PAGE_RE = /^(?:\/|\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?)$/;
   var TRY_FLAG = "hl-try";
   var TRY_HINT = "hl-try-hint";
+  /* The demo's conversation is its own: a signed-in owner's, in the same tab, is never read or written here. */
+  CHAT_KEY = "hl-try-chat";
+  CHAT_LATER = "hl-try-later";
+  LINE_KEY = "hl-try-box";
   SAVED = "Saved in this demo. Your real site does not change.";
   /* The hint is kept per tab, so Reset brings it back. */
   hintSeen = function () {
@@ -2708,15 +2712,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
 
   /* ---------- leaving ---------- */
 
-  /* The conversation goes with the changes it made: its messages, and what was still in the box. */
-  function tryForget() {
-    chat.turns = [];
-    line.box.value = "";
-    line.photos = [];
-    try { [CHAT_KEY, CHAT_LATER, LINE_KEY].forEach(function (k) { sessionStorage.removeItem(k); }); } catch (e) { /* no storage */ }
-  }
   exitEdit = function () {
-    tryForget();
+    chatForget();
     try {
       sessionStorage.removeItem(TRY_FLAG);
       sessionStorage.removeItem(TRY_HINT);
@@ -2733,7 +2730,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* Reset: nothing of value is lost, so no question; a fresh load is the page as it was. */
   askDiscard = function () {
     tryClearDraft();
-    tryForget();
+    chatForget();
     try { sessionStorage.removeItem(TRY_HINT); } catch (e) { /* no storage */ }
     loadAgain();
   };
@@ -2882,10 +2879,18 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       return { pointer: T.edits[k].pointer, value: typeof v === "string" || v === null ? v : { alt: v.alt } };
     });
   }
+  /* The visitor has gone on to another page: nothing said about the old one is written on this. */
+  function tryElsewhere(body) {
+    if (body.page === pagePath) return null;
+    var page = pageList().filter(function (p) { return p.path === body.page; })[0];
+    return tryAskFail("That was about " + (page ? "your " + page.name + " page" : "another page") + ", so nothing was changed here. Open that page and ask there.");
+  }
   function tryAskSend(body) {
+    if (body.page !== pagePath) return tryPromise(tryElsewhere(body));
     return Promise.all([tryPage(), tryDocs()]).then(function (got) {
       var page = got[0];
       return tryToken().then(function (token) {
+        if (body.page !== pagePath) return tryElsewhere(body);
         return fetch(TRY_ASK_URL, {
           method: "POST",
           credentials: "same-origin",
@@ -2894,7 +2899,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         }).then(function (response) {
           return response.json().catch(function () { return null; });
         }).then(function (answer) {
-          return tryAnswer(page, answer);
+          if (answer && answer.status) tryTake(answer.status);
+          return tryElsewhere(body) || tryAnswer(page, answer);
         });
       }, function () {
         return tryAskFail("The check that you are a person did not finish. Try again.");
@@ -3101,9 +3107,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (res && typeof res.message === "string") res.message = res.message.replace(", not yet published.", ", in this demo only.");
     return res;
   }
-  /* The visitor's own last messages, cut to what the demo's Worker takes. */
+  /* The visitor's own last messages, cut to what the demo's Worker takes. A photo stays in this tab, its file's name too. */
   function tryTurns(turn) {
-    return chat.turns.filter(function (t) { return t !== turn && t.said && t.state !== "sending" && t.state !== "failed"; }).slice(-6).map(function (t) { return { ask: (t.ask || "(photos)").slice(0, 500), reply: t.said.slice(0, 400) }; });
+    return chat.turns.filter(function (t) { return t !== turn && t.said && t.state !== "sending" && t.state !== "failed"; }).slice(-6).map(function (t) { return { ask: (t.ask || "(photos)").slice(0, 500), reply: t.place && t.state === "done" && !t.undone ? "The photo was put in." : t.said.slice(0, 400) }; });
   }
   var tryAsked = CHATHOOK;
   CHATHOOK = {

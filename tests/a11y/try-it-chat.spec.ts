@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { askAbout, askBox, axeClean, changeWords, chat, chooseFile, demoHeadline, editorHost, expectNoWrites, isTouch, newestTurn, openLiveDemo, openTryDemo, press, say, seeChat, watch } from "./edit-sheet-support";
+import { activate, askAbout, askBox, axeClean, changeWords, chat, chooseFile, demoHeadline, editorHost, expectNoWrites, headline, isTouch, newestTurn, openLiveDemo, openMore, openScreen, openTryDemo, press, say, seeChat, sheet, watch } from "./edit-sheet-support";
 
 // The demo's twin of the conversation (edit-mode-chat.spec.ts): the same box and the same screen, answered in the tab. With the
 // demo's AI off a message gets a prepared answer; with it on the tab sends the visitor's own last messages along.
@@ -78,6 +78,13 @@ test("a reload keeps the conversation, and Reset forgets it with the changes", a
   await page.goto("/blocks/sample?try-it");
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
   void browserName;
+  // An owner's conversation in the same tab is not the demo's: it is neither shown nor written over.
+  await page.evaluate(() => sessionStorage.setItem("hl-ask-chat", JSON.stringify([{ id: "o1", ask: "our prices go up", said: "Which ones?", state: "question", photos: [], did: [], page: "/blocks/sample" }])));
+  await page.reload();
+  await expect(bar(page)).toBeVisible();
+  await expect(button(page, "See chat")).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("hl-ask-chat"))).toContain("our prices go up");
+  await page.evaluate(() => sessionStorage.removeItem("hl-ask-chat"));
   await say(page, "Paint the front door blue", touch);
   await expect(newestTurn(page)).toContainText("On your own site, this asks the AI.");
   await page.reload();
@@ -88,7 +95,7 @@ test("a reload keeps the conversation, and Reset forgets it with the changes", a
   await press(button(page, "Reset"), touch);
   const sure = page.getByRole("dialog").getByRole("button", { name: /^(Reset|Discard)/ });
   if (await sure.count()) await press(sure.first(), touch);
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("hl-ask-chat"))).toBeNull();
+  await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).filter((key) => /^hl-(try-(chat|later|box)|ask)/.test(key)))).toEqual([]);
 });
 
 test("with the demo's AI on: the tab sends the visitor's own last messages, and the answer is a message of the same conversation", async ({ page, browserName }, testInfo) => {
@@ -164,4 +171,50 @@ test("the demo's AI: a message whose answer is lost is sent once, and says so wi
   await seeChat(page, touch);
   await expect(button(page, "Try again")).toBeVisible();
   expect(posts).toBe(2);
+});
+
+test("the demo's AI: an answer that comes on another page changes nothing there", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const asked: Record<string, unknown>[] = [];
+  let release = (): void => undefined;
+  const held = new Promise<void>((go) => { release = go; });
+  await openLiveDemo(page, browserName, (body) => { asked.push(body); return { outcome: "done", changes: [{ pointer: "/blocks/0/content/heading", text: "Changed by the answer" }], message: "Changed: headline." }; });
+  await page.route("**/api/try-it/ask", async (route) => { if (route.request().method() === "POST") await held; await route.fallback(); });
+  await say(page, "change the headline", touch);
+  await expect(newestTurn(page)).toContainText("Asking the AI");
+  await page.keyboard.press("Escape");
+  await openScreen(page, await openMore(page, headline(page), touch), "New", touch);
+  await press(sheet(page, "New").getByRole("button", { name: "Page", exact: true }), touch);
+  const form = sheet(page, "New page");
+  await form.getByLabel("What is the page about?").fill("Our classes");
+  await activate(page, form.getByRole("button", { name: "Make the page" }), touch);
+  const fresh = page.locator('[data-hl-page="/our-classes"]');
+  await expect(fresh.getByRole("heading", { level: 1 })).toHaveText("Our classes");
+  release();
+  await expect(editorHost(page).locator(".chatline")).toContainText("That didn't go through.");
+  await seeChat(page, touch);
+  await expect(newestTurn(page)).toContainText("so nothing was changed here. Open that page and ask there.");
+  await expect(fresh.getByRole("heading", { level: 1 })).toHaveText("Our classes");
+  expect(asked).toHaveLength(1);
+});
+
+test("the demo's AI is never told the name of a visitor's photo", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const asked: Record<string, unknown>[] = [];
+  await openLiveDemo(page, browserName, (body) => { asked.push(body); return { outcome: "question", question: "Which one?" }; });
+  await page.goto("/blocks/sample?try-it");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await press(button(page, "Add photo"), touch);
+  await chooseFile(page, await chooser, { name: "Anna at the lake.jpg", mimeType: "image/jpeg", buffer: PICTURE });
+  await expect(button(page, "Remove Anna at the lake.jpg")).toBeVisible();
+  await press(button(page, "Send"), touch);
+  await press(newestTurn(page).getByRole("group").getByRole("button").first(), touch);
+  await chat(page).getByLabel("Your answer").fill("A lake");
+  await press(button(page, "Use these words"), touch);
+  await expect(page.locator('img[alt="A lake"]')).toHaveCount(1);
+  await say(page, "make it brighter", touch);
+  await expect(newestTurn(page)).toContainText("Which one?");
+  expect((asked[0]!.turns as { reply: string }[]).map((turn) => turn.reply)).toContain("The photo was put in.");
+  expect(JSON.stringify(asked)).not.toContain("Anna");
 });

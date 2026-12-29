@@ -34,7 +34,7 @@ export const CHAT_SCRIPT = String.raw`
   /* Several answers' states, by what came back (ask/thread.ts has the same table). */
   var CHAT_STATE = { done: "done", question: "question", nothing: "nothing", "say-back": "say-back", big: "big", partial: "partial", unusable: "refused", refused: "refused", "no-credits": "failed", "too-fast": "failed", unavailable: "failed" };
   /* turns: oldest first. box, foot: the open chat's thread and what stands under it. head: the newest reply's heading. */
-  var chat = { turns: [], box: null, foot: null, head: null, shows: null, ready: false, loaded: false, keepAim: false, over: {} };
+  var chat = { turns: [], box: null, foot: null, head: null, shows: null, ready: false, loaded: false, keepAim: false, here: false, over: {} };
 
   function chatOpen() { return sh.open && sh.view === "ask" && !!chat.box && chat.box.isConnected; }
   function chatNewest() {
@@ -156,9 +156,13 @@ export const CHAT_SCRIPT = String.raw`
     chatPaintBox();
     if (!t.silent) {
       chatGo(true);
-      announce(CHAT_ASKING);
+      chatSpeak(CHAT_ASKING);
     }
     return chatPost(t);
+  }
+  /* Said once: a line that has just taken the keyboard is read by that. */
+  function chatSpeak(text) {
+    if (!(chatOpen() && chat.head && chat.head === ui.root.activeElement)) announce(text);
   }
   /* The chat, on the screen: opened over whatever is there, and drawn again where it is. */
   function chatGo(toNewest) {
@@ -318,9 +322,11 @@ export const CHAT_SCRIPT = String.raw`
   /* t: the message it is about, or null to take the line away. */
   function chatLine(t) {
     if (!ui.chat) return;
+    /* A button of this line that had the keyboard hands it to the new line's See chat, or to the bar. */
+    var held = ui.chat.contains(ui.root.activeElement);
     clear(ui.chat);
     chat.shows = null;
-    if (!t || dead) { fitBody(); return; }
+    if (!t || dead) { if (held) toBar(); fitBody(); return; }
     var sending = t.state === "sending" || !!t.busy;
     var trouble = sending ? "" : t.trouble || "";
     chat.shows = t;
@@ -338,6 +344,7 @@ export const CHAT_SCRIPT = String.raw`
     var see = button("See chat", "", chatSee);
     see.setAttribute("data-act", "see-chat");
     ui.chat.appendChild(see);
+    if (held) see.focus({ preventScroll: true });
     say("");
     ui.saved.textContent = "";
     fitBody();
@@ -359,8 +366,6 @@ export const CHAT_SCRIPT = String.raw`
     sh.keepFocus = "";
     var body = el("div", "chat");
     var turns = el("div", "turns");
-    turns.setAttribute("role", "group");
-    turns.setAttribute("aria-label", "Your conversation");
     var foot = el("div", "chatfoot");
     body.appendChild(turns);
     body.appendChild(foot);
@@ -370,6 +375,7 @@ export const CHAT_SCRIPT = String.raw`
     var held = line.wrap.contains(ui.root.activeElement);
     showView({ id: "ask", title: "Ask", nodes: [body, err], focus: held || !useCard() ? line.box : sh.shut, onLeave: function () {
       sh.dlg.classList.remove("chatting");
+      ["tabindex", "role", "aria-label"].forEach(function (a) { sh.body.removeAttribute(a); });
       sh.over.hidden = true;
       chat.box = null;
       chat.foot = null;
@@ -382,6 +388,10 @@ export const CHAT_SCRIPT = String.raw`
     barBeside();
     sh.err = err;
     sh.dlg.classList.add("chatting");
+    /* What scrolls can have the keyboard itself: older messages hold nothing to press. */
+    sh.body.tabIndex = 0;
+    sh.body.setAttribute("role", "group");
+    sh.body.setAttribute("aria-label", "Your conversation");
     if (sh.alone && sh.quickChild !== "ask") sh.back.hidden = true;
     lineChipShow();
     chatDraw(true);
@@ -465,7 +475,7 @@ export const CHAT_SCRIPT = String.raw`
     var a = t.answer;
     if (t.state === "sending" || t.busy) {
       var wait = chatSaysLine(host, t.busy || CHAT_ASKING);
-      wait.className = "asking";
+      wait.className = "sayfirst asking";
       chat.head = wait;
       return;
     }
@@ -540,7 +550,7 @@ export const CHAT_SCRIPT = String.raw`
       stepHistory("undo").then(function (r) {
         if (!r.ok) { back.removeAttribute("aria-disabled"); if (r.message) { t.trouble = r.message; chatDraw(false); announce(r.message); } return; }
         /* Under a phone's sheet the bar's own line cannot be heard. */
-        if (sh.open && !panelMode()) announce(r.text);
+        if (sh.open && !panelMode()) chatSpeak(r.text);
       });
     });
     back.setAttribute("data-act", "chat-undo");
@@ -554,7 +564,10 @@ export const CHAT_SCRIPT = String.raw`
 
   function chatFailed(host, t) {
     chat.head = chatSaysLine(host, CHAT_LOST);
-    if (t.said) host.appendChild(el("p", "", t.said));
+    if (t.said) {
+      host.appendChild(el("p", "", t.said)).id = "hl-chat-why";
+      chat.head.setAttribute("aria-describedby", "hl-chat-why");
+    }
     var row = el("div", "acts");
     row.appendChild(button("Try again", "primary", function () {
       /* The same message: with no answer yet, it is the same id, so nothing is made or charged twice. */
@@ -623,7 +636,7 @@ export const CHAT_SCRIPT = String.raw`
     t.trouble = "";
     chatPaintBox();
     chatDraw(true);
-    announce(words1);
+    chatSpeak(words1);
     var had = t.answer;
     request().then(function (res) {
       if (chat.turns.indexOf(t) < 0) return;
@@ -646,7 +659,13 @@ export const CHAT_SCRIPT = String.raw`
     });
   }
   function chatHeld(box, t, a) {
-    if (a.did && a.did.length) { box.appendChild(el("p", "", a.message)); chatDid(box, a.did, a.message); }
+    var done = a.did && a.did.length ? el("div", "") : null;
+    if (done) {
+      done.id = "hl-chat-done";
+      done.appendChild(el("p", "", a.message));
+      chatDid(done, a.did, a.message);
+      box.appendChild(done);
+    }
     var asked = el("div", "");
     box.appendChild(asked);
     chat.head = askHeldDraw(asked, a, {
@@ -655,6 +674,7 @@ export const CHAT_SCRIPT = String.raw`
       change: function () { chatChange(t); },
       cancel: function () { chatCancel(t); }
     });
+    if (done) chat.head.setAttribute("aria-describedby", done.id + " " + chat.head.getAttribute("aria-describedby"));
   }
   /* A time or a photo's words typed in a reply outlive the reply being drawn again, until they are used. */
   function chatTyped(t) {
@@ -720,7 +740,11 @@ export const CHAT_SCRIPT = String.raw`
   }
   function chatRefused(box, t, a) {
     chat.head = chatSaysLine(box, a.message);
-    if (a.problems && a.problems.length) askListOf(box, a.problems);
+    if (a.problems && a.problems.length) {
+      askListOf(box, a.problems);
+      box.lastChild.id = "hl-chat-why";
+      chat.head.setAttribute("aria-describedby", "hl-chat-why");
+    }
     var row = el("div", "acts");
     /* The AI did answer, so these words are a new message. */
     if (a.again) row.appendChild(button("Ask again", "primary", function () { chatSay(a.again, t.photos); }));
@@ -793,11 +817,12 @@ export const CHAT_SCRIPT = String.raw`
     else leaveTo(pageHref(page));
   }
   function chatLater() {
+    if (sh.open || session || dead || tour || openDialogs > 0) return false;
     var kept = null;
     try { kept = JSON.parse(window.sessionStorage.getItem(CHAT_LATER) || "null"); } catch (e) { kept = null; }
     if (!kept) return false;
     /* The page being left may look here too: it leaves the message for the page it is for. One that never got there in time is let go. */
-    var late = !(Date.now() - kept.at < 60000);
+    var late = !chat.here && !(Date.now() - kept.at < 60000);
     if (kept.page !== pagePath && !late) return false;
     try { window.sessionStorage.removeItem(CHAT_LATER); } catch (e) { /* no storage */ }
     if (late || typeof kept.ask !== "string") return false;
@@ -805,6 +830,29 @@ export const CHAT_SCRIPT = String.raw`
     chatSay(kept.ask, Array.isArray(kept.photos) ? kept.photos : [], { answering: false, held: null, answers: undefined });
     return true;
   }
+
+  /* This page is the one a message was brought to: it waits for whatever is open, however long. */
+  function chatHere() {
+    var kept = null;
+    try { kept = JSON.parse(window.sessionStorage.getItem(CHAT_LATER) || "null"); } catch (e) { kept = null; }
+    chat.here = !!kept && kept.page === pagePath && Date.now() - kept.at < 60000;
+  }
+  /* Nothing is open any more: a message brought to this page goes first. */
+  function chatIdle() {
+    if (!chatLater()) chatLeft();
+  }
+  /* The conversation out of this tab: its messages, one meant for another page, and what was still in the box. */
+  function chatForget() {
+    chat.turns = [];
+    line.box.value = "";
+    line.photos = [];
+    try { [CHAT_KEY, CHAT_LATER, LINE_KEY].forEach(function (k) { window.sessionStorage.removeItem(k); }); } catch (e) { /* no storage */ }
+  }
+  var chatBaseExit = exitEdit;
+  exitEdit = function () {
+    chatForget();
+    chatBaseExit();
+  };
 
   /* ---------- an answer arrives: said once ---------- */
 
@@ -900,7 +948,12 @@ export const CHAT_SCRIPT = String.raw`
   var chatBaseClose = afterClose;
   afterClose = function () {
     chatBaseClose();
-    window.setTimeout(chatLeft, 0);
+    window.setTimeout(chatIdle, 0);
+  };
+  var chatBaseTourEnd = tourEnd;
+  tourEnd = function () {
+    chatBaseTourEnd();
+    window.setTimeout(chatLater, 0);
   };
   /* One line at a time over the bar: the chat's own says what was saved. */
   var chatBaseSaved = showSaved;
@@ -926,10 +979,8 @@ export const CHAT_SCRIPT = String.raw`
       if (CHATHOOK && !CHATHOOK.once) { t.tries = 0; t.waits = 0; chatPost(t); } else { t.state = "failed"; t.said = CHATHOOK ? CHAT_GONE : NETWORK; }
     });
     chatPaintBox();
-    window.setTimeout(function () {
-      if (dead || session || sh.open || tour) return;
-      if (!chatLater()) chatLeft();
-    }, 300);
+    chatHere();
+    window.setTimeout(chatIdle, 300);
   };
   var chatBaseIngest = ingest;
   ingest = function (res) {
@@ -937,12 +988,29 @@ export const CHAT_SCRIPT = String.raw`
     lineTools();
     if (!chat.loaded) { chat.turns = chatLoad(); chat.loaded = true; }
     if (res.ask && Array.isArray(res.ask.thread)) chatIngest(res.ask.thread, res.ask.running);
+    /* A message another device is sending is asked for here too, by its id: that gets its answer and sends nothing twice. */
+    if (chat.ready && CHATHOOK && !CHATHOOK.once) {
+      var theirs = chat.turns.filter(function (t) { return t.state === "sending" && !t.flying; });
+      theirs.forEach(function (t) { t.tries = 0; t.waits = 0; chatPost(t); });
+      chatPaintBox();
+      if (theirs.length > 0) window.setTimeout(chatIdle, 0);
+    }
   };
 
   var chatBaseCss = css;
   css = function () {
     return chatBaseCss() + "\n" + [
       "@media not all and " + PANEL_QUERY + "{dialog.sheet.chatting{max-height:85vh;max-height:85dvh}}",
+      /* A very short room (a page at 400%, a phone on its side or with its keyboard up): the chat takes all of it. The box gives way and scrolls, with its row of buttons in view, so a message shows too. */
+      "dialog.sheet.chatting.short{height:100vh;height:100dvh;max-height:100vh;max-height:100dvh}",
+      "dialog.sheet.short .shead{padding-block:0;min-height:44px}",
+      "dialog.sheet.chatting.short .sbody{flex:1 0 64px;padding-block:4px}",
+      "dialog.sheet.chatting.short .askline{flex:0 1 auto;min-height:62px;overflow-y:auto;overscroll-behavior:contain;padding-block:0}",
+      ".short .askline textarea{max-height:68px}",
+      ".short .linerow{position:sticky;bottom:0;padding-block:6px;background:" + C.white + "}",
+      ".short .linephotos li,.short .linephotos li[data-state=bad]{width:52px;height:52px;min-height:0}",
+      ".short .linephotos img,.short .lineblank{width:50px;height:50px}",
+      ".sbody:focus-visible{outline:3px solid " + C.acc + ";outline-offset:-3px}",
       ".startover{margin-left:auto;white-space:nowrap}",
       ".startover:not([hidden])+.sclose{margin-left:0}",
       ".chat{display:flex;flex-direction:column;justify-content:flex-end;min-height:100%}",
@@ -958,7 +1026,7 @@ export const CHAT_SCRIPT = String.raw`
       ".them .sayfirst{outline:none}",
       ".them .sayfirst:focus-visible{outline:3px solid " + C.acc + ";outline-offset:2px;border-radius:8px}",
       ".them .choices{margin-top:8px}",
-      ".them .asking{color:" + C.muted + ";outline:none}",
+      ".them .asking{color:" + C.muted + "}",
       ".them .acts{margin:8px 0 6px}",
       ".them .acts button.primary{flex:1 1 100%;min-height:48px}",
       ".them .help{margin:0 0 4px}",

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { askAbout, askBox, axeClean, chat, closeChanges, demoHeadline, editorHost, fromChanges, isTouch, newestTurn, press, rigs, say, seeChat, sheet } from "./edit-sheet-support";
+import { askAbout, askBox, axeClean, changeWords, chat, closeChanges, demoHeadline, editorHost, fromChanges, isTouch, newestTurn, press, rigs, say, seeChat, sheet } from "./edit-sheet-support";
 import { bar, button, onHome, open, PICTURE, replies, sent } from "./chat-support";
 
 // What the owner's conversation must never lose, hide or claim (docs/EDITING.md, "The conversation on the screen"): the bar beside the
@@ -288,11 +288,11 @@ test("Start over says the changes are safe, and only once the Worker has forgott
   const before = await page.evaluate(async () => (await (await fetch("/owner/edit/state?path=%2Fedit-demo")).json()) as Record<string, unknown>);
   await press(button(page, "Start over"), touch);
   await expect(said("Started over. Your changes are still here.")).toBeVisible();
-  await page.route("**/owner/edit/state?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(before) }), { times: 1 });
+  let read = 0;
+  await page.route("**/owner/edit/state?*", (route) => { read += 1; return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(before) }); }, { times: 1 });
   await page.keyboard.press("Escape");
-  await press(bar(page).getByRole("button", { name: "1 change", exact: true }), touch);
-  await expect(sheet(page, "Your changes")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await press(bar(page).getByRole("button", { name: /^Undo/ }), touch);
+  await expect.poll(() => read).toBe(1);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(button(page, "See chat")).toHaveCount(0);
 });
@@ -315,9 +315,11 @@ test("a change taken back stays taken back in the chat, wherever Undo was presse
   await page.keyboard.press("Escape");
   await press(bar(page).getByRole("button", { name: /^Undo/ }), touch);
   await expect(demoHeadline(page)).not.toHaveText("A shorter headline");
-  // The page is read again, with the Worker's own copy of the conversation in it.
-  await press(button(page, "Quick changes"), touch);
-  await page.keyboard.press("Escape");
+  // The page is read again after any other change, with the Worker's own copy of the conversation in it.
+  await changeWords(page, page.locator('[data-block="faq"] [data-hl-f="/items/0/question"]').first(), touch, "When are you open?");
+  await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
+  await press(bar(page).getByRole("button", { name: /^Undo/ }), touch);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
   await seeChat(page, touch);
   await expect(newestTurn(page)).toContainText("Undid");
   await expect(newestTurn(page)).not.toContainText("Changed:");
