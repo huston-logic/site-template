@@ -13,9 +13,15 @@ const idOf = <T>(all: Map<string, T>, is: (entry: T) => boolean): string => [...
 test("words carry both versions, and a photo or an item its own name", async () => {
   const { run } = await runCalls(site(), (map) => [["change_text", { changes: [{ field: idOf(map.fields, (field) => field.now === "How it works"), text: "Three easy steps" }, { field: idOf(map.fields, (field) => field.now === "Call"), text: "Ring us" }] }]]);
   assert.equal(run.landed.length, 2);
-  assert.match(run.landed[0].line, /: “How it works” → “Three easy steps”$/);
+  assert.equal(run.landed[0].line, "Section heading: “How it works” → “Three easy steps”");
+  assert.equal(run.changed[0].label, "Section heading");
   assert.deepEqual(run.landed[0].about, [{ kind: "field", page: "/", pointer: "/blocks/1/content/heading", was: { type: "", says: "Three easy steps" } }]);
   assert.match(run.landed[1].line, /“Call” → “Ring us”$/);
+});
+
+test("only the heading at the top of a page is its headline, so \"put the headline back\" fits one thing", async () => {
+  const { run } = await runCalls(site(), (map) => [["change_text", { changes: [{ field: idOf(map.fields, (field) => field.pointer === "/blocks/0/content/title"), text: "Bread" }] }]]);
+  assert.match(run.landed[0].line, /^Headline: “.*” → “Bread”$/);
 });
 
 test("a copy of a part is what the next message means, and then the part it came from", async () => {

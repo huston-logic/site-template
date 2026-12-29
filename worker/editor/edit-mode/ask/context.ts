@@ -195,11 +195,13 @@ export function buildContext(input: ContextInput): BuiltContext {
   // ---- Pages ----
 
   const edited = (page: PlanOutlinePage, pointer: string, value: unknown): unknown => outline.draftEdits.find((edit: Edit) => edit.page === page.path && edit.pointer === pointer)?.value ?? value;
+  /** "The headline" is the one at the top of a page. In a conversation the heading of another part needs a name of its own, or "put the headline back" fits both. */
+  const headingName = (name: string, page: PlanOutlinePage, section: string): string => (name.toLowerCase() === "headline" && page.layout?.entries.find((entry) => !entry.removed)?.key !== section ? "Section heading" : name);
   const fieldOf = (page: PlanOutlinePage, section: string, pointer: string, field: EditorField): Record<string, unknown> | null => {
     const now = edited(page, pointer, field.value);
     const label = field.label.replace(/^.* \d+: /, "");
     if (field.kind === "image") return addPhoto({ target: page.path, pointer, name: changeName(field), where: page.name, now: isObject(now) ? now : {}, section }, label);
-    const ref: FieldRef = { target: page.path, pointer, kind: field.kind, name: changeName(field), where: page.name, now: str(now), section };
+    const ref: FieldRef = { target: page.path, pointer, kind: field.kind, name: headingName(changeName(field), page, section), where: page.name, now: str(now), section };
     if (field.kind === "text") return addField(ref, { label, max: field.max, ...(field.required ? {} : { may_be_empty: true }), ...(field.format ? { marks: field.format } : {}) });
     return addField(ref, { label, day: field.kind === "datetime" ? "YYYY-MM-DDTHH:MM" : "YYYY-MM-DD" });
   };
