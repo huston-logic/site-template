@@ -36,25 +36,10 @@ What that became:
 
 The sections of 28 December are in `docs/history/2026-12-27-where-the-run-stood.md`.
 
-## State at 16:55 UTC, 29 December (the newest; it replaces what stands above)
+## State at 19:47 UTC, 29 December
 
-**Grant's decisions of 29 December (16:49 UTC):** the last cut of the film is fine and goes on the site as it is, with no new shoot; the
-ports to the jewelry site and to Dylan's site wait ("maybe we do those later"). Do not start them unasked.
+- **Live on hustonlogic.com:** the film (its #151) and the ask box as a conversation (its #152, merge b023b77; Cloudflare built it at 19:45). The template has everything through #168.
+- **In work:** the last small faults a pretend owner found in the demo, template first, on `claude/b13-last` (Undo's words after Take back, a new button that looks like one, hide and show by name, a label out of its box, three faults from the port). Then its pull request, queued while its checks run, and one port to hustonlogic.com.
+- **Held by Grant (29 December):** the ports to Dylan's site (its #48 says so) and to the jewelry site (its #32 says so; open, for Grant to merge, never queued).
+- **After that:** both STATUS pages, this note, and the final summary with the iPhone walk. Build it for me has had no real run yet.
 
-**The ask box as one conversation** (his eight points of 28 December, `docs/superpowers/specs/2026-12-29-ask-conversation-design.md` in the
-template; section 10 wins) is built. The final round of three first-time owners had no hard dead end; the nine faults it found are fixed.
-
-| What | Branch | State |
-| --- | --- | --- |
-| The chat in the template | pull request 167, `claude/b13-chat` (92d426c) | queued to merge behind its checks |
-| The chat on hustonlogic.com | `claude/b13-chat-port` (`wt/hl-chat`) | two ranges in; the last (b2fb7dd..92d426c), the heavy checks and the pull request are under way; then queue, and look at the deploy ("Workers Builds: huston-site") |
-| The film | hustonlogic.com `claude/b13-film` (`wt/hl-film`) | the cut of 28 December, 17:28 UTC; merge main, prove, open the pull request; then queue, and look at the deploy |
-| One real "Build it for me" | hustonlogic.com | waits for Grant's tap; watch the `big-ask` workflow (0 runs so far) |
-| Dylan's site | nothing open | held by Grant; it has the template through pull request 162; the next port is 163, 164, 166 and 167 |
-| The jewelry site | nothing open but Dependabot's | held by Grant; payment, booking and price files stay unchanged when it comes; never queued |
-
-**Small things for the template's next change:** `src/blocks/looks.test.ts` should cover a site's own sections; the design picker does not
-say that two designs look the same on a phone; ask case T22 (the small model hides the newer of two galleries and does not ask). Needs Grant:
-`docs/proposals/a11y-shards/ci.yml.proposed` (five browser shards; three are tight on a slow GitHub machine).
-
-Then the end of the run: `docs/STATUS.md` in all four repos and one summary for Grant.
