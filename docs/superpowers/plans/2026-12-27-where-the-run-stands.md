@@ -36,27 +36,25 @@ What that became:
 
 The sections of 28 December are in `docs/history/2026-12-27-where-the-run-stood.md`.
 
-## State at 12:15 UTC, 29 December (the newest; it replaces what stands above)
+## State at 16:55 UTC, 29 December (the newest; it replaces what stands above)
 
-**The ask box as one conversation** (Grant's eight points of 28 December, word for word in the template's
-`docs/superpowers/specs/2026-12-29-ask-conversation-design.md`; section 10's decisions win). Template first, then hustonlogic.com, before the film.
+**Grant's decisions of 29 December (16:49 UTC):** the last cut of the film is fine and goes on the site as it is, with no new shoot; the
+ports to the jewelry site and to Dylan's site wait ("maybe we do those later"). Do not start them unasked.
 
-**Done since the last note:** hustonlogic.com's pull requests 149 (the first half of the conversation: Duplicate, limits that bend, stopped
-saves) and 150 ("The two of us" holds three or four photos, no lone cards) are live. The template's 164 merged (each color swatch judged
-once). The chat's screens are built (b4bc260: both browser projects and the full check pass). First-owner round 2 done, its faults fixed.
-The run stood still from 09:50 to 12:02 UTC: a read of the live site's log waited for an approval. Do not wait on that again.
+**The ask box as one conversation** (his eight points of 28 December, `docs/superpowers/specs/2026-12-29-ask-conversation-design.md` in the
+template; section 10 wins) is built. The final round of three first-time owners had no hard dead end; the nine faults it found are fixed.
 
 | What | Branch | State |
 | --- | --- | --- |
-| The chat's screens | template `claude/b13-chat` (b4bc260, `wt/tpl-ask`) | built; one review and first-owner round 3 are running; then fixes, merge main, full check, the second pull request |
-| Quicker checks | template pull request 166 (`claude/quicker-checks`) | open and queued; hustonlogic.com takes it with the chat (its busy-owner session goes from 119 to 80 seconds; slow GitHub machines ran out of time three times) |
-| The final proof round | `wt/tpl-look`, scratchpad `live-owner/` (never pushed) | three first-time owners, once the fixes are in |
-| The screens on hustonlogic.com | a new branch from its main (7aff0ca) | a Sonnet port after the template's pull request; then look at the deploy and at the log |
-| One real "Build it for me" | hustonlogic.com | waits for Grant's tap; watch the `big-ask` workflow |
-| The film | hustonlogic.com `claude/b13-film` (524fefe) | on hold until the chat is live; then the final shoot, before 2 January or with a new week |
-| Dylan's site | a new small pull request | a port of the chat, everything off |
-| The jewelry site | a new pull request | last; everything off; never queued; payment, booking and price files unchanged |
+| The chat in the template | pull request 167, `claude/b13-chat` (92d426c) | queued to merge behind its checks |
+| The chat on hustonlogic.com | `claude/b13-chat-port` (`wt/hl-chat`) | two ranges in; the last (b2fb7dd..92d426c), the heavy checks and the pull request are under way; then queue, and look at the deploy ("Workers Builds: huston-site") |
+| The film | hustonlogic.com `claude/b13-film` (`wt/hl-film`) | the cut of 28 December, 17:28 UTC; merge main, prove, open the pull request; then queue, and look at the deploy |
+| One real "Build it for me" | hustonlogic.com | waits for Grant's tap; watch the `big-ask` workflow (0 runs so far) |
+| Dylan's site | nothing open | held by Grant; it has the template through pull request 162; the next port is 163, 164, 166 and 167 |
+| The jewelry site | nothing open but Dependabot's | held by Grant; payment, booking and price files stay unchanged when it comes; never queued |
 
-**To look at in the port:** the speed check's copy of `/services` on hustonlogic.com passes with little to spare (0.85, 0.88 and 0.98 once).
+**Small things for the template's next change:** `src/blocks/looks.test.ts` should cover a site's own sections; the design picker does not
+say that two designs look the same on a phone; ask case T22 (the small model hides the newer of two galleries and does not ask). Needs Grant:
+`docs/proposals/a11y-shards/ci.yml.proposed` (five browser shards; three are tight on a slow GitHub machine).
 
 Then the end of the run: `docs/STATUS.md` in all four repos and one summary for Grant.

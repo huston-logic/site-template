@@ -223,3 +223,28 @@ hustonlogic.com's pull request 148 is live: Ask AI at 60 asks a day and 300 a mo
 **To look at in the port:** the speed check's copy of `/services` on hustonlogic.com passes with little to spare (0.85, 0.88 and 0.98 once).
 
 Then the end of the run: `docs/STATUS.md` in all four repos and one summary for Grant.
+
+## State at 12:15 UTC, 29 December (the newest; it replaces what stands above)
+
+**The ask box as one conversation** (Grant's eight points of 28 December, word for word in the template's
+`docs/superpowers/specs/2026-12-29-ask-conversation-design.md`; section 10's decisions win). Template first, then hustonlogic.com, before the film.
+
+**Done since the last note:** hustonlogic.com's pull requests 149 (the first half of the conversation: Duplicate, limits that bend, stopped
+saves) and 150 ("The two of us" holds three or four photos, no lone cards) are live. The template's 164 merged (each color swatch judged
+once). The chat's screens are built (b4bc260: both browser projects and the full check pass). First-owner round 2 done, its faults fixed.
+The run stood still from 09:50 to 12:02 UTC: a read of the live site's log waited for an approval. Do not wait on that again.
+
+| What | Branch | State |
+| --- | --- | --- |
+| The chat's screens | template `claude/b13-chat` (b4bc260, `wt/tpl-ask`) | built; one review and first-owner round 3 are running; then fixes, merge main, full check, the second pull request |
+| Quicker checks | template pull request 166 (`claude/quicker-checks`) | open and queued; hustonlogic.com takes it with the chat (its busy-owner session goes from 119 to 80 seconds; slow GitHub machines ran out of time three times) |
+| The final proof round | `wt/tpl-look`, scratchpad `live-owner/` (never pushed) | three first-time owners, once the fixes are in |
+| The screens on hustonlogic.com | a new branch from its main (7aff0ca) | a Sonnet port after the template's pull request; then look at the deploy and at the log |
+| One real "Build it for me" | hustonlogic.com | waits for Grant's tap; watch the `big-ask` workflow |
+| The film | hustonlogic.com `claude/b13-film` (524fefe) | on hold until the chat is live; then the final shoot, before 2 January or with a new week |
+| Dylan's site | a new small pull request | a port of the chat, everything off |
+| The jewelry site | a new pull request | last; everything off; never queued; payment, booking and price files unchanged |
+
+**To look at in the port:** the speed check's copy of `/services` on hustonlogic.com passes with little to spare (0.85, 0.88 and 0.98 once).
+
+Then the end of the run: `docs/STATUS.md` in all four repos and one summary for Grant.
