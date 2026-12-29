@@ -1,0 +1,13 @@
+[
+  {
+    "name": "change_text",
+    "input": {
+      "changes": [
+        {
+          "field": "f2",
+          "text": "Bread baked daily"
+        }
+      ]
+    }
+  }
+]

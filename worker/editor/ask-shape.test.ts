@@ -242,7 +242,8 @@ test("a page said beside a change of this page is dropped, and a change of anoth
     const said = await ask(r, "shorten the headline, and change the services page");
     assert.deepEqual([said.outcome, said.count], ["partial", 1], JSON.stringify(said));
     assert.equal(said.left?.length, 1);
-    assert.match(said.left?.[0].what ?? "", /^A change on “Services”, which is another page\. Open that page and ask there\.$/);
+    assert.match(said.left?.[0].what ?? "", /^A change on your Services page\.$/);
+    assert.deepEqual([said.left?.[0].button?.go, said.left?.[0].button?.page], ["open-page", "/services"]);
     assert.equal(said.left?.[0].kind, undefined, "the owner does it there, so there is nothing to send");
   }
   // Alone it is still told: the owner knows where to go.

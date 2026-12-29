@@ -19,7 +19,7 @@ const home = JSON.stringify({
     { type: "closing-cta", content: { heading: "Say hello", action: { label: "Get in touch", href: "/contact" } } },
   ],
 });
-const GONE = "That timed out. If the page doesn't show your change, say the whole thing again.";
+const GONE = "That waited too long, so the page may have changed.";
 const rig = () => makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": home }, { ai: {}, strictKv: true });
 async function send<T = AskAnswer>(r: OwnerRig, path: string, body: unknown): Promise<{ status: number; body: T }> {
   r.t.kv.resetRequest();
@@ -57,7 +57,7 @@ test("two changes are said back, land together on Do it as one step, and nothing
   assert.equal(r.t.github.pulls.length + r.t.github.issues.length, 0);
 });
 
-test("a held ask is gone after fifteen minutes, after Cancel, and when the site changed under it", async () => {
+test("a held ask is gone after an hour, after Cancel, and when the site changed under it", async () => {
   const hold = async () => {
     const r = await rig();
     r.queue.push(() => toolsReply([callOf.section({ section: 2, do: "hide" })]));
@@ -67,7 +67,7 @@ test("a held ask is gone after fifteen minutes, after Cancel, and when the site 
   const late = await hold();
   // The store drops it by itself (the fake has no clock, so the time it was given is read, then the drop is played).
   const held = late.t.kv.puts.filter((put) => put.key.startsWith("askheld:"));
-  assert.deepEqual(held.map((put) => put.ttl), [900]);
+  assert.deepEqual(held.map((put) => put.ttl), [3600]);
   late.t.kv.store.delete(held[0].key);
   assert.equal((await send(late, "ask/do", {})).body.message, GONE);
   const cancelled = await hold();
@@ -79,7 +79,7 @@ test("a held ask is gone after fifteen minutes, after Cancel, and when the site 
   changed.blocks.splice(1, 1);
   moved.t.github.commitToMain({ "src/content/pages/home.json": JSON.stringify(changed) });
   const refused = await send(moved, "ask/do", {});
-  assert.deepEqual([refused.status, refused.body.message], [400, "Your site changed since you asked, so nothing was done. Say the whole thing again."]);
+  assert.deepEqual([refused.status, refused.body.message], [400, "Your site changed since you asked, so nothing was done."]);
   assert.equal((await send(moved, "ask/do", {})).body.message, GONE);
 });
 
@@ -93,7 +93,7 @@ test("Do it, an answer and Cancel are for the say-back that is on that screen, n
   assert.ok(first.body.held && second.body.held && first.body.held !== second.body.held);
   for (const body of [{ held: first.body.held }, { held: undefined }]) {
     const old = await send(r, "ask/do", body);
-    assert.deepEqual([old.status, old.body.message, old.body.held], [400, "You asked for something else after this, so this was not done. Say the whole thing again.", undefined]);
+    assert.deepEqual([old.status, old.body.message, old.body.held], [400, "You asked for something else after this, so this was not done.", undefined]);
   }
   await send(r, "ask/cancel", { held: first.body.held });
   assert.equal((await state(r)).draft.count, 0);
@@ -349,8 +349,7 @@ test("a list below its smallest size, a button and a photo that were left out: a
   const photo = await rig();
   photo.queue.push(() => toolsReply([addSection("photo-text/photo-start", 2, ["heading", "Our oven"], ["paragraphs/1/text", "It is big."])]));
   const none = await ask(photo, "add a part with a photo of our oven");
-  assert.equal(none.body.outcome, "nothing", JSON.stringify(none.body));
-  assert.deepEqual(none.body.left, [{ what: "The new part “Our oven” needs one of your photos. Add it to your files, then ask again." }]);
+  assert.deepEqual([none.body.outcome, none.body.question, none.body.button?.go], ["question", "The new part “Our oven” needs one of your photos. Add it and I'll put it in.", "add-photo"], JSON.stringify(none.body));
 });
 
 test("a new item without a line it needs is asked about too", async () => {
@@ -446,7 +445,7 @@ test("a call that gives nothing is dropped: beside a real change that change lan
     assert.deepEqual([done.body.outcome, done.body.left ?? []], ["done", []], JSON.stringify([call, done.body]));
     r.queue.push(() => toolsReply([call]));
     const none = await ask(r, "and what about this one", { block: 0 });
-    assert.deepEqual([none.body.outcome, none.body.message], ["unusable", "That didn't work, and nothing changed. Try saying it another way."], JSON.stringify([call, none.body]));
+    assert.deepEqual([none.body.outcome, none.body.message], ["unusable", "I couldn't turn that into a change, so nothing changed. It used one ask. Say which words or which part you mean, or ask for one thing at a time."], JSON.stringify([call, none.body]));
     assert.equal((await state(r)).draft.count, 1);
   }
 });

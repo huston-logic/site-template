@@ -61,26 +61,29 @@ const CSP = { "content-security-policy": "default-src 'none'; frame-ancestors 'n
 const MAX_TOKEN = 2048;
 const MAX_EARLIER_ASK = 500;
 const MAX_EARLIER_QUESTION = 300;
+/** The tab's last messages, each with what it was answered. */
+const MAX_TURNS = 6;
+const MAX_TURN_REPLY = 400;
 
 const WORDS = {
-  bad: "That wasn't understood.",
-  noPage: "That page can't be changed here.",
+  bad: "This page is older than the demo. Load it again, then try once more.",
+  noPage: "The demo doesn't have that page. Open another page of this site and ask there.",
   noSection: "That section has no words or photo description to change here. Tap another section.",
   tapFirst: "That is too much to look at at once. Tap the section you mean first, then ask.",
   notChecked: "We couldn't check that this came from a person. Try again.",
   unavailable: "The assistant could not be reached, so nothing changed and no ask was used. Try again in a minute.",
   noReply: "The assistant didn't answer in time, so nothing changed. Try again in a minute.",
-  unusable: "That didn't work, and nothing changed. Try saying it another way.",
+  unusable: "I couldn't turn that into a change, so nothing changed. Tap the words you mean, then say what they should be.",
   tooFast: "Wait a minute before the next ask.",
   visitorUsedUp: "You've used your demo asks for today.",
   usedUp: "The demo's asks are used up for today. Try again tomorrow.",
   done: "Done. Nothing is saved: it is only in this tab.",
-  refused: "That change can't be made as asked, so nothing changed.",
+  refused: "The new words don't fit there, so nothing changed. Ask for shorter or plainer ones.",
   question: "I have one question before I change anything.",
-  cannot: "That needs something this demo can't do.",
+  cannot: "The demo's assistant only changes words. Try asking for a shorter headline, or tap a thing to change it by hand.",
   options: "Pick one.",
-  suggestUnusable: "That didn't work, and nothing changed. Try again.",
-  suggestNoField: "Those words can't be changed here.",
+  suggestUnusable: "The assistant gave no words that fit here, so nothing changed. Try again, or type the words yourself.",
+  suggestNoField: "Those words are set by the site's design, so they can't be changed here. Tap other words on the page.",
   suggestNotText: "Only words can get suggestions. Tap the words you mean.",
   suggestEmpty: "There are no words here yet, so there is nothing to make shorter or friendlier. Type some first.",
 } as const;
@@ -204,6 +207,7 @@ interface Body {
   block: number | null;
   ask: string;
   earlier: { ask: string; question: string } | undefined;
+  turns: { ask: string; reply: string }[];
   edits: TryItEdit[];
   context: AskContext;
   token: string;
@@ -224,7 +228,7 @@ function parseEdits(edits: unknown): TryItEdit[] | null {
 
 function parseBody(raw: unknown): Body | null {
   if (!isObject(raw)) return null;
-  const { page, block, ask, earlier, edits, token } = raw;
+  const { page, block, ask, earlier, turns, edits, token } = raw;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return null;
   if (block !== null && !(typeof block === "number" && Number.isInteger(block) && block >= 0)) return null;
   if (typeof ask !== "string") return null;
@@ -241,7 +245,15 @@ function parseBody(raw: unknown): Body | null {
   if (typeof token !== "string" || token.length > MAX_TOKEN) return null;
   const context = parseContext(raw);
   if (context === null) return null;
-  return { page, block, ask: trimmed, earlier: before, edits: list, context, token };
+  const said: Body["turns"] = [];
+  if (turns !== null && turns !== undefined) {
+    if (!Array.isArray(turns) || turns.length > MAX_TURNS) return null;
+    for (const turn of turns) {
+      if (!isObject(turn) || typeof turn.ask !== "string" || typeof turn.reply !== "string" || turn.ask.length > MAX_EARLIER_ASK || turn.reply.length > MAX_TURN_REPLY) return null;
+      said.push({ ask: turn.ask, reply: turn.reply });
+    }
+  }
+  return { page, block, ask: trimmed, earlier: before, turns: said, edits: list, context, token };
 }
 
 interface SuggestBody {
@@ -482,9 +494,10 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
   if (draftEdits === null) return reply(400, "bad", WORDS.bad);
   const inScope = body.block === null ? page.blocks : page.blocks.filter((block) => block.index === body.block);
   if (inScope.length === 0) return reply(400, "bad", body.block === null ? WORDS.tapFirst : WORDS.noSection);
-  // The earlier ask and question come back from the visitor's tab, so they are the visitor's words, never the AI's own turn.
-  const askText = body.earlier ? `Earlier I asked: ${JSON.stringify(body.earlier.ask)}. You asked me: ${JSON.stringify(body.earlier.question)}. My answer: ${body.ask}` : body.ask;
-  const prompt = buildPrompt({ ask: askText, path: page.path, blocks: page.blocks, draftEdits, block: body.block, voice: null, context: body.context });
+  // What was said before comes back from the visitor's tab, so it is the visitor's words, never the AI's own turn.
+  const talk = body.turns.map((turn) => `I asked: ${JSON.stringify(turn.ask)}. You answered: ${JSON.stringify(turn.reply)}.`);
+  const asked = body.earlier ? `Earlier I asked: ${JSON.stringify(body.earlier.ask)}. You asked me: ${JSON.stringify(body.earlier.question)}. My answer: ${body.ask}` : body.ask;
+  const prompt = buildPrompt({ ask: talk.length > 0 ? `Before this, oldest first. ${talk.join(" ")} "It", "that" and "the other one" mean something in there. Now I ask only this: ${asked}` : asked, path: page.path, blocks: page.blocks, draftEdits, block: body.block, voice: null, context: body.context });
   if (prompt.fields.length === 0 || prompt.pageDataChars > ASK_LIMITS.maxPageDataChars) return reply(400, "bad", WORDS.tapFirst);
 
   const admitted = await admit(env, url, body.token, ip, visitor, limits, meter, options.verifyTurnstile);
@@ -533,7 +546,7 @@ export async function handleTryItAsk(request: Request, env: ContactEnv, ctx: Try
     const { changes } = parsed;
     const pageFields = new Map<string, TryItField>();
     for (const block of page.blocks) for (const field of block.fields) pageFields.set(fullPointer(block.index, field), field);
-    const stray = strayLinks({ words: prompt.fields.flatMap((field) => (typeof field.current === "string" ? [field.current] : [])), said: `${body.earlier?.ask ?? ""}\n${body.ask}`, facts: body.context.facts });
+    const stray = strayLinks({ words: prompt.fields.flatMap((field) => (typeof field.current === "string" ? [field.current] : [])), said: [...body.turns.map((turn) => turn.ask), body.earlier?.ask ?? "", body.ask].join("\n"), facts: body.context.facts });
     const linked = changes.some(({ field, text: words }) => field.kind === "text" && stray(words) !== null) ? [STRAY_LINK] : [];
     const problems = [...parsed.problems, ...problemsOf(changes, pageFields), ...linked];
     if (problems.length > 0) return reply(200, "refused", WORDS.refused, { status, problems });

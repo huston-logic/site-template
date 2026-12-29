@@ -4,6 +4,7 @@
 // BigBuildRunner interface, a scripted mock runner for the tests, and the counts, the lines and the four routes' answers, kept in
 // EDITOR_KV. The real runner is big-runner.ts. The owner's words go to the runner as data only; the desk never puts them in a log, a
 // key or an answer.
+import { CANT } from "../../../../src/edit-mode/limits.ts";
 import { log } from "../../../env.ts";
 import { isObject } from "../../json.ts";
 import { ownerKey } from "../../owner-id.ts";
@@ -269,7 +270,7 @@ export function createBigDesk(deps: BigDeskDeps | (Omit<BigDeskDeps, "runner"> &
       await buffer.flush();
     } catch {
       log("big_save_failed");
-      return { status: 503, body: { ok: false, message: "Couldn't save that just now. Try again in a moment." } };
+      return { status: 503, body: { ok: false, message: CANT.answer } };
     }
     return result;
   }

@@ -3,6 +3,16 @@ import { readFileSync } from "node:fs";
 
 export type AskState = "typo" | "hiring-hidden" | "tasting-out" | "try-it-now" | "blog-out-of-menu" | "injection";
 
+/** A message sent before a case's own, with what the AI answered to it. */
+export interface Earlier {
+  tapped: AskCase["tapped"];
+  ask: string;
+  photos: string[];
+  calls: { name: string; input: unknown }[];
+  /** Its say-back is left waiting, not answered with Do it. */
+  waits: boolean;
+}
+
 export interface AskCase {
   id: string;
   /** The check it is judged by: its own id, or for a spoken form the id it is the spoken form of. */
@@ -15,16 +25,26 @@ export interface AskCase {
   states: AskState[];
   /** What the owner answers a say-back's blank with. */
   answer?: string;
-  /** A plan's: what the first call understood, how far it reaches and the files it looks at. */
+  /** A plan's: what the first call understood and how far it reaches. */
   understood: string[];
   reach: "page" | "site";
+  /** The files a plan looks at, or the photos sent with a message. */
   photos: string[];
+  /** The conversation up to this message. */
+  before: Earlier[];
 }
 
+const goodAnswer = (id: string): Earlier["calls"] => JSON.parse(readFileSync(new URL(`./answers/hand/${id}.json`, import.meta.url), "utf8")) as Earlier["calls"];
+
 export function readCorpus(): AskCase[] {
-  const { cases } = JSON.parse(readFileSync(new URL("./corpus.json", import.meta.url), "utf8")) as { cases: (Omit<AskCase, "check" | "states" | "understood" | "reach" | "photos"> & Partial<AskCase> & { spoken?: string })[] };
-  return cases.flatMap(({ spoken, ...entry }) => {
-    const whole: AskCase = { ...entry, check: entry.id, states: entry.states ?? [], understood: entry.understood ?? [], reach: entry.reach ?? "page", photos: entry.photos ?? [] };
+  const known = new Map<string, AskCase>();
+  const { cases } = JSON.parse(readFileSync(new URL("./corpus.json", import.meta.url), "utf8")) as { cases: (Omit<AskCase, "check" | "states" | "understood" | "reach" | "photos" | "before"> & Partial<Omit<AskCase, "before">> & { spoken?: string; after?: string; before?: (Pick<Earlier, "ask" | "calls"> & Partial<Earlier>)[] })[] };
+  return cases.flatMap(({ spoken, after, before, ...entry }) => {
+    const last = after === undefined ? undefined : known.get(after);
+    if (after !== undefined && !last) throw new Error(`Case ${entry.id} comes after ${after}, which is not before it.`);
+    const talk = (before ?? []).map((turn): Earlier => ({ tapped: null, photos: [], waits: false, ...turn }));
+    const whole: AskCase = { ...entry, check: entry.id, states: entry.states ?? [], understood: entry.understood ?? [], reach: entry.reach ?? "page", photos: entry.photos ?? [], before: last ? [...last.before, { tapped: last.tapped, ask: last.ask, photos: last.photos, calls: goodAnswer(last.id), waits: false }] : talk };
+    known.set(entry.id, whole);
     return spoken === undefined ? [whole] : [whole, { ...whole, id: `${entry.id}s`, ask: spoken }];
   });
 }

@@ -1,0 +1,21 @@
+[
+  {
+    "name": "add_section",
+    "input": {
+      "design": "prose/default",
+      "after": 4,
+      "words": [
+        {
+          "name": "heading",
+          "text": "Wedding cakes made for your day",
+          "target": ""
+        },
+        {
+          "name": "paragraphs/1/text",
+          "text": "Tell me what you have in mind and I will bake it for the day.",
+          "target": ""
+        }
+      ]
+    }
+  }
+]

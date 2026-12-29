@@ -1,0 +1,36 @@
+[
+  {
+    "name": "add_section",
+    "input": {
+      "design": "photo-text/photo-start",
+      "after": 4,
+      "words": [
+        {
+          "name": "heading",
+          "text": "Wedding cakes made for your day",
+          "target": ""
+        },
+        {
+          "name": "paragraphs/1/text",
+          "text": "Tell me what you have in mind and I will bake it for the day.",
+          "target": ""
+        },
+        {
+          "name": "image",
+          "text": "A shop counter with cakes on it",
+          "target": "up000003"
+        }
+      ]
+    }
+  },
+  {
+    "name": "section",
+    "input": {
+      "section": 4,
+      "do": "remove",
+      "to": 0,
+      "side": "before",
+      "design": ""
+    }
+  }
+]

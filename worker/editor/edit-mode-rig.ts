@@ -258,7 +258,7 @@ export function scripted(body: unknown): Response {
   if (ask.includes("calculator")) return size({ size: "big", understood: ["You want a price calculator."], needs: "A new calculator section." });
   if (ask.includes("payments")) return size({ size: "huston", understood: ["You want to take card payments."], needs: "A payment account." });
   const [first, second] = demo ? ["f1", "f2"] : headlineAndNext(body);
-  if (userMessageOf(body).includes("<earlier>")) return toolsReply([callOf.words([first, "Closed on the days you named"])]);
+  if (userMessageOf(body).includes("answers your last question")) return toolsReply([callOf.words([first, "Closed on the days you named"])]);
   // Build 13: several steps in one reply, a part no step can do beside one that lands, and one alone.
   if (ask.includes("eight things")) {
     const { sections } = pageOf(body);
