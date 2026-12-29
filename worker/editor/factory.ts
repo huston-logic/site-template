@@ -92,7 +92,7 @@ export function buildBigDesk(config: WorkerConfig, env: EditorEnv, deps: Deps = 
 }
 
 /** The ask box, or undefined: it needs Edit mode, `editor.editMode.ai.enabled` and the ANTHROPIC_API_KEY secret, else every ask route is a 404. */
-export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, deps: { fetch?: typeof fetch; now?: () => Date; bigRunner?: BigBuildRunner } = {}): AskService | undefined {
+export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, deps: { fetch?: typeof fetch; now?: () => Date; bigRunner?: BigBuildRunner; waitUntil?: (work: Promise<unknown>) => void } = {}): AskService | undefined {
   if (!config.editor.editMode || !config.editor.ask.enabled || !env.ANTHROPIC_API_KEY || !env.EDITOR_KV) return undefined;
   const bigRunner = deps.bigRunner ?? buildBigRunner(config, env, deps);
   return createAsk({
@@ -104,6 +104,7 @@ export function buildAsk(config: WorkerConfig, env: EditorEnv, editor: Editor, d
     notify: requestNotifier(config, env),
     ...(deps.fetch ? { fetch: deps.fetch } : {}),
     ...(deps.now ? { now: deps.now } : {}),
+    ...(deps.waitUntil ? { waitUntil: deps.waitUntil } : {}),
     ...(bigRunner ? { bigRunner } : {}),
   });
 }

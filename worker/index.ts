@@ -54,13 +54,13 @@ function createProvider(origin: string): OAuthProvider<ProviderEnv> {
       },
     },
     defaultHandler: {
-      async fetch(request, env) {
+      async fetch(request, env, ctx) {
         const { pathname } = new URL(request.url);
         if (pathname !== "/owner" && !pathname.startsWith("/owner/")) return notFound();
         const oauth = env.OAUTH_PROVIDER;
         if (!oauth) throw new Error("workers-oauth-provider did not supply its helpers.");
         const editor = buildEditor(workerConfig, env);
-        const ask = buildAsk(workerConfig, env, editor);
+        const ask = buildAsk(workerConfig, env, editor, { waitUntil: (work) => ctx.waitUntil(work) });
         return handleOwner(request, {
           editor,
           config,

@@ -167,9 +167,16 @@ const STATE_OF: Record<AskOutcome, TurnState> = {
   done: "done", question: "question", nothing: "nothing", "say-back": "say-back", big: "big", partial: "partial",
   // The AI did answer, so sending the same message again would not be the same message: it is a new one.
   unusable: "refused", refused: "refused",
-  "no-credits": "failed", "too-fast": "failed", unavailable: "failed",
+  "no-credits": "failed", "too-fast": "failed", unavailable: "failed", running: "failed",
 };
 export const stateOf = (answer: AskAnswer): TurnState => STATE_OF[answer.outcome];
+
+const OUTCOME_OF: Record<TurnState, AskOutcome> = { done: "done", "say-back": "say-back", question: "question", partial: "partial", nothing: "nothing", refused: "refused", big: "big", failed: "unavailable" };
+
+/** What a turn was answered, for a message that is sent again: the whole answer while it is kept, else what it said and did. */
+export function answerOf(turn: Turn): AskAnswer {
+  return turn.answer ?? { ok: turn.state !== "refused" && turn.state !== "failed", outcome: OUTCOME_OF[turn.state], message: turn.said, ...(turn.did.length > 0 ? { did: turn.did } : {}) };
+}
 
 /** What a reply said, whole: its line, then what it listed or asked. */
 export function saidIn(answer: AskAnswer): string {

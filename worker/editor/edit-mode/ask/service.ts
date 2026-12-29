@@ -46,10 +46,10 @@ import {
 import { createBigDesk, type BigBuildRunner, type BigDesk } from "./big-build.ts";
 import { askKey } from "./key.ts";
 import { buildDescribePrompt, describeTools, readDescriptions } from "./describe.ts";
-import { createMeter, monthStamp, type Taken } from "./meter.ts";
+import { createMeter, monthStamp, type Charged, type Taken } from "./meter.ts";
 import type { About, AskMark, AskMarks, LandedStep } from "./about.ts";
 import { aboutOf } from "./about-steps.ts";
-import { Thread, answeredBy, conversation, isWaiting, newestStep, saidIn, stateOf, type Turn, type TurnView } from "./thread.ts";
+import { Thread, answerOf, answeredBy, conversation, isWaiting, newestStep, saidIn, stateOf, type Turn, type TurnView } from "./thread.ts";
 import { RequestKv } from "./request-kv.ts";
 import { buildContext, offerOf, type AskMap } from "./context.ts";
 import { askMessage, askSystem, planMessage, planSystem, type AskContext } from "./prompt.ts";
@@ -78,6 +78,8 @@ export interface AskDeps {
   notify?: RequestNotify;
   fetch?: typeof fetch;
   now?: () => Date;
+  /** Keeps the Worker going when the browser leaves before the answer: the change lands and the conversation says so. */
+  waitUntil?: (work: Promise<unknown>) => void;
   /** Builds something new as a preview (ask/big-runner.ts, injected by factory.ts). With none, or `settings.bigAsks.perMonth` 0, the big routes answer 404. */
   bigRunner?: BigBuildRunner;
 }
@@ -115,6 +117,8 @@ export interface AskService {
 
 const UNUSABLE = "That didn't work, and nothing changed. Try saying it another way.";
 const UNAVAILABLE = "The assistant could not be reached, so nothing changed and no ask was used. Try again in a minute.";
+const BROKE = "Something went wrong on our side. Try again: it won't use another ask.";
+const RUNNING = "Still working on it.";
 const NO_PAGE = "That page can't be changed here.";
 const NOTHING_TO_SEND = "There is nothing to send. Ask again first.";
 const HELD_GONE = "That timed out. If the page doesn't show your change, say the whole thing again.";
@@ -234,8 +238,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   let threadOf: Thread | null = null;
   const thread = (key: string): Thread => (threadOf ??= new Thread(real, key, now));
-  /** What this request did, for its turn of the conversation: the steps that landed and their stamp, or what a question or a say-back is about. */
-  const trace: { landed: LandedStep[]; about: About[]; step: string | null; ended: boolean } = { landed: [], about: [], step: null, ended: false };
+  /** What this request did, for its turn of the conversation (`id`): the steps that landed and their stamp, or what a question or a say-back is about; which try it was, and the ask it took. */
+  const trace: { landed: LandedStep[]; about: About[]; step: string | null; ended: boolean; id: string | null; tries: number; paid: Charged | null } = { landed: [], about: [], step: null, ended: false, id: null, tries: 1, paid: null };
 
   async function marksOf(owner: Owner): Promise<AskMarks> {
     const marked = editor as MarkedEditor;
@@ -256,11 +260,25 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const body = { ...answer };
     delete body.credits;
     const about = trace.landed.length > 0 ? trace.landed.flatMap((step) => step.about) : trace.about;
+    const state = stateOf(answer);
     return {
-      ...turn, state: stateOf(answer), said: saidIn(answer), did: trace.landed.map((step) => step.line), about: [...new Map(about.map((entry) => [JSON.stringify(entry), entry])).values()],
+      ...turn, state, said: saidIn(answer), did: trace.landed.map((step) => step.line), about: [...new Map(about.map((entry) => [JSON.stringify(entry), entry])).values()],
       held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }),
+      ...(state === "failed" ? { tries: trace.tries, ...(trace.paid ? { paid: trace.paid } : {}) } : {}),
     };
   }
+
+  /** The same message again: what it was answered, with nothing made or charged twice. */
+  const repeat = async (turn: Turn): Promise<{ status: number; body: AskAnswer }> => ({ status: 200, body: { ...answerOf(turn), credits: await meter.credits() } });
+
+  /** A change that was saved while its reply was lost: the draft kept what it said, in the same write. */
+  function saved(turn: Turn, last: NonNullable<AskMarks["last"]>): Turn {
+    trace.landed = last.did;
+    trace.step = last.step;
+    return told(turn, { ok: true, outcome: "done", message: last.said, count: last.count, did: last.did.map((step) => step.line) });
+  }
+
+  const running = (): { status: number; body: AskAnswer } => ({ status: 202, body: { ok: true, outcome: "running", message: RUNNING } });
 
   async function reply(status: number, answer: Omit<AskAnswer, "credits">, withCredits = true): Promise<{ status: number; body: AskAnswer }> {
     return { status, body: withCredits ? { ...answer, credits: await meter.credits() } : answer };
@@ -305,7 +323,11 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     }
 
     const key = await ownerKey(owner.email);
-    const before = (await thread(key).turns()).filter((turn) => turn.id !== body.id);
+    trace.id = body.id;
+    const turns = await thread(key).turns();
+    const old = turns.find((turn) => turn.id === body.id);
+    if (old && old.state !== "failed") return repeat(old);
+    const before = turns.filter((turn) => turn.id !== body.id);
     const waiting = before.findLast((turn) => isWaiting(turn, now()));
     const newest = before.findLast((turn) => turn.free !== true);
     // An answer is one to the newest question, however long ago it was asked: the question goes to the AI with it.
@@ -314,12 +336,32 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       id: body.id, at: now().toISOString(), page: body.page, block: body.block, ask: body.ask, photos: [], tapped: body.tapped ?? null, state: "failed", said: "", did: [], about: [], held: null, waiting: false,
       ...(question ? { answers: question.id } : {}),
     };
-    const answer = await answerTo(owner, key, body, before, waiting, question);
+    const marks = await marksOf(owner);
+    if (marks.last?.id === body.id) {
+      const kept = saved(turn, marks.last);
+      await thread(key).put(kept, true);
+      return repeat(kept);
+    }
+    const run = await lastRun(key, body.id);
+    if (run && run.until > now().getTime() && !(old && (old.tries ?? 1) >= run.attempt)) return running();
+    // A failed run says what it still holds; one that was cut off said nothing, so what it took is still taken.
+    const known = old && (!run || (old.tries ?? 1) >= run.attempt);
+    trace.tries = Math.max(run?.attempt ?? 0, old?.tries ?? 0) + 1;
+    const charged = trace.tries > ASK_LIMITS.maxTries ? undefined : known ? old.paid : run?.charged;
+    trace.paid = charged ?? null;
+    const answer = await answerTo(owner, key, body, before, waiting, question, marks);
     await thread(key).put(told(turn, answer.body), trace.ended || answer.body.held !== undefined);
     return answer;
   }
 
-  async function answerTo(owner: Owner, key: string, body: Body, before: readonly Turn[], waiting: Turn | undefined, question: Turn | undefined): Promise<{ status: number; body: AskAnswer }> {
+  /** The last run of this message, while it is kept: `until` is when it can no longer be going on. */
+  async function lastRun(key: string, id: string): Promise<{ attempt: number; until: number; charged: Charged } | null> {
+    const run = await real.get(`askrun:${key}`, "json");
+    if (!isObject(run) || run.id !== id || typeof run.attempt !== "number" || typeof run.until !== "number" || !isObject(run.charged)) return null;
+    return { attempt: run.attempt, until: run.until, charged: run.charged as unknown as Charged };
+  }
+
+  async function answerTo(owner: Owner, key: string, body: Body, before: readonly Turn[], waiting: Turn | undefined, question: Turn | undefined, marks: AskMarks): Promise<{ status: number; body: AskAnswer }> {
     // The answer to "what does this photo show?" or "what should it say?" is the owner's own words: they go in the step that waited, with no AI and no credit.
     if (body.answering) {
       const held = await heldAsk(key);
@@ -330,14 +372,13 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const built = await buildAsk(owner, body);
     if ("status" in built) return built;
     const { outline, map, tools, system } = built;
-    const marks = await marksOf(owner);
     const last = newestStep(before, marks);
     if (last?.step !== undefined) map.last = { step: last.step, says: last.did.join(" ") };
     trace.about = aboutTap(map);
     const user = built.message({ conversation: conversation(before, map, marks, now()), answers: question !== undefined });
     const asked = [...answeredBy(before, question).map((turn) => turn.ask), body.ask].join("\n");
 
-    const taken = await meter.take(key);
+    const taken: Taken = trace.paid ? { ok: true, charged: trace.paid } : await meter.take(key);
     if (!taken.ok) {
       const credits = await meter.credits();
       if (taken.reason === "too-fast") return { status: 429, body: { ok: false, outcome: "too-fast", message: "That is a lot of asks at once. Wait a minute, then try again.", credits } };
@@ -347,13 +388,20 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
           : `Today's ${settings.dailyCredits} asks are used up. They renew ${credits.renews}. Tapping to edit still works.`;
       return { status: 429, body: { ok: false, outcome: "no-credits", message, credits } };
     }
+    trace.paid = taken.charged;
+    const giveBack = async (): Promise<void> => {
+      trace.paid = null;
+      await meter.refund(taken.charged);
+    };
+    // Written once and left to run out: the same message sent meanwhile is told it is still going. Without it the ask is only less sure of that.
+    await real.put(`askrun:${key}`, JSON.stringify({ id: body.id, attempt: trace.tries, until: now().getTime() + ASK_LIMITS.timeoutMs + 15_000, charged: taken.charged }), { expirationTtl: 600 }).catch(() => log("ask_run_unsaved"));
 
     // A credit is given back only while no answer has come back: once the AI has answered, the ask was paid for (design A9).
     let answered = false;
     try {
       const result = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system, user, tools, several: true, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
-        await meter.refund(taken.charged);
+        await giveBack();
         log("ask_no_answer", { status: result.status, reason: result.reason });
         if (result.reason === "limit") log("platform_call_limit", { where: "assistant" });
         return reply(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
@@ -369,9 +417,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       }
       return await outcome(owner, key, body, asked, result.calls, { outline, map, tools }, built.catalog);
     } catch {
-      if (!answered) await meter.refund(taken.charged);
+      if (!answered) await giveBack();
       log("ask_failed");
-      return reply(502, { ok: false, outcome: "unavailable", message: UNAVAILABLE });
+      return reply(502, { ok: false, outcome: "unavailable", message: answered ? BROKE : UNAVAILABLE });
     }
   }
 
@@ -614,7 +662,11 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /** Runs the steps on the draft as one step of its history, and keeps what landed for the conversation. */
   async function applySteps(owner: Owner, steps: readonly Step[], outline: PlanOutline): Promise<Awaited<ReturnType<Editor["planApply"]>>> {
-    const applied = await (editor as MarkedEditor).planApply(owner, async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.count, value: run }; });
+    const applied = await (editor as MarkedEditor).planApply(
+      owner,
+      async (ops) => { const run = await runSteps(ops, owner, steps, outline); return { landed: run.count, value: run }; },
+      ({ value, label }) => ({ id: trace.id ?? "", said: changedWords(value, label, outline), did: landedOf(value, steps, outline) }),
+    );
     if (!applied.isError && applied.data && applied.data.value.count > 0) {
       trace.landed = landedOf(applied.data.value, steps, outline);
       trace.step = applied.data.step ?? (await marksOf(owner)).steps.at(-1) ?? null;
@@ -752,8 +804,19 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   /** Runs what a button of a waiting reply does, and writes how it ended on that reply's own turn. A refusal that leaves it waiting changes nothing there. */
   async function onTurn(owner: Owner, held: unknown, run: (key: string) => Promise<{ status: number; body: AskAnswer }>): Promise<{ status: number; body: AskAnswer }> {
     const key = await ownerKey(owner.email);
-    const answer = await run(key);
     const turn = typeof held === "string" ? await thread(key).find((entry) => entry.held === held) : undefined;
+    if (turn) {
+      if (turn.state === "done" || turn.state === "partial") return repeat(turn);
+      const { last } = await marksOf(owner);
+      if (last?.id === turn.id) {
+        await endWaiting(key);
+        const kept = saved(turn, last);
+        await thread(key).put(kept, true);
+        return repeat(kept);
+      }
+      trace.id = turn.id;
+    }
+    const answer = await run(key);
     if (!turn) return answer;
     const over = answer.status === 200 && (trace.ended || (answer.body.held !== undefined && answer.body.held !== held));
     if (over) await thread(key).put(told(turn, answer.body), true);
@@ -981,12 +1044,13 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   async function build(owner: Owner, chosen?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {
     const waiting = await kv.get(`asksize:${await ownerKey(owner.email)}`, "json");
-    return onTurn(owner, isObject(waiting) ? waiting.sid : chosen?.held, (key) => buildHeld(owner, key, waiting, chosen));
+    return onTurn(owner, chosen?.held ?? (isObject(waiting) ? waiting.sid : undefined), (key) => buildHeld(owner, key, waiting, chosen));
   }
 
   async function buildHeld(owner: Owner, key: string, sayBack: unknown, chosen?: Record<string, unknown>): Promise<{ status: number; body: AskAnswer }> {
     if (!isObject(sayBack) || typeof sayBack.sid !== "string" || typeof sayBack.page !== "string" || typeof sayBack.ask !== "string" || !Array.isArray(sayBack.understood) || !Array.isArray(sayBack.photos)) return refuse(SAY_BACK_GONE);
     const { sid, page, ask: asked } = sayBack;
+    if (chosen?.held !== undefined && chosen.held !== sid) return refuse(HELD_OTHER);
     const understood = sayBack.understood.filter((line): line is string => typeof line === "string");
     const photoIds = sayBack.photos.filter((id): id is string => typeof id === "string");
     const hustonPart = typeof sayBack.huston === "string" ? sayBack.huston : "";
@@ -1000,7 +1064,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const released = await kv.get(`askbuilt:${key}`, "json");
     const mine = isObject(claim) && claim.sid === sid && typeof claim.attempt === "number" && typeof claim.until === "number" ? { attempt: claim.attempt, until: claim.until } : null;
     const attempt = (mine?.attempt ?? 0) + 1;
-    if (mine && !(isObject(released) && released.sid === sid && released.attempt === mine.attempt) && mine.until > now().getTime()) return reply(409, { ok: false, outcome: "refused", message: BUILD_RUNNING });
+    if (mine && !(isObject(released) && released.sid === sid && released.attempt === mine.attempt) && mine.until > now().getTime()) return reply(409, { ok: false, outcome: "running", message: BUILD_RUNNING });
     if (attempt > ASK_LIMITS.maxBuildAttempts) {
       await endWaiting(key);
       return refuse(SAY_BACK_GONE);
@@ -1220,11 +1284,15 @@ export function createAsk(given: AskDeps): AskService {
   /** Runs one request in its own session, and writes what it held whether it answered or threw. */
   async function within<T>(run: (session: ReturnType<typeof createSession>) => Promise<T>): Promise<T> {
     const session = createSession(deps);
-    try {
-      return await run(session);
-    } finally {
-      await session.flush();
-    }
+    const work = (async () => {
+      try {
+        return await run(session);
+      } finally {
+        await session.flush();
+      }
+    })();
+    deps.waitUntil?.(work.catch(() => undefined));
+    return work;
   }
   return {
     ...(big ? { big } : {}),

@@ -32,6 +32,8 @@ export const DEFAULT_ASK_SETTINGS: AskSettings = { enabled: false, model: "claud
 
 /** Hard caps on one ask (A10). */
 export const ASK_LIMITS = {
+  /** How often one message may be run on the ask it took: a run that was cut off left nothing to answer with. */
+  maxTries: 3,
   minAskChars: 2,
   maxAskChars: 500,
   /** The demo's page data; an owner's ask is shortened to `maxPageChars` instead. */
@@ -183,12 +185,13 @@ export interface AskRequest {
   tapped?: string;
 }
 
-export type AskOutcome = "done" | "question" | "nothing" | "say-back" | "big" | "partial" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable";
+export type AskOutcome = "done" | "question" | "nothing" | "say-back" | "big" | "partial" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable" | "running";
 
 /**
  * The answer to POST /owner/edit/ask. HTTP 200 for done, question, say-back, partial, nothing and unusable (the ask reached the
  * AI); 400 for a bad ask (refused before the AI, no credit used);
- * 429 for no-credits and too-fast; 502 for unavailable (the credit was given back). `message` is always plain words
+ * 202 for running (the same message is still being worked on: ask again in a few seconds, with the same id);
+ * 429 for no-credits and too-fast; 502 for unavailable (the credit was given back, or is kept for the same message sent again). `message` is always plain words
  * for the owner, shown as text.
  */
 export interface AskAnswer {
