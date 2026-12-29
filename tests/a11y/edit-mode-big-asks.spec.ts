@@ -272,6 +272,8 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
         await activate(page, part.getByRole("button", { name: /: options$/ }).first(), touch);
         await activate(page, sheet(page).getByRole("button", { name: "Duplicate", exact: true }), touch);
         await expect(part.getByRole("button", { name: /: options$/ })).toHaveCount(items + n + 1);
+        // The page slides to the copy; a finger waits until it is still.
+        await expect.poll(async () => { const y = await page.evaluate(() => window.scrollY); await page.waitForTimeout(150); return (await page.evaluate(() => window.scrollY)) - y; }).toBe(0);
       }
       const held = await holdBack(page, "**/owner/edit/ask/offer");
       await activate(page, part.getByRole("button", { name: /^Need more / }), touch);
