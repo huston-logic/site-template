@@ -55,9 +55,23 @@ const splitLink = (written: string): [string, string] => {
   return [written.slice(1, at), written.slice(at + 2, -1)];
 };
 
-function inlineTokens(line: string, allowed: readonly Mark[]): Token[] {
+/** Every pattern above has one of these in it, so a line with none is plain words. The content check reads every text of the site on every change an owner makes, and nearly all of them are. */
+const MARK_SIGN = /[*[=]/;
+
+/** One pattern for each set of marks a line may hold, made once. */
+const patterns = new Map<string, RegExp>();
+function patternFor(allowed: readonly Mark[]): RegExp {
   const names = (["bold", "link", "italic", "accent"] as const).filter((name) => allowed.includes(name));
-  const pattern = new RegExp([MARK_PLACEHOLDER, ...names.map((name) => MARK_PATTERNS[name])].join("|"), "g");
+  const key = names.join(" ");
+  const pattern = patterns.get(key) ?? new RegExp([MARK_PLACEHOLDER, ...names.map((name) => MARK_PATTERNS[name])].join("|"), "g");
+  patterns.set(key, pattern);
+  return pattern;
+}
+
+function inlineTokens(line: string, allowed: readonly Mark[]): Token[] {
+  if (!MARK_SIGN.test(line)) return line === "" ? [] : [{ kind: "text", value: line }];
+  // matchAll reads a copy of the pattern, so a link's own words can be read in the middle of it.
+  const pattern = patternFor(allowed);
   const out: Token[] = [];
   let plain = "";
   let from = 0;
@@ -199,6 +213,7 @@ const LINKS = new RegExp(MARK_PATTERNS.link, "g");
  * judgement of an address (validate.ts linkProblem). A "- " line is a list only where one is allowed, so it is never refused.
  */
 export function markProblems(text: string, allowed: readonly Mark[], linkCheck: (href: string) => string | null): string[] {
+  if (!MARK_SIGN.test(text) && !text.includes("\n")) return [];
   const found = new Set<Exclude<Mark, "list">>();
   const bad: string[] = [];
   const unused = (words: string) => `That link can't be used${words}`;
