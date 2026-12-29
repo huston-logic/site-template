@@ -1,0 +1,15 @@
+[
+  {
+    "name": "add_item",
+    "input": {
+      "list": "l4",
+      "words": [
+        {
+          "name": "image",
+          "text": "The shop's counter",
+          "target": "up000003"
+        }
+      ]
+    }
+  }
+]
