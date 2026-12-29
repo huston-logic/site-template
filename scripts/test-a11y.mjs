@@ -8,7 +8,7 @@
 //
 // On GitHub, for code, the first two shards then each scan the pages of one of the busy owner's two copies (scripts/busy-owner.mjs, --stage scans).
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { onGitHubForCode } from "./busy-owner/run.mjs";
@@ -36,8 +36,25 @@ export const argsIn = (args, from, to) => args.map((arg) => (arg.startsWith(from
 /** The arguments without the shard: what is asked is whether a part has any test, in whichever shard. */
 export const withoutShard = (args) => args.filter((arg, at) => !arg.startsWith("--shard=") && arg !== "--shard" && args[at - 1] !== "--shard");
 
+/** The `n/total` a run was asked for, or undefined. */
+export function shardOf(args) {
+  const at = args.indexOf("--shard");
+  return at === -1 ? args.find((arg) => arg.startsWith("--shard="))?.slice("--shard=".length) : args[at + 1];
+}
+
+/**
+ * How many of every so many tests each shard takes, for this number of shards (tests/a11y/shards.json: measured, not guessed). Playwright
+ * gives each shard the same number of tests, and a phone's tests take longer than a computer's, so one shard ran out of the job's time
+ * while another stood still. Every test still runs in exactly one shard. A number of shards the file does not name is shared evenly.
+ */
+export function shardEnv(args, env, weights) {
+  const share = weights[shardOf(args)?.split("/")[1] ?? ""];
+  return share === undefined ? env : { ...env, PWTEST_SHARD_WEIGHTS: share.join(":") };
+}
+const WEIGHTS = JSON.parse(readFileSync(join(repo, "tests", "a11y", "shards.json"), "utf8"));
+
 const PLAYWRIGHT = ["--no-install", "playwright", "test"];
-const playwright = (cwd, args, env) => spawnSync("npx", [...PLAYWRIGHT, ...args], { cwd, env, stdio: "inherit" }).status ?? 1;
+const playwright = (cwd, args, env) => spawnSync("npx", [...PLAYWRIGHT, ...args], { cwd, env: shardEnv(args, env, WEIGHTS), stdio: "inherit" }).status ?? 1;
 
 /**
  * What Playwright's list says of a part: how many tests it has, or, when the list itself failed, `error` with what it printed. Playwright
@@ -110,8 +127,7 @@ function suite(args) {
  */
 export function copiesToScan(args, env) {
   if (!onGitHubForCode(env) || env.A11Y_GROUP || choosesTests(args)) return [];
-  const at = args.indexOf("--shard");
-  const shard = at === -1 ? args.find((arg) => arg.startsWith("--shard="))?.slice("--shard=".length) : args[at + 1];
+  const shard = shardOf(args);
   if (shard === undefined || shard === "1/1") return ["busy", "spare"];
   if (shard.startsWith("1/")) return ["spare"];
   if (shard.startsWith("2/")) return ["busy"];
