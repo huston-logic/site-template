@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { libraryBlocks } from "./definitions.ts";
+import { registry } from "./definitions.ts";
 import { looksOf } from "./schema.ts";
 
 it("every design an owner can pick is said as a person sees it, in words that fit after \"has\" and on one line of a small phone", () => {
-  const library = libraryBlocks.filter((definition) => definition.variants.length > 1);
-  assert.ok(library.length > 0);
-  for (const { type, variants } of library) {
+  // The site's own sections too: an owner reads their designs the same way.
+  const several = registry.filter((definition) => definition.variants.length > 1);
+  assert.ok(several.length > 0);
+  for (const { type, variants } of several) {
     const said = variants.map((variant) => variant.looks);
     assert.equal(new Set(said).size, variants.length, `${type}: ${JSON.stringify(said)}`);
     for (const { name, looks, onPhone } of variants) {

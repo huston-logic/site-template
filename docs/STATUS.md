@@ -123,7 +123,11 @@ Older open items (1 to 5, 11, 14, 19, 23, 29, 31, 33, 58, 59 and 60) are kept, u
 - **First-time owners:** three rounds on the way and a last one of three on the finished chat (a phone whose connection drops, a careful owner on a computer, one who pushes the limits). Every job done, no hard dead end; nine faults found and fixed in #167.
 - **Real faults the live site showed, fixed at the cause:** the AI service refused the request (#161: too many strict tools), saves stopped by the Free plan's 10 ms (Workers Paid, and #164), a test file that stopped a deploy (#158).
 - **Not proven here:** a real phone's keyboard, microphone and photo picker, Safari, and a real screen reader.
-- **For the next change:** `src/blocks/looks.test.ts` covers the library only, not a site's own sections; the design picker does not say that two designs look the same on a phone; ask case T22 (the small model hides the newer of two galleries and does not ask which).
+- **For the next change** (small; the first three found by the port to hustonlogic.com):
+  1. `worker/editor/edit-mode/layers/lists.ts` (`putHost`, `addHandle`, the Add strip) puts its `div` straight inside a `dl`, `tbody` or `tr`, which a screen reader does not expect. Put an Add after the closest list or table, and an item's dots inside its first cell, `dt` or `dd`.
+  2. On a computer, after a conversation, a tapped headline and then **See chat** offers samples for the whole page only (`chatSee` in `layers/chat.ts`: keep `line.ctx` before `lineLeave` and aim at it again).
+  3. The words sweep's list of the editor's words lacks "Try a sample ask".
+  4. The design picker does not say that two designs look the same on a phone. Ask case T22: the small model hides the newer of two galleries and does not ask which.
 
 | Measure | Value |
 |---|---|
