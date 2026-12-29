@@ -1904,7 +1904,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (v === null) return e.label + ": removed";
     if (v && typeof v === "object" && typeof v.src === "string") {
       var was = e.before || {};
-      if (v.src !== was.src) return e.label + ": new photo";
+      if (v.src !== was.src) return e.label + ": new photo" + (String(v.alt || "").trim() ? " (" + tryQuote(v.alt) + ")" : "");
       return v.alt !== was.alt ? e.label + " description: " + tryQuote(v.alt) : e.label + ": shows another part";
     }
     return e.label + ": changed";
@@ -1918,13 +1918,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   /* The first words an added item shows, to tell two apart; "" for one with none, such as a photo. */
   function tryItemWords(parts, a) {
+    var shows = "";
     for (var i = 0; i < a.fields.length; i++) {
       var f = a.fields[i];
       var e = T.edits[tryEditKey("/blocks/" + parts[1] + "/content" + f.pointer, parts[0])];
       var v = e ? e.value : f.value;
       if (f.kind === "text" && typeof v === "string" && v.trim() !== "") return ": " + tryQuote(v);
+      if (f.kind === "image" && v && String(v.alt || "").trim()) shows = shows || ": " + tryQuote(v.alt);
     }
-    return "";
+    return shows;
   }
   /* The words that were there, cut at 120 letters: a text's, or a photo's description when only that changed; undefined when no words changed. */
   function tryWas(e) {

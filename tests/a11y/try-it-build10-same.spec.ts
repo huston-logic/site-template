@@ -87,7 +87,7 @@ test.describe("the demo's everywhere, reach and note, at 390 wide", () => {
     await activate(page, say.getByRole("button", { name: "Send to a person", exact: true }), touch);
     const view = sheet(page, "Send to a person");
     const box = view.getByLabel("What do you need? Say it in your own words.");
-    await expect(box).toHaveValue("A countdown clock is something new, so it needs to be built.");
+    await expect(box).toHaveValue("Add a countdown clock to the holiday");
     expect((await view.getByRole("button", { name: "Send to a person", exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect((await page.locator("dialog.sheet").boundingBox())!.height).toBeLessThanOrEqual(halfSheet(844, 0.6));
     await axeClean(page);

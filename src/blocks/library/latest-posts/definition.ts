@@ -14,8 +14,8 @@ export const latestPostsDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "cards", description: "Each post is a card with its photo on top (a tinted panel with the date when it has no photo), then the date, title and summary." },
-    { name: "list", description: "Each post is a row with its date, title and summary, divided by soft lines." },
+    { name: "cards", looks: "the posts as cards", description: "Each post is a card with its photo on top (a tinted panel with the date when it has no photo), then the date, title and summary." },
+    { name: "list", looks: "the posts as a list", description: "Each post is a row with its date, title and summary, divided by soft lines." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   motion: { entrance: "default" },

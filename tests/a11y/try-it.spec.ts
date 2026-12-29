@@ -264,7 +264,7 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await page.keyboard.press("Escape");
   await expect(again).toBeHidden();
 
-  await fromChanges(page, "Drop last ask", touch);
+  await fromChanges(page, "Take back the AI's last change", touch);
   await expect(headline).not.toHaveText("Asked headline");
   await expect(bar.getByText("No changes yet")).toBeVisible();
 });

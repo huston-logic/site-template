@@ -58,13 +58,13 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     };
   }
 
-  /* The bar keeps only Drop last ask; asking itself is in the sheet. */
+  /* The bar keeps only Take back the AI's last change; asking itself is in the sheet. */
   function askBuildUi() {
-    ui.drop = button("Drop last ask", "act", dropLast);
+    ui.drop = button("Take back the AI's last change", "act", dropLast);
     ui.drop.hidden = true;
     ui.slot.appendChild(ui.drop);
   }
-  /* Every answer brings the asks that are left, and whether there is something for Drop last ask. */
+  /* Every answer brings the asks that are left, and whether there is something for Take back the AI's last change. */
   function askHeard(res) {
     if (!res) return;
     if (res.credits) ask.credits = res.credits;

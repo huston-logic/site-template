@@ -9,6 +9,8 @@ import { empties, type NewPhoto, type Step } from "./steps.ts";
 
 /** Where a step's change stands now: the names the draft gave, which the request did not have. */
 export interface Stands {
+  /** The words under a photo that was swapped, when they still stand: they told of the old one. */
+  under?: string;
   /** The key or id of what was made: a section, an item of a list, a document ("<kind>/<slug>") or a page's path. */
   made?: string;
   /** A field's pointer as it is now, in a part whose items moved. */

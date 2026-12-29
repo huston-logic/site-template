@@ -188,6 +188,7 @@ export function askTools(offer: Offer, plan = false): unknown[] {
     ...(plan ? [] : [tool("take_back", "Take back the newest change, when the owner says it was wrong or not what they meant (\"no, the other one\", \"put it back\") or wants the last thing undone (\"undo that\"). Then call the tools for what they want instead, if they said. Not when the owner only wants more on top of it.", {})]),
     tool(LEAVE_TOOL, "Say one part of the ask that no other tool can do. Do every other part.", {
       what: text("The part, as one plain sentence that says what it needs, never what you or your tools cannot do."),
+      name: text("What it is, by its name alone, in the owner's own words: \"online ordering\". Never why."),
       kind: one(["build", "person"], "build: something new has to be built for the site. person: it needs a person, an account, a payment or an outside service."),
       ...(plan ? {} : {
         page: text("The path of the page it is on, when it can be done but on another page than this one. Otherwise \"\"."),
@@ -305,7 +306,7 @@ const MAY_LEAVE_OUT: Record<StepTool | typeof LEAVE_TOOL | typeof QUESTION_TOOL 
   set_style: () => ({}),
   new_page: () => ({ title: "", description: "", menu: false, ...NEW_WORDS, ...NO_PHOTO }),
   take_back: () => ({}),
-  [LEAVE_TOOL]: () => ({ kind: "person", page: "", instead: "" }),
+  [LEAVE_TOOL]: () => ({ name: "", kind: "person", page: "", instead: "" }),
   [QUESTION_TOOL]: () => ({ choices: [] }),
   [SIZE_TOOL]: () => ({ needs: "", pages: [], photos: [], huston_part: "" }),
 };

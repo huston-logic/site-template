@@ -256,7 +256,10 @@ export const MAX_BLOCKS = 20;
  * takes what its field says. When a list is full and another design holds more, the editor changes the design (docs/EDITING.md).
  */
 export type Holds = Readonly<Record<string, { readonly min?: number; readonly max?: number }>>;
-export type Variant = { name: string; description: string; holds?: Holds };
+/** `looks`: the design as a person sees it, after "with" or "has" ("the photo on the right"). An owner reads it, and never the name. */
+export type Variant = { name: string; looks?: string; description: string; holds?: Holds };
+/** What the editor calls a design to its owner. A section that does not say goes by its name, in words. */
+export const looksOf = (variant: Pick<Variant, "name" | "looks">): string => variant.looks ?? `the \u201c${variant.name.replaceAll("-", " ")}\u201d design`;
 
 /**
  * Whether a section takes its own row of buttons under its words (`ButtonRow`), or why it takes none. Every library section

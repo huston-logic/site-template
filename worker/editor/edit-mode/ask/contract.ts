@@ -113,6 +113,8 @@ export const ASK_DOC_KINDS = ["events", "posts", "team", "videos", "episodes"] a
  */
 export interface LeftPart {
   what: string;
+  /** What it is, in the owner's own words (step-words.ts, `leftName`). */
+  name?: string;
   kind?: "build" | "person";
   /** The limit that stopped it, by the name of its row in src/edit-mode/limits.ts. */
   limit?: string;

@@ -602,7 +602,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function tourNode(t) {
     if (!t || t.page !== pagePath) return null;
-    if (t.pointer) return foundNode(t.pointer);
+    if (t.pointer) { var on = foundNode(t.pointer); if (on || !t.section) return on; }
     if (t.section) return wrapOf(String(t.section));
     return null;
   }
@@ -623,15 +623,21 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var wrap = t.section && t.page === pagePath ? wrapOf(String(t.section)) : null;
     if (!wrap || t.pointer) return [];
     var out = [stoodAt(wrap, String(t.section))];
+    var part = { key: String(t.section), wrap: wrap };
     listsOf(t.section).forEach(function (l) {
       var els = itemEls(wrap, l.pointer).els;
-      Object.keys(els).forEach(function (k) { out.push(stoodAt(els[k], "")); });
+      Object.keys(els).forEach(function (k) { var one = stoodAt(els[k], ""); if (one) one.part = part; out.push(one); });
     });
     return out.filter(function (w) { return !!w; });
   }
   /* The one of them that has gone from the page since. */
   function goneOf(stood) {
-    return (stood || []).filter(function (w) { return !!w && !isShowable(w.node); })[0] || null;
+    return (stood || []).filter(function (w) {
+      if (!w || isShowable(w.node)) return false;
+      /* A part that was drawn again (another design of a new one) has not gone, and nor has what was in it. */
+      var now = w.key ? wrapOf(w.key) : w.part ? wrapOf(w.part.key) : null;
+      return !(now && now !== (w.key ? w.node : w.part.wrap) && isShowable(now));
+    })[0] || null;
   }
   /* A thing taken out or hidden: its place comes near the top of the screen, with its strip where it left one, and what stands there now. */
   function showPlace(was) {
@@ -1431,7 +1437,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.status = el("span", "note");
     ui.status.setAttribute("aria-live", "polite");
     row.appendChild(ui.status);
-    /* The ask box puts Drop last ask here. */
+    /* The ask box puts Take back the AI's last change here. */
     ui.slot = el("div", "slot2");
     ui.toggle = button("Show before", "act", function () { closeSheet({}); toggleBefore(); });
     ui.review = button("Publish", "primary last", function () {
@@ -1653,7 +1659,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.discard.hidden = n === 0;
     ui.undo.hidden = !(st && n === 0 && st.undoable);
     ui.exit2.hidden = n === 0;
-    /* The count opens Your changes; with no change it does so only when something is waiting there (Redo, Undo last change, Drop last ask). */
+    /* The count opens Your changes; with no change it does so only when something is waiting there (Redo, Undo last change, Take back the AI's last change). */
     var waiting = n > 0 || !ui.hundo2.hidden || !ui.hredo.hidden || !ui.undo.hidden || !!(ui.drop && !ui.drop.hidden);
     var countWords = n === 0 ? "No changes yet" : plural(n, "change");
     /* While a change is stopped the count stays: Undo last change is behind it. */
@@ -6477,7 +6483,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     box.setAttribute("maxlength", String(SEND_MAX));
     box.setAttribute("rows", "4");
     box.setAttribute("aria-describedby", "hl-send-help hl-send-count");
-    if (prefill) box.value = prefill.slice(0, SEND_MAX);
+    /* Never cut: what is longer than one request holds is all here, with its count, for the owner to shorten. */
+    if (prefill) box.value = prefill;
     var label = el("label", "fld", "What do you need? Say it in your own words.");
     label.setAttribute("for", box.id);
     var help = el("p", "help", SEND_HELP);
@@ -6490,10 +6497,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     err.setAttribute("role", "alert");
     var level = 0;
     var boxWhy = errLine();
+    function counted() {
+      count.textContent = box.value.length >= SEND_MAX * 0.8 ? box.value.length + " of " + SEND_MAX : "";
+    }
+    counted();
     box.addEventListener("input", function () {
       boxErr(box, boxWhy, "");
       var n = box.value.length;
-      count.textContent = n >= SEND_MAX * 0.8 ? n + " of " + SEND_MAX : "";
+      counted();
       var now = n >= SEND_MAX ? 2 : n >= SEND_MAX * 0.8 ? 1 : 0;
       if (now > level) announce(now === 2 ? "That's the most you can send." : n + " of " + SEND_MAX + " characters.");
       level = now;
@@ -8493,7 +8504,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         pic.setAttribute("aria-hidden", "true");
         pic.setAttribute("inert", "");
         pick.appendChild(pic);
-        pick.appendChild(el("span", "ptitle", p.variant.charAt(0).toUpperCase() + p.variant.slice(1).replace(/-/g, " ")));
+        pick.appendChild(el("span", "ptitle", p.looks ? p.looks.charAt(0).toUpperCase() + p.looks.slice(1) : p.title));
         var isNow = p.variant === now;
         pick.setAttribute("aria-pressed", String(isNow));
         if (isNow) pick.appendChild(el("span", "pdesc", "On the page now"));
@@ -8614,7 +8625,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         pic.setAttribute("aria-hidden", "true");
         pic.setAttribute("inert", "");
         pick.appendChild(pic);
-        pick.appendChild(el("span", "ptitle", p.title + (variants[p.type] > 1 ? " (" + p.variant + ")" : "")));
+        pick.appendChild(el("span", "ptitle", p.title + (variants[p.type] > 1 && p.looks ? ": " + p.looks : "")));
         pick.appendChild(el("span", "pdesc", p.description));
         var reason = "";
         var fits = function (x) { return typeof x.maxPerPage !== "number" || (counts[x.type] || 0) < x.maxPerPage; };

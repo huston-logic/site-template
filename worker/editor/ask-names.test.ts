@@ -67,9 +67,9 @@ test("a photo that is taken out goes by its caption, never by the description a 
   });
   const said = await ask(r, "The almond slices photo");
   assert.equal(said.outcome, "say-back", JSON.stringify(said));
-  assert.deepEqual(said.lines, ["Take out the photo “Almond slices”", "A new photo on Home, showing “A made-up wedding cake”"]);
+  assert.deepEqual(said.lines, ["Take out the photo “Almond slices”", "A new photo in “From our counter” on Home, showing “A made-up wedding cake”"]);
   const done = await ask(r, "", {}, "ask/do");
-  assert.deepEqual(done.did, ["The photo “Almond slices” is taken out", "A new photo on Home, showing “A made-up wedding cake”"]);
+  assert.deepEqual(done.did, ["The photo “Almond slices” is taken out", "A new photo in “From our counter” on Home, showing “A made-up wedding cake”"]);
   assert.doesNotMatch(JSON.stringify([said, done]), /still life/);
 });
 

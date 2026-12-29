@@ -1,7 +1,7 @@
 // A section made into another kind. An ask can only add a section and take one out, so "put this photo in it", said of a section with no room
 // for one, comes as both: the new one beside the old, with its words. That is one change to the owner, and this file tells it from two: what
 // the old section holds, what of it the new one keeps, and how the change is said. Pure.
-import type { AnyBlockDefinition, Field } from "../../../../src/blocks/schema.ts";
+import { looksOf, type AnyBlockDefinition, type Field } from "../../../../src/blocks/schema.ts";
 import { ALL_MARKS, plainText, tokenize, type Token } from "../../../../src/lib/marks.ts";
 import { isObject } from "../../json.ts";
 import type { Resolved } from "./new-words.ts";
@@ -83,7 +83,7 @@ function linksOf(text: string): { href: string; words: string }[] {
 const quoted = (text: string): string => { const said = plain(text); return `\u201c${said.length > 60 ? `${said.slice(0, 59).trimEnd()}\u2026` : said}\u201d`; };
 
 /** What a new section with these words keeps, loses and adds; null when it keeps none of the old one's words or photos: then they are two changes. */
-export function insteadOf(old: { key: string; says: string; called?: string; type: string; holds: Holds }, made: { type: string; title: string; variant: string; words: readonly Resolved[] }): Instead | null {
+export function insteadOf(old: { key: string; says: string; called?: string; type: string; holds: Holds }, made: { type: string; title: string; variant: string; looks?: string; words: readonly Resolved[] }): Instead | null {
   const { holds } = old;
   const texts = made.words.filter((word) => word.src === undefined && word.href === undefined).map((word) => word.text);
   const photos = made.words.flatMap((word) => (word.src === undefined ? [] : [photoId(word.src)]));
@@ -95,7 +95,7 @@ export function insteadOf(old: { key: string; says: string; called?: string; typ
     key: old.key,
     says: old.says,
     ...(old.called === undefined ? {} : { called: old.called }),
-    into: made.type === old.type ? { design: made.variant.replaceAll("-", " ") } : { kind: made.title.charAt(0).toLowerCase() + made.title.slice(1) },
+    into: made.type === old.type ? { design: looksOf({ name: made.variant, looks: made.looks }) } : { kind: made.title.charAt(0).toLowerCase() + made.title.slice(1) },
     photos: photos.filter((id) => !holds.photos.some((photo) => photoId(photo.src) === id)).length,
     lost: [
       ...gone.map(quoted),
@@ -121,7 +121,7 @@ export function insteadLine({ says, called, into, photos, lost, fresh }: Instead
   const taken = lost.length === 0 ? "" : `. This ${made ? "was" : "is"} taken out: ${several(lost)}`;
   if (photos > 0 && fresh.length === 0) return `${made ? `${mine.charAt(0).toUpperCase()}${mine.slice(1)} ${photos === 1 ? "is" : "are"} in ${it} now` : `Put ${mine} in ${it}`}${taken}`;
   const what =
-    "design" in into ? (made ? `${first} has the ${into.design} design now` : `Give ${it} the ${into.design} design`)
+    "design" in into ? (made ? `${first} has ${into.design} now` : `Give ${it} ${into.design}`)
     : made ? `${first} is another kind of part now: ${into.kind}` : `Turn ${it} into another kind of part: ${into.kind}`;
   const brought = [...(photos > 0 ? [mine] : []), ...(fresh.length > 0 ? [`these new words: ${several(fresh)}`] : [])];
   return `${what}${brought.length === 0 ? "" : `, with ${brought.join(" and ")}`}${taken}`;

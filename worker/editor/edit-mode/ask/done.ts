@@ -1,5 +1,6 @@
 // How a step is said once it is made: things as they are after it, never what to do. `stepLine` (steps.ts) is the other half: what will change,
 // for a say-back. Both are made from the step and from what the draft answered, never from what the AI said about it.
+import { looksOf } from "../../../../src/blocks/schema.ts";
 import { plainText } from "../../../../src/lib/marks.ts";
 import { ITEM_WORD } from "../../../../src/edit-mode/item-forms.ts";
 import { clockWords, formatHours } from "../../../../src/settings/business-facts.ts";
@@ -36,13 +37,13 @@ export function doneLine(step: Step, now: Stands, today: string, short = false):
     }
     case "photo": {
       const what = `${upper(step.ref.name)}${placeWords(step.ref, short)}`;
-      return step.file ? `${what} is now your photo ${quote(step.file.name, max)}` : `${what} now shows ${step.shows === "center" ? "the middle" : step.shows === "left" || step.shows === "right" ? `the ${step.shows} side` : `the ${step.shows}`}`;
+      return step.file ? `${what} is now your photo ${quote(step.file.name, max)}${now.under ? `. The words under it still say ${quote(now.under.replace(/[.\s]+$/, ""), max)}` : ""}` : `${what} now shows ${step.shows === "center" ? "the middle" : step.shows === "left" || step.shows === "right" ? `the ${step.shows} side` : `the ${step.shows}`}`;
     }
     case "section-add": return step.instead ? insteadLine(step.instead, true) : went(stepLine(now.said === undefined ? step : { ...step, after: { ...step.after, says: "" } }, today), now.said);
     case "section": {
       const it = upper(nameOf(step));
       if (step.act === "move") return now.said === undefined ? `${it} is now ${sideWords(step.next?.side ?? "after")} ${nameOf(step.next)}` : went(`${it} moved`, now.said);
-      if (step.act === "design") return `${it} has the ${(step.design ?? "").replaceAll("-", " ")} design now`;
+      if (step.act === "design") return `${it} has ${looksOf({ name: step.design ?? "", looks: step.looks })} now`;
       return { hide: `${it} is hidden now`, show: `${it} shows again`, remove: `${it} is taken out`, put_back: `${it} is back`, duplicate: went(`${it} has a copy right below it`, now.said) }[step.act];
     }
     case "item": {

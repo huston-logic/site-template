@@ -349,7 +349,7 @@ test.describe("the tap sheet on the home page", () => {
     await say(page, "Dec 24 and 25", mobile);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await leaveChat(page, mobile);
-    await fromChanges(page, "Drop last ask", mobile);
+    await fromChanges(page, "Take back the AI's last change", mobile);
     await expect(bar.getByText("No changes yet")).toBeVisible();
   });
 

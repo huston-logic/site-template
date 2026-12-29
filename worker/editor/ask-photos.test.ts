@@ -201,3 +201,37 @@ test("a photo that is gone never stands in the way of what is said next", async 
   assert.equal(r.requests.length, 1, JSON.stringify(said.body));
   assert.equal(talked(r.requests[0])[0].photos?.[0].gone, true);
 });
+
+test("a swapped photo says that the words under it still tell of the old one, unless the ask changes them too", async () => {
+  const captioned = home.replace('"alt":"Rolls in a basket"}', '"alt":"Rolls in a basket"},"caption":"Lemon tart."');
+  const swap = async (words: boolean): Promise<AskAnswer> => {
+    const r = await makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": captioned }, { ai: {}, strictKv: true });
+    const added = await r.t.store.add(JPEG, "wedding cake.jpg");
+    assert.ok(added.ok);
+    r.queue.push((body) => {
+      const told = JSON.stringify(pageOf(body));
+      const [, target] = /"photo":"(p\d+)"[^{}]*\{[^{}]*"words":"Rolls in a basket"/.exec(told) ?? [];
+      const [, field] = /"id":"(f\d+)"[^{}]*"words":"Lemon tart\."/.exec(told) ?? [];
+      assert.ok(target && field, told);
+      return toolsReply([["set_photo", { photo: target, file: added.upload.id, description: "A cake with sugar flowers", shows: "same" }], ...(words ? [["change_text", { changes: [{ field, text: "Wedding cake" }] }] as const] : [])]);
+    });
+    const answer = await ask(r, "use this photo instead", { photos: [added.upload.id] });
+    if (!words) {
+      const state = (await (await r.handle(new Request(`${RIG_SITE}/owner/edit/state?path=%2F`, { headers: { "Cf-Access-Jwt-Assertion": await accessToken() } }))).json()) as { draft: { changes: { text: string }[] } };
+      assert.deepEqual(state.draft.changes.map((row) => row.text), ["Lemon tart, photo: new photo (A cake with sugar flowers)"], JSON.stringify(answer.body));
+    }
+    return answer.body;
+  };
+  const alone = await swap(false);
+  assert.match(alone.message, /is now your photo “wedding cake”\. The words under it still say “Lemon tart”\. Not yet published\.$/, JSON.stringify(alone));
+  assert.doesNotMatch(JSON.stringify(await swap(true)), /still say/);
+});
+
+test("a photo added to a gallery is told by the part it is in, and the page goes to the photo itself", async () => {
+  const { r, ids } = await rigOf();
+  r.queue.push((body) => toolsReply([add(body, ids[0])]));
+  const { body } = await ask(r, "put this in the gallery", { photos: [ids[0]] });
+  assert.equal(body.message, "Changed: A new photo in “From the oven” on Home, showing “A cake with sugar flowers”, not yet published.");
+  assert.match(String(body.tour?.[0].pointer), /^\/blocks\/3\/content\/photos\/@[a-z0-9]+\/image$/);
+  assert.equal(body.tour?.[0].section, "3");
+});

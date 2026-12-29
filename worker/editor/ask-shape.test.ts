@@ -56,9 +56,9 @@ const SHORT: [string, Input, Input][] = [
   ["section", { section: 2, do: "hide", words: "", after: 0, closed: false, items: [], target: null }, { section: 2, do: "hide", to: 0, side: "none", design: "" }],
   ["change_text", { changes: [{ field: "f1", text: "Hi", reason: "Shorter." }] }, { changes: [{ field: "f1", text: "Hi" }] }],
   // These three change nothing, so what they say is kept whatever comes with it.
-  ["leave_out", { what: "A shop.", kind: "build", why: "It is big." }, { what: "A shop.", kind: "build", page: "", instead: "" }],
-  ["leave_out", { what: "A shop." }, { what: "A shop.", kind: "person", page: "", instead: "" }],
-  ["leave_out", { what: "A shop.", kind: "huston" }, { what: "A shop.", kind: "person", page: "", instead: "" }],
+  ["leave_out", { what: "A shop.", kind: "build", why: "It is big." }, { what: "A shop.", name: "", kind: "build", page: "", instead: "" }],
+  ["leave_out", { what: "A shop." }, { what: "A shop.", name: "", kind: "person", page: "", instead: "" }],
+  ["leave_out", { what: "A shop.", kind: "huston" }, { what: "A shop.", name: "", kind: "person", page: "", instead: "" }],
   ["ask_owner", { question: "Which day?", why: "Two fit." }, { question: "Which day?", choices: [] }],
   ["ask_owner", { question: "Which day?" }, { question: "Which day?", choices: [] }],
 ];

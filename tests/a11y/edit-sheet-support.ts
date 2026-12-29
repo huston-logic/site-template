@@ -3,7 +3,7 @@ import { partHeading } from "../../src/edit-mode/owner-words";
 import { deflateSync } from "node:zlib";
 import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
-import { exampleFor as heldExample, type AnyBlockDefinition } from "../../src/blocks/schema";
+import { exampleFor as heldExample, looksOf, type AnyBlockDefinition } from "../../src/blocks/schema";
 import { CONTACT_PATH } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { ownerWord } from "../../src/edit-mode/owner-words";
@@ -347,15 +347,18 @@ export const ADD = { type: addType, title: registry.find((d) => d.type === addTy
 /** Words for a RegExp, taken as they are. */
 export const asText = (words: string): string => words.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
-/** How the sheet names a design: the variant's name in words (the Design screen's own rule). */
-export const designName = (variant: string): string => variant.charAt(0).toUpperCase() + variant.slice(1).replace(/-/g, " ");
+/** How the sheet names a design of a section: as a person sees it (the Design screen's own rule). */
+const designName = (type: string | undefined, name: string): string => {
+  const looks = looksOf(registry.find((d) => d.type === type)?.variants.find((v) => v.name === name) ?? { name });
+  return looks.charAt(0).toUpperCase() + looks.slice(1);
+};
 /** A Home section (after the first) that lists two or more designs and has words to tap; null when this site's Home has none. */
 const variedBlock = homeBlocks.slice(1).find((b) => b.hidden !== true && (registry.find((d) => d.type === b.type)?.variants.length ?? 0) >= 2 && textFieldsOf(b.type).some(([, f]) => f.required !== false));
 export const DESIGNED: { text: TappableText; now: string; others: string[] } | null = variedBlock
   ? (() => {
       const names = (registry.find((d) => d.type === variedBlock.type)?.variants ?? []).map((v) => v.name);
       const now = variedBlock.variant ?? names[0];
-      return { text: firstTextOf(variedBlock.type), now, others: names.filter((n) => n !== now) };
+      return { text: firstTextOf(variedBlock.type), now: designName(variedBlock.type, now), others: names.filter((n) => n !== now).map((n) => designName(variedBlock.type, n)) };
     })()
   : null;
 
@@ -548,7 +551,7 @@ export async function seeChat(page: Page, touch: boolean): Promise<Locator> {
 /** Reaches the tiles from a tap on `thing`: what most specs start from. */
 export const openSheet = openMore;
 
-/** What the bar keeps in Your changes (Show before, Redo, Discard all changes, Undo last change, Drop last ask, Reset, Exit): the count, then the button. */
+/** What the bar keeps in Your changes (Show before, Redo, Discard all changes, Undo last change, Take back the AI's last change, Reset, Exit): the count, then the button. */
 export async function fromChanges(page: Page, name: string | RegExp, touch: boolean): Promise<void> {
   const bar = page.getByRole("region", { name: /^Edit mode/ });
   await activate(page, bar.getByRole("button", { name: /^(\d+ changes?|No changes yet)$/ }), touch);

@@ -130,7 +130,7 @@ test("a part left over: what changed, the part, and one way to a person with onl
   await expect(view.getByText("Goes to Grant at Huston Logic. He replies by email within two business days.")).toBeInViewport({ ratio: 1 });
   await shot(page, "3-partial-one-part-left");
   await activate(page, button(view, "Send to a person"), touch);
-  await expect(sheet(page, "Send to a person").getByLabel("What do you need? Say it in your own words.")).toHaveValue("Online ordering needs to be set up by a person.");
+  await expect(sheet(page, "Send to a person").getByLabel("What do you need? Say it in your own words.")).toHaveValue("Online ordering");
 });
 
 test("nothing could be done: never a bare can't, and the person route takes the part", async ({ page, context, browserName }, testInfo) => {

@@ -14,8 +14,8 @@ export const videoDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "wide", description: "As wide as the page column." },
-    { name: "inset", description: "Narrower and centered, the width of a reading column." },
+    { name: "wide", looks: "a wide video", description: "As wide as the page column." },
+    { name: "inset", looks: "a smaller video", description: "Narrower and centered, the width of a reading column." },
   ],
   placement: { position: "any", maxPerPage: 4, rhythm: "section" },
   motion: { entrance: "default" },

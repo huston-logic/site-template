@@ -1,6 +1,7 @@
+import { readdirSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { askAbout, askBox, axeClean, changeWords, chat, demoHeadline, editorHost, holdBack, isTouch, openOwnerDemo, openTryDemo, press, sheet } from "./edit-sheet-support";
-import { bar, button, open, replies } from "./chat-support";
+import { askAbout, askBox, axeClean, changeWords, chat, chooseFile, demoHeadline, editorHost, holdBack, isTouch, openMore, openOwnerDemo, openTryDemo, press, say, seeChat, sheet } from "./edit-sheet-support";
+import { bar, button, open, PICTURE, replies, sent } from "./chat-support";
 import { dayAfter, weekdayName } from "./hours-support";
 
 // What three owners met in the last round (2026-12-29): a press that is lost, a change said in words nobody uses or not shown where it is,
@@ -155,4 +156,95 @@ test("what can't be done comes with an offer to press, and Send to a person open
   await press(yes, touch);
   await expect(chat(page).getByText("Which number should it call?").first()).toBeVisible();
   await expect(chat(page).getByText("Yes, add a part that says how to order, with a button to call you")).toBeVisible();
+});
+
+test("another design of a new part: it stays in view, and is said as a person sees it, here and where a design is picked", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  if (!touch) await page.setViewportSize({ width: 1440, height: 900 });
+  const rig = await open(page, browserName);
+  const photo = sent(page, "ask");
+  const chooser = page.waitForEvent("filechooser");
+  await press(button(page, "Add photo"), touch);
+  await chooseFile(page, await chooser, { name: "Cake.jpg", mimeType: "image/jpeg", buffer: PICTURE });
+  await expect(editorHost(page).getByRole("button", { name: "Remove Cake.jpg" })).toBeVisible();
+  const other = (design: string) => (): [string, unknown][] => [["section", { section: 4, do: "design", to: 0, side: "none", design }]];
+  await replies(
+    rig,
+    () => [["add_section", { design: "photo-text/photo-start", after: 3, words: [{ name: "image", text: "A made-up cake", target: (photo.at(-1)!.photos as string[])[0] }, { name: "heading", text: "Order ahead", target: "" }, { name: "paragraphs/1/text", text: "Two days before.", target: "" }] }]],
+    other("photo-end"),
+  );
+  await say(page, "a part about ordering ahead", touch);
+  const heading = page.getByRole("heading", { name: "Order ahead" });
+  await expect(heading).toBeInViewport();
+  await say(page, "the photo on the other side", touch);
+  await expect(editorHost(page).getByText(/^(?:Changed: )?\u201cOrder ahead\u201d has the photo on the right now/).filter({ visible: true }).first()).toBeVisible();
+  // Long enough for the page's own scroll to be over.
+  await page.waitForTimeout(1200);
+  await expect(heading).toBeInViewport();
+  await expect(page.locator('[data-block="photo-text"]').last().locator("img")).toBeInViewport({ ratio: 0.3 });
+  if (touch) await seeChat(page, touch);
+  await page.keyboard.press("Escape");
+  const dlg = await openMore(page, heading, touch);
+  await press(dlg.getByRole("button", { name: "How this part looks", exact: true }), touch);
+  const picks = sheet(page, "How this part looks");
+  await expect(picks.getByRole("button", { name: "The photo on the right" })).toHaveAttribute("aria-pressed", "true");
+  await expect(picks.getByRole("button", { name: "The photo on the left", exact: true })).toBeVisible();
+  await axeClean(page);
+});
+
+test("the chat opens at its end, also when a photo in it takes its time", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await open(page, browserName);
+  const chooser = page.waitForEvent("filechooser");
+  await press(button(page, "Add photo"), touch);
+  await chooseFile(page, await chooser, { name: "Cake.jpg", mimeType: "image/jpeg", buffer: PICTURE });
+  await expect(editorHost(page).getByRole("button", { name: "Remove Cake.jpg" })).toBeVisible();
+  const question = (words: string) => (): [string, unknown][] => [["ask_owner", { question: words, choices: [] }]];
+  const last = "Which day do you want to say, and what should it say? ".repeat(6).trim();
+  await replies(rig, question("Where should it go?"), question("And what are its words? ".repeat(8).trim()), question(last));
+  await say(page, "use this photo", touch);
+  await say(page, "somewhere nice", touch);
+  await say(page, "you choose", touch);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.route("**/owner/uploads/**", async (route) => { await page.waitForTimeout(500); await route.fallback(); });
+  await seeChat(page, touch);
+  await expect(chat(page).locator("img.chatpic")).toHaveCount(1);
+  await expect.poll(() => chat(page).locator("img.chatpic").evaluate((img: HTMLImageElement) => img.complete && img.naturalHeight > 0)).toBe(true);
+  await page.waitForTimeout(700);
+  const gap = await chat(page).evaluate((dialog) => { const body = dialog.querySelector(".sbody")!; return Math.round(body.scrollHeight - body.scrollTop - body.clientHeight); });
+  expect(gap, "nothing of the newest answer is under the edge").toBeLessThanOrEqual(1);
+});
+
+test("a photo added to a gallery is shown where it landed, and told by the part it is in", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  // Every picture the gallery shows is a file of the made-up site.
+  const files = Object.fromEntries(readdirSync("public/images/examples").map((name) => [`public/images/examples/${name}`, "jpg-bytes"]));
+  const rig = await open(page, browserName, ["gallery", "faq"], { files });
+  const photo = sent(page, "ask");
+  const chooser = page.waitForEvent("filechooser");
+  await press(button(page, "Add photo"), touch);
+  await chooseFile(page, await chooser, { name: "Cake.jpg", mimeType: "image/jpeg", buffer: PICTURE });
+  await expect(editorHost(page).getByRole("button", { name: "Remove Cake.jpg" })).toBeVisible();
+  await replies(rig, (...given: unknown[]) => {
+    const list = /"list":"(l\d+)","each_item":"Photo"/.exec(JSON.stringify(given).replace(/\\+"/g, '"'))?.[1] ?? "l1";
+    return [["add_item", { list, words: [{ name: "image", text: "A made-up wedding cake", target: (photo.at(-1)!.photos as string[])[0] }] }]];
+  });
+  await say(page, "put this one in the gallery too", touch);
+  await expect(editorHost(page).getByText(/A new photo in \u201c[^\u201d]+\u201d on Edit demo, showing \u201cA made-up wedding cake\u201d/).filter({ visible: true }).first()).toBeVisible();
+  await page.waitForTimeout(1200);
+  await expect(page.locator('[data-block="gallery"]').getByRole("img", { name: "A made-up wedding cake" })).toBeInViewport({ ratio: 0.3 });
+});
+
+test("Send to a person holds every word the owner said, the answer to a question too", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await open(page, browserName);
+  const first = `I want a loyalty card on the site. ${"It gives a free coffee after ten. ".repeat(12)}`.trim();
+  const second = `Only for regulars. ${"They show it at the counter. ".repeat(10)}The end is my own.`;
+  await replies(rig, () => [["ask_owner", { question: "Who is it for?", choices: [] }]], () => [["leave_out", { what: "A loyalty card needs a person to set up.", kind: "person" }]]);
+  await say(page, first, touch);
+  await expect(chat(page).getByText("Who is it for?").first()).toBeVisible();
+  await say(page, second, touch);
+  await press(chat(page).getByRole("button", { name: "Send to a person", exact: true }).last(), touch);
+  await expect(sheet(page, "Send to a person").getByLabel("What do you need? Say it in your own words.")).toHaveValue(`${first}\n${second}`);
 });

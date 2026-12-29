@@ -435,12 +435,15 @@ export const CHAT_SCRIPT = String.raw`
     if (!reply) return;
     var above = b.getBoundingClientRect().top - reply.getBoundingClientRect().top;
     if (above > -8) b.scrollTop -= above + 8;
+    chat.at = b.scrollTop;
   }
   function chatPhoto(p) {
     var src = p.url || previewUrl("upload:" + p.id);
     var img = el("img", "chatpic");
     img.setAttribute("alt", p.name || "Photo");
     img.setAttribute("src", src);
+    /* It has no height until it is there: a chat nobody has scrolled since stays at its end. */
+    img.addEventListener("load", function () { if (chatOpen() && Math.abs(sh.body.scrollTop - chat.at) < 2) chatDown(); });
     /* A photo taken out of the files since has no picture any more: its name stands there. */
     img.addEventListener("error", function () { if (img.parentNode) img.parentNode.replaceChild(el("span", "chatname", p.name || "Photo"), img); });
     return img;
@@ -520,9 +523,11 @@ export const CHAT_SCRIPT = String.raw`
   /* An older reply, or one whose moment has gone: its words, and no buttons. */
   function chatOld(host, t) {
     var lines = String(t.said || "").split("\n").filter(function (s) { return s !== ""; });
+    var last = t.undone && lines.length > 1 ? lines.pop() : "";
     var first = chatSaysLine(host, lines[0] || "");
     lines.slice(1, 5).forEach(function (s) { host.appendChild(el("p", "", s)); });
     if (lines.length > 5) host.appendChild(el("p", "help", "And " + (lines.length - 5) + " more."));
+    if (last) host.appendChild(el("p", "", last));
     chatDid(host, t.did, t.said);
     return first;
   }
@@ -591,10 +596,12 @@ export const CHAT_SCRIPT = String.raw`
     host.appendChild(row);
   }
   /* The whole ask: an answer to a question joins the words it answered. */
-  function chatWords(t) {
+  function chatWhole(t) {
     var asked = t.answers ? chat.turns.filter(function (x) { return x.id === t.answers; })[0] : null;
-    return ((asked ? chatWords(asked) + " " : "") + t.ask).trim().slice(0, line.max);
+    return ((asked ? chatWhole(asked) + " " : "") + t.ask).trim();
   }
+  /* As much of it as one ask holds. */
+  function chatWords(t) { return chatWhole(t).slice(0, line.max); }
   /* What was typed or added meanwhile stays, after the words of the ask. */
   function chatChange(t) {
     var words1 = chatWords(t);
@@ -761,8 +768,8 @@ export const CHAT_SCRIPT = String.raw`
       note: a.note,
       offer: BIGHOOK,
       started: function () {},
-      /* What the owner asked for, in their words, never the answer's. */
-      send: function (words1) { chatPerson(a.words || chatWords(t) || words1); },
+      /* What the owner asked for, in their words, never the answer's. Where some of it was done, only what is left, by its name. */
+      send: function (words1) { chatPerson(a.outcome === "partial" ? words1 : a.words || chatWhole(t) || words1); },
       buttons: parts.length > 0 ? function (host) { chatButtons(host, t, a, parts); } : null
     });
   }
@@ -772,7 +779,7 @@ export const CHAT_SCRIPT = String.raw`
     askList(box, a.understood, "hl-ask-lines");
     if (a.needs) box.appendChild(el("p", "", a.needs));
     if (a.understood && a.understood.length) box.appendChild(el("p", "", a.message || "This needs Huston Logic to build."));
-    var send = personButton("primary", function () { chatPerson(a.words || chatWords(t)); });
+    var send = personButton("primary", function () { chatPerson(a.words || chatWhole(t)); });
     if (a.bigBuild && BIGHOOK) {
       send.className = "";
       box.appendChild(BIGHOOK(a.bigBuild, send, function () {}));
@@ -897,7 +904,10 @@ export const CHAT_SCRIPT = String.raw`
       hit.forEach(function (t) {
         if (action === "undo") {
           t.undone = { state: t.state, said: t.said, did: t.did, answer: t.answer };
-          Object.assign(t, { state: "done", said: r.text, did: [], answer: null, landed: false, waiting: false, trouble: "" });
+          /* What was answered stays, and that it was taken back is one more line. */
+          var words1 = String(t.said || "");
+          var also = (t.did || []).filter(function (s) { return words1.indexOf(s) < 0; });
+          Object.assign(t, { state: "done", said: [words1].concat(also, [r.text]).join("\n"), did: [], answer: null, landed: false, waiting: false, trouble: "" });
         } else {
           Object.assign(t, t.undone, { landed: true });
           delete t.undone;

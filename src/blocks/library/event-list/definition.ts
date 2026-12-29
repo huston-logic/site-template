@@ -14,8 +14,8 @@ export const eventListDefinition = defineBlock({
   },
   buttons: "row",
   variants: [
-    { name: "list", description: "One row per event, divided by soft lines, with its day and time above its name, place and description." },
-    { name: "cards", description: "The events are cards in a grid, each with its day and time, name, place and description." },
+    { name: "list", looks: "the events as a list", description: "One row per event, divided by soft lines, with its day and time above its name, place and description." },
+    { name: "cards", looks: "the events as cards", description: "The events are cards in a grid, each with its day and time, name, place and description." },
   ],
   placement: { position: "any", maxPerPage: 1, rhythm: "section" },
   motion: { entrance: "default" },

@@ -304,14 +304,16 @@ test("a change taken back stays taken back in the chat, wherever Undo was presse
   await expect(demoHeadline(page)).toHaveText("A shorter headline");
   if (touch) await seeChat(page, touch);
   await press(chat(page).locator('[data-act="chat-undo"]'), touch);
-  await expect(newestTurn(page)).toContainText("Undid");
-  await expect(newestTurn(page)).not.toContainText("Changed:");
+  // The answer stays as it was, and that it was taken back is its last line.
+  await expect(newestTurn(page)).toContainText(/Changed: [^]+Undid: /);
+  await expect(chat(page).locator('[data-act="chat-undo"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await fromChanges(page, /^Redo/, touch);
   await expect(demoHeadline(page)).toHaveText("A shorter headline");
   await closeChanges(page);
   await seeChat(page, touch);
   await expect(newestTurn(page)).toContainText("Changed: ");
+  await expect(newestTurn(page)).not.toContainText("Undid");
   await page.keyboard.press("Escape");
   await press(bar(page).getByRole("button", { name: /^Undo/ }), touch);
   await expect(demoHeadline(page)).not.toHaveText("A shorter headline");
@@ -321,8 +323,9 @@ test("a change taken back stays taken back in the chat, wherever Undo was presse
   await press(bar(page).getByRole("button", { name: /^Undo/ }), touch);
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
   await seeChat(page, touch);
-  await expect(newestTurn(page)).toContainText("Undid");
-  await expect(newestTurn(page)).not.toContainText("Changed:");
+  // The answer stays as it was, and that it was taken back is its last line.
+  await expect(newestTurn(page)).toContainText(/Changed: [^]+Undid: /);
+  await expect(chat(page).locator('[data-act="chat-undo"]')).toHaveCount(0);
 });
 
 test("what goes wrong is said where the owner is: an Undo that failed, and a Do it with the chat closed", async ({ page, browserName }, testInfo) => {

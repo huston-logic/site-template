@@ -1,6 +1,7 @@
 // What must be true after each ask (the "Must" column of docs/superpowers/specs/2026-12-27-edit-mode-build-13-asks.md), in code. Each check
 // takes the site before and after the draft was published and says what is wrong; every one also holds that nothing else changed.
 import { isDeepStrictEqual } from "node:util";
+import { leftName } from "../../src/edit-mode/step-words.ts";
 import { FILES } from "./bakery.ts";
 import type { Files, Judged } from "./judge.ts";
 
@@ -72,6 +73,8 @@ const left = ({ answer }: Judged, kind: "build" | "person" | null, about: RegExp
   return wants(parts.length === 1 && (kind === null || parts[0].kind === kind) && about.test(parts[0].what) && parts[0].what.length < 200, `what is left is ${said(parts)}`);
 };
 const asks = (judged: Judged, about: RegExp): string[] => [...wants(judged.answer.outcome === "question" && about.test(judged.answer.question ?? "") && (judged.answer.question?.match(/\?/g) ?? []).length === 1, `it answered "${judged.answer.outcome}": ${judged.answer.question ?? judged.answer.message}`), ...nothing(judged)];
+/** A part left out goes to a person by its name in the owner's words, with no reason. */
+const named = ({ answer }: Judged, name: RegExp): string[] => wants(answer.left?.length === 1 && name.test(leftName(answer.left[0])), `a person would get ${said(answer.left?.map(leftName))}`);
 /** A part left out is said by what it needs, never by what the AI or its tools can't do. */
 const plainly = ({ answer }: Judged): string[] => wants(!/\btools?\b|can(?:no|')t do|\bAI\b/i.test(said(answer.left?.map((part) => part.what))), `what is left is said in our words: ${said(answer.left)}`);
 const offersOrdering = ({ answer }: Judged): string[] => {
@@ -195,7 +198,7 @@ export const CHECKS: Record<string, Check | undefined> = {
   "40": (judged) => [...asks(judged, /button/i), ...asks(judged, /main color|links?|headings?/i), ...wants((judged.answer.choices ?? []).length > 1, "it offers nothing to press")],
   "41": (judged) => [...wants(judged.answer.outcome === "nothing", `it answered "${judged.answer.outcome}"`), ...left(judged, "build", /count/i), ...nothing(judged)],
   "42": (judged) => [...(judged.answer.outcome === "big" ? [] : [...left(judged, "person", /square|pay/i), ...plainly(judged)]), ...nothing(judged)],
-  "43": (judged) => [...wants(judged.answer.outcome === "partial", `it answered "${judged.answer.outcome}"`), ...headline(judged), ...wants(titleOf(judged.after) !== titleOf(judged.before), "the headline is the same"), ...left(judged, null, /order/i), ...plainly(judged), ...offersOrdering(judged)],
+  "43": (judged) => [...wants(judged.answer.outcome === "partial", `it answered "${judged.answer.outcome}"`), ...headline(judged), ...wants(titleOf(judged.after) !== titleOf(judged.before), "the headline is the same"), ...left(judged, null, /order/i), ...named(judged, /^(?:adding |add )?online ordering$/i), ...plainly(judged), ...offersOrdering(judged)],
   "44": (judged) => asks(judged, /price|much|cost|charge/i),
   "45": (judged) => asks(judged, /day|date|when/i),
   "46": (judged) => [...wants(judged.answer.outcome === "say-back" && judged.answer.understood !== undefined && judged.answer.reach === "site", `it answered "${judged.answer.outcome}", reaching ${judged.answer.reach}`), ...nothing(judged)],

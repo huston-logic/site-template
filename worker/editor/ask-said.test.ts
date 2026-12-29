@@ -127,3 +127,16 @@ test("every kind of step is told as things are after it, and taking it back as t
     assert.equal(made.run.landed[0].back, again, name);
   }
 });
+
+test("a design is said as a person sees it, on every line an owner reads, and the AI is told each design the same way", async () => {
+  const oven = { type: "photo-text", variant: "photo-start", content: { image: { src: "/images/team.png", alt: "The made-up oven" }, heading: "Order ahead", paragraphs: [{ text: "Two days before." }] } };
+  const r = await makeOwnerRig({ ...seedFiles(), "src/content/pages/home.json": homeOf(hero, oven, prose("Our tea"), closing) }, { ai: {}, strictKv: true });
+  const other = (more: readonly (readonly [string, unknown])[] = []) => () => toolsReply([["section", { section: 2, do: "design", to: 0, side: "none", design: "photo-end" }], ...more]);
+  r.queue.push(other([["section", { section: 3, do: "hide" }]]), other());
+  const said = await ask(r, "the photo on the other side, and hide the tea");
+  assert.equal(said.lines?.[0], "“Order ahead”: the photo on the right");
+  const done = await ask(r, "just the photo, on the other side");
+  assert.equal(done.message, "Changed: “Order ahead” has the photo on the right now, not yet published.");
+  assert.equal(done.tour?.[0].label, "“Order ahead” has the photo on the right now");
+  assert.deepEqual((pageOf(r.requests[0]).sections as { designs?: unknown }[])[1].designs, { "photo-start": "the photo on the left", "photo-end": "the photo on the right" });
+});

@@ -329,7 +329,8 @@ export function cutAtWord(text: string, letters: number): string {
 
 /** The same change named by the item it is in, by that item's own first words: "Item 1, price" in "Sourdough loaf" is "Sourdough loaf, price". An item with no words, and a thing in no item, keep the name they have. */
 export function byItsWords(name: string, words: string): string {
-  const own1 = cutAtWord(words, PART_LETTERS);
+  // A caption that is a sentence ("Lemon tart.") is a name here.
+  const own1 = cutAtWord(words, PART_LETTERS).replace(/\.$/, "");
   const found = /^(.+?) \d+(?:, (.+))?$/.exec(name);
   if (own1 === "" || !found) return name;
   const part = found[2] ?? found[1].toLowerCase();
