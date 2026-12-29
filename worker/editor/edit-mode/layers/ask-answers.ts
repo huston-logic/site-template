@@ -44,7 +44,7 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     return row;
   }
   /* The one missing detail, a time, asked where Do it would be: a chip does everything, or a time typed in the box. */
-  function askBlank(host, blank, act) {
+  function askBlank(host, blank, act, typed) {
     var q = el("p", "blankq", blank.question);
     q.id = "hl-ask-blank";
     host.appendChild(q);
@@ -60,6 +60,7 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     var box = el("input", "");
     box.id = "hl-ask-time";
     box.setAttribute("type", "time");
+    box.value = typed ? typed() : "";
     var lab = el("label", "fld", "Or type a time");
     lab.setAttribute("for", box.id);
     var err = errLine();
@@ -70,10 +71,10 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
       act(box.value.slice(0, 5), use);
     });
     box.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); use.click(); } });
-    box.addEventListener("input", function () { if (err.textContent) boxErr(box, err, ""); });
+    box.addEventListener("input", function () { if (typed) typed(box.value); if (err.textContent) boxErr(box, err, ""); });
     [lab, box, err, use].forEach(function (n) { host.appendChild(n); });
   }
-  /* A held ask, said back. on: { act(answer or null, control), change(), cancel() }. */
+  /* A held ask, said back. on: { act(answer or null, control), typed(value): what was typed, kept, change(), cancel() }. */
   function askHeldDraw(host, res, on) {
     clear(host);
     var head = askHead(host, "Here is what will change:", res.blank ? "hl-ask-lines hl-ask-blank" : "hl-ask-lines");
@@ -86,7 +87,7 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
         askList(host, rest.parts);
       }
     }
-    if (res.blank) askBlank(host, res.blank, on.act);
+    if (res.blank) askBlank(host, res.blank, on.act, on.typed);
     else {
       var row = el("div", "acts");
       var go = button("Do it", "primary", function () { on.act(null, go); });
@@ -110,7 +111,7 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     return head;
   }
   /* A photo that needs its description before anything is made: the question where Do it would be, with a box for the words.
-     on: { act(words, control), change(), cancel() }. */
+     on: { act(words, control), typed(value), change(), cancel() }. */
   function askWordsDraw(host, question, on) {
     clear(host);
     var head = askHead(host, question, "");
@@ -120,6 +121,7 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     box.setAttribute("rows", "2");
     box.setAttribute("maxlength", "200");
     box.setAttribute("aria-describedby", head.id);
+    box.value = on.typed ? on.typed() : "";
     var lab = el("label", "fld", "Your answer");
     lab.setAttribute("for", box.id);
     var err = errLine();
@@ -130,7 +132,7 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
       on.act(box.value.trim(), use);
     });
     box.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); use.click(); } });
-    box.addEventListener("input", function () { if (err.textContent) boxErr(box, err, ""); });
+    box.addEventListener("input", function () { if (on.typed) on.typed(box.value); if (err.textContent) boxErr(box, err, ""); });
     var row = el("div", "acts");
     row.appendChild(use);
     [lab, box, err, row].forEach(function (n) { host.appendChild(n); });

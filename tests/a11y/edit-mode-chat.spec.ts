@@ -1,42 +1,17 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { askAbout, askBox, assets, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, headline, newestTurn, openOwnerDemo, otherPageUrl, OTHER_PAGE, ownerSession, press, rigs, say, seeChat, sheet, SITE, type OwnerRig } from "./edit-sheet-support";
+import { askAbout, askBox, assets, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, headline, newestTurn, otherPageUrl, OTHER_PAGE, ownerSession, press, rigs, say, seeChat, sheet, SITE } from "./edit-sheet-support";
+import { bar, button, onHome, open, PICTURE, replies, sent, type Requests } from "./chat-support";
 
 // The ask box and its answers as one conversation (docs/superpowers/specs/2026-12-29-ask-conversation-design.md), in the owner's
 // editor against the real Worker routes with the rig's scripted fake AI. The demo's twin is try-it-chat.spec.ts.
-const PICTURE = readFileSync("public/images/examples/vase-and-pears.jpg");
 const SHOTS = process.env.SHOTS;
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
-}
-type Requests = { requests: Record<string, unknown>[] };
-/** The bodies the page sent to one of the ask's routes, in order. */
-function sent(page: Page, route: string): Record<string, unknown>[] {
-  const out: Record<string, unknown>[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST" && new URL(request.url()).pathname === `/owner/edit/${route}`) out.push(request.postDataJSON() as Record<string, unknown>);
-  });
-  return out;
-}
-const bar = (page: Page) => page.getByRole("region", { name: "Edit mode" });
-async function open(page: Page, browserName: string, types: string[] = ["photo-text", "faq"], options: Record<string, unknown> = {}): Promise<OwnerRig> {
-  const rig = await openOwnerDemo(page, browserName, types, { ai: {}, site: SITE, files: { "public/images/examples/vase-and-pears.jpg": "jpg-bytes" }, ...options });
-  // The rig keeps a photo's bytes as they came; its small picture is a real one here.
-  await page.route("**/owner/uploads/*/preview", (route) => route.fulfill({ contentType: "image/jpeg", body: PICTURE }));
-  await expect(bar(page).getByText("No changes yet")).toBeVisible();
-  await expect(askBox(page)).toBeVisible();
-  return rig;
-}
-const button = (page: Page, name: string) => editorHost(page).getByRole("button", { name, exact: true });
-/** Queues the AI's next answers: each a list of tool calls. */
-async function replies(rig: OwnerRig, ...answers: ((body: unknown) => readonly (readonly [string, unknown])[])[]): Promise<void> {
-  const { toolsReply } = (await rigs()) as unknown as { toolsReply(calls: readonly (readonly [string, unknown])[]): Response };
-  const queue = (rig as unknown as { queue: ((body: unknown) => Response)[] }).queue;
-  for (const answer of answers) queue.push((body) => toolsReply(answer(body)));
 }
 
 test("five messages, each leaning on the one before, with a photo in the third: every change is seen, and nothing typed is lost", async ({ page, browserName }, testInfo) => {
@@ -252,14 +227,6 @@ test("the phone's keyboard: the box stands on top of it, the bar's own buttons w
   await expect.poll(bottom).toBeLessThan(120);
 });
 
-/** The owner's editor on the site's own Home page, where a page can really be loaded again. */
-async function onHome(page: Page, context: Parameters<typeof ownerSession>[1], browserName: string): Promise<OwnerRig> {
-  const rig = await ownerSession(page, context, browserName, undefined, { ai: {}, assets });
-  await page.goto("/");
-  await expect(bar(page).getByText("No changes yet")).toBeVisible();
-  return rig;
-}
-
 test("a page left while a message is being answered: the next one asks for the answer by the same id, and shows it", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const rig = await onHome(page, context, browserName);
@@ -304,7 +271,7 @@ test("a typed stop is an answer like any other, and the ask it stopped has no bu
   await expect(button(page, "Build")).toHaveCount(0);
 });
 
-test("the way back to the conversation: See chat first in Quick changes, and Send with an empty box", async ({ page, browserName }, testInfo) => {
+test("the way back to the conversation: See chat first in Quick changes, and in the bar once that has closed", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await open(page, browserName);
   const quick = async () => {
@@ -335,7 +302,8 @@ test("the way back to the conversation: See chat first in Quick changes, and Sen
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 
-  await press(button(page, "Send"), touch);
+  // The list has gone with its See chat, so the bar's own is back, in Send's place.
+  await press(button(page, "See chat"), touch);
   await expect(newestTurn(page)).toContainText("make this shorter");
   // In the chat itself there is nothing to open: it says what to do.
   await press(button(page, "Send"), touch);

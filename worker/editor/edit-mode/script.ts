@@ -988,6 +988,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".skipbar:focus{position:fixed;top:8px;left:8px;width:max-content}",
       ".sr,.endline:empty,.err:empty,.ol:empty,.bar .going:empty,.linestatus:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
       ".bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:" + C.white + ";color:" + C.ink + ";border-top:2px solid " + A + ";padding:8px 12px calc(8px + env(safe-area-inset-bottom));font:16px/1.4 system-ui,sans-serif}",
+      /* Beside the open chat the bar is a part of its dialog, so it works with the keyboard too; as a popover it still stands under the page. */
+      ".bar[popover]{inset:auto 24rem 0 0;width:auto;height:auto;margin:0;border-width:2px 0 0;overflow:visible}",
       /* One line at a time above the bar, for what just happened. fitBody gives it its room. */
       ".over{position:absolute;left:0;right:0;bottom:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0 8px 8px;pointer-events:none}",
       ".ol{pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;max-width:100%;margin:0;padding:6px 12px;border:1px solid " + C.edge + ";border-radius:12px;background:" + C.white + ";color:" + C.ink + ";box-shadow:0 2px 10px rgba(31,27,45,.25)}",
@@ -1379,7 +1381,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* The ask box puts Drop last ask here. */
     ui.slot = el("div", "slot2");
     ui.toggle = button("Show before", "act", function () { closeSheet({}); toggleBefore(); });
-    ui.review = button("Publish", "primary last", reviewDraft);
+    ui.review = button("Publish", "primary last", function () {
+      /* The chat beside the page closes first: the check measures the page at its own width. */
+      if (sh.open) { closeSheet({ noFocus: true, quiet: true }); ui.review.focus({ preventScroll: true }); }
+      reviewDraft();
+    });
     ui.discard = button("Discard all changes", "act", function () { closeSheet({}); askDiscard(); });
     ui.undo = button("Undo last change", "act", function () { closeSheet({}); undoLast(); });
     ui.hundo = button("Undo", "hbtn", function () { stepHistory("undo"); });
@@ -1443,7 +1449,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); positionMarks(); }).observe(document.body);
     /* The bar is as tall as what is typed in its box. */
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); placeToolbar(); }).observe(ui.bar);
-    window.addEventListener("resize", function () { update(); positionMarks(); placeToolbar(); hintPlace(); });
+    window.addEventListener("resize", function () { if (sh.open) { panelRoom(true); barBeside(); } update(); positionMarks(); placeToolbar(); hintPlace(); });
     document.addEventListener("click", onTap, true);
     document.addEventListener("pointerover", onHover, true);
     document.documentElement.addEventListener("mouseleave", clearHover);
@@ -2482,7 +2488,25 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* The page keeps its width minus the panel, so the thing being changed is never under it. */
   function panelRoom(on) {
-    document.documentElement.style.paddingRight = on && panelMode() ? "24rem" : "";
+    var room = on && panelMode() ? "24rem" : "";
+    document.documentElement.style.paddingRight = room;
+    /* The bar as well: none of its buttons is under the panel. */
+    ui.bar.style.right = room;
+  }
+  /* While the chat stands open beside the page the bar is inside its dialog: everything outside an open dialog is out of the keyboard's reach. */
+  function barBeside() {
+    var beside = chatOpen() && panelMode() && !!ui.bar.showPopover;
+    if (beside === (ui.bar.parentNode === sh.dlg)) return;
+    var held = ui.bar.contains(ui.root.activeElement) ? ui.root.activeElement : null;
+    if (beside) {
+      ui.bar.setAttribute("popover", "manual");
+      sh.dlg.appendChild(ui.bar);
+      ui.bar.showPopover();
+    } else {
+      ui.bar.removeAttribute("popover");
+      ui.root.insertBefore(ui.bar, sh.dlg);
+    }
+    if (held) held.focus({ preventScroll: true });
   }
   /* first is "more" or "ask" when the sheet is asked for that screen (from the words being typed); a sheet with no tap behind it (ctx.bare) starts at More. */
   function openSheet(ctx, first) {
@@ -2591,10 +2615,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     closeSheet({ keepHistory: true, noFocus: true, keepRoom: true });
     var t = document.elementFromPoint(x, y);
+    /* One press is enough for the bar's own buttons too. */
+    var own = t === ui.host ? ui.root.elementFromPoint(x, y) : null;
+    var press = own && ui.bar.contains(own) ? own.closest("button") : null;
     var ctx = t && t !== ui.host ? ctxFor(t) : null;
     if (ctx && !typedKind(ctx)) { openSheet(ctx); return; }
     panelRoom(false);
     dropHistory();
+    if (press) { press.focus({ preventScroll: true }); press.click(); return; }
     if (ctx) openThing(ctx);
   }
   /* How far down the site's own bar, or anything else of it that stays at the top of the screen, covers the page. Measured, for any site: a sticky one counts where it will stand. */
@@ -3691,7 +3719,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       lineStopMic();
       to.insertBefore(line.wrap, sh.open ? sh.live : card ? session.live : ui.row);
       if (held) held.focus({ preventScroll: true });
-      lineSay("");
+      lineSay(line.sendAfter ? LINE_WAITS : "");
     }
     lineFold();
     fitBody();
@@ -3767,23 +3795,24 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lineKeep();
     lineFold();
   }
-  /* Words put in the box for the owner: an ask to change, or one that was never sent. */
+  /* Words put in the box for the owner: an ask to change, or one that was never sent. Its photos join the ones that are there. */
   function linePut(text, photos) {
     line.box.value = String(text || "").slice(0, line.max);
-    if (photos) line.photos = photos.map(function (p) { return { key: p.id, id: p.id, name: p.name, url: p.url || previewUrl("upload:" + p.id), state: "ready", why: "" }; });
+    line.photos = photos.filter(lineNew).map(function (p) { return { key: p.id, id: p.id, name: p.name, url: p.url || previewUrl("upload:" + p.id), state: "ready", why: "" }; }).concat(line.photos);
     linePhotosDraw();
     lineCount();
     lineKeep();
     lineFold();
     lineGrow();
   }
-  /* What is typed, and the photos that are up, outlive a change of page in this tab. */
+  function lineNew(p) { return !line.photos.some(function (x) { return x.id === p.id; }); }
+  /* What is typed, and the photos that are up, outlive a change of page in this tab. One still on its way does not: the next page says so. */
   function lineKeep() {
     chatWay();
     var up = line.photos.filter(function (p) { return p.state === "ready"; }).map(function (p) { return { id: p.id, name: p.name }; });
     try {
-      if (line.box.value === "" && up.length === 0) sessionStorage.removeItem(LINE_KEY);
-      else sessionStorage.setItem(LINE_KEY, JSON.stringify({ words: line.box.value, photos: up }));
+      if (!lineHolds() && line.box.value === "") sessionStorage.removeItem(LINE_KEY);
+      else sessionStorage.setItem(LINE_KEY, JSON.stringify({ words: line.box.value, photos: up, going: line.photos.length - up.length }));
     } catch (e) { /* no storage: only a change of page loses it */ }
   }
   function lineBack() {
@@ -3792,6 +3821,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!kept || typeof kept.words !== "string") return;
     var have = ((st && st.uploads) || []).map(function (u) { return u.id; });
     linePut(kept.words, (Array.isArray(kept.photos) ? kept.photos : []).filter(function (p) { return p && have.indexOf(p.id) >= 0; }));
+    if (kept.going > 0) lineSay(kept.going === 1 ? "Your photo didn't get here before the page changed. Add it again, then press Send." : kept.going + " photos didn't get here before the page changed. Add them again, then press Send.");
   }
 
   /* ---------- what the ask is about ---------- */
@@ -3891,6 +3921,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lineSay(files.length > room ? "One message takes " + LINE_PHOTOS + " photos, so " + (files.length - room) + (files.length - room === 1 ? " was" : " were") + " left out." : "");
     files.slice(0, room).forEach(function (file) { line.photos.push({ key: requestId(), id: "", name: file.name || "Photo", url: "", state: "reading", why: "", file: file }); });
     linePhotosDraw();
+    lineKeep();
     lineFold();
     lineNext();
     /* On a phone the keyboard would hide what was just added. */
@@ -3920,6 +3951,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           if (!p.url) p.url = previewUrl("upload:" + rec.id);
           p.state = "ready";
           p.file = null;
+          announce("Added " + p.name + ".");
           over();
         }
       }, el("img", ""), { set textContent(text) { p.says = text; linePhotoSays(p); } }, chosen);
@@ -3928,38 +3960,48 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function linePhotoSays(p) {
     if (p.node && p.state === "sending") p.node.textContent = String(p.says || "Uploading").replace(/^Uploading ?/, "") || "Adding";
   }
+  /* Each photo keeps its own node, and only what changed about it is drawn again: the keyboard stays where it is, and nothing is read out twice. */
   function linePhotosDraw() {
-    clear(line.strip);
     line.strip.hidden = line.photos.length === 0;
-    line.photos.forEach(function (p) {
-      var li = el("li", "");
-      li.setAttribute("data-state", p.state);
-      if (p.url) {
-        var img = el("img", "");
-        img.setAttribute("src", p.url);
-        img.setAttribute("alt", p.name);
-        li.appendChild(img);
-      } else li.appendChild(el("span", "lineblank"));
-      p.node = null;
-      if (p.state === "bad") {
-        var why = el("p", "linewhy", p.why);
-        why.setAttribute("role", "alert");
-        li.appendChild(why);
-        var again = button("Try again", "linkbtn", function () { p.state = "reading"; p.why = ""; linePhotosDraw(); lineNext(); });
-        again.setAttribute("aria-label", "Try again: " + p.name);
-        if (p.file) li.appendChild(again);
-      } else if (p.state !== "ready") {
-        p.node = el("span", "linewait", p.state === "reading" ? "Waiting" : "Adding");
-        li.appendChild(p.node);
-      }
-      var out = button("", "lineout", function () { linePhotoOut(p); });
-      out.setAttribute("aria-label", "Remove " + p.name);
-      out.setAttribute("data-act", "line-photo-out");
-      out.appendChild(icon("cross"));
-      li.appendChild(out);
-      line.strip.appendChild(li);
-    });
+    var nodes = line.photos.map(function (p) { linePhotoDraw(p); return p.li; });
+    Array.prototype.slice.call(line.strip.children).forEach(function (n) { if (nodes.indexOf(n) < 0) n.remove(); });
+    nodes.forEach(function (n, i) { if (line.strip.children[i] !== n) line.strip.insertBefore(n, line.strip.children[i] || null); });
     fitBody();
+  }
+  function linePhotoDraw(p) {
+    if (!p.li) {
+      p.li = el("li", "");
+      p.pic = p.li.appendChild(el("span", "lineblank"));
+      p.out = button("", "lineout", function () { linePhotoOut(p); });
+      p.out.setAttribute("aria-label", "Remove " + p.name);
+      p.out.setAttribute("data-act", "line-photo-out");
+      p.out.appendChild(icon("cross"));
+      p.li.appendChild(p.out);
+    }
+    if (p.url && p.pic.tagName !== "IMG") {
+      var img = el("img", "");
+      img.setAttribute("alt", p.name);
+      p.pic.replaceWith(img);
+      p.pic = img;
+    }
+    if (p.url && p.pic.getAttribute("src") !== p.url) p.pic.setAttribute("src", p.url);
+    if (p.li.getAttribute("data-state") === p.state) return;
+    var held = p.li.contains(ui.root.activeElement);
+    p.li.setAttribute("data-state", p.state);
+    Array.prototype.slice.call(p.li.children).forEach(function (n) { if (n !== p.pic && n !== p.out) n.remove(); });
+    p.node = null;
+    if (p.state === "bad") {
+      var why = el("p", "linewhy", p.why);
+      why.setAttribute("role", "alert");
+      p.li.insertBefore(why, p.out);
+      var again = button("Try again", "linkbtn", function () { p.state = "reading"; p.why = ""; linePhotosDraw(); lineNext(); });
+      again.setAttribute("aria-label", "Try again: " + p.name);
+      if (p.file) p.li.insertBefore(again, p.out);
+    } else if (p.state !== "ready") {
+      p.node = el("span", "linewait", p.state === "reading" ? "Waiting" : "Adding");
+      p.li.insertBefore(p.node, p.out);
+    }
+    if (held && !p.li.contains(ui.root.activeElement)) p.out.focus({ preventScroll: true });
   }
   function linePhotoOut(p) {
     var at = line.photos.indexOf(p);
@@ -3972,14 +4014,22 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lineFold();
     linePhotosReady();
   }
-  /* Send was pressed while photos were still going up: it goes by itself once they are there. */
+  /* Send was pressed while photos were still going up: it goes by itself once they are there. What the owner has opened since is theirs: the message waits until it is closed. */
   function linePhotosReady() {
-    if (!line.sendAfter || line.photos.some(function (p) { return p.state === "reading" || p.state === "sending"; })) return;
-    line.sendAfter = false;
+    var waits = line.sendAfter;
+    if (!waits || line.photos.some(function (p) { return p.state === "reading" || p.state === "sending"; })) return;
+    var bad = line.photos.some(function (p) { return p.state === "bad"; });
+    if (!bad && (session || openDialogs > (sh.open ? 1 : 0) || (sh.open && !chatOpen() && (sh.ctx !== waits.ctx || sheetHeld() || (sh.finish && sh.finish.typed()))) || chatSending())) {
+      window.clearTimeout(waits.timer);
+      waits.timer = window.setTimeout(linePhotosReady, 300);
+      return;
+    }
+    line.sendAfter = null;
     lineBusy(false);
-    if (line.photos.some(function (p) { return p.state === "bad"; })) { lineSay(LINE_BAD); return; }
-    lineSend();
+    if (bad) { lineSay(LINE_BAD); return; }
+    lineSend(waits.aim);
   }
+  var LINE_WAITS = "Your photos are on their way. This goes by itself once they are here.";
   var LINE_BAD = "One photo didn't get here. Try it again or take it out, then press Send.";
   /* ---------- the microphone: the browser listens, the editor never records (build 11, M1 to M3) ---------- */
 
@@ -4068,7 +4118,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A screen that holds something unsaved saves it first; the layers with such screens answer it. */
   function sheetLeave(next) { next(); }
-  function lineSend() {
+  /* aim: what the message is about, when Send was pressed earlier than this. */
+  function lineSend(aim) {
     if (line.busy) { if (!line.sendAfter) lineSay(BUSY_WORDS); return; }
     lineStopMic();
     var text = line.box.value.trim();
@@ -4083,14 +4134,19 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     if (line.photos.some(function (p) { return p.state === "bad"; })) { lineSay(LINE_BAD); return; }
     if (line.photos.some(function (p) { return p.state !== "ready"; })) {
-      line.sendAfter = true;
-      lineBusy(true);
-      lineSay("Your photos are on their way. This goes by itself once they are here.");
+      /* Words being typed are saved now, as Send saves them; the message keeps what it is about. */
+      var about = { block: line.chip.on ? line.chip.block : null, tapped: line.chip.tapped, tappedNow: line.tappedNow };
+      lineLeave(function () {
+        line.sendAfter = { aim: about, ctx: sh.open ? sh.ctx : null, timer: 0 };
+        lineBusy(true);
+        lineSay(LINE_WAITS);
+        linePhotosReady();
+      });
       return;
     }
-    lineLeave(function () { lineGo(text); });
+    lineLeave(function () { lineGo(text, aim); });
   }
-  function lineGo(text) {
+  function lineGo(text, aim) {
     /* A step back is a step back, whatever waits; other plain words may be the answer to a question. */
     var cmd = line.photos.length === 0 ? freeMatch(text, pageList()) : null;
     if (cmd && (!line.answering || cmd.cmd === "undo" || cmd.cmd === "redo" || cmd.cmd === "start-over") && freeRun(cmd)) return;
@@ -4100,7 +4156,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (!ASKHOOK && !EXTRA.noAsk) linePerson(true);
       return;
     }
-    chatSay(text, line.photos.map(function (p) { return { id: p.id, name: p.name, url: p.url }; }));
+    chatSay(text, line.photos.map(function (p) { return { id: p.id, name: p.name, url: p.url }; }), aim || null, true);
   }
   /* Why no ask can be sent from here right now; null when one can. The words stay in the box. */
   function askWhy() {
@@ -6871,7 +6927,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!st || session || dead) return;
     say("");
     refresh().then(function () {
-      if (sh.open) return;
+      if (sh.open && !chatOpen()) return;
       openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Your changes", note: "", sectionKey: null, sectionName: "", href: "", bare: true, list: true });
       changesView();
     }).catch(function (err) { failed(err); });

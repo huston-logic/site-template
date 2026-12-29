@@ -19,6 +19,7 @@ export const CHAT_SCRIPT = String.raw`
   var CHAT_ASKING = "Asking the AI…";
   var CHAT_HELLO = "Say what you want to change, in your own words. Nothing is live until you publish.";
   var CHAT_LOST = "That didn't go through.";
+  var CHAT_GONE = "The page changed before the answer came.";
   var CHAT_LATE = "That waited too long, so the page may have changed.";
   var CHAT_READY = "Your ask is ready. It waits for your yes.";
   /*
@@ -48,8 +49,10 @@ export const CHAT_SCRIPT = String.raw`
   /* See chat, in the bar while there is a conversation, unless a line over the bar has it. With nothing in the box there is nothing to send, so it stands in Send's place;
      the first letter or photo brings Send back beside it. While a change is being shown the bar stays as it is: the note that is coming has See chat. */
   function chatWay() {
+    /* A sheet that closed keeps its last screen, out of sight. */
+    var elsewhere = Array.prototype.some.call(ui.root.querySelectorAll("[data-act=see-chat]"), function (n) { return n.getClientRects().length > 0; });
     var coming = !!tour && (!tour.note || tour.note.hidden);
-    var on = chat.turns.length > 0 && !dead && !!st && !coming && line.wrap.parentNode === ui.bar && !ui.root.querySelector("[data-act=see-chat]");
+    var on = chat.turns.length > 0 && !dead && !!st && !coming && line.wrap.parentNode === ui.bar && !elsewhere;
     var bare = on && line.box.value.trim() === "" && line.photos.length === 0 && !line.listening;
     var held = ui.root.activeElement;
     line.wrap.classList.toggle("talk", on);
@@ -99,6 +102,7 @@ export const CHAT_SCRIPT = String.raw`
       if (own) {
         view.step = own.step;
         view.landed = own.landed;
+        if (own.typed) view.typed = own.typed;
         view.unseen = own.unseen || own.state === "sending";
         view.photos = t.photos.map(function (p) { return own.photos.filter(function (x) { return x.id === p.id; })[0] || p; });
         /* The same object, so a press or an answer on its way still finds its message. */
@@ -125,22 +129,25 @@ export const CHAT_SCRIPT = String.raw`
 
   /* ---------- sending ---------- */
 
-  /* One message of the owner's. more: what goes with it in place of what the box is aimed at. */
-  function chatSay(text, photos, more) {
+  /* One message of the owner's. more: what goes with it in place of what the box is aimed at. fromBox: it is what was in the box, which is empty after it; any other leaves the box as it is. */
+  function chatSay(text, photos, more, fromBox) {
     var asked = chatQuestion();
     /* The note about an earlier change has been read: the newest message is what the owner waits for now. */
     if (tour) tourEnd();
     var t = chatTurnOf(text, photos, { block: line.chip.on ? line.chip.block : null, tapped: line.chip.tapped, tappedNow: line.tappedNow });
     if (asked) { t.answering = true; t.held = asked.held; t.answers = asked.id; }
     Object.assign(t, more || {});
-    line.tappedNow = false;
+    /* Something tapped since the message was written is still newly tapped for the next one. */
+    if (!(fromBox && more)) line.tappedNow = false;
     /* Whatever waited is over: the newest message is the one that counts. The Worker says the same. */
     chat.turns.forEach(function (x) { x.waiting = false; });
     chat.turns.push(t);
     chatSave();
-    line.photos = [];
-    linePhotosDraw();
-    lineClear();
+    if (fromBox) {
+      line.photos = [];
+      linePhotosDraw();
+      lineClear();
+    }
     chatPaintBox();
     if (!t.silent) {
       chatGo(true);
@@ -212,6 +219,7 @@ export const CHAT_SCRIPT = String.raw`
   function chatTake(t, res) {
     var a = res && res.outcome ? res : { ok: false, outcome: "unavailable", message: whyNot(res, "That wasn't done") };
     t.answer = a;
+    delete t.typed;
     t.state = CHAT_STATE[a.outcome] || "failed";
     t.said = t.state === "failed" ? whyNot(a, "That wasn't done") : chatSaid(a);
     t.did = a.did || [];
@@ -261,7 +269,10 @@ export const CHAT_SCRIPT = String.raw`
     }
     /* Closed meanwhile, with a part left: the line says so, and its See chat leads there. */
     if (!chatOpen() && chatAsks(t)) { askRefresh(function () { drawn(); chatArrive(t); }, lost); return; }
-    if (sh.open) closeSheet({});
+    /* The next message is being typed: the keyboard stays with it. */
+    var typing = ui.root.activeElement === line.box && lineHolds();
+    if (sh.open) closeSheet({ noFocus: typing });
+    if (typing) line.box.focus({ preventScroll: true });
     chatLine(null);
     askTour(a, function () { if (!tour) chatLine(t); }, drawn, lost);
   }
@@ -352,11 +363,13 @@ export const CHAT_SCRIPT = String.raw`
       sh.over.hidden = true;
       chat.box = null;
       chat.foot = null;
+      barBeside();
       window.setTimeout(chatWay, 0);
     } });
     /* Only now: opened from itself (a build that starts), the screen before this one has just let go of its own. */
     chat.box = turns;
     chat.foot = foot;
+    barBeside();
     sh.err = err;
     sh.dlg.classList.add("chatting");
     if (sh.alone && sh.quickChild !== "ask") sh.back.hidden = true;
@@ -566,8 +579,13 @@ export const CHAT_SCRIPT = String.raw`
     var asked = t.answers ? chat.turns.filter(function (x) { return x.id === t.answers; })[0] : null;
     return ((asked ? chatWords(asked) + " " : "") + t.ask).trim().slice(0, line.max);
   }
+  /* What was typed or added meanwhile stays, after the words of the ask. */
   function chatChange(t) {
-    linePut(chatWords(t), t.photos);
+    var words1 = chatWords(t);
+    var typed = line.box.value.trim();
+    var whole = typed.indexOf(words1) === 0 ? typed : typed ? words1 + "\n" + typed : words1;
+    if (whole.length > line.max || line.photos.length + t.photos.filter(lineNew).length > LINE_PHOTOS) lineSay("There isn't room for both. Send what is in the box first, or clear it.");
+    else linePut(whole, t.photos);
     line.box.focus({ preventScroll: true });
   }
   function chatCancel(t) {
@@ -626,9 +644,17 @@ export const CHAT_SCRIPT = String.raw`
     box.appendChild(asked);
     chat.head = askHeldDraw(asked, a, {
       act: function (answer) { chatMake(t, "Making your changes…", function () { return CHATHOOK.act(t, answer); }); },
+      typed: chatTyped(t),
       change: function () { chatChange(t); },
       cancel: function () { chatCancel(t); }
     });
+  }
+  /* A time or a photo's words typed in a reply outlive the reply being drawn again, until they are used. */
+  function chatTyped(t) {
+    return function (value) {
+      if (value !== undefined) { t.typed = value; chatSave(); }
+      return t.typed || "";
+    };
   }
   /* A medium ask: said back with its price; nothing more is spent until Build. */
   function chatPlan(box, t, a) {
@@ -672,6 +698,7 @@ export const CHAT_SCRIPT = String.raw`
     if (a.photoWords) {
       chat.head = askWordsDraw(box, a.question, {
         act: function (words1) { chatMake(t, "Making your changes…", function () { return CHATHOOK.act(t, words1); }); },
+        typed: chatTyped(t),
         change: function () { chatChange(t); },
         cancel: function () { chatCancel(t); }
       });
@@ -853,7 +880,7 @@ export const CHAT_SCRIPT = String.raw`
     chat.ready = true;
     chat.turns.forEach(function (t) {
       if (t.state !== "sending" || t.flying) return;
-      if (CHATHOOK) { t.tries = 0; t.waits = 0; chatPost(t); } else { t.state = "failed"; t.said = NETWORK; }
+      if (CHATHOOK && !CHATHOOK.once) { t.tries = 0; t.waits = 0; chatPost(t); } else { t.state = "failed"; t.said = CHATHOOK ? CHAT_GONE : NETWORK; }
     });
     chatPaintBox();
     window.setTimeout(function () {

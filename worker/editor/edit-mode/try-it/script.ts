@@ -3111,8 +3111,10 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (turn.photos.length > 0) return tryPromise(tryPhotoAsk(body, turn));
       if (!tryAsked) return tryPromise(tryPrepared(turn)).then(tryOnly);
       var asked = turn.answers ? chat.turns.filter(function (t) { return t.id === turn.answers; })[0] : null;
-      return tryAsked.ask(Object.assign({}, body, { turns: tryTurns(turn), earlier: asked ? { ask: asked.ask, question: asked.said.split("\n")[0] } : null })).then(tryOnly);
+      return tryAsked.ask(Object.assign({}, body, { turns: tryTurns(turn), earlier: asked ? { ask: asked.ask, question: asked.said.split("\n")[0] } : null })).then(tryOnly, function () { return tryAskFail(NETWORK); });
     },
+    /* Each time a message is sent counts as one of the visitor's asks, so none is sent again by itself. */
+    once: true,
     act: function (turn, answer) { return (turn.place ? tryPhotoPlace(turn, answer) : trySampleAct(turn, answer)).then(tryOnly); },
     build: function (turn) { return trySampleBuild(turn).then(tryOnly); },
     cancel: function () { return tryPromise({ ok: true, count: 0, message: "Cancelled. Nothing was changed." }); },

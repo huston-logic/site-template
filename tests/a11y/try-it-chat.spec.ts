@@ -139,3 +139,29 @@ test("a heading below the top part is a section heading in Undo's words, as the 
   await changeWords(page, demoHeadline(page), touch, "Made with care");
   await expect(button(page, "Undo: headline on Try demo").first()).toBeAttached();
 });
+
+test("the demo's AI: a message whose answer is lost is sent once, and says so with Try again", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openLiveDemo(page, browserName, { outcome: "question", question: "Which days are you closed?" });
+  let posts = 0;
+  let lost: "abort" | "hold" = "abort";
+  await page.route("**/api/try-it/ask", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    if (lost === "abort") await route.abort();
+  });
+  await say(page, "say when we are closed", touch);
+  await expect(newestTurn(page)).toContainText("That didn't go through.");
+  await expect(button(page, "Try again")).toBeVisible();
+  await page.waitForTimeout(4000);
+  expect(posts, "each time it is sent counts as one of the visitor's asks").toBe(1);
+  // A page left before the answer came does not ask again by itself either.
+  lost = "hold";
+  await press(button(page, "Try again"), touch);
+  await expect.poll(() => posts).toBe(2);
+  await page.reload();
+  await expect(bar(page)).toBeVisible();
+  await seeChat(page, touch);
+  await expect(button(page, "Try again")).toBeVisible();
+  expect(posts).toBe(2);
+});
