@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { askAbout, askBox, axeClean, changeWords, chat, demoHeadline, editorHost, isTouch, newestTurn, press, say, seeChat } from "./edit-sheet-support";
+import { askAbout, askBox, axeClean, changeWords, chat, demoHeadline, editorHost, fromChanges, isTouch, newestTurn, press, say, seeChat } from "./edit-sheet-support";
 import { bar, button, onHome, open, PICTURE, sent } from "./chat-support";
 
 // The owner's conversation, reached: from another device, by keyboard, by ear, in a very short window, and left behind by Exit
@@ -113,13 +113,14 @@ test("Exit takes the conversation out of this browser, with what was in the box"
   const touch = isTouch(testInfo);
   await onHome(page, context, browserName);
   await say(page, "make this shorter", touch);
-  await expect(newestTurn(page)).toBeVisible();
+  // The answer has landed: from then on Exit is in Your changes.
+  await expect(bar(page).getByRole("button", { name: "1 change", exact: true })).toBeAttached();
   await askBox(page).fill("something half said");
   if (await page.locator("dialog[open]").count()) await page.keyboard.press("Escape");
   // A phone's keyboard is put away.
   await askBox(page).evaluate((node) => (node as HTMLElement).blur());
   await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith("hl-ask")).length)).toBeGreaterThan(0);
-  await press(bar(page).getByRole("button", { name: "Exit", exact: true }), touch);
+  await fromChanges(page, "Exit", touch);
   await expect(page.locator("#hl-edit-host")).toHaveCount(0);
   expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith("hl-ask")))).toEqual([]);
 });
