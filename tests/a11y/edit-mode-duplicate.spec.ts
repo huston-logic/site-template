@@ -30,6 +30,8 @@ for (const demo of [false, true]) {
     test("a part's copy stands right after it with the words typed so far, and is changed on its own", async ({ page, browserName }, testInfo) => {
       const touch = isTouch(testInfo);
       await open(page, browserName, ["highlights", "faq"]);
+      // The bar is there a moment before the page's words can take the keyboard.
+      await expect(titles(part(page)).first()).toHaveAttribute("tabindex", "0");
       await activate(page, titles(part(page)).first(), touch);
       await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.type("Baked at five");
@@ -85,6 +87,16 @@ for (const demo of [false, true]) {
       for (let n = 0; n < 2; n += 1) await press(bar(page).getByRole("button", { name: /^Undo/ }), touch);
       await expect(titles(part(page))).toHaveCount(COUNT);
       await expect(before).toBeVisible();
+    });
+
+    test("what can be done about a full list is on screen when it opens, at 320 by 480 too", async ({ page, browserName }, testInfo) => {
+      const touch = isTouch(testInfo);
+      await page.setViewportSize({ width: 320, height: 480 });
+      await open(page, browserName, ["highlights", "faq"]);
+      await item(page, part(page), 0, "Duplicate", touch);
+      await expect(titles(part(page))).toHaveCount(COUNT + 1);
+      await press(part(page).getByRole("button", { name: /^Need more / }), touch);
+      await expect(sheet(page, "Room for more").getByRole("button", { name: "Duplicate this part", exact: true })).toBeInViewport({ ratio: 1 });
     });
 
     test("a new item bends it too", async ({ page, browserName }, testInfo) => {

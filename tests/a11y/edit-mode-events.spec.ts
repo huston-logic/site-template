@@ -194,11 +194,12 @@ test.describe("the note never loses a press on Undo or Drop it, signed in, at 39
     await expect(undo).toBeVisible();
     await expect(undo).not.toHaveAttribute("aria-disabled", "true");
     // The bar's own Undo is held on its way: the note's Undo is off until it is answered, and a press neither ends the note nor sends a second one.
-    let sent = 0;
+    // A step that is stopped goes once more by itself, always under the same number, so it can never land twice.
+    const sent: (string | undefined)[] = [];
     let release = (): void => undefined;
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/owner/edit/history", async (route) => {
-      sent += 1;
+      sent.push(route.request().headers()["x-hl-request"]);
       await held;
       await route.abort();
     });
@@ -212,9 +213,10 @@ test.describe("the note never loses a press on Undo or Drop it, signed in, at 39
     release();
     // That step did not go, so the note can still take it back, and its own failure keeps it too.
     await expect(undo).not.toHaveAttribute("aria-disabled", "true");
-    expect(sent).toBe(1);
+    expect(sent).toHaveLength(2);
     await press(undo, touch);
-    await expect.poll(() => sent).toBe(2);
+    await expect.poll(() => sent.length).toBe(4);
+    expect(new Set(sent).size).toBe(1);
     await expect(changed).toBeVisible();
     await expect(headline(page)).toHaveText("A fresh headline");
     await page.unroute("**/owner/edit/history");

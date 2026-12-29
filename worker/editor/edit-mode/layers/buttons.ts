@@ -270,7 +270,8 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     var key = String(ctx.sectionKey);
     var here = pageButtons().filter(function (b) { return b.slot ? String(b.slot.full).indexOf("/blocks/" + key + "/") === 0 : String(b.list.block) === key; });
     var host = el("div", "");
-    host.appendChild(el("p", "snote", HLLimits.twoButtonsLine(here.map(function (b) { return cut(b.says, 40); }))));
+    /* Their names are on the two right under the question. */
+    host.appendChild(el("p", "snote", HLLimits.twoButtonsLine([])));
     here.forEach(function (b, i) {
       addAct(host, cut(b.says, 40), function () {
         /* One that is not on the page yet has a screen of its own. */
@@ -280,7 +281,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       }, "", "replace-" + i);
     });
     host.appendChild(el("p", "help", "Tap one to change what it says and where it goes."));
-    showView({ id: "which-button", title: "Add a button", sub: ctx.sectionName, nodes: [host] });
+    showView({ id: "which-button", title: "Add a button", sub: ctx.sectionName, tall: true, nodes: [host] });
   }
   function addedLabel(added) {
     var found = "";

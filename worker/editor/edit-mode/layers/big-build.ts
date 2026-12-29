@@ -86,6 +86,7 @@ export const BIG_BUILD_SCRIPT = `
       if (!r.ok || !r.bigBuild || !place.isConnected) return;
       place.appendChild(el("p", "help", "A version of this part that holds more, with what is in it now."));
       place.appendChild(BIGHOOK(r.bigBuild, null, null));
+      growSheet();
     }).catch(function (e) { if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } });
   };
 
