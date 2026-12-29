@@ -244,7 +244,7 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
   const pagePath = typeof input.page === "string" && name !== "set_menu" ? s("page") : map.page;
   const page = map.pages.get(pagePath);
   const where = onNew(pagePath) ? "the new page" : (page?.name ?? pagePath);
-  const sectionAt = (number: number): SectionRef | undefined => (onNew(pagePath) ? { number, key: `${NEW_PAGE}${number}`, type: "", says: "", out: false, hidden: false, isNew: true, designs: [], design: "" } : page?.sections.find((section) => section.number === number));
+  const sectionAt = (number: number): SectionRef | undefined => (onNew(pagePath) ? { number, key: `${NEW_PAGE}${number}`, type: "", says: "", out: false, hidden: false, isNew: true, designs: [], design: "", full: false } : page?.sections.find((section) => section.number === number));
   /** Where a section is asked to go, by a number that may not be there: 0 is above the top one, one past the end is the last, and beside a section that was taken out is under the one before it. */
   const under = (number: number): { key: string | null; says: string } | undefined => {
     const there = sectionAt(number);
@@ -344,8 +344,9 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
         if (!section || section.out) return `a button on ${where} that did not say which part it goes in`;
         if (goes === null) return `a button under ${quote(section.says)} that did not say where it goes`;
         // A third button: which of the two it takes the place of is the owner's to say.
-        const there = [...map.buttons.values()].filter((entry) => entry.page === pagePath && entry.section === section.key).map((entry) => entry.words);
-        if (there.length >= 2) return { question: twoButtonsLine(there), choices: there };
+        // Only the buttons under its words count: the link an entry of a list carries is that entry's own.
+        const there = [...map.buttons.values()].filter((entry) => entry.page === pagePath && entry.section === section.key && (entry.row !== undefined || !/\/content\/[^/]+\/(\d+|@[^/]+)\//.test(entry.pointer))).map((entry) => entry.words);
+        if (section.full && there.length >= 2) return { question: twoButtonsLine(there), choices: there };
         return [{ do: "button-add", page: pagePath, where, section: section.key, says: section.says, words: fitting(s("words"), undefined), goes, look: s("look") }];
       }
       const ref = map.buttons.get(s("button"));

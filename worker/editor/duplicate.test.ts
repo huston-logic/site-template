@@ -5,14 +5,15 @@ import { test } from "node:test";
 import { copyItem } from "../../src/edit-mode/item-forms.ts";
 import type { EditStateData, LayoutSaveData } from "./edit-mode/drafts.ts";
 import { idOf, outlineOf, OWNER, publishedPage, runCalls } from "./steps-test-support.ts";
-import { makeTestEditor, seedSite, type TestEditor } from "./test-support.ts";
+import { makeTestEditor, registry as blocks, seedSite, type TestEditor } from "./test-support.ts";
 
 type Answer = { isError?: boolean; text: string; data: unknown };
 const ok = <T extends Answer>(result: T): T => (assert.ok(!result.isError, result.text), result);
 const words = (n: number) => ({ type: "prose", content: { heading: `Part ${n}`, paragraphs: [{ text: `Words ${n}.` }] } });
 const steps = { type: "steps", anchor: "how", content: { heading: "How it works", steps: [{ lead: "One", body: "First." }, { lead: "Two", body: "Second.", hidden: true }, { lead: "Three", body: "Third." }] }, };
 const closing = { type: "closing-cta", content: { heading: "Ready?", action: { label: "Call us", href: "/contact" } } };
-const site = (...blocks: unknown[]): TestEditor => makeTestEditor({ github: seedSite({ "src/content/pages/home.json": JSON.stringify({ path: "/", title: "Home", description: "The shop.", status: "live", menu: { label: "Home", order: 0, places: ["header"] }, blocks: [{ type: "hero", content: { title: "Hello there" } }, ...blocks] }) }) });
+const homeOf = (...parts: unknown[]): string => JSON.stringify({ path: "/", title: "Home", description: "The shop.", status: "live", menu: { label: "Home", order: 0, places: ["header"] }, blocks: [{ type: "hero", content: { title: "Hello there" } }, ...parts] });
+const site = (...parts: unknown[]): TestEditor => makeTestEditor({ github: seedSite({ "src/content/pages/home.json": homeOf(...parts) }) });
 const layout = (t: TestEditor, body: Record<string, unknown>) => t.editor.layoutSave(OWNER, { page: "/", ...body } as never);
 const stateOf = async (t: TestEditor): Promise<EditStateData> => (await t.editor.editState(OWNER, "/")).data as EditStateData;
 const keys = async (t: TestEditor): Promise<string[]> => (await stateOf(t)).layout?.entries.filter((entry) => !entry.removed).map((entry) => entry.key) ?? [];
@@ -199,4 +200,22 @@ test("by ask: a limit is said with its reason, its row and the one thing to pres
   assert.deepEqual(full.left, [{ what: "Duplicate the step “S0”. This part holds 6 steps, and it is full.", limit: "full", button: { label: "Duplicate this part", go: "duplicate", page: "/", section: "1" } }]);
   const third = await runCalls(site({ ...words(1), content: { ...words(1).content, buttons: [{ action: { label: "Call us", href: "/contact" } }, { action: { label: "Our work", href: "/services" } }] } }), () => [["button", { do: "add", section: 2, words: "See more", goes_to: "/services" }]]);
   assert.deepEqual([third.question, third.run.count], ["This part has two buttons already, “Call us” and “Our work”. Which one should it replace?", 0]);
+});
+
+test("by ask: a button is added while its part has room, whatever buttons the entries of its list have", async () => {
+  // A site's own steps, each with a link of its own.
+  const linked = blocks.map((entry) => {
+    const list = entry.type === "steps" ? entry.fields.steps : undefined;
+    if (list?.kind !== "list" || list.of.kind !== "object") return entry;
+    return { ...entry, fields: { ...entry.fields, steps: { ...list, of: { ...list.of, fields: { ...list.of.fields, link: { kind: "action", label: "Link", labelMax: 40, required: false } as const } } } } };
+  });
+  const part = { type: "steps", content: { heading: "How it works", steps: ["One", "Two", "Three"].map((lead) => ({ lead, body: "Words.", link: { label: `More on ${lead}`, href: "/services" } })) } };
+  const t = makeTestEditor({ github: seedSite({ "src/content/pages/home.json": homeOf(part, closing) }), deps: { registry: linked } });
+  const add = (words: string) => runCalls(t, () => [["button", { do: "add", section: 2, words, goes_to: "/contact" }]]);
+  for (const words of ["Call us", "Write to us"]) {
+    const { question, left, run } = await add(words);
+    assert.deepEqual([question, left, run.count], [undefined, [], 1], words);
+  }
+  const third = await add("See us");
+  assert.deepEqual([third.question, third.run.count], ["This part has two buttons already, “Call us” and “Write to us”. Which one should it replace?", 0]);
 });

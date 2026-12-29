@@ -3483,7 +3483,7 @@ function build(deps: DraftDeps): Built {
       if (said) shows = place(NOTICE_KEY, "/text");
       const ends = isEnding(edit.label) && typeof edit.value === "string" ? edit.value : null;
       const was = wasWords(typeof edit.before === "string" && (isEnding(edit.label) || isDateEdit(edit, edit.before)) ? whenWords(edit.before, todayNow()) : edit.before, edit.value);
-      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText(edit, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
+      add({ ...(was === undefined ? {} : { was }), ...shows, ...(ends === null ? {} : { note: endsNote(ends, todayNow(), deps.timedAuto === true) }), ...(parts.length === 0 ? {} : { parts }), id: `e:${edit.page}|${edit.pointer}`, text: editText({ ...edit, label: nameOnPage(edit.label, edit.page, edit.pointer, draft) }, todayNow(), itemWordsOf(edit)), where: where(edit.page), target: said ? `${NOTICE_KEY}/text` : target, back: { route: "revert", body: { page: edit.page, pointer: edit.pointer } } });
     }
     const reordered = draft.edits.find((edit) => edit.pointer === MENU_ORDER);
     if (reordered) add({ id: "menu-order", text: "The order of your menu", where: "Menu", href: reordered.page, target: null, near: "menu", back: { route: "revert", body: { page: reordered.page, pointer: MENU_ORDER } } });
@@ -3672,6 +3672,14 @@ function build(deps: DraftDeps): Built {
   };
   const edited = (draft: Draft, page: string, pointer: string): Edit | undefined => draft.edits.find((edit) => edit.page === page && edit.pointer === pointer);
 
+  /** The headline is the one at the top of a page; the heading of any other part is a section heading, as the ask box says it (ask/context.ts). */
+  function nameOnPage(label: string, page: string, pointer: string, draft: Draft): string {
+    const key = /^\/blocks\/([^/]+)\//.exec(pointer)?.[1];
+    if (label.toLowerCase() !== "headline" || key === undefined || !isPageTarget(page)) return label;
+    const top = own(draft.layouts, page)?.find((entry) => entry.removed !== true);
+    return key === (top ? keyOf(top) : "0") ? label : "Section heading";
+  }
+
   /** "headline on Home", "your business facts", "look Classic": what a text, photo, brand or business change was, in the owner's words. */
   function editLabel(before: Draft, after: Draft, page: string, pointer: string, names: ReadonlyMap<string, string>, value?: unknown): string {
     const part = isPageTarget(page) && changesNewPart(pointer, value) ? NEW_PART_RE.exec(pointer) : null;
@@ -3688,7 +3696,7 @@ function build(deps: DraftDeps): Built {
     const addedPiece = isCatalogKey(page) ? after.items[page.slice("item:".length)] : undefined;
     if (addedPiece && isAdded(addedPiece)) return `${pieceWholeField(pointer)?.label.toLowerCase() ?? pointer.slice(1)} of ${String(addedPiece.added.name ?? "the new piece")}`;
     const edit = edited(after, page, pointer) ?? edited(before, page, pointer) ?? (pointer === "/start" ? (edited(after, page, "/end") ?? edited(before, page, "/end")) : undefined);
-    const label = lowerFirst(edit?.label ?? "text");
+    const label = lowerFirst(nameOnPage(edit?.label ?? "text", page, pointer, after));
     if (page === BUSINESS_KEY) return pointer === SPECIAL_POINTER ? "your days off and different hours" : "your business details";
     if (page === NOTICE_KEY) return pointer === "/endsOn" ? "the announcement's last day" : value === "" || value === null ? "took the announcement down" : "the announcement";
     if (page === PRICING_KEY) return "your prices";
@@ -5233,7 +5241,7 @@ function build(deps: DraftDeps): Built {
         (before, _after, _result, names) => {
           if (input.page === BRAND_TARGET && input.pointer === "/look") return `took back look ${before.look?.name ?? ""}`.trim();
           const edit = edited(before, pageOf(input.page), String(input.pointer));
-          return `took back ${lowerFirst(edit?.label ?? "a change")}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), names)}` : ""}`;
+          return `took back ${lowerFirst(nameOnPage(edit?.label ?? "a change", pageOf(input.page), String(input.pointer), before))}${isPageTarget(pageOf(input.page)) ? ` on ${whereWords(pageOf(input.page), names)}` : ""}`;
         },
       ),
     editApplyAsk: (owner, page, items) =>

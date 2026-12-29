@@ -85,6 +85,8 @@ export interface SectionRef {
   isNew: boolean;
   designs: string[];
   design: string;
+  /** Its row of buttons has no room for one more. */
+  full: boolean;
   /** What it holds, for one that is on the page. */
   holds?: Holds;
 }
@@ -213,7 +215,7 @@ export function buildContext(input: ContextInput): BuiltContext {
   const sectionsOf = (page: PlanOutlinePage): { refs: SectionRef[]; shown: Shown[] } => {
     const entries = page.layout?.entries ?? [];
     const ordered = [...entries.filter((entry) => !entry.removed), ...entries.filter((entry) => entry.removed)];
-    const refs = ordered.map((entry, at): SectionRef => ({ number: at + 1, key: entry.key, type: entry.type, says: plainName(entry.heading) || entry.title, out: entry.removed, hidden: entry.hidden, isNew: entry.isNew, designs: page.designs[entry.key] ?? [], design: entry.variant }));
+    const refs = ordered.map((entry, at): SectionRef => ({ number: at + 1, key: entry.key, type: entry.type, says: plainName(entry.heading) || entry.title, out: entry.removed, hidden: entry.hidden, isNew: entry.isNew, designs: page.designs[entry.key] ?? [], design: entry.variant, full: page.rows[entry.key]?.why === undefined && page.rows[entry.key]?.room === 0 }));
     for (const ref of refs) if (Object.hasOwn(page.holds, ref.key)) ref.holds = page.holds[ref.key];
     const shown = refs.map((ref, at): Shown => {
       const entry = ordered[at];
