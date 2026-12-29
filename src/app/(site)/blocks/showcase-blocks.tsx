@@ -3,7 +3,7 @@ import { collectionFor } from "@/collections/definitions";
 import { EnterObserver } from "@/blocks/EnterObserver";
 import { WithArrive } from "@/motion/arrive-slot";
 import { registry } from "@/blocks/definitions";
-import type { AnyBlockDefinition, BlockInstance } from "@/blocks/schema";
+import { exampleFor, type AnyBlockDefinition, type BlockInstance } from "@/blocks/schema";
 import { Container } from "@/components/hl/Container";
 import { FadingDivider } from "@/components/hl/FadingDivider";
 import { BOOKING_BLOCK } from "@/booking/schema";
@@ -19,8 +19,8 @@ const heroBlock: BlockInstance = { type: "hero", content: { title: showcase.titl
  * A block's region is named by its heading, and several examples share a heading, which accessibility checks flag as
  * duplicate landmarks. An example whose heading was already shown names its block and variant in the heading.
  */
-function exampleFor(def: AnyBlockDefinition, variantName: string, seen: Set<string>): Record<string, unknown> {
-  const content = def.example as Record<string, unknown>;
+function showcaseExample(def: AnyBlockDefinition, variantName: string, seen: Set<string>): Record<string, unknown> {
+  const content = exampleFor(def, variantName) as Record<string, unknown>;
   if (typeof content.heading !== "string") return content;
   const heading = seen.has(content.heading) ? `${content.heading} (${def.type}, ${variantName})` : content.heading;
   seen.add(content.heading);
@@ -57,7 +57,7 @@ export function ShowcaseBlocks() {
             type: def.type,
             variant: variant.name,
             anchor: def.fixedAnchor ? undefined : `showcase-${def.type}-${variant.name}`,
-            content: exampleFor(def, variant.name, seenHeadings),
+            content: showcaseExample(def, variant.name, seenHeadings),
           };
           const position = 1 + before[defIndex] + variantIndex;
           return (

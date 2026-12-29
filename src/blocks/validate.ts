@@ -36,11 +36,13 @@ import {
   RESERVED_PATHS,
   THANKS_PATH,
   VAGUE_LINK_TEXT,
+  exampleFor,
   fileForPath,
   pathForFile,
   presetMarks,
   rowRoom,
   textPreset,
+  unheld,
 } from "./schema.ts";
 import type { AnyBlockDefinition, BodyField, Field, Fields, TextField } from "./schema.ts";
 
@@ -640,6 +642,17 @@ export function validateRegistry(registry: readonly AnyBlockDefinition[], repo: 
       if (variant.name.trim() === "") out.push(`${name}: a variant has no name.`);
       else if (names.has(variant.name)) out.push(`${name}: the variant "${variant.name}" is listed twice.`);
       names.add(variant.name);
+      for (const [list, held] of Object.entries(variant.holds ?? {})) {
+        const field = def.fields[list];
+        const says = `${name}: the variant "${variant.name}" says how many "${list}" it holds`;
+        if (field?.kind !== "list") out.push(`${says}, but the block has no list of that name.`);
+        else {
+          const min = held.min ?? field.min;
+          const max = held.max ?? field.max;
+          if (!Number.isInteger(min) || !Number.isInteger(max) || min > max || min < field.min || max > field.max) out.push(`${says}, but it needs whole numbers inside the list's own ${field.min} to ${field.max}.`);
+        }
+      }
+      for (const short of unheld(def, variant.name, exampleFor(def, variant.name))) out.push(`${name}: the example has ${count(short.shown, "entry", "entries")} in "${short.list}", and the variant "${variant.name}" needs at least ${short.min}.`);
     }
     if (def.fixedAnchor !== undefined && !ANCHOR_RE.test(def.fixedAnchor)) out.push(`${name}: the fixed anchor "${def.fixedAnchor}" must be lowercase letters, numbers and hyphens.`);
     if (def.motion.entrance === "none" && (def.motion.reason ?? "").trim().length < 20) out.push(`${name}: motion "none" needs a reason of at least 20 characters.`);
@@ -810,6 +823,11 @@ function checkBlocks(file: string, path: string, blocks: unknown, defs: Map<stri
     const variant = block["variant"];
     if (variant !== undefined && (typeof variant !== "string" || !def.variants.some((v) => v.name === variant))) {
       out.push(`${where}: variant ${JSON.stringify(variant)} does not exist; this block has: ${def.variants.map((v) => v.name).join(", ")}.`);
+    } else {
+      for (const wrong of unheld(def, variant, block["content"])) {
+        const design = `the design "${variant ?? def.variants[0]?.name}"`;
+        out.push(wrong.all > wrong.max ? `${where}: "${wrong.list}" has ${count(wrong.all, "entry", "entries")}; ${design} takes at most ${wrong.max}.` : `${where}: "${wrong.list}" has ${count(wrong.shown, "entry", "entries")}; ${design} needs at least ${wrong.min}.`);
+      }
     }
     const anchor = block["anchor"];
     if (def.fixedAnchor !== undefined) {

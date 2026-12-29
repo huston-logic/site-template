@@ -4,7 +4,7 @@
 // editor's own operations (in the fixed order of S5), judges the owner's actions up front and names each section's limits.
 import { sectionContent, type Resolved } from "./ask/new-words.ts";
 import { partHeading } from "../../../src/edit-mode/owner-words.ts";
-import { PAGE_PATH_RE, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
+import { PAGE_PATH_RE, designThatHolds, designsBeside, exampleFor, unheld, type AnyBlockDefinition } from "../../../src/blocks/schema.ts";
 import { addLimit, mustKeep, moveLimits, pickable } from "../../../src/edit-mode/sections.ts";
 import { isObject } from "../json.ts";
 
@@ -16,8 +16,13 @@ export interface NewEntry {
   id: string;
   type: string;
   variant?: string;
-  /** The block's example content; the owner's edits are kept apart, as draft edits at /blocks/@<id>/content<field>. */
+  /**
+   * The section's content: its design's example, or an ask's own words. The owner's words are kept apart, as draft edits at
+   * /blocks/@<id>/content<field>, until a change to one of its lists folds them in (`foldSection`).
+   */
   content: unknown;
+  /** Set when the owner hid it: it goes on the page hidden. */
+  hidden?: true;
   removed?: true;
 }
 export type LayoutEntry = ExistingEntry | NewEntry;
@@ -82,7 +87,7 @@ function parseEntry(value: unknown): LayoutEntry | null {
   const removed = value.removed === true ? ({ removed: true } as const) : {};
   if (typeof value.from === "number" && Number.isInteger(value.from) && value.from >= 0 && !("id" in value)) return { from: value.from, ...removed };
   if (typeof value.id === "string" && ID_RE.test(value.id) && typeof value.type === "string" && "content" in value) {
-    return { id: value.id, type: value.type, ...(typeof value.variant === "string" ? { variant: value.variant } : {}), content: value.content, ...removed };
+    return { id: value.id, type: value.type, ...(typeof value.variant === "string" ? { variant: value.variant } : {}), content: value.content, ...(value.hidden === true ? { hidden: true as const } : {}), ...removed };
   }
   return null;
 }
@@ -180,6 +185,14 @@ export function setPointer(root: unknown, pointer: string, value: unknown): void
   }
 }
 
+/** The words of a new section folded into its content for good, so its lists can be changed: the page's entries and the edits that are left. Null when the page has no such section. */
+export function foldSection<T extends EditLike>(entries: readonly LayoutEntry[] | undefined, page: string, key: string, edits: readonly T[]): { entry: NewEntry; entries: LayoutEntry[]; edits: T[] } | null {
+  const found = entries?.find((item): item is NewEntry => isNewEntry(item) && keyOf(item) === key);
+  if (!entries || !found) return null;
+  const entry: NewEntry = { ...found, content: foldedContent(found, page, edits) };
+  return { entry, entries: entries.map((item) => (item === found ? entry : item)), edits: edits.filter((edit) => !(edit.page === page && newBlockPointer(edit.pointer)?.id === found.id)) };
+}
+
 /** A new block's content with the owner's edits folded in (the example's words are the starting point). */
 export function foldedContent(entry: NewEntry, page: string, edits: readonly EditLike[]): unknown {
   const content = structuredClone(entry.content);
@@ -194,7 +207,7 @@ export function foldedContent(entry: NewEntry, page: string, edits: readonly Edi
 // ---- The operations (S5) ----
 
 function blockOf(entry: NewEntry, page: string, edits: readonly EditLike[]): Record<string, unknown> {
-  return { type: entry.type, ...(entry.variant === undefined ? {} : { variant: entry.variant }), content: foldedContent(entry, page, edits) };
+  return { type: entry.type, ...(entry.variant === undefined ? {} : { variant: entry.variant }), ...(entry.hidden === true ? { hidden: true } : {}), content: foldedContent(entry, page, edits) };
 }
 
 /** One live page's layout as operations: removes (highest first), then the moves, then the inserts. */
@@ -346,7 +359,7 @@ export function entryViews(entries: readonly LayoutEntry[], ctx: LayoutContext):
     const variant = isNewEntry(entry) ? (entry.variant ?? def?.variants[0]?.name ?? "default") : (ctx.liveVariants[entry.from] ?? def?.variants[0]?.name ?? "default");
     const fileHidden = !isNewEntry(entry) && ctx.liveHidden?.[entry.from] === true;
     const edit = isNewEntry(entry) ? undefined : (ctx.edits ?? []).find((item) => item.page === ctx.page && item.pointer === `/blocks/${entry.from}/hidden`);
-    const hidden = edit ? edit.value === true : fileHidden;
+    const hidden = isNewEntry(entry) ? entry.hidden === true : edit ? edit.value === true : fileHidden;
     const heading = partHeading(isNewEntry(entry) ? foldedContent(entry, ctx.page, ctx.edits ?? []) : headingEdited(ctx.liveContents?.[entry.from], ctx, entry.from));
     const base = { key: keyOf(entry), type, variant, title: def?.title ?? type, heading, isNew: isNewEntry(entry), hidden, fileHidden };
     if (entry.removed === true) return { ...base, removed: true, moved: false, keep: null, up: TAKE_BACK_FIRST, down: TAKE_BACK_FIRST };
@@ -388,9 +401,11 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
     const before = list.slice(0, at).filter((item) => item.removed !== true).length;
     const why = addLimit(list.filter((item) => item.removed !== true).map((item) => typeOf(item, ctx)), before, def.type, ctx.registry);
     if (why !== null) return no(why);
-    const made = input.words === undefined ? { ok: true as const, content: structuredClone(def.example) as Record<string, unknown> } : sectionContent(def, input.words);
+    const made = input.words === undefined ? { ok: true as const, content: structuredClone(exampleFor(def, variant)) as Record<string, unknown> } : sectionContent(def, input.words);
     if (!made.ok) return no(`${made.problem.charAt(0).toUpperCase()}${made.problem.slice(1)}.`);
-    const entry: NewEntry = { id: newId(), type: def.type, variant, content: made.content };
+    // More photos than the design asked for holds, or fewer than it needs: one of its other designs takes them.
+    const fits = unheld(def, variant, made.content)[0];
+    const entry: NewEntry = { id: newId(), type: def.type, variant: fits === undefined ? variant : (designThatHolds(designsBeside(def, variant, made.content, fits.list), fits.all, fits.shown)?.name ?? variant), content: made.content };
     list.splice(at, 0, entry);
     return { ok: true, entries: list, id: `@${entry.id}`, position: before + 1, total: list.filter((item) => item.removed !== true).length };
   }
@@ -404,7 +419,9 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
     // A closing section was added in the meantime, or other sections were put after its place.
     const why = addLimit(list.filter((item) => item.removed !== true).map((item) => typeOf(item, ctx)), list.slice(0, at).filter((item) => item.removed !== true).length, typeOf(entry, ctx), ctx.registry);
     if (why !== null) return no(why);
-    list[at] = isNewEntry(entry) ? { id: entry.id, type: entry.type, ...(entry.variant === undefined ? {} : { variant: entry.variant }), content: entry.content } : { from: entry.from };
+    const back = { ...entry };
+    delete back.removed;
+    list[at] = back;
     return { ok: true, entries: list };
   }
 

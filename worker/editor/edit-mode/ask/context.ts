@@ -10,6 +10,7 @@ import { isObject } from "../../json.ts";
 import type { Edit, EditorField, OutlineSite, PlanOutline, PlanOutlinePage, SectionChoice } from "../drafts.ts";
 import { ASK_LIMITS } from "./contract.ts";
 import type { Need, Take } from "./new-words.ts";
+import type { SectionRef as SectionKey } from "../lists.ts";
 import { safe } from "./prompt.ts";
 import { designsOf, needsOf, roomFor, sectionChoices, takesOf } from "./room.ts";
 import type { Offer } from "./tools.ts";
@@ -48,14 +49,14 @@ export interface ButtonRef {
   words: string;
   /** Where it goes now. */
   href: string;
-  row?: { block: number; list: string; ref: number | string };
+  row?: { block: SectionKey; list: string; ref: number | string };
   optional: boolean;
 }
 export interface ListRef {
   page: string;
   where: string;
   section: string;
-  block: number;
+  block: SectionKey;
   pointer: string;
   word: string;
   /** Item n is items[n - 1]: the ones shown, in order, then the ones taken out. */

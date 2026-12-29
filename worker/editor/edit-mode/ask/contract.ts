@@ -266,7 +266,14 @@ export interface AskDoRequest {
 
 /** POST /owner/edit/ask/build takes no body and answers an AskAnswer; POST /owner/edit/ask/cancel takes the say-back's `held`, when it has one. */
 
-/** GET /owner/edit/ask/thread answers { ok, thread: TurnView[] } (ask/thread.ts), oldest first; POST /owner/edit/ask/clear and /ask/note answer this. */
+/** A message that is being worked on, for a page opened meanwhile: it shows the words and asks again with the same id until there is an answer. */
+export interface RunningAsk {
+  id: string;
+  ask: string;
+  page: string;
+  photos: string[];
+}
+/** GET /owner/edit/ask/thread answers { ok, thread: TurnView[], running: RunningAsk | null } (ask/thread.ts), oldest first; POST /owner/edit/ask/clear and /ask/note answer this. */
 export interface AskThreadAnswer {
   ok: boolean;
   message: string;

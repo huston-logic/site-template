@@ -97,7 +97,7 @@ test("a headline: one ask, one credit, one edit in the draft, nothing published"
   assert.equal(sent(rig).model, "claude-haiku-5-5");
   const state = await stateOf(rig);
   assert.deepEqual(state.draft.edits.map((edit) => [edit.pointer, edit.value]), [[TITLE, "A shorter headline"]]);
-  assert.deepEqual({ ...state.ask, thread: state.ask?.thread?.length }, { credits: done.body.credits, lastAsk: { count: 1 }, thread: 1 });
+  assert.deepEqual({ ...state.ask, thread: state.ask?.thread?.length }, { credits: done.body.credits, lastAsk: { count: 1 }, thread: 1, running: null });
   assert.equal(rig.t.github.pulls.length, 0);
 });
 
@@ -464,9 +464,9 @@ test("with the ask box off, or no key, every ask route is a 404, the state has n
 test("with the ask box on, the state and status carry credits, the boot line carries the limit and the marker is gone", async () => {
   const rig = await makeOwnerRig(pages(), { ai: {}, strictKv: true });
   const state = await stateOf(rig);
-  assert.deepEqual(state.ask, { credits: { left: 100, monthly: 100, dailyLeft: 30, daily: 30, renews: "tomorrow" }, lastAsk: null, thread: [] });
+  assert.deepEqual(state.ask, { credits: { left: 100, monthly: 100, dailyLeft: 30, daily: 30, renews: "tomorrow" }, lastAsk: null, thread: [], running: null });
   const status = (await (await get(rig, "/owner/edit/status")).json()) as { ask?: unknown };
-  assert.deepEqual({ ...(status.ask as object), thread: [] }, state.ask, "the status has no conversation");
+  assert.deepEqual({ ...(status.ask as object), thread: [], running: null }, state.ask, "the status has no conversation");
   const script = await (await get(rig, "/owner/edit/editor.js")).text();
   assert.doesNotMatch(script, /\/\*HL_ASK\*\//);
   assert.deepEqual(JSON.parse(script.split("\n")[0].slice("var HL_EDIT_BOOT = ".length, -1)).ask, { maxAskChars: 500 });

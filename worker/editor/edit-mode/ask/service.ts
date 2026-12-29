@@ -30,7 +30,7 @@ import {
   type AskSendAnswer,
   type AskSettings,
   type AskState,
-  type AskThreadAnswer,
+  type AskThreadAnswer, type RunningAsk,
   type AskUsage,
   type AskCredits,
   DESCRIBE_TOOL,
@@ -110,6 +110,8 @@ export interface AskService {
   state(lastAsk: { count: number } | null): Promise<AskState>;
   /** The conversation, oldest first (design 2026-12-29). */
   thread(owner: Owner): Promise<TurnView[]>;
+  /** The message still being worked on, if any. */
+  running(owner: Owner): Promise<RunningAsk | null>;
   /** Start over: forgets the conversation and lets go of what waits. The draft stays as it is. */
   clear(owner: Owner): Promise<{ status: number; body: AskThreadAnswer }>;
   /** Writes a free command down, after the browser has run it. */
@@ -449,7 +451,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       await meter.refund(taken.charged);
     };
     // Written once and left to run out: the same message sent meanwhile is told it is still going. Without it the ask is only less sure of that.
-    await real.put(`askrun:${key}`, JSON.stringify({ id: body.id, attempt: trace.tries, until: now().getTime() + ASK_LIMITS.timeoutMs + 15_000, charged: taken.charged }), { expirationTtl: 600 }).catch(() => log("ask_run_unsaved"));
+    await real.put(`askrun:${key}`, JSON.stringify({ id: body.id, at: now().toISOString(), ask: body.ask, page: body.page, photos: body.photos, attempt: trace.tries, until: now().getTime() + ASK_LIMITS.timeoutMs + 15_000, charged: taken.charged }), { expirationTtl: 600 }).catch(() => log("ask_run_unsaved"));
 
     // A credit is given back only while no answer has come back: once the AI has answered, the ask was paid for (design A9).
     let answered = false;
@@ -1429,6 +1431,16 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return { status: 200, body: { ok: true, message: said } };
     },
 
+    async running(owner: Owner): Promise<RunningAsk | null> {
+      const key = await ownerKey(owner.email);
+      const run = await real.get(`askrun:${key}`, "json");
+      if (!isObject(run) || typeof run.id !== "string" || typeof run.ask !== "string" || typeof run.page !== "string" || !Array.isArray(run.photos) || typeof run.until !== "number" || run.until <= now().getTime()) return null;
+      const turn = await thread(key).find((entry) => entry.id === run.id);
+      if (turn && !(turn.state === "failed" && (turn.tries ?? 1) < Number(run.attempt))) return null;
+      if (await thread(key).clearedSince(String(run.at))) return null;
+      return { id: run.id, ask: run.ask, page: run.page, photos: run.photos.filter((id): id is string => typeof id === "string") };
+    },
+
     async offer(owner: Owner, raw: unknown): Promise<{ status: number; body: AskAnswer }> {
       const at = isObject(raw) ? raw : {};
       const { page: path, block, list: pointer, limit } = at;
@@ -1488,6 +1500,7 @@ export function createAsk(given: AskDeps): AskService {
     send: (owner, body) => within((session) => session.send(owner, body)),
     state: (lastAsk) => within((session) => session.state(lastAsk)),
     thread: (owner) => within((session) => session.thread(owner)),
+    running: (owner) => within((session) => session.running(owner)),
     clear: (owner) => within((session) => session.clear(owner)),
     note: (owner, body) => within((session) => session.note(owner, body)),
     offer: (owner, body) => within((session) => session.offer(owner, body)),

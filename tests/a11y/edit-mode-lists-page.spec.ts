@@ -339,7 +339,7 @@ test("an offer with no last day is given one, changed where it shows, and taken 
   await expect(page.getByRole("button", { name: /^Date: / })).toHaveCount(0);
 });
 
-test("a list in a part that is not published yet says to publish it first", async ({ page, browserName }, testInfo) => {
+test("a list in a part that is not published yet has its Add and its dots like any other", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await openOwnerDemo(page, browserName, ["steps"]);
   await ready(page);
@@ -348,9 +348,8 @@ test("a list in a part that is not published yet says to publish it first", asyn
   await press(sheet(page, "New").getByRole("button", { name: "Section", exact: true }), touch);
   await press(sheet(page, "Add a section").getByRole("button", { name: /^Questions and answers/ }).first(), touch);
   const fresh = page.locator('[data-block="faq"][data-hl-sect="new"]');
-  await expect(fresh.getByText("Publish this section first, then add to it.")).toBeVisible();
-  await expect(fresh.getByRole("button", { name: /^Add a question/ })).toHaveCount(0);
-  await expect(fresh.getByRole("button", { name: /: options$/ })).toHaveCount(0);
+  await expect(fresh.getByRole("button", { name: /^Add a question/ })).toBeVisible();
+  await expect(fresh.getByRole("button", { name: /: options$/ })).toHaveCount(await fresh.locator('[data-hl-f$="/question"]').count());
 });
 
 for (const reviews of [false, true]) {

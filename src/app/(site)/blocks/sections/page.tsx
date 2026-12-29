@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BlockView } from "@/blocks/BlockRenderer";
 import { registry } from "@/blocks/definitions";
+import { exampleFor } from "@/blocks/schema";
 import { COLLECTION_KINDS } from "@/collections/schema";
 import { shiftSampleEvents, nowIn } from "@/blocks/event-time";
 import { collectionFor } from "@/collections/definitions";
@@ -37,7 +38,7 @@ export default function SectionPiecesPage() {
             return (
               <template key={`${def.type}-${variant.name}`} data-hl-section={def.type} data-hl-variant={variant.name}>
                 <BlockView
-                  block={{ type: def.type, variant: variant.name, content: def.example as Record<string, unknown> }}
+                  block={{ type: def.type, variant: variant.name, content: exampleFor(def, variant.name) as Record<string, unknown> }}
                   index={first ? 0 : 1}
                   fileIndex={0}
                   primary={first}

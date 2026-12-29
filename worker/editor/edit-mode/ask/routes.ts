@@ -36,7 +36,7 @@ export const askService = (ctx: AskRouteContext): AskService | undefined => (ctx
 export async function askExtra(ctx: AskRouteContext, owner: Owner, result: ToolResult<{ page?: unknown; draft: { lastAsk: { count: number } | null } } | null>): Promise<Record<string, unknown>> {
   const ask = askService(ctx);
   if (!ask || result.isError || !result.data) return {};
-  return { ask: { ...(await ask.state(result.data.draft.lastAsk)), ...(ask.big ? { build: await ask.big.current(owner) } : {}), ...(result.data.page ? { thread: await ask.thread(owner) } : {}) } };
+  return { ask: { ...(await ask.state(result.data.draft.lastAsk)), ...(ask.big ? { build: await ask.big.current(owner) } : {}), ...(result.data.page ? { thread: await ask.thread(owner), running: await ask.running(owner) } : {}) } };
 }
 
 async function postAsk(name: string, body: Record<string, unknown>, ask: AskService, owner: Owner, editor: Editor, tools: RouteTools): Promise<Response> {
@@ -81,7 +81,7 @@ export async function handleAsk(request: Request, method: string, sub: string, c
   if (sub.startsWith("ask/big/")) return bigRoute(request, method, sub.slice("ask/big/".length), ask, owner, tools);
   if (ask && sub === "ask/thread") {
     if (method !== "GET") return tools.no(405, CANT.old);
-    return jsonResponse(200, { ok: true, thread: await ask.thread(owner) });
+    return jsonResponse(200, { ok: true, thread: await ask.thread(owner), running: await ask.running(owner) });
   }
   if (!ask || !ASK_POSTS.has(sub)) return null;
   if (method !== "POST") return tools.no(405, CANT.old);
