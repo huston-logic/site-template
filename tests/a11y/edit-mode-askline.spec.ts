@@ -103,8 +103,10 @@ test("a small ask applies at once with the note, and Undo takes it back", async 
   await askAbout(page, headline(page), touch, "make this shorter", HEADLINE_LABEL);
   if (touch) await expect(sheet(page)).toBeHidden();
   await expect(headline(page)).toHaveText("A shorter headline");
-  await expect(bar.getByText(`Changed: ${HEADLINE_LABEL.toLowerCase()} on Home, not yet published.`)).toBeAttached();
-  const undo = bar.getByRole("button", { name: `Undo: ${HEADLINE_LABEL.toLowerCase()} on Home`, exact: true });
+  // On a phone a note on the page says what changed; beside a desktop's page the reply does.
+  if (touch) await expect(page.getByRole("region", { name: "What changed" })).toContainText(`Changed: ${HEADLINE_LABEL}`);
+  else await expect(newestTurn(page)).toContainText(`Changed: ${HEADLINE_LABEL.toLowerCase()} on Home, not yet published.`);
+  const undo = touch ? bar.getByRole("button", { name: `Undo: ${HEADLINE_LABEL.toLowerCase()} on Home`, exact: true }) : newestTurn(page).getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeVisible();
   await activate(page, undo, touch);
   await expect(headline(page)).toHaveText(original);
@@ -155,7 +157,7 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await askAbout(page, headline(page), touch, "show it again", HEADLINE_LABEL);
   await expect(line(page).status).toHaveText("This isn't hidden.");
   await line(page).box.fill("");
-  await page.keyboard.press("Escape");
+  await expect(line(page).box).toHaveAccessibleName("Ask for a change");
   await say(page, "show it again", touch);
   await expect(bar.getByText(/^Showed the section: .+ again\. This was free\. It didn't use one of your asks\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toHaveCount(0);

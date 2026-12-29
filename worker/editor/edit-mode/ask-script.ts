@@ -46,7 +46,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     };
     CHATHOOK = {
       ask: function (body) { return api("POST", "/owner/edit/ask", body); },
-      act: function (turn, answer) { return api("POST", "/owner/edit/ask/do", answer ? { held: turn.held, answer: answer } : { held: turn.held }); },
+      act: function (turn, answer) { var body = answer ? { answer: answer } : {}; if (turn.held) body.held = turn.held; return api("POST", "/owner/edit/ask/do", body); },
       build: function (turn, reach) { return api("POST", "/owner/edit/ask/build", { held: turn.held, reach: reach }); },
       cancel: function (turn) { return api("POST", "/owner/edit/ask/cancel", turn.held ? { held: turn.held } : {}); },
       clear: function () { api("POST", "/owner/edit/ask/clear", {}).catch(function () {}); },

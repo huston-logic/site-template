@@ -191,21 +191,21 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     return res.hustonPart ? { chat: true, choices: "huston", events: !!res.addedEvents, part: res.hustonPart } : { chat: true };
   }
   /* The ask's changes shown one by one: scroll to the first and outline it, change, then the note. drawn: run once the page holds them. */
-  function askTour(res, then, drawn) {
+  function askTour(res, then, drawn, lost) {
     var targets = askTargets(res);
-    if (targets.length === 0) { askRefresh(function () { if (drawn) drawn(); if (then) then(); }); return; }
+    if (targets.length === 0) { askRefresh(function () { if (drawn) drawn(); if (then) then(); }, lost); return; }
     /* An announcement that took another one's place says so on its own stop, or on the first where it has none. */
     var was = hrShowing();
     var replaced = function () {
       var line1 = HLSteps.replacedLine(was, hrShowing().text, hrToday());
       if (line1) (targets.filter(function (t) { return /^settings:notice\//.test(String(t.pointer)); })[0] || targets[0]).also = line1;
     };
-    tourPlay(targets, function () { return new Promise(function (resolve) { askRefresh(function () { replaced(); if (drawn) drawn(); resolve(); }); }); }, askExtra(res)).then(function () { if (then) then(); });
+    tourPlay(targets, function () { return new Promise(function (resolve) { askRefresh(function () { replaced(); if (drawn) drawn(); resolve(); }, function () { tourEnd(); if (lost) lost(); }); }); }, askExtra(res)).then(function () { if (then) then(); });
   }
   /* After the draft changed, or the last ask was dropped: read it again and paint the page, words and sections. */
-  function askRefresh(then) {
+  function askRefresh(then, lost) {
     if (showBefore) toggleBefore();
-    loadPieces().then(refresh).then(function () { if (then) then(); }).catch(function (err) { failed(err); });
+    loadPieces().then(refresh).then(function () { if (then) then(); }, function (err) { failed(err); if (lost && !isSignin(err)) lost(); });
   }
 
   var answersBaseCss = css;

@@ -3599,6 +3599,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       lineGrow();
       lineCount();
       lineKeep();
+      /* Emptied with nothing open, the box is about the page again, as its words say. */
+      if (!session && !sh.open) lineAimEnds();
     });
     line.box.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); lineSend(); }

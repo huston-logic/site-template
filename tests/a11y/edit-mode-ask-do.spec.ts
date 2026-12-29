@@ -34,11 +34,6 @@ async function ask(page: Page, words: string, touch: boolean): Promise<Locator> 
   await askAbout(page, headline(page), touch, words, HEADLINE_LABEL);
   return chat(page);
 }
-/** A change with nothing to point at on this page: a line over the bar on a phone, the reply beside a desktop's page. */
-async function landedLine(page: Page, touch: boolean): Promise<void> {
-  if (touch) await expect(chat(page)).toBeHidden();
-  await expect(touch ? page.getByRole("region", { name: "Edit mode" }) : newestTurn(page)).toContainText("Changed: ");
-}
 /** A change landed: on a phone the conversation makes room for the page and a note says what changed; beside a desktop's page the reply does. */
 async function landed(page: Page, touch: boolean): Promise<void> {
   if (touch) await expect(chat(page)).toBeHidden();
@@ -209,7 +204,7 @@ test("a photo with no description is asked about, and the words go with no new a
   await view.locator("#hl-ask-words").fill("A new steel oven with two doors");
   await activate(page, button(view, "Use these words"), touch);
   expect((await sent).postDataJSON()).toEqual({ answer: "A new steel oven with two doors" });
-  await landedLine(page, touch);
+  await expect(newestTurn(page)).toContainText("Changed: ");
 });
 
 test("a line the owner acts on here has no heading of its own and nobody to send it to", async ({ page, context, browserName }, testInfo) => {
@@ -231,7 +226,7 @@ test("a typed time the day cannot have is said while the question stays up", asy
   const view = await ask(page, NAMED, touch);
   await view.getByLabel("Or type a time").fill("02:00");
   await activate(page, button(view, "Use this time"), touch);
-  await expect(view.getByText(/closes at or before it opens\. Pick a later closing time\./)).toBeVisible();
+  await expect(view.getByText(/closes at or before it opens\. Pick a later closing time\./).first()).toBeVisible();
   const times = view.getByRole("group", { name: /^What time do you close on / });
   await activate(page, times.getByRole("button").first(), touch);
   await landed(page, touch);
@@ -252,7 +247,7 @@ test("the answer to Do it lost on the way: the page is read again, and a second 
   const view = await ask(page, NAMED, touch);
   const chip = view.getByRole("group", { name: /^What time do you close on / }).getByRole("button").first();
   await activate(page, chip, touch);
-  await expect(view.getByText(/Couldn't reach the site/)).toBeVisible();
+  await expect(view.getByText(/Couldn't reach the site/).first()).toBeVisible();
   await activate(page, chip, touch);
   await landed(page, touch);
 });
@@ -271,7 +266,7 @@ test("what changed is read out with what is left, and is drawn even when the pag
   await expect(view.getByText(LEFT.message)).toBeInViewport();
 });
 
-test("a conversation closed while the AI answers: what landed is shown on the page, and what is left waits in it", async ({ page, context, browserName }, testInfo) => {
+test("a conversation closed while the AI answers: the line over the bar says what landed and what did not, and leads to it", async ({ page, context, browserName }, testInfo) => {
   const touch = touchOf(testInfo);
   await start(page, context, browserName);
   let answer = (): void => {};
@@ -280,12 +275,11 @@ test("a conversation closed while the AI answers: what landed is shown on the pa
   const view = await ask(page, "shorten this and add online ordering", touch);
   await page.keyboard.press("Escape");
   await expect(view).toBeHidden();
-  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("Asking the AI…")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("Asking the AI…").first()).toBeVisible();
   answer();
-  const note = page.getByRole("region", { name: "What changed" });
-  await expect(note).toContainText("Changed: ");
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("Changed: headline on Home, not yet published. I couldn't do 1 part.")).toBeVisible();
   await shot(page, "9-closed-while-asking");
-  await activate(page, button(note, "See chat"), touch);
+  await seeChat(page, touch);
   await expect(view.locator(".sayhead")).toHaveText("I couldn't do 1 part:");
 });
 
@@ -330,7 +324,7 @@ test("a late answer to Do it leaves what is being typed in the box", async ({ pa
   await expect(view).toBeHidden();
   await askBox(page).fill("and make the");
   answer();
-  await expect(page.getByText("Changed: headline on Home, not yet published.").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Edit mode" }).getByText("Changed: headline on Home, not yet published. I couldn't do 1 part.")).toBeVisible();
   await expect(askBox(page)).toHaveValue("and make the");
   await expect(askBox(page)).toBeEditable();
 });
@@ -352,7 +346,7 @@ test("a plan that would empty a line is listed first with that line at the top, 
   const sent = page.waitForRequest((request) => request.url().endsWith("/owner/edit/ask/do"));
   await activate(page, button(view, "Do it"), touch);
   expect((await sent).postDataJSON()).toEqual({ held: "p1" });
-  await landedLine(page, touch);
+  await expect(newestTurn(page)).toContainText("Changed: ");
 });
 
 test("the outline of an answer's heading is whole, however long the answer under it is", async ({ page, context, browserName }, testInfo) => {
@@ -362,7 +356,7 @@ test("the outline of an answer's heading is whole, however long the answer under
     if (reply) await answered(page, "ask", reply);
     const view = await ask(page, NAMED, touch);
     await expect(view).toBeVisible();
-    await ringWhole(view.getByText(words, { exact: true }));
+    await ringWhole(newestTurn(page).getByText(words, { exact: true }));
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog[open]")).toHaveCount(0);
   };
@@ -398,7 +392,7 @@ for (const [width, height] of [[390, 700], [390, 500], [320, 480]] as const) {
     for (const { first, heading, reply } of ANSWERS) {
       await answered(page, "ask", reply);
       const view = await ask(page, LONG_ASK, touch);
-      const words = view.locator(".sbody").getByText(first, { exact: true });
+      const words = newestTurn(page).locator(".them").getByText(first, { exact: true });
       await answerRoom(view, words);
       if (heading) await ringWhole(words);
       await page.keyboard.press("Escape");

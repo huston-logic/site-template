@@ -28,6 +28,7 @@ export const CHAT_SCRIPT = String.raw`
   var CHATHOOK = null;
   /* Draws the offer to build something new; set by the layer big-build.ts, which is served only while such builds are on. */
   var BIGHOOK = null;
+  var CHAT_UNREAD = "The change is made, but the page could not be read again. Reload it to see the change.";
   /* Several answers' states, by what came back (ask/thread.ts has the same table). */
   var CHAT_STATE = { done: "done", question: "question", nothing: "nothing", "say-back": "say-back", big: "big", partial: "partial", unusable: "refused", refused: "refused", "no-credits": "failed", "too-fast": "failed", unavailable: "failed" };
   /* turns: oldest first. box, foot: the open chat's thread and what stands under it. head: the newest reply's heading. */
@@ -85,6 +86,9 @@ export const CHAT_SCRIPT = String.raw`
         view.landed = own.landed;
         view.unseen = own.unseen || own.state === "sending";
         view.photos = t.photos.map(function (p) { return own.photos.filter(function (x) { return x.id === p.id; })[0] || p; });
+        /* The same object, so a press or an answer on its way still finds its message. */
+        Object.keys(own).forEach(function (k) { delete own[k]; });
+        return Object.assign(own, view);
       }
       return view;
     });
@@ -194,7 +198,8 @@ export const CHAT_SCRIPT = String.raw`
     t.state = CHAT_STATE[a.outcome] || "failed";
     t.said = t.state === "failed" ? whyNot(a, "That wasn't done") : chatSaid(a);
     t.did = a.did || [];
-    t.held = a.held || null;
+    /* A message that did not get through is sent again as it was, with the question it answers. */
+    if (t.state !== "failed") t.held = a.held || null;
     t.waiting = a.outcome === "say-back" || a.outcome === "question";
     t.trouble = "";
     chatDone(t);
@@ -222,19 +227,23 @@ export const CHAT_SCRIPT = String.raw`
       chatSave();
       if (chatOpen()) chatDraw(false);
     };
+    /* It was made, and only the page could not be read again: the reply is still the owner's to read. */
+    var lost = function () { t.trouble = CHAT_UNREAD; chatSave(); chatArrive(t); };
     var more = tourChoicesFor(askExtra(a)).length > 0;
-    if (session || (sh.open && !chatOpen())) { askRefresh(function () { drawn(); chatArrive(t); }); return; }
+    if (session || (sh.open && !chatOpen())) { askRefresh(function () { drawn(); chatArrive(t); }, lost); return; }
     if (chatOpen() && (chatAsks(t) || (panelMode() && !more))) {
       askRefresh(function () {
         drawn();
         chatArrive(t);
         chatShow(targets);
-      });
+      }, lost);
       return;
     }
+    /* Closed meanwhile, with a part left: the line says so, and its See chat leads there. */
+    if (!chatOpen() && chatAsks(t)) { askRefresh(function () { drawn(); chatArrive(t); }, lost); return; }
     if (sh.open) closeSheet({});
     chatLine(null);
-    askTour(a, function () { if (targets.length === 0) chatLine(t); }, drawn);
+    askTour(a, function () { if (!tour) chatLine(t); }, drawn, lost);
   }
   /* Beside the panel: the first thing that changed, brought into view and marked. */
   function chatShow(targets) {
@@ -262,6 +271,11 @@ export const CHAT_SCRIPT = String.raw`
   /* ---------- the line over the bar, while the chat is closed ---------- */
 
   function chatFirst(t) { return String(t.said || "").split("\n")[0]; }
+  /* What could not be done is never left out of the line. */
+  function chatPart(t) {
+    var left = t.state === "partial" && t.answer && t.answer.left ? t.answer.left.length : 0;
+    return left ? " I couldn't do " + (left === 1 ? "1 part." : left + " parts.") : "";
+  }
   /* t: the message it is about, or null to take the line away. */
   function chatLine(t) {
     if (!ui.chat) return;
@@ -271,8 +285,8 @@ export const CHAT_SCRIPT = String.raw`
     var sending = t.state === "sending" || !!t.busy;
     chat.shows = t;
     t.unseen = false;
-    ui.chat.className = "ol chatline" + (sending || t.waiting ? " stays" : "");
-    ui.chat.appendChild(el("p", "", sending ? t.busy || CHAT_ASKING : t.state === "failed" ? CHAT_LOST : t.state === "say-back" ? CHAT_READY : chatFirst(t)));
+    ui.chat.className = "ol chatline" + (sending || chatAsks(t) ? " stays" : "");
+    ui.chat.appendChild(el("p", "", sending ? t.busy || CHAT_ASKING : t.state === "failed" ? CHAT_LOST : t.state === "say-back" ? CHAT_READY : chatFirst(t) + chatPart(t)));
     if (chatCanUndo(t) && !chatAsks(t)) {
       ui.chat.appendChild(button("Undo", "", function () {
         chatLine(null);
@@ -481,7 +495,8 @@ export const CHAT_SCRIPT = String.raw`
         t.state = "done";
         chatSave();
         chatDraw(false);
-        announce(r.text);
+        /* Under a phone's sheet the bar's own line cannot be heard. */
+        if (sh.open && !panelMode()) announce(r.text);
       });
     });
     back.setAttribute("data-act", "chat-undo");
