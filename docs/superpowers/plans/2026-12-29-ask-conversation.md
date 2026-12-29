@@ -11,7 +11,7 @@ a test. Four cores: one heavy command at a time; the full `npm run check` once, 
 
 ## First: the split (builder 2, one commit on `claude/b13-cut-off`, no change in behaviour)
 
-The ask routes move from `routes.ts` to `ask/routes.ts`; the list and design part of `context.ts` (`room_for`, `takes`, the section choices) moves to
+The ask routes move from `routes.ts` to `ask/routes.ts`; the list and design part of `context.ts` (`more_that_fit`, `takes`, the section choices) moves to
 `ask/room.ts`; in `contract.ts` `LeftPart` gets `limit?` and `button?`; the step union gets `take_back` and `duplicate` (refused until built);
 `runSteps` answers `landed: LandedStep[]` (empty until built); `about.ts` gets `was`. Tests pass as they are. Both builders go on from it.
 
@@ -32,7 +32,7 @@ It may start with steps 1 and 2 before the split is there, leaving the ask route
    of section 3 gets a reason and a next step. A test that the old words are gone from the scripts and the Worker.
 3. **New sections are whole.** List actions, moves, hide, design change on a section with an `@id`, by tap and by step; the publish that follows is
    the existing operations (its content is folded into `insert_block`).
-4. **`holds` on a variant**, read wherever a list's room is (validation, `room_for`, the screens, the catalog of blocks and `docs/BLOCKS.md`); the
+4. **`holds` on a variant**, read wherever a list's room is (validation, `more_that_fit`, the screens, the catalog of blocks and `docs/BLOCKS.md`); the
    bend itself in the draft layer as one step, so a tap, an ask and a plan do the same.
    Library: give `gallery` nothing new; prove it with a fixture section. The site's own sections get theirs in the port.
 5. **`limits.ts`** with design 5's table, the clamp of a move, and the offers by tap (Build it for me only where the site has it). A refused step

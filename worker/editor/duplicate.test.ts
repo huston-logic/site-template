@@ -74,7 +74,7 @@ test("a list item's copy stands right after it, in a live section and in a new o
   const made = ok(await layout(t, { action: "duplicate-item", block: 1, list: "/steps", index: 0 })).data as LayoutSaveData;
   assert.equal(made.id, "@1");
   assert.deepEqual(made.list?.refs, [0, "@1", 1, 2]);
-  assert.match(String((await stateOf(t)).history?.undo), /^duplicated step 1 on Home$/);
+  assert.match(String((await stateOf(t)).history?.undo), /^duplicated the step “One” on Home$/);
   // One press is one change: where the copy stands is part of it.
   assert.equal((await stateOf(t)).draft.count, 2, "the words typed before it, and the copy");
   const key = (ok(await layout(t, { action: "duplicate", block: "1" })).data as LayoutSaveData).id ?? "";

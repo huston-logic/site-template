@@ -19,6 +19,8 @@ export interface Holds {
 export interface Instead {
   key: string;
   says: string;
+  /** Its whole name, where another part says the same. */
+  called?: string;
   /** The new kind, by its own title; or the design, when the kind stays. */
   into: { kind: string } | { design: string };
   /** How many photos it did not have before. */
@@ -81,7 +83,7 @@ function linksOf(text: string): { href: string; words: string }[] {
 const quoted = (text: string): string => { const said = plain(text); return `\u201c${said.length > 60 ? `${said.slice(0, 59).trimEnd()}\u2026` : said}\u201d`; };
 
 /** What a new section with these words keeps, loses and adds; null when it keeps none of the old one's words or photos: then they are two changes. */
-export function insteadOf(old: { key: string; says: string; type: string; holds: Holds }, made: { type: string; title: string; variant: string; words: readonly Resolved[] }): Instead | null {
+export function insteadOf(old: { key: string; says: string; called?: string; type: string; holds: Holds }, made: { type: string; title: string; variant: string; words: readonly Resolved[] }): Instead | null {
   const { holds } = old;
   const texts = made.words.filter((word) => word.src === undefined && word.href === undefined).map((word) => word.text);
   const photos = made.words.flatMap((word) => (word.src === undefined ? [] : [photoId(word.src)]));
@@ -92,6 +94,7 @@ export function insteadOf(old: { key: string; says: string; type: string; holds:
   return {
     key: old.key,
     says: old.says,
+    ...(old.called === undefined ? {} : { called: old.called }),
     into: made.type === old.type ? { design: made.variant.replaceAll("-", " ") } : { kind: made.title.charAt(0).toLowerCase() + made.title.slice(1) },
     photos: photos.filter((id) => !holds.photos.some((photo) => photoId(photo.src) === id)).length,
     lost: [
@@ -111,14 +114,15 @@ const several = (parts: readonly string[]): string => {
 };
 
 /** The change in one line: as it will be, or as it is once made. What is lost is always named. */
-export function insteadLine({ says, into, photos, lost, fresh }: Instead, made: boolean): string {
-  const it = quoted(says);
+export function insteadLine({ says, called, into, photos, lost, fresh }: Instead, made: boolean): string {
+  const it = called ?? quoted(says);
+  const first = it.charAt(0).toUpperCase() + it.slice(1);
   const mine = photos === 1 ? "your photo" : `your ${photos} photos`;
   const taken = lost.length === 0 ? "" : `. This ${made ? "was" : "is"} taken out: ${several(lost)}`;
   if (photos > 0 && fresh.length === 0) return `${made ? `${mine.charAt(0).toUpperCase()}${mine.slice(1)} ${photos === 1 ? "is" : "are"} in ${it} now` : `Put ${mine} in ${it}`}${taken}`;
   const what =
-    "design" in into ? (made ? `${it} has the ${into.design} design now` : `Give ${it} the ${into.design} design`)
-    : made ? `${it} is another kind of part now: ${into.kind}` : `Turn ${it} into another kind of part: ${into.kind}`;
+    "design" in into ? (made ? `${first} has the ${into.design} design now` : `Give ${it} the ${into.design} design`)
+    : made ? `${first} is another kind of part now: ${into.kind}` : `Turn ${it} into another kind of part: ${into.kind}`;
   const brought = [...(photos > 0 ? [mine] : []), ...(fresh.length > 0 ? [`these new words: ${several(fresh)}`] : [])];
   return `${what}${brought.length === 0 ? "" : `, with ${brought.join(" and ")}`}${taken}`;
 }

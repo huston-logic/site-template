@@ -208,7 +208,7 @@ function closureCall(body: unknown, ask: string): readonly [string, unknown] {
 /** The fake AI's button to the demo (or to the contact page where there is none), under the section the ask names, else the second one. */
 function buttonCall(body: unknown, ask: string): readonly [string, unknown] {
   const { sections } = pageOf(body);
-  const named = sections.find((section) => typeof section.heading === "string" && section.heading.length > 3 && ask.includes(section.heading.toLowerCase()) && Number(section.room_for_buttons) > 0) ?? sections.find((section) => Number(section.room_for_buttons) > 0);
+  const named = sections.find((section) => typeof section.heading === "string" && section.heading.length > 3 && ask.includes(section.heading.toLowerCase()) && Number(section.more_buttons_that_fit) > 0) ?? sections.find((section) => Number(section.more_buttons_that_fit) > 0);
   const places = tagOf(body, "places");
   const demo = Array.isArray(places) && places.some((place) => isRecord(place) && place.to === "demo");
   return callOf.button({ section: Number(named?.section ?? 1), words: demo ? "See the demo" : "Get in touch", goes_to: demo ? "demo" : "/contact" });
@@ -262,7 +262,7 @@ export function scripted(body: unknown): Response {
   // Build 13: several steps in one reply, a part no step can do beside one that lands, and one alone.
   if (ask.includes("eight things")) {
     const { sections } = pageOf(body);
-    const [roomy] = sections.filter((section) => Number(section.room_for_buttons) > 0).map((section) => Number(section.section));
+    const [roomy] = sections.filter((section) => Number(section.more_buttons_that_fit) > 0).map((section) => Number(section.section));
     return toolsReply([
       callOf.words([first, "A new headline"]),
       callOf.section({ section: 2, do: "hide" }),
