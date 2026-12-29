@@ -3,7 +3,7 @@ import { partHeading } from "../../src/edit-mode/owner-words";
 import { deflateSync } from "node:zlib";
 import { siteConfig } from "../../site.config";
 import { registry } from "../../src/blocks/definitions";
-import type { AnyBlockDefinition } from "../../src/blocks/schema";
+import { exampleFor as heldExample, type AnyBlockDefinition } from "../../src/blocks/schema";
 import { CONTACT_PATH } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { ownerWord } from "../../src/edit-mode/owner-words";
@@ -674,7 +674,7 @@ export const PDF = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 
 export function showcaseContents(): { type: string; content: Record<string, unknown> }[] {
   const seen = new Set<string>();
   const exampleFor = (def: AnyBlockDefinition, variantName: string): Record<string, unknown> => {
-    const content = def.example as Record<string, unknown>;
+    const content = heldExample(def, variantName) as Record<string, unknown>;
     if (typeof content.heading !== "string") return content;
     const heading = seen.has(content.heading) ? `${content.heading} (${def.type}, ${variantName})` : content.heading;
     seen.add(content.heading);
@@ -750,7 +750,7 @@ export const SVG = Buffer.from('<?xml version="1.0"?><svg xmlns="http://www.w3.o
 // ---- demo pages: sections of the template's block library on a page the specs make, so they never depend on a site's own pages ----
 
 function exampleOf(def: AnyBlockDefinition, variantName: string, seen: Set<string>): Record<string, unknown> {
-  const content = def.example as Record<string, unknown>;
+  const content = heldExample(def, variantName) as Record<string, unknown>;
   if (typeof content.heading !== "string") return content;
   const heading = seen.has(content.heading) ? `${content.heading} (${def.type}, ${variantName})` : content.heading;
   seen.add(content.heading);

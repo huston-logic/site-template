@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { registry } from "../../src/blocks/definitions";
 import { askAbout, askBox, assets, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, headline, newestTurn, openOwnerDemo, otherPageUrl, OTHER_PAGE, ownerSession, press, rigs, say, seeChat, sheet, SITE, type OwnerRig } from "./edit-sheet-support";
 
 // The ask box and its answers as one conversation (docs/superpowers/specs/2026-12-29-ask-conversation-design.md), in the owner's
@@ -547,4 +548,34 @@ test("at 320 wide the conversation's heading and the box's grey words are whole"
   await press(sheet(page, "What do you want to do?").getByRole("button", { name: "See chat", exact: true }), touch);
   const title = chat(page).getByRole("heading", { name: "Ask", exact: true });
   expect((await title.boundingBox())!.height).toBeLessThan(30);
+});
+
+test("a published part made into another kind is one part on the page: no box says the old one was taken out", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await open(page, browserName, ["prose", "faq"]);
+  const asked = sent(page, "ask");
+  const { heading } = registry.find((def) => def.type === "prose")!.example as { heading: string };
+  const chooser = page.waitForEvent("filechooser");
+  await press(button(page, "Add photo"), touch);
+  await chooseFile(page, await chooser, { name: "New oven.jpg", mimeType: "image/jpeg", buffer: PICTURE });
+  await expect(editorHost(page).getByRole("button", { name: "Remove New oven.jpg" })).toBeVisible();
+  await replies(rig, () => {
+    const file = String((asked.at(-1)!.photos as string[])[0]);
+    return [
+      ["add_section", { design: "photo-text/photo-start", after: 2, words: [{ name: "image", text: "A steel oven full of loaves", target: file }, { name: "heading", text: heading, target: "" }, { name: "paragraphs/1/text", text: "A paragraph of plain text that describes itself. A second paragraph, also plain text, that continues the thought.", target: "" }] }],
+      ["section", { section: 2, do: "remove", to: 0, side: "none", design: "" }],
+    ];
+  });
+  await say(page, "put this photo in the text part", touch);
+  await press(button(page, "Do it"), touch);
+  await expect(page.locator('[data-block="photo-text"]')).toBeVisible();
+  await expect(page.locator('[data-block="prose"]')).toBeHidden();
+  await expect(page.getByRole("group", { name: /^Section removed/ })).toHaveCount(0);
+  await expect(bar(page).getByText("1 change", { exact: true })).toBeAttached();
+  await axeClean(page);
+  // Undo brings the published part back as it was, and leaves nothing of the other.
+  await press(touch ? button(page, "Undo").first() : newestTurn(page).getByRole("button", { name: "Undo", exact: true }), touch);
+  await expect(page.locator('[data-block="prose"]')).toBeAttached();
+  await expect(page.locator('[data-block="photo-text"]')).toHaveCount(0);
+  await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(0);
 });

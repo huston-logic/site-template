@@ -66,6 +66,10 @@ test("a photo in the demo: its place is asked for, its words after it, and it is
   await chat(page).getByLabel("Your answer").fill("A steel oven full of loaves");
   await press(button(page, "Use these words"), touch);
   await expect(page.locator('img[alt="A steel oven full of loaves"]')).toHaveCount(1);
+  // On a phone the note says it, and its own See chat takes the place of the bar's.
+  if (touch) await expect(page.getByRole("region", { name: "What changed" })).toContainText("Changed: Photo on Try demo is now your photo “New oven”");
+  if (touch) await seeChat(page, touch);
+  await expect(newestTurn(page)).toContainText("Changed: Photo on Try demo is now your photo “New oven”, in this demo only.");
   expectNoWrites(seen);
 });
 
@@ -124,4 +128,14 @@ test("the first look at the chat starts at its first words, on a small phone too
   await press(button(page, "Send"), true);
   await expect(chat(page).getByText(/^Say what you want to change, in your own words\./)).toBeInViewport({ ratio: 1 });
   expect((await chat(page).getByRole("heading", { name: "Ask", exact: true }).boundingBox())!.x).toBeCloseTo((await chat(page).getByText(/^Say what you want/).boundingBox())!.x, 0);
+});
+
+test("a heading below the top part is a section heading in Undo's words, as the owner's is", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const heading = page.locator('[data-block="faq"] [data-hl-f="/heading"]').first();
+  await changeWords(page, heading, touch, "What people ask");
+  await expect(button(page, "Undo: section heading on Try demo").first()).toBeAttached();
+  await changeWords(page, demoHeadline(page), touch, "Made with care");
+  await expect(button(page, "Undo: headline on Try demo").first()).toBeAttached();
 });

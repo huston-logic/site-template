@@ -97,7 +97,7 @@ export const TRY_IT_ASK_SCRIPT = String.raw`  /* ---------- the demo's sample as
       tour.push({ page: pagePath, section: String(step.button.block), label: "A new button under " + step.button.name });
       return tryApi("POST", "/owner/edit/layout", { page: pagePath, action: "add-item", block: step.button.block, list: step.button.list, content: { action: { label: SAMPLE_BUTTON, href: "/?try-it" } } });
     }
-    tour.push({ page: pagePath, section: step.hide.key, label: step.hide.name + " is hidden" });
+    tour.push({ page: pagePath, section: step.hide.key, label: step.hide.name + " is hidden now" });
     return tryApi("POST", "/owner/edit/draft", { page: pagePath, pointer: "/blocks/" + step.hide.key + "/hidden", value: true });
   }
   /* All of the steps or none: one Undo takes back the lot. */
@@ -110,7 +110,7 @@ export const TRY_IT_ASK_SCRIPT = String.raw`  /* ---------- the demo's sample as
     });
     return chain.then(function (res) {
       if (res && res.ok === false) { tryRestore(before); return res; }
-      return { ok: true, outcome: "done", count: tryCount(), tour: tour, message: HLSteps.changedLine(tour.map(function (t) { return t.label; }), "") };
+      return { ok: true, outcome: "done", count: tryCount(), tour: tour, message: tour.length === 1 ? HLSteps.changedTo(tour[0].label) : HLSteps.changedLine(tour.map(function (t) { return t.label; }), "") };
     });
   }
   TRY_TRACKED["ask/do"] = 1;

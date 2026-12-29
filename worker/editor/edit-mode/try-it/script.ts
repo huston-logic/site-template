@@ -601,8 +601,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       });
       if (body.action === "remove") {
         if (entry.keep) return tryRefuse(entry.keep);
-        e.removed = true;
-        return tryLayoutAnswer(path);
+        /* One that was never on the site leaves nothing behind, as the Worker has it: Undo brings it back. */
+        if (e.isNew) {
+          list.splice(at, 1);
+          Object.keys(T.edits).forEach(function (k) { if (k.indexOf(path + "|/blocks/" + e.key + "/") === 0) delete T.edits[k]; });
+          Object.keys(T.items).forEach(function (k) { if (k.indexOf(path + "|" + e.key + "|") === 0) delete T.items[k]; });
+        } else e.removed = true;
+        return tryLayoutAnswer(path, { was: entry.heading });
       }
       if (body.action === "move" && typeof body.to === "number") {
         if (body.to < 1 || body.to > live.length || Math.floor(body.to) !== body.to) return tryRefuse("There is no such place on this page.");
@@ -1843,6 +1848,22 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var one = HLMarks.plainText(String(v)).replace(/\s+/g, " ").trim();
     return one.length > 50 ? one.slice(0, 49).replace(/\s+$/, "") + "…" : one;
   }
+  /* The headline is the one at the top of a page; the heading of any other part is a section heading, as the Worker says it. */
+  function tryNameOn(label, page, ptr) {
+    var m = /^\/blocks\/([^\/]+)\//.exec(String(ptr));
+    if (!m || String(label).toLowerCase() !== "headline" || String(page).charAt(0) !== "/") return label;
+    var top = (T.lay[page] || []).filter(function (e) { return !e.removed; })[0];
+    return m[1] === (top ? top.key : "0") ? label : "Section heading";
+  }
+  /* What an ask changed on this page, in one line: one thing as it is now, several by name. */
+  function trySaidOf(changed) {
+    if (changed.length !== 1) return HLSteps.changedLine(changed.map(function (c) { return tryNameOn(c.label, pagePath, c.pointer); }), tryWhere(pagePath));
+    var one = changed[0];
+    var name = tryUpper(tryNameOn(one.label, pagePath, one.pointer)) + (one.photo !== undefined || typeof one.value === "string" ? "" : " description");
+    var are = /\b(?:words|lines|hours)$/i.test(name);
+    var words1 = typeof one.value === "string" ? one.value : (one.value && one.value.alt) || "";
+    return HLSteps.changedTo(name + " on " + tryWhere(pagePath) + (are ? " are" : " is") + (one.photo !== undefined ? " now your photo" + (one.photo ? " \u201c" + one.photo + "\u201d" : "") : words1 === "" ? " empty now" : " now \u201c" + tryQuote(words1) + "\u201d"));
+  }
   function tryWhere(target) {
     if (target === BRAND_PAGE) return "Your brand";
     if (target === VOICE_PAGE) return "Your voice";
@@ -2033,7 +2054,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     if (name === "draft" || name === "revert") {
       if (page === BRAND_PAGE && b.pointer === "/look") return name === "revert" ? "took back look " + (was.look ? was.look.name : "") : "look " + (T.look ? T.look.name : "");
       var e = edit(String(b.pointer)) || (b.pointer === "/start" ? edit("/end") : null);
-      var label = tryLower(e ? e.label : "text");
+      var label = tryLower(e ? tryNameOn(e.label, page, String(b.pointer)) : "text");
       var lead = name === "revert" ? "took back " : "";
       if (res && res.hid) return b.value === true ? "hid " + res.hid + " on " + where : "showed " + res.hid + " again on " + where;
       if (res && res.design) return "design of " + res.design + " on " + where;
@@ -2065,7 +2086,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (b.action === "reset-order") return "put the " + one + "s back in order on " + where;
       var entries = res && res.layout ? res.layout.entries : [];
       var key = b.action === "add" || b.action === "duplicate" ? res.id : b.block;
-      var title = partWords("");
+      var title = partWords(b.action === "remove" && res && res.was || "");
       entries.forEach(function (x) { if (x.key === key) title = partWords(x.heading); });
       if (b.action === "add") return "added " + title + " on " + where;
       if (b.action === "duplicate") return "duplicated " + title + " on " + where;
@@ -2079,7 +2100,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       /* The same words as the Worker's: the one change by name, or how many. */
       var one = res && Array.isArray(res.changed) ? res.changed[0] : b.sample && b.sample[0];
       var changedOne = changes === 1 && one ? edit(String(one.pointer)) : null;
-      return HLSteps.askStepLabel(changes, changedOne ? tryLower(changedOne.label) + " on " + where : "");
+      return HLSteps.askStepLabel(changes, changedOne ? tryLower(tryNameOn(changedOne.label, page, String(one.pointer))) + " on " + where : "");
     }
     return "dropped your last ask";
   }
@@ -2947,12 +2968,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (checked.problems) return;
         items.push({ pointer: c.pointer, prior: T.edits[tryEditKey(c.pointer)] || null, set: checked.value });
         tryKeep(c.pointer, field, checked.value);
-        changed.push({ pointer: c.pointer, label: changeName(field) });
+        changed.push({ pointer: c.pointer, label: changeName(field), value: checked.value });
       });
       T.lastAsk = items.length ? { items: items } : null;
       out.count = tryCount();
       out.changed = changed;
-      out.message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : HLSteps.changedLine(changed.map(function (c) { return c.label; }), tryWhere(pagePath));
+      out.message = changed.length === 0 ? "Those words are already on the page, so nothing changed." : trySaidOf(changed);
     } else if (Array.isArray(a.problems)) {
       out.problems = a.problems.filter(function (p) { return typeof p === "string"; });
     }
@@ -3068,7 +3089,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var label = slot ? changeName(slot.field) : "Photo";
     return api("POST", "/edit/draft", { page: pagePath, pointer: turn.place, value: { src: "upload:" + turn.photos[0].id, alt: words1 } }).then(function (res) {
       if (!res || res.ok === false) return { ok: false, outcome: "refused", held: "photo", message: whyNot(res, "That wasn't placed") };
-      return { ok: true, outcome: "done", count: tryCount(), changed: [{ pointer: turn.place, label: label }], message: HLSteps.changedLine([label], tryWhere(pagePath)) };
+      return { ok: true, outcome: "done", count: tryCount(), changed: [{ pointer: turn.place, label: label }], message: trySaidOf([{ pointer: turn.place, label: label, photo: tryQuote(String(turn.photos[0].name || "").replace(/\.[a-z0-9]{2,5}$/i, "")) }]) };
     });
   }
 
@@ -3226,7 +3247,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (!plan) return sampleOver();
         return api("POST", "/edit/catalog/save", { edits: plan.edits, ask: sample.ask }).then(function (res) {
           if (!res || res.ok === false) return sampleOver();
-          return { ok: true, outcome: "done", count: tryCount(), did: ["The price of " + plan.total + " " + plan.word], message: HLSteps.changedLine(["the price of " + plan.total + " " + plan.word], "") };
+          return { ok: true, outcome: "done", count: tryCount(), did: ["The price of " + plan.total + " " + plan.word], message: HLSteps.changedTo("The price of " + plan.total + " " + plan.word + " is up " + SAMPLE_PRICE.percent + "%") };
         });
       });
     }
@@ -3242,9 +3263,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         if (!res || res.ok === false) return sampleOver();
         var changed = sample.edits.map(function (e) {
           var slot = slots.filter(function (s) { return s.full === e.pointer; })[0];
-          return { pointer: e.pointer, label: slot ? changeName(slot.field) : "Words" };
+          return { pointer: e.pointer, label: slot ? changeName(slot.field) : "Words", value: e.value };
         });
-        return { ok: true, outcome: "done", count: res.count, changed: changed, message: HLSteps.changedLine(changed.map(function (c) { return c.label; }), tryWhere(pagePath)) };
+        return { ok: true, outcome: "done", count: res.count, changed: changed, message: trySaidOf(changed) };
       });
     }
     function samplePlayEvents(sample) {

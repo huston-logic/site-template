@@ -1540,6 +1540,18 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (text) ui.saved.textContent = "";
     if (text) fitBody();
   }
+  /* A line that promises Undo has it in reach: with no change waiting the bar shows none, so it stands in the line until the next change. */
+  function sayUndo(text) {
+    say(text, true);
+    ui.undoLine = null;
+    if (!ui.hundo.hidden || !st || !st.history || !st.history.undo) return;
+    ui.undoLine = { at: st.history.undoAt };
+    ui.good.appendChild(document.createTextNode(" "));
+    var b = button("Undo", "", function () { stepHistory("undo"); });
+    b.setAttribute("aria-label", "Undo: " + st.history.undo);
+    ui.good.appendChild(b);
+    fitBody();
+  }
   function signedOut() {
     clear(ui.alert);
     ui.good.textContent = "";
@@ -1565,6 +1577,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var going = statusText();
     var hist = st && st.history ? st.history : { undo: null, redo: null };
     var busy = !!session || lay.busy;
+    if (ui.undoLine && (n > 0 || hist.undoAt !== ui.undoLine.at)) { ui.undoLine = null; say(""); }
     ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length + Object.keys(brandEdits).length === 0;
     ui.hundo2.hidden = n > 0 || !hist.undo;
     ui.hundo2.disabled = busy;
@@ -7582,7 +7595,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
             item.strip = makeHideBar(e);
             lay.bars[e.key] = item.strip;
           }
-        } else {
+        } else if (!e.replaced) {
+          /* A part made into another kind has the new one in its place: no box says it was taken out. */
           item.strip = makeStrip(e);
           lay.bars[e.key] = item.strip;
         }
@@ -7753,9 +7767,20 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }, sheetSay);
   }
   function removeSection(e) {
+    var live = liveEntries();
+    var at = live.findIndex(function (x) { return x.key === e.key; });
+    var name = nameOf(e);
     return layoutCall({ action: "remove", block: e.key }, function () {
       closeSheet({ noFocus: true });
-      announce("Removed " + nameOf(e) + ", not published. Take back is where it was.");
+      /* One that was never on the site leaves nothing where it was. */
+      if (e.isNew) {
+        announce("Removed " + name + ", not published. Undo brings it back.");
+        if (!line.mute) sayUndo("Taken out. Undo brings it back.");
+        var beside = live[at + 1] || live[at - 1];
+        if (beside) focusMark(beside.key);
+        return;
+      }
+      announce("Removed " + name + ", not published. Take back is where it was.");
       var strip = lay.bars[e.key];
       var target = strip ? strip.restore || strip.label : null;
       if (target) target.focus();
