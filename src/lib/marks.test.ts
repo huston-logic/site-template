@@ -8,6 +8,19 @@ const link = (href: string, ...children: Token[]): Token => ({ kind: "link", hre
 const noCheck = () => null;
 
 describe("the inline marks", () => {
+  it("reads each mark by itself, whatever was read before it, and gives plain words back as they are", () => {
+    for (let twice = 0; twice < 2; twice += 1) {
+      assert.deepEqual(all("**b**"), [{ kind: "bold", value: "b" }]);
+      assert.deepEqual(all("*c*"), [{ kind: "italic", value: "c" }]);
+      assert.deepEqual(all("==d=="), [{ kind: "accent", value: "d" }]);
+      assert.deepEqual(all("[e](/about)"), [link("/about", text("e"))]);
+      assert.deepEqual(all("[[f]]"), [{ kind: "placeholder", value: "[[f]]" }]);
+      assert.deepEqual(all("Open at 9, closed (mostly) on Sundays."), [text("Open at 9, closed (mostly) on Sundays.")]);
+      assert.deepEqual(all(""), []);
+      assert.deepEqual(tokenize("**b** *c*", ["bold"]), [{ kind: "bold", value: "b" }, text(" *c*")]);
+    }
+  });
+
   it("reads bold, italic, accent and a link", () => {
     assert.deepEqual(all("a **b** *c* ==d== [e](/about)"), [
       text("a "),

@@ -59,6 +59,8 @@ test("noticeShows is true on endsOn and false the day after", () => {
 test("todayIn is the date in the business's time zone", () => {
   assert.equal(todayIn("America/Chicago", new Date("2026-12-27T03:00:00Z")), "2026-12-26");
   assert.equal(todayIn("UTC", new Date("2026-12-27T03:00:00Z")), "2026-12-27");
+  assert.equal(todayIn("America/Chicago", new Date("2027-01-01T06:00:00Z")), "2027-01-01");
+  for (let twice = 0; twice < 2; twice += 1) assert.throws(() => todayIn("No/Where", new Date("2026-12-27T03:00:00Z")), RangeError);
   assert.equal(todayIn("Pacific/Auckland", new Date("2026-12-26T12:30:00Z")), "2026-12-27");
   assert.throws(() => todayIn("Not/AZone", new Date()));
 });
