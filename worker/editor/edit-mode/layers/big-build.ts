@@ -107,20 +107,21 @@ export const BIG_BUILD_SCRIPT = `
   /* The Ask screen, with the build at its top and the keyboard on it. */
   function bigShow() {
     askScreen(sh.ctx || lineCtx());
-    if (big.panel) big.panel.querySelector(".part").focus({ preventScroll: true });
+    bigUp();
+  }
+  function bigUp() {
+    if (!big.panel) return;
+    sh.body.scrollTop = 0;
+    big.panel.querySelector(".part").focus({ preventScroll: true });
   }
   function bigOpen() {
     var open = function () {
       var ctx = lineCtx();
       ctx.node = ui.build;
-      /* A sheet with nothing tapped opens at More; this one is asked for the Ask screen. */
-      ctx.bare = false;
       openSheet(ctx, "ask");
-      if (big.panel) big.panel.querySelector(".part").focus({ preventScroll: true });
+      bigUp();
     };
-    if (session && session.card) cardDone(open);
-    else if (session) finishEdit(true, open);
-    else open();
+    lineLeave(open);
   }
 
   function bigAlive(panel) { return big.panel === panel && panel.isConnected && sh.open; }

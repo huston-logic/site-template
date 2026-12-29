@@ -7,7 +7,7 @@ import { registry } from "../../../src/blocks/definitions";
 import type { Fields } from "../../../src/blocks/schema";
 import { JOBS } from "../../../src/edit-mode/jobs";
 import { OWNER_WORDS } from "../../../src/edit-mode/owner-words";
-import { headline, openAsk, ownerSession, pageFiles, sheet, SITE, webkitHeaders } from "../edit-sheet-support";
+import { headline, openAsk, openLiveDemo, ownerSession, pageFiles, sheet, SITE, webkitHeaders } from "../edit-sheet-support";
 import { demoReady, openSample } from "./driver";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -226,23 +226,6 @@ async function openQuick(page: Page): Promise<void> {
 async function say(page: Page, words: string): Promise<void> {
   await page.locator("dialog[open] #hl-line-box").fill(words);
   await page.locator("dialog[open]").getByRole("button", { name: "Ask AI", exact: true }).tap();
-}
-
-// Loaded by a variable path, so the site's type check does not read the Worker's file (as in try-it.spec.ts).
-const EDITOR_JS_PATH = "../../../worker/editor/edit-mode/try-it/editor-js";
-/** The demo with its own ask box on: the site's build has it off, so its script is made here and the AI's answers are given. */
-async function openLiveDemo(page: Page, browserName: string, answer: Record<string, unknown>): Promise<void> {
-  const { tryItEditorJs } = (await import(EDITOR_JS_PATH)) as { tryItEditorJs(opts: { colors: Record<string, string>; photoBytes: number; ai: boolean; turnstileSiteKey: string | null }): string };
-  const script = tryItEditorJs({ colors: siteConfig.editor.pageColors, photoBytes: 20_000_000, ai: true, turnstileSiteKey: "1x00000000000000000000AA" });
-  await page.route("**/_try-it/editor.js", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body: script }));
-  await page.route("https://challenges.cloudflare.com/**", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: `(() => { let o = null; window.turnstile = { render(el, given) { o = given; setTimeout(() => o.callback("test-token"), 0); return "w1"; }, reset() { setTimeout(() => o.callback("test-token"), 0); }, remove() {} }; })();` }));
-  const status = { visitorLeft: 3, siteLeft: true };
-  await page.route("**/api/try-it/ask", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(route.request().method() === "POST" ? { ok: true, status, ...answer } : { ok: true, ...status, visitorAsks: 5, maxAskChars: 500 }) }));
-  await webkitHeaders(page, browserName);
-  const heard = page.waitForResponse("**/api/try-it/ask");
-  await page.goto("/?try-it");
-  await demoReady(page);
-  await heard;
 }
 
 /** Every door into Quick changes: the owner's editor and the demo, each with the ask box off and on. */

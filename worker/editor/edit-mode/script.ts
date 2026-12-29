@@ -92,8 +92,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var ui = {};
   /* The ask box (ask-script.ts) plugs in here when it is spliced in; with it off nothing about it shows. */
   var ASKHOOK = null;
-  /* Try-it mode's layer plugs in here: extra nodes for a view that waits on the server, and what to do when that view is left. */
-  var EXTRA = { nodes: function () { return []; }, leave: function () {}, fileOnly: false, noAsk: "", ownerHome: true, filesLine: "Your AI can see these files and their descriptions when you ask it to use them." };
+  /* Try-it mode's layer plugs in here: what the demo says or does its own way. */
+  var EXTRA = { fileOnly: false, noAsk: "", hello: "", photos: function () { return true; }, ownerHome: true, filesLine: "Your AI can see these files and their descriptions when you ask it to use them." };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -176,6 +176,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* The routes that save in the draft, and the asks: the asks count, so they are never sent again by themselves. */
   var SAVES = /\/owner\/edit\/(draft|revert|layout|page|page\/drop|history|discard|closure|nudge|catalog\/(new|status|save))$/;
   var ASKS = /\/owner\/edit\/ask(\/|$)/;
+  /* An ask that is on its way gets there even when the page is left; the browser takes at most 64 KB like that. */
   /* Long enough for the first try to have ended, and for the store, which takes one write a second. */
   var AGAIN_MS = 1200;
   /* Requests that were stopped twice, by what they asked: the same one pressed again keeps its id, so what was saved after all is not saved twice. */
@@ -191,6 +192,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       what = url + "\n" + init.body;
       id = stoppedIds[what] || requestId();
       init.headers["x-hl-request"] = id;
+      if (ASKS.test(url) && init.body.length < 60000) init.keepalive = true;
     }
     function once() {
       return fetch(url, init).then(function (response) {
@@ -699,6 +701,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var back = button("Undo", "", function () { tourUndo(); });
     tour.acts.appendChild(back);
     tour.takes = Array.prototype.filter.call(tour.acts.querySelectorAll("button"), function (b) { return b === back || b.textContent === "Drop it"; });
+    if (tour.extra && tour.extra.chat) {
+      var see = button("See chat", "", function () { tourEnd(); chatSee(); });
+      see.setAttribute("data-act", "see-chat");
+      tour.acts.appendChild(see);
+    }
     var fin = button("Done", "", tourDone);
     tour.acts.appendChild(fin);
     fitBody();
@@ -1057,10 +1064,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".pdesc{color:" + C.muted + "}",
       ".pic{display:block;position:relative;overflow:hidden;height:150px;border:1px solid " + C.line + ";border-radius:8px;background:" + C.white + "}",
       /* The sheet: one dialog from the bottom of the screen, at most about half of it (build 6). */
-      "dialog.sheet{z-index:2147483002;position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:52vh;max-height:min(52dvh,640px);padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
+      "dialog.sheet{z-index:2147483002;position:fixed;inset:auto 0 0 0;margin:auto auto 0;width:min(36rem,100vw);max-width:100vw;max-height:60vh;max-height:min(calc(52dvh + 60px),700px);padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:20px 20px 0 0;background:" + C.white + ";color:" + C.ink + ";font:16px/1.45 system-ui,sans-serif;box-shadow:0 -6px 30px rgba(31,27,45,.28);overflow:hidden;transform:translateY(100%);transition:transform 320ms cubic-bezier(.22,1.25,.36,1)}",
       "dialog.sheet[open]{display:flex;flex-direction:column}",
       ".peekbar{display:none}",
-      "dialog.sheet.peek .stitle,dialog.sheet.peek .sbody,dialog.sheet.peek .askline,dialog.sheet.peek .chiphead{display:none}",
+      "dialog.sheet.peek .stitle,dialog.sheet.peek .sbody,dialog.sheet.peek .askline{display:none}",
       "dialog.sheet.peek .peekbar{display:flex;align-items:center;gap:12px;padding:6px 16px 12px}",
       ".peektext{flex:1;min-width:0;margin:0;font-weight:600;overflow-wrap:anywhere}",
       "dialog.sheet.in{transform:none}",
@@ -1076,22 +1083,44 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button.backbtn{flex:none;display:inline-flex;align-items:center;gap:2px;margin-left:-12px;padding:8px 10px 8px 6px;border-color:transparent;background:transparent;color:" + A + "}",
       ".stitle{flex:none;padding:0 16px}",
       ".ssub,.partsub{margin:0 0 4px;color:" + C.muted + "}",
-      /* The ask line (build 11): one box above every screen of the sheet. */
-      ".askline{flex:none;padding:0 16px 6px;border-bottom:1px solid " + C.line + "}",
+      /* The ask box: one node, in the bar, at the foot of a sheet or in the words card. Its own width decides how it is laid out. */
+      ".askline{flex:none;min-width:0;container-type:inline-size}",
+      ".bar .askline{padding:0 0 8px}",
+      "dialog.sheet .askline{padding:8px 16px;border-top:1px solid " + C.line + ";background:" + C.white + "}",
+      "dialog.card .askline{margin:8px 0 0;padding:8px 0 0;border-top:1px solid " + C.line + "}",
       ".chiphead{display:flex;align-items:center;gap:4px;min-height:44px;color:" + C.ink + "}",
-      ".chiptext{flex:0 1 auto;min-width:0;overflow-wrap:anywhere;padding:4px 12px;border-radius:14px;background:" + C.soft + ";font-size:.9375rem;font-weight:600}",
+      ".chiptext{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 12px;border-radius:14px;background:" + C.soft + ";font-size:.9375rem;font-weight:600}",
       "button.chipx{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:transparent;background:transparent;color:" + C.acc2 + "}",
-      ".linerow{display:flex;align-items:flex-end;gap:8px}",
-      ".askline textarea{flex:1 1 auto;width:auto;min-width:0;min-height:44px;height:44px;max-height:132px;padding:10px 8px;line-height:22px;resize:none;overflow-y:auto}",
-      ".askline textarea::placeholder{white-space:nowrap}",
-      "button.mic{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0;border-color:" + A + ";color:" + C.acc2 + "}",
+      ".linerow{display:flex;align-items:flex-end;gap:8px 6px}",
+      ".askline textarea{flex:1 1 auto;width:auto;min-width:0;min-height:46px;height:46px;max-height:132px;padding:11px 12px;line-height:22px;border-radius:23px;resize:none;overflow-y:auto}",
+      ".askline textarea::placeholder{white-space:nowrap;color:" + C.muted + ";opacity:1}",
+      "button.mic{flex:none;display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;padding:0;border-color:transparent;border-radius:50%;background:transparent;color:" + C.acc2 + "}",
+      "button.mic:hover{background:" + C.soft + "}",
       "button.mic[aria-pressed=true]{background:" + C.ink + ";color:" + C.white + ";border-color:" + C.ink + "}",
-      ".askline button.primary{flex:none}",
-      ".linestatus{margin:4px 0 0;color:" + C.ink + "}",
+      ".linerow button.primary{flex:none;height:46px;border-radius:23px}",
+      "@container (max-width:560px){.open .linerow{flex-wrap:wrap}.open textarea{order:-1;flex:1 1 100%}.open .linerow button.primary{margin-left:auto;padding-inline:22px}}",
+      "@container (max-width:310px){.linerow{gap:2px}.askline textarea{padding-inline:10px}.askline textarea::placeholder{font-size:.8125rem}.linerow button.primary{padding-inline:10px}}",
+      ".linestatus{margin:0 0 6px;color:" + C.ink + "}",
       ".linenote:empty{display:none}",
       ".linenote{margin:6px 0 0;color:" + C.ink + "}",
       ".linecount{margin:2px 0 0;color:" + C.muted + ";font-size:.9375rem}",
       ".linecount:empty{display:none}",
+      ".linephotos{display:flex;gap:8px;margin:0 0 8px;padding:3px;list-style:none;overflow-x:auto;overscroll-behavior-x:contain}",
+      ".linephotos li{position:relative;flex:none;width:76px;height:76px;overflow:hidden;border-radius:12px;background:" + C.soft + ";border:1px solid " + C.line + "}",
+      ".linephotos img,.lineblank{display:block;width:74px;height:74px;object-fit:cover}",
+      ".linephotos li[data-state=sending] img{opacity:.55}",
+      ".linewait{position:absolute;left:0;right:0;bottom:0;padding:2px 4px;background:" + C.white + ";color:" + C.ink + ";font-size:.8125rem;font-weight:600;text-align:center}",
+      ".linephotos li[data-state=bad]{display:grid;grid-template-columns:74px minmax(0,1fr);gap:0 8px;width:min(20rem,calc(100cqw - 8px));height:auto;min-height:76px;padding-right:44px;border-color:" + C.warn + "}",
+      ".linephotos li[data-state=bad] img,.linephotos li[data-state=bad] .lineblank{grid-row:1/3}",
+      ".linewhy{margin:6px 0 0;font-size:.875rem;line-height:1.3;color:" + C.warn + ";font-weight:600}",
+      ".linephotos .linkbtn{justify-self:start;padding:4px 0}",
+      "button.lineout{position:absolute;top:0;right:0;width:44px;height:44px;padding:0;border:0;background:transparent;color:" + C.white + "}",
+      "button.lineout svg{position:absolute;top:4px;right:4px;width:24px;height:24px;padding:4px;border-radius:50%;background:" + C.ink + "}",
+      "button.lineout:focus-visible{outline-offset:-3px}",
+      /* The keyboard is up for the box: what else its home holds waits until it is down. */
+      ".bar.typing .row,dialog.sheet.typing .savebar,dialog.sheet.typing .lfoot,dialog.sheet.typing .ptools{display:none}",
+      "@media (max-width:480px){.bar .row{gap:6px}.bar .row button{padding-inline:9px}.bar .row button.linkbtn{padding-inline:2px}}",
+      "@media (min-width:900px){.bar{display:flex;align-items:flex-end;gap:16px}.bar .askline{flex:1 1 26rem;max-width:44rem;padding:0}.bar .row{flex:1 0 auto;min-height:46px}}",
       ".samples{margin:0 0 8px}",
       ".samples .cl{margin:0 0 4px}",
       ".samplerow{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 10px}",
@@ -1099,9 +1128,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".sbody{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 16px 12px;-webkit-overflow-scrolling:touch}",
       /* The handle's tap: a sheet with more than it shows grows (build 12). */
       "dialog.sheet.tall{max-height:85vh;max-height:85dvh}",
-      /* An answer with the ask line still over it: the line gives way until the owner writes in it again, and the chip says in full what it is about. */
-      "dialog.sheet.answer .ssub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      "dialog.sheet.answer .askline textarea:not(:focus){max-height:66px}",
       /* The screen a tap opens is as tall as what it holds, in whatever font the owner's device has: only one taller than the screen scrolls. */
       "dialog.sheet.own{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}",
       ".pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
@@ -1112,7 +1138,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button.act.primary{background:" + A + ";border-color:" + A + ";color:" + C.white + "}",
       "button.big,button.act.big{display:block;width:100%;min-height:52px;margin:0 0 8px;font-size:1.0625rem;text-align:center}",
       ".quietrow{display:flex;justify-content:center;gap:8px;margin:4px 0 0;padding:4px 0 0;border-top:1px solid " + C.line + "}",
-      "button.quietbtn{flex:1 1 0;border-color:transparent;background:transparent;color:" + C.muted + ";font-weight:600}",
+      "button.quietbtn{flex:0 1 auto;min-width:8rem;border-color:transparent;background:transparent;color:" + C.muted + ";font-weight:600}",
       ".tb .quietrow{margin:0;padding:0;border:0}",
       ".pframe{height:132px;max-width:100%;margin:0 auto 10px;overflow:hidden;border-radius:12px;background:" + C.soft + "}",
       ".pframe.small{height:40px;margin-bottom:4px}",
@@ -1180,7 +1206,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".sayback p{margin:0 0 6px}",
       ".sayback ul{margin:0 0 6px;padding-left:1.25rem}",
       /* The room above it keeps its outline whole when it is brought to the top of the sheet. */
-      ".sayhead{font-weight:600}",
+      ".sayhead{font-weight:600;border-radius:8px}",
       ".sayhead:focus{outline:3px solid " + A + ";outline-offset:2px}",
       "button.linkbtn{min-height:44px;border:0;background:transparent;color:" + A + ";text-decoration:underline;padding:8px 6px;font-weight:600;border-radius:8px}",
       ".crows{list-style:none;margin:4px 0 8px;padding:0}",
@@ -1395,6 +1421,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.bar = bar;
     ui.root.appendChild(bar);
     buildSheet();
+    bar.insertBefore(buildAskLine(), row);
+    line.wrap.hidden = true;
     document.body.appendChild(host);
     /* The page's first stop: straight to the bar, which is otherwise after everything on the page. In a host of its own at the top, never part of the page. */
     var skip = barHost("skip");
@@ -1405,6 +1433,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.baseTop = parseFloat(window.getComputedStyle(document.body).paddingTop) || 0;
     fitBody();
     if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); positionMarks(); }).observe(document.body);
+    /* The bar is as tall as what is typed in its box. */
+    if (window.ResizeObserver) new ResizeObserver(function () { fitBody(); placeToolbar(); }).observe(ui.bar);
     window.addEventListener("resize", function () { update(); positionMarks(); placeToolbar(); hintPlace(); });
     document.addEventListener("click", onTap, true);
     document.addEventListener("pointerover", onHover, true);
@@ -1790,6 +1820,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     node.removeAttribute("data-hl-editing");
     paintSame(slot);
     closeToolbar();
+    lineAimEnds();
     update();
     stopOf(node).focus({ preventScroll: true });
     afterClose();
@@ -1980,10 +2011,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lim.btn.setAttribute("aria-disabled", "true");
     lim.list.appendChild(el("p", "help", "Asking the AI\u2026"));
     announce("Asking the AI\u2026");
-    if (!SHORTEN) EXTRA.nodes().forEach(function (n) { lim.list.appendChild(n); });
     place();
     var end = function () {
-      if (!SHORTEN) EXTRA.leave();
       if (session !== s) return false;
       clear(lim.list);
       lim.btn.removeAttribute("aria-disabled");
@@ -2169,9 +2198,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
       session.off.push(function () { vv.removeEventListener("resize", resize); vv.removeEventListener("scroll", follow); });
     }
     ui.root.appendChild(d);
-    lineHide(true);
     openDialogs += 1;
     d.showModal();
+    lineHome();
     if (vv) d.style.maxHeight = Math.max(120, Math.floor(vv.height) - 16) + "px";
   }
   /* The words show in the page as they are typed. */
@@ -2227,10 +2256,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     s.off.forEach(function (fn) { fn(); });
     document.body.style.paddingTop = ui.baseTop ? ui.baseTop + "px" : "";
     s.card.close();
-    s.card.remove();
-    lineHide(false);
-    openDialogs -= 1;
     session = null;
+    lineHome();
+    lineAimEnds();
+    s.card.remove();
+    openDialogs -= 1;
     slot.node.removeAttribute("data-hl-editing");
     slot.node.removeAttribute("aria-describedby");
     paintSame(slot);
@@ -2303,10 +2333,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.title = el("h2", "");
     sh.title.id = "hl-sheet-title";
     head.appendChild(sh.title);
-    sh.line = buildAskLine();
     var close = button("Close", "sclose", function () { closeSheet({}); });
     close.setAttribute("aria-label", "Close");
     head.appendChild(close);
+    sh.shut = close;
     var peekbar = el("div", "peekbar");
     sh.peekText = el("p", "peektext");
     sh.peekBtn = button("Show the sheet", "primary", function () { endPeek(true); });
@@ -2319,7 +2349,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.body = el("div", "sbody");
     sh.live = el("div", "sr");
     sh.live.setAttribute("aria-live", "polite");
-    [head, peekbar, titles, sh.line, sh.body, sh.live].forEach(function (n) { d.appendChild(n); });
+    [head, peekbar, titles, sh.body, sh.live].forEach(function (n) { d.appendChild(n); });
     sh.dlg = d;
     sh.head = head;
     d.addEventListener("close", function () { if (!d.open) teardown({}); });
@@ -2380,7 +2410,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var b = sh.body;
       /* Two fingers, or a page already zoomed in: the owner is zooming or moving about, which is never held back. */
       if (e.touches.length > 1 || (window.visualViewport && window.visualViewport.scale > 1)) return;
-      if (e.target.closest && e.target.closest("textarea")) return;
+      if (e.target.closest && e.target.closest("textarea,.linephotos")) return;
       if (!b.contains(e.target) || b.scrollHeight <= b.clientHeight) { if (e.cancelable) e.preventDefault(); }
     }, { passive: false });
     ui.root.appendChild(d);
@@ -2423,7 +2453,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.leave = null;
     sh.finish = null;
     if (fn) fn();
-    EXTRA.leave();
   }
   /* The page keeps its width minus the panel, so the thing being changed is never under it. */
   function panelRoom(on) {
@@ -2433,15 +2462,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function openSheet(ctx, first) {
     if (session) return;
     if (typedKind(ctx) && !first) first = "more";
-    if (ctx.bare && first !== "quick") first = "more";
+    if (ctx.bare && first !== "quick" && first !== "ask") first = "more";
     clearHover();
     if (showBefore && !ctx.list) toggleBefore();
     var was = sh.open;
     if (was) leaveView();
     sh.ctx = ctx;
     setTarget(ctx.mark);
-    lineAim(ctx);
-    lineMax(ASKHOOK && BOOT.ask && BOOT.ask.maxAskChars ? BOOT.ask.maxAskChars : SEND_MAX);
+    /* A chat opened from the bar goes on about what the box was about. */
+    if (!chat.keepAim && !(ctx.bare && lineHolds())) lineAim(ctx);
     if (!was) {
       sh.opener = ctx.node;
       sh.open = true;
@@ -2449,6 +2478,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       openDialogs += 1;
       panelRoom(true);
       sh.dlg.showModal();
+      lineHome();
       window.requestAnimationFrame(function () { if (sh.open) sh.dlg.classList.add("in"); });
     }
     sh.keepFocus = "";
@@ -2486,7 +2516,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     endPeek(false);
     clearShown();
     leaveView();
-    lineReset();
+    lineHome();
+    if (!opts.keepRoom) lineAimEnds();
     clearTarget();
     sh.dlg.classList.remove("in");
     sh.dlg.style.transform = "";
@@ -2584,7 +2615,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (Math.abs(dy) > 1) window.scrollBy({ top: dy, behavior: "instant" });
   }
   function sheetSay(text) {
-    if (sh.open && sh.err) sh.err.textContent = text || "";
+    if (sh.err === lineErr || (sh.open && sh.err)) sh.err.textContent = text || "";
     else say(text);
   }
   /* ---------- A change you can see: Style and Looks change the page at once, so the sheet gets out of the way (build 9, F4) ---------- */
@@ -2688,11 +2719,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (f && f.isConnected) f.focus({ preventScroll: true });
     bringIntoView(sh.shown);
   }
-  /* Back: from More or Ask to the thing's own screen (or out, when there is none); from any other screen to the one it was opened from. */
+  /* Back: from More or the chat to the thing's own screen (or out, when there is none); from any other screen to the one it was opened from. */
   function backToMain() {
-    if (sh.view === "more" || sh.view === "asks") {
+    if (sh.view === "more" || sh.view === "ask") {
       if (sh.alone) { closeSheet({}); return; }
-      sh.keepFocus = sh.view === "more" ? "more" : "ask";
+      sh.keepFocus = "more";
       renderMain();
       return;
     }
@@ -2707,11 +2738,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     leaveView();
     var again = sh.view === spec.id;
     sh.view = spec.id;
+    sh.dlg.setAttribute("data-view", spec.id);
     sh.leave = spec.onLeave || null;
     sh.err = null;
     var main = sh.base === "main" && sh.mainId === spec.id;
-    lineHide(!lineHere());
-    lineLive(spec.id !== "ask");
     lineSay("");
     sh.n = 0;
     clear(sh.body);
@@ -2724,8 +2754,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.sub.textContent = spec.sub || "";
     sh.sub.hidden = !spec.sub;
     spec.nodes.forEach(function (n) { sh.body.appendChild(n); });
-    lineBoth();
-    /* A form with its own Save ends there: Ask or More under it would leave with nothing saved. */
+    /* A form with its own Save ends there: More under it would leave with nothing saved. */
     if (main && !spec.form) sh.body.appendChild(quietRow(function () { return sh.ctx; }));
     /* A form that is itself longer than the screen (a piece, the hours) scrolls either way, so it stays half the screen tall and the page shows what it changes. */
     if (main) {
@@ -3169,18 +3198,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* ---------- the screen a tap opens: what can be done with that one thing, then Ask and More (build 12) ---------- */
 
-  /* Ask and More, the quiet pair at the end of every thing's own screen and under the words being typed. ctxNow answers what they are about; leave runs first when words are being typed. */
+  /* More, the quiet way on at the end of every thing's own screen and under the words being typed. ctxNow answers what it is about; leave runs first when words are being typed. */
   function quietRow(ctxNow, leave) {
     var row = el("div", "quietrow");
-    [["ask", "Ask"], ["more", "More"]].forEach(function (pair) {
-      var b = button(pair[1], "quietbtn", function () {
-        if (leave) { leave(pair[0]); return; }
-        if (pair[0] === "ask") askScreen(ctxNow());
-        else moreView(ctxNow());
-      });
-      b.setAttribute("data-act", pair[0]);
-      row.appendChild(b);
+    var b = button("More", "quietbtn", function () {
+      if (leave) leave("more"); else moreView(ctxNow());
     });
+    b.setAttribute("data-act", "more");
+    row.appendChild(b);
     return row;
   }
   /* Buttons side by side; each [label, key, run, reason]. A reason switches its button off, and one reason shared by several is said once, under the last row. */
@@ -3215,7 +3240,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     sh.base = "main";
     sh.view = "main";
     sh.n = 0;
-    lineHide(true);
+    lineSay("");
     clear(sh.body);
     sh.body.classList.remove("slide");
     sh.dlg.classList.add("own");
@@ -3416,6 +3441,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (ctx.alts) body.appendChild(altRow(ctx));
     if (slot && slot.target === "settings:business") body.appendChild(el("p", "snote", EVERY_LINE));
     if (ctx.kind === "piece" && ctx.href) row(body, "Go to this page", "go", function () { leaveTo(ctx.href); });
+    if (ctx.kind === "text" && !SAMPLES && suggestOk(slot)) suggestChips(body, ctx);
     if (ctx.kind === "text" && lookable(slot)) row(body, "How it looks", "looks", function () { lookView(ctx); });
     if (ctx.kind === "photo" && FILES_ON) row(body, "Pick from your files", "pick", function () { filesView(ctx, slot); }, filesOn() ? "" : NO_UPLOADS);
     addRows(ctx).forEach(function (a) { row(body, a.label, a.key, a.run, a.why); });
@@ -3464,24 +3490,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     showView({ id: "look", title: "How it looks", sub: quoted(ctx.slot), nodes: nodes });
   }
 
-  /* ---------- Ask: the one screen with the ask line, and under it only what fits the thing (build 12) ---------- */
-
-  function askScreen(ctx) {
-    sh.base = "ask";
-    var body = el("div", "");
-    if (SAMPLES) {
-      var samples = SAMPLES(ctx);
-      if (samples) body.appendChild(samples);
-    } else if (ctx.kind === "text" && suggestOk(ctx.slot)) suggestChips(body, ctx);
-    creditNote(body);
-    var err = el("p", "err");
-    err.setAttribute("role", "alert");
-    var key = sh.keepFocus;
-    sh.keepFocus = "";
-    /* On a touch screen the box is not focused for the owner: the keyboard would cover the screen. */
-    showView({ id: "asks", title: "Ask", nodes: [body, err], focus: (key ? body.querySelector('[data-act="' + key + '"]') : null) || (useCard() ? sh.back : line.box) });
-    sh.err = err;
-  }
+  /* Ready-made asks for the words that were tapped, under More. */
   function suggestChips(parent, ctx) {
     var kind = fieldName(ctx.slot).kind;
     var all = { punchier: "Punchier", shorter: "Shorter", friendlier: "Friendlier", typos: "Fix typos" };
@@ -3489,7 +3498,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var group = el("div", "chipgroup");
     group.setAttribute("role", "group");
     group.setAttribute("aria-labelledby", "hl-chips-label");
-    var lab = el("p", "cl", "Or pick one (each uses 1 ask):");
+    var lab = el("p", "cl", "Have the AI write it (each uses 1 ask):");
     lab.id = "hl-chips-label";
     group.appendChild(lab);
     var chips = el("div", order.length === 4 ? "chips four" : "chips");
@@ -3501,39 +3510,50 @@ export const RAW_SCRIPT = String.raw`"use strict";
     group.appendChild(chips);
     parent.appendChild(group);
   }
-  /* ---------- the ask line: one box, on the Ask screen and the screen of what came back (build 11, moved in build 12) ---------- */
+  /* ---------- the ask box: one box, always on the screen (build 13) ---------- */
 
   /*HL_FREE*/
-  /* One name for each thing (build 13): "Ask AI" sends an ask; "Send to a person" reaches Huston Logic. Where both are on one screen, each has its line. */
-  var ASK_AI = "Ask AI";
+  /* One name for each thing (build 13): Send asks the AI; "Send to a person" reaches Huston Logic, always with its own line. */
   var PERSON = "Send to a person";
-  var AI_LINE = "The AI changes your draft. Nothing is live until you publish.";
   var PERSON_LINE = "Goes to Grant at Huston Logic. He replies by email within two business days.";
+  var LINE_THIS = "Ask about this…";
   var LINE_PLACE = "Ask for a change…";
   var LINE_LABEL = "Ask for a change";
   var LINE_ANSWER = "Your answer";
   var LINE_WHOLE = "About the whole page";
   var MIC_HELP = "Use the microphone key on your keyboard to speak.";
   var NO_ASKBOX = "That needs the ask box, which isn't on for this site.";
-  var ANSWER_FIRST = "Answer the question first, then change what the ask is about.";
   var LINE_HINT = "Enter sends. Shift+Enter starts a new line.";
   var BUSY_WORDS = "One moment, then try again.";
-  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, usWrap: null, aiNote: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, also: "", hint: null };
-  /* Sample asks that sit under the line on the Ask screen: a function of what was tapped that returns their node, or null (only the demo sets it). */
+  var LINE_KEY = "hl-ask-box";
+  var LINE_PHOTOS = 12;
+  var LINE_PHOTO_TYPES = "image/jpeg,image/png,image/webp,image/heic";
+  /* ctx: what the ask is about, from the last tap; tappedNow: it was tapped since the last message was sent. photos: what goes along,
+     each { key, id, name, url, state: "reading" | "sending" | "ready" | "bad", why, file }. */
+  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, add: null, strip: null, status: null, count: null, us: null, usWrap: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, ctx: null, tappedNow: false, photos: [], going: false, sendAfter: false, rec: null, listening: false, level: 0, busy: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, also: "", hint: null, folding: 0 };
+  /* Sample asks on the chat screen: a function of what was tapped that returns their node, or null (only the demo sets it). */
   var SAMPLES = null;
 
   function buildAskLine() {
     var wrap = line.wrap = el("div", "askline");
+    wrap.setAttribute("role", "group");
+    wrap.setAttribute("aria-label", "Ask");
     var chipRow = el("div", "chiphead");
     line.chipText = el("span", "chiptext", LINE_WHOLE);
     line.chipText.id = "hl-line-chip";
     line.chipClear = button("", "chipx", function () { lineClearChip(); });
     line.chipClear.setAttribute("aria-label", "Ask about the whole page instead");
     line.chipClear.appendChild(icon("cross"));
-    line.chipClear.hidden = true;
     chipRow.appendChild(line.chipText);
     chipRow.appendChild(line.chipClear);
+    chipRow.hidden = true;
     var row = el("div", "linerow");
+    line.add = button("", "mic", function () { linePick(); });
+    line.add.setAttribute("aria-label", "Add photo");
+    line.add.setAttribute("title", "Add photo");
+    line.add.setAttribute("data-act", "line-photo");
+    line.add.appendChild(icon("image"));
+    line.add.hidden = true;
     line.label = el("label", "sr", LINE_LABEL);
     line.label.setAttribute("for", "hl-line-box");
     line.box = el("textarea", "");
@@ -3541,36 +3561,63 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.box.setAttribute("rows", "1");
     line.box.setAttribute("placeholder", LINE_PLACE);
     line.box.setAttribute("enterkeyhint", "send");
-    line.box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status");
+    line.box.setAttribute("aria-describedby", "hl-line-hint hl-line-status");
     line.hint = el("span", "sr", LINE_HINT);
     line.hint.id = "hl-line-hint";
     line.mic = button("", "mic", function () { lineMic(); });
-    line.mic.setAttribute("aria-label", "Speak your ask");
+    line.mic.setAttribute("aria-label", "Microphone");
+    line.mic.setAttribute("title", "Microphone");
     line.mic.setAttribute("aria-pressed", "false");
     line.mic.appendChild(icon("mic"));
-    line.send = button(ASK_AI, "primary", function () { lineSend(); });
+    line.send = button("Send", "primary", function () { lineSend(); });
     line.send.setAttribute("data-act", "line-send");
-    [line.label, line.box, line.mic, line.send].forEach(function (n) { row.appendChild(n); });
-    line.aiNote = el("p", "help", AI_LINE);
-    line.aiNote.hidden = true;
+    [line.add, line.label, line.box, line.mic, line.send].forEach(function (n) { row.appendChild(n); });
+    line.strip = el("ul", "linephotos");
+    line.strip.setAttribute("aria-label", "Photos to send");
+    line.strip.hidden = true;
     line.status = el("p", "linestatus");
     line.status.id = "hl-line-status";
-    line.status.setAttribute("role", "status");
+    line.status.setAttribute("aria-live", "polite");
+    line.status.setAttribute("aria-atomic", "true");
     line.count = el("p", "linecount");
-    line.us = personButton("", function () { sendView(sh.ctx || lineCtx(), null, line.box.value.trim()); });
+    line.us = personButton("", function () {
+      var words1 = line.box.value.trim();
+      lineLeave(function () {
+        var ctx = line.ctx || lineCtx();
+        if (!sh.open) openSheet(ctx, "ask");
+        sendView(sh.ctx || ctx, null, words1);
+      });
+    });
     line.usWrap = el("div", "");
     line.usWrap.appendChild(line.us);
     line.usWrap.appendChild(el("p", "help", PERSON_LINE));
     line.chipWrap = chipRow;
-    [chipRow, row, line.aiNote, line.hint, line.count, line.status].forEach(function (n) { wrap.appendChild(n); });
+    /* What is said stands over the box, so on a phone the keyboard never covers it. */
+    [chipRow, line.status, line.strip, row, line.hint, line.count].forEach(function (n) { wrap.appendChild(n); });
     line.box.addEventListener("input", function () {
       line.box.removeAttribute("aria-invalid");
       lineGrow();
       lineCount();
+      lineKeep();
     });
     line.box.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); lineSend(); }
     });
+    /* The box opens up while it is used. Its buttons take no focus from it on the way down, so nothing moves under the finger. */
+    row.addEventListener("mousedown", function (e) { if (e.target.closest && e.target.closest("button")) e.preventDefault(); });
+    wrap.addEventListener("focusin", function () { lineFold(); });
+    wrap.addEventListener("focusout", function () { lineFold(); });
+    /* A paste or a photo dropped on the box is a photo to send, as the button's are. */
+    line.box.addEventListener("paste", function (e) {
+      var files = lineFiles(e.clipboardData);
+      if (files.length === 0 || !linePhotosOn()) return;
+      e.preventDefault();
+      lineTake(files);
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", lineLift);
+      window.visualViewport.addEventListener("scroll", lineLift);
+    }
     return wrap;
   }
   /* A sheet opened with no tap behind it (the bar's count) still has a context. */
@@ -3584,49 +3631,83 @@ export const RAW_SCRIPT = String.raw`"use strict";
     b.setAttribute("data-person", "");
     return b;
   }
-  /* Ask AI says what it does while, and only while, a way to a person is on the same screen. Read off the screen itself, so no screen
-     and no new line of the status can forget it. */
-  function lineBoth() {
-    if (!line.aiNote || !sh.dlg) return;
-    line.aiNote.hidden = !lineHere() || !Array.prototype.some.call(sh.dlg.querySelectorAll("[data-person]"), function (b) { return !b.closest("[hidden]"); });
-  }
-  /* The line's own way to a person, under a "can't" it has just said. A screen that ends with one of its own (.personfoot: Quick
-     changes) puts that away meanwhile, so there is never a second. It is in the sheet only while it shows. */
+  /* The box's own way to a person, under a "can't" it has just said. A screen that has one of its own puts that away meanwhile, so
+     there is never a second. It is there only while it shows. */
   function linePerson(on) {
-    if (on) line.wrap.appendChild(line.usWrap); else line.usWrap.remove();
+    if (on) line.status.parentNode.insertBefore(line.usWrap, line.status.nextSibling); else line.usWrap.remove();
     var foot = sh.body ? sh.body.querySelector(".personfoot") : null;
     if (foot) foot.hidden = !!on;
-    lineBoth();
+    var own = on && sh.open && !!sh.body.querySelector("[data-person]") && !foot;
+    if (own) line.usWrap.remove();
   }
-  /* The line is on two screens only: Ask, and what came back from it. */
-  function lineHere() {
-    return sh.view === "asks" || sh.view === "ask";
+
+  /* ---------- its three homes: the bar, the foot of a sheet, the phone's words card ---------- */
+
+  /* The box moves only when a screen opens or closes. It keeps what is typed and the photos added, and the focus when it had it. */
+  function lineHome() {
+    if (!line.wrap) return;
+    var card = session && session.card;
+    var to = sh.open ? sh.dlg : card || ui.bar;
+    if (line.wrap.parentNode !== to) {
+      var held = line.wrap.contains(ui.root.activeElement) ? ui.root.activeElement : null;
+      lineStopMic();
+      to.insertBefore(line.wrap, sh.open ? sh.live : card ? session.live : ui.row);
+      if (held) held.focus({ preventScroll: true });
+      lineSay("");
+    }
+    lineFold();
+    fitBody();
   }
-  function lineHide(on) {
-    if (on) lineStopMic();
-    if (sh.line) sh.line.hidden = !!on;
-    if (line.chipWrap) line.chipWrap.hidden = !!on;
+  /* Whether the box is in use: then it is as wide as its home, with its buttons under it. */
+  function lineOpen() {
+    return line.box === ui.root.activeElement || line.box.value !== "" || line.photos.length > 0 || line.listening;
   }
-  /* One status line speaks at a time: the line's own, except on the ask screen, whose status shows what came back. */
-  function lineLive(on) {
-    if (!line.status) return;
-    if (on) line.status.setAttribute("role", "status"); else line.status.removeAttribute("role");
+  /* A press that takes the focus from the box is let through before the box folds, so what was pressed stays where it was. */
+  function lineFold() {
+    if (!line.wrap) return;
+    window.clearTimeout(line.folding);
+    var open = lineOpen();
+    if (!open && ui.pressed) { line.folding = window.setTimeout(lineFold, 60); return; }
+    if (line.wrap.classList.contains("open") !== open) {
+      line.wrap.classList.toggle("open", open);
+      lineGrow();
+    }
+    lineLift();
   }
-  /* The one speaker for the line: its status is a live region everywhere except on the ask screen, where the screen's own status speaks what came back, so there the words go to the editor's polite region instead. */
+  /* A phone's keyboard lies over the page: while the box has the focus its home stands on top of it, and the bar's own buttons (or a form's Save) wait below. */
+  function lineLift() {
+    if (!line.wrap || !ui.bar) return;
+    var vv = window.visualViewport;
+    var typing = line.box === ui.root.activeElement;
+    if (!typing && ui.pressed) { window.clearTimeout(line.folding); line.folding = window.setTimeout(lineFold, 60); return; }
+    var touch = typing && !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    var up = vv && typing && vv.scale <= 1.01 ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+    var inBar = line.wrap.parentNode === ui.bar;
+    var inSheet = line.wrap.parentNode === sh.dlg;
+    ui.bar.classList.toggle("typing", touch && inBar);
+    ui.bar.style.bottom = inBar && up ? up + "px" : "";
+    sh.dlg.classList.toggle("typing", touch && inSheet);
+    sh.dlg.style.bottom = inSheet && up ? up + "px" : "";
+    sh.dlg.style.maxHeight = inSheet && up ? Math.floor(vv.height) - 8 + "px" : "";
+    fitBody();
+  }
+
+  /* ---------- what it says, and how long it is ---------- */
+
+  /* The one speaker of the box: a refusal, or what a free command did. */
   function lineSay(text, good) {
     if (!line.status) return;
     line.status.textContent = text || "";
     linePerson(false);
     line.status.setAttribute("data-good", good ? "1" : "");
-    if (text && !line.status.hasAttribute("role")) announce(text);
   }
-  /* sheetSay and the layout calls write their errors to sh.err.textContent: while a free command runs that is the line's status. */
+  /* sheetSay and the layout calls write their errors to sh.err.textContent: while a free command runs that is the box's status. */
   var lineErr = { get textContent() { return line.status ? line.status.textContent : ""; }, set textContent(v) { lineSay(v); } };
   function lineGrow() {
     var b = line.box;
     b.style.height = "auto";
     var h = Math.min(b.scrollHeight + (b.offsetHeight - b.clientHeight), 132);
-    b.style.height = h > 44 ? h + "px" : "";
+    b.style.height = h > 46 ? h + "px" : "";
   }
   function lineCount() {
     var n = line.box.value.length;
@@ -3640,45 +3721,69 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.max = n;
     line.box.setAttribute("maxlength", String(n));
   }
-  /* Empties the box (after a send, or when a question back is answered). */
+  /* Empties the box, once what was in it is on its way. */
   function lineClear() {
     line.box.value = "";
     line.box.style.height = "";
     line.level = 0;
     line.count.textContent = "";
+    lineKeep();
+    lineFold();
   }
-  /* The box's own name and placeholder: "Your answer" while a question back waits. null puts the usual words back. */
-  function lineLabel(words) {
-    var w = words || LINE_LABEL;
-    line.answering = !!words;
-    line.label.textContent = w;
-    line.box.setAttribute("placeholder", words ? LINE_ANSWER : LINE_PLACE);
-    linePaintSend();
+  /* Words put in the box for the owner: an ask to change, or one that was never sent. */
+  function linePut(text, photos) {
+    line.box.value = String(text || "").slice(0, line.max);
+    if (photos) line.photos = photos.map(function (p) { return { key: p.id, id: p.id, name: p.name, url: p.url || previewUrl("upload:" + p.id), state: "ready", why: "" }; });
+    linePhotosDraw();
+    lineCount();
+    lineKeep();
+    lineFold();
+    lineGrow();
   }
-  /* A busy or used-up Send keeps focus and says why (aria-disabled, described by the ask screen's status), instead of dropping focus as a disabled button does. */
-  function linePaintSend() {
-    var off = line.busy || line.spent;
-    if (off) line.send.setAttribute("aria-disabled", "true"); else line.send.removeAttribute("aria-disabled");
-    if (line.busy || line.spent) line.send.setAttribute("aria-describedby", "hl-ask-status");
-    else line.send.removeAttribute("aria-describedby");
-    /* The chip cannot change while a question back is waiting: the button says so instead of dropping focus. */
-    if (line.answering) { line.chipClear.setAttribute("aria-disabled", "true"); line.chipClear.setAttribute("aria-describedby", "hl-line-status"); }
-    else { line.chipClear.removeAttribute("aria-disabled"); line.chipClear.removeAttribute("aria-describedby"); }
+  /* What is typed, and the photos that are up, outlive a change of page in this tab. */
+  function lineKeep() {
+    var up = line.photos.filter(function (p) { return p.state === "ready"; }).map(function (p) { return { id: p.id, name: p.name }; });
+    try {
+      if (line.box.value === "" && up.length === 0) sessionStorage.removeItem(LINE_KEY);
+      else sessionStorage.setItem(LINE_KEY, JSON.stringify({ words: line.box.value, photos: up }));
+    } catch (e) { /* no storage: only a change of page loses it */ }
   }
+  function lineBack() {
+    var kept = null;
+    try { kept = JSON.parse(sessionStorage.getItem(LINE_KEY) || "null"); } catch (e) { kept = null; }
+    if (!kept || typeof kept.words !== "string") return;
+    var have = ((st && st.uploads) || []).map(function (u) { return u.id; });
+    linePut(kept.words, (Array.isArray(kept.photos) ? kept.photos : []).filter(function (p) { return p && have.indexOf(p.id) >= 0; }));
+  }
+
+  /* ---------- what the ask is about ---------- */
+
+  /* The box says what an ask would be about: in full in its own name ("Ask about this headline"), and in grey words that fit it folded, under a screen that names the thing. */
+  function lineLabel() {
+    var ctx = line.chip.on ? line.ctx : null;
+    var name = line.answering ? LINE_ANSWER : ctx ? "Ask about " + String(ctx.heading || PART).toLowerCase() : LINE_LABEL;
+    line.label.textContent = name;
+    line.box.setAttribute("placeholder", line.answering ? LINE_ANSWER : ctx ? LINE_THIS : LINE_PLACE);
+  }
+  /* While a question waits for words, the box is for the answer. */
+  function lineAnswers(on) {
+    line.answering = !!on;
+    lineLabel();
+    lineChipShow();
+  }
+  /* A Send that waits keeps the focus and says why (aria-disabled), instead of dropping it as a disabled button does. */
   function lineBusy(on) {
     line.busy = !!on;
-    linePaintSend();
+    if (line.busy) line.send.setAttribute("aria-disabled", "true"); else line.send.removeAttribute("aria-disabled");
   }
-  /* The asks are used up: Send says so, but a free command (undo, hide, move...) still goes. */
-  function lineSpent(on) {
-    line.spent = !!on;
-    linePaintSend();
-  }
-  /* Called when the sheet opens for a tap: what the ask is about, in plain words. The whole page when the tap was on the page itself, a link in the menu or a document. */
+  /* Whether something is in the box that was not sent yet. */
+  function lineHolds() { return line.box.value.trim() !== "" || line.photos.length > 0; }
+  /* A tap says what the next ask is about, in plain words. The whole page when the tap was on the page itself, a link in the menu or a document. */
   function lineAim(ctx) {
     var n = blockOf(ctx ? ctx.sectionKey : null);
     var slot = ctx ? ctx.slot : null;
     var chip = line.chip;
+    line.ctx = ctx || null;
     if (!ctx || ctx.kind === "page" || n === null || (slot && slot.target !== pagePath)) {
       chip.on = false;
       chip.text = LINE_WHOLE;
@@ -3691,49 +3796,148 @@ export const RAW_SCRIPT = String.raw`"use strict";
       chip.block = n;
       chip.tapped = slot && /^\/blocks\//.test(String(slot.full)) ? slot.full : null;
     }
+    line.tappedNow = chip.on || chip.tapped !== null;
     lineChipPaint();
+  }
+  /* Nothing is open any more: the next ask is about the whole page, unless one is already half written. */
+  function lineAimEnds() {
+    if (!lineHolds()) lineAim(null);
   }
   function lineChipPaint() {
     line.chipText.textContent = line.chip.text;
     line.chipText.setAttribute("title", line.chip.text);
-    line.chipClear.hidden = !line.chip.on;
+    lineLabel();
+    lineChipShow();
+  }
+  /* The chip is for the chat screen, where nothing else says what the ask is about; it can be cleared there. */
+  function lineChipShow() {
+    line.chipWrap.hidden = !(sh.open && sh.view === "ask" && line.chip.on && !line.answering);
   }
   function lineClearChip() {
-    if (line.answering) { lineSay(ANSWER_FIRST); return; }
     var chip = line.chip;
     chip.on = false;
     chip.text = LINE_WHOLE;
     chip.block = null;
     chip.tapped = null;
+    line.tappedNow = false;
     lineChipPaint();
     announce(LINE_WHOLE + ".");
-    /* On the ask screen its title and sub line say what the ask is about. */
-    if (sh.view === "ask" && ASKHOOK && ASKHOOK.live()) {
-      sh.title.textContent = "Change this page";
-      sh.sub.textContent = LINE_WHOLE;
-      sh.sub.hidden = false;
-    }
     line.box.focus({ preventScroll: true });
   }
-  /* What the ask is aimed at now: the chip's section, or the whole page once it is cleared. */
-  function lineAimNow() {
-    return line.chip.on && sh.ctx ? aimFor(sh.ctx) : { block: null, text: LINE_WHOLE };
+
+  /* ---------- photos that go along ---------- */
+
+  function linePhotosOn() {
+    return filesOn() && (!!ASKHOOK || EXTRA.noAsk !== "") && EXTRA.photos() && !noAskHere;
   }
-  function lineChipNow() {
-    return { block: line.chip.on ? line.chip.block : null, tapped: line.chip.tapped };
+  /* A photo goes with an ask, so it needs the ask box, or the demo's prepared answers. */
+  function lineTools() {
+    if (line.add) line.add.hidden = !linePhotosOn();
   }
-  /* Put away everything the line holds: when the sheet closes, the next sheet starts empty. */
-  function lineReset() {
+  function lineFiles(data) {
+    return Array.prototype.filter.call((data && data.files) || [], function (f) { return /^image\//.test(f.type || ""); });
+  }
+  /* The chooser's input stays inside the box's own node, so it goes wherever the box goes. */
+  function linePick() {
     lineStopMic();
-    lineClear();
-    lineLabel(null);
-    line.busy = false;
-    line.spent = false;
-    linePaintSend();
-    lineSay("");
-    lineHide(true);
-    lineLive(true);
+    if (line.photos.length >= LINE_PHOTOS) { lineSay("One message takes " + LINE_PHOTOS + " photos. Send these first."); return; }
+    chooseFile(LINE_PHOTO_TYPES, function (input) { lineTake(Array.prototype.slice.call(input.files)); }, line.wrap, true);
   }
+  function lineTake(files) {
+    var room = LINE_PHOTOS - line.photos.length;
+    lineSay(files.length > room ? "One message takes " + LINE_PHOTOS + " photos, so " + (files.length - room) + (files.length - room === 1 ? " was" : " were") + " left out." : "");
+    files.slice(0, room).forEach(function (file) { line.photos.push({ key: requestId(), id: "", name: file.name || "Photo", url: "", state: "reading", why: "", file: file }); });
+    linePhotosDraw();
+    lineFold();
+    lineNext();
+    /* On a phone the keyboard would hide what was just added. */
+    if (useCard()) line.send.focus({ preventScroll: true }); else line.box.focus({ preventScroll: true });
+  }
+  /* One after another: made ready, then sent up by the one way every file goes. */
+  function lineNext() {
+    if (line.going) return;
+    var p = line.photos.filter(function (x) { return x.state === "reading"; })[0];
+    if (!p) { linePhotosReady(); return; }
+    line.going = true;
+    var here = function () { return line.photos.indexOf(p) >= 0; };
+    var over = function () { line.going = false; linePhotosDraw(); lineKeep(); lineNext(); };
+    prepPhoto(p.file, "3:2", null).then(function (made) {
+      if (!here()) { over(); return; }
+      p.url = made.url || "";
+      p.state = "sending";
+      linePhotosDraw();
+      var chosen = { id: null, record: null };
+      upload({ files: [made.file], focus: made.focus, view: made.url }, {
+        error: function (text) { if (!text) return; p.state = "bad"; p.why = text; over(); },
+        busy: function () {},
+        stopped: function () { if (here()) return false; over(); return true; },
+        close: function () { p.state = "bad"; p.why = "Your sign-in has run out."; over(); },
+        done: function (rec) {
+          p.id = rec.id;
+          if (!p.url) p.url = previewUrl("upload:" + rec.id);
+          p.state = "ready";
+          p.file = null;
+          over();
+        }
+      }, el("img", ""), { set textContent(text) { p.says = text; linePhotoSays(p); } }, chosen);
+    });
+  }
+  function linePhotoSays(p) {
+    if (p.node && p.state === "sending") p.node.textContent = String(p.says || "Uploading").replace(/^Uploading ?/, "") || "Adding";
+  }
+  function linePhotosDraw() {
+    clear(line.strip);
+    line.strip.hidden = line.photos.length === 0;
+    line.photos.forEach(function (p) {
+      var li = el("li", "");
+      li.setAttribute("data-state", p.state);
+      if (p.url) {
+        var img = el("img", "");
+        img.setAttribute("src", p.url);
+        img.setAttribute("alt", p.name);
+        li.appendChild(img);
+      } else li.appendChild(el("span", "lineblank"));
+      p.node = null;
+      if (p.state === "bad") {
+        var why = el("p", "linewhy", p.why);
+        why.setAttribute("role", "alert");
+        li.appendChild(why);
+        var again = button("Try again", "linkbtn", function () { p.state = "reading"; p.why = ""; linePhotosDraw(); lineNext(); });
+        again.setAttribute("aria-label", "Try again: " + p.name);
+        if (p.file) li.appendChild(again);
+      } else if (p.state !== "ready") {
+        p.node = el("span", "linewait", p.state === "reading" ? "Waiting" : "Adding");
+        li.appendChild(p.node);
+      }
+      var out = button("", "lineout", function () { linePhotoOut(p); });
+      out.setAttribute("aria-label", "Remove " + p.name);
+      out.setAttribute("data-act", "line-photo-out");
+      out.appendChild(icon("cross"));
+      li.appendChild(out);
+      line.strip.appendChild(li);
+    });
+    fitBody();
+  }
+  function linePhotoOut(p) {
+    var at = line.photos.indexOf(p);
+    line.photos = line.photos.filter(function (x) { return x !== p; });
+    linePhotosDraw();
+    lineKeep();
+    announce("Took out " + p.name + ".");
+    var next = line.strip.querySelectorAll('[data-act="line-photo-out"]')[Math.min(at, line.photos.length - 1)];
+    (next || line.add).focus({ preventScroll: true });
+    lineFold();
+    linePhotosReady();
+  }
+  /* Send was pressed while photos were still going up: it goes by itself once they are there. */
+  function linePhotosReady() {
+    if (!line.sendAfter || line.photos.some(function (p) { return p.state === "reading" || p.state === "sending"; })) return;
+    line.sendAfter = false;
+    lineBusy(false);
+    if (line.photos.some(function (p) { return p.state === "bad"; })) { lineSay(LINE_BAD); return; }
+    lineSend();
+  }
+  var LINE_BAD = "One photo didn't get here. Try it again or take it out, then press Send.";
   /* ---------- the microphone: the browser listens, the editor never records (build 11, M1 to M3) ---------- */
 
   function micHelp() {
@@ -3748,6 +3952,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.rec = null;
     line.listening = false;
     if (line.mic) line.mic.setAttribute("aria-pressed", "false");
+    if (r && line.status.textContent === "Listening…") lineSay("");
     if (r) { try { r.abort(); } catch (e) { /* already over */ } }
   }
   function lineMic() {
@@ -3766,13 +3971,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var attempt = line.attempt;
     try { rec.lang = lang; rec.interimResults = true; rec.continuous = false; } catch (e) { /* a browser may refuse a setting */ }
     rec.onresult = function (ev) {
-      if (line.rec !== mine || !sh.open) return;
+      if (line.rec !== mine) return;
       var said = "";
       for (var i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
       var joined = base + (base && said && !/\s$/.test(base) ? " " : "") + said.replace(/^\s+/, "");
       line.box.value = joined.slice(0, line.max);
       lineGrow();
       lineCount();
+      lineKeep();
     };
     rec.onerror = function (ev) {
       if (line.rec !== mine) return;
@@ -3786,12 +3992,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
       line.box.focus({ preventScroll: true });
     };
     var begin = function () {
-      /* The check may have taken a moment: only the newest press, with the sheet still open and the line still usable, goes on. */
-      if (attempt !== line.attempt || line.rec !== null || !sh.open) return;
+      /* The check may have taken a moment: only the newest press, with the box still where it was, goes on. */
+      if (attempt !== line.attempt || line.rec !== null || dead) return;
       base = line.box.value;
       line.rec = mine;
       line.listening = true;
       line.mic.setAttribute("aria-pressed", "true");
+      lineFold();
       lineSay("Listening…");
       try { mine.start(); } catch (e) { micHelp(); }
     };
@@ -3807,44 +4014,63 @@ export const RAW_SCRIPT = String.raw`"use strict";
     } else begin();
   }
 
-  /* ---------- sending the line: free commands first, then the ask box ---------- */
+  /* ---------- sending: free commands first, then the ask ---------- */
 
+  /* Whatever is open is put away as its own Done or Save would: words are saved first, and what cannot be saved keeps its screen, with the message still in the box. */
+  function lineLeave(next) {
+    if (session && session.card) { cardDone(next); return; }
+    if (session) { finishEdit(true, next); return; }
+    if (sh.open && sh.finish && sh.finish.typed()) { sh.finish.save(next); return; }
+    sheetLeave(next);
+  }
+  /* A screen that holds something unsaved saves it first; the layers with such screens answer it. */
+  function sheetLeave(next) { next(); }
   function lineSend() {
-    if (line.busy) return;
+    if (line.busy) { if (!line.sendAfter) lineSay(BUSY_WORDS); return; }
     lineStopMic();
     var text = line.box.value.trim();
     lineSay("");
-    if (text === "") {
+    if (text.length < 2 && line.photos.length === 0) {
       lineSay("Type what you would like to change first.");
       line.box.setAttribute("aria-invalid", "true");
       line.box.focus({ preventScroll: true });
       return;
     }
-    if (!line.answering) {
-      var cmd = freeMatch(text, pageList());
-      if (cmd && freeRun(cmd)) return;
-    }
-    if (!askRowsOk()) {
-      if (EXTRA.noAsk) lineSay(EXTRA.noAsk);
-      else if (!ASKHOOK) {
-        lineSay(NO_ASKBOX);
-        linePerson(true);
-      } else if (askOn() && !askLeft()) {
-        var c = askCredits();
-        lineSay(c ? "Asks are back " + c.renews + "." : "Asking isn't available right now.");
-      } else lineSay("Asking isn't available on this page.");
+    if (line.photos.some(function (p) { return p.state === "bad"; })) { lineSay(LINE_BAD); return; }
+    if (line.photos.some(function (p) { return p.state !== "ready"; })) {
+      line.sendAfter = true;
+      lineBusy(true);
+      lineSay("Your photos are on their way. This goes by itself once they are here.");
       return;
     }
-    var aim = lineAimNow();
-    if (sh.view === "ask" && ASKHOOK.live()) { ASKHOOK.go(); return; }
-    var spec = ASKHOOK.view(aim);
-    showView(spec);
-    if (spec.go) spec.go();
+    lineLeave(function () { lineGo(text); });
+  }
+  function lineGo(text) {
+    /* A step back is a step back, whatever waits; other plain words may be the answer to a question. */
+    var cmd = line.photos.length === 0 ? freeMatch(text, pageList()) : null;
+    if (cmd && (!line.answering || cmd.cmd === "undo" || cmd.cmd === "redo") && freeRun(cmd)) return;
+    var why = askWhy();
+    if (why !== null) {
+      lineSay(why);
+      if (!ASKHOOK && !EXTRA.noAsk) linePerson(true);
+      return;
+    }
+    chatSay(text, line.photos.map(function (p) { return { id: p.id, name: p.name, url: p.url }; }));
+  }
+  /* Why no ask can be sent from here right now; null when one can. The words stay in the box. */
+  function askWhy() {
+    if (askRowsOk() || (EXTRA.noAsk && !noAskHere)) return null;
+    if (!ASKHOOK && !EXTRA.noAsk) return NO_ASKBOX;
+    if (askOn() && !askLeft()) {
+      var c = askCredits();
+      return c ? "Asks are back " + c.renews + "." : "Asking isn't available right now.";
+    }
+    return "Asking isn't available on this page.";
   }
 
   /* The thing the chip is about, for a free command: a list item, else its section; null for the whole page. */
   function freeTarget() {
-    var ctx = sh.ctx;
+    var ctx = line.ctx;
     if (!line.chip.on || !ctx) return null;
     var it = itemHere(ctx);
     if (it) return { item: it };
@@ -3858,11 +4084,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function freeNote() {
     return askOn() ? " This was free. It didn't use one of your asks." : "";
   }
-  /* A free command done, said with what it did: in the line while the sheet is up, in the bar once it has gone. One speaker either way. */
-  function freeDone(what) {
-    var text = what + freeNote();
-    if (sh.open) { lineClear(); lineSay(text, true); line.box.focus({ preventScroll: true }); }
-    else say(text, true);
+  /* A free command done: a message of the conversation like any other. Over the bar once nothing is open; beside a side panel, in the chat. */
+  function freeDone(what, noStep) {
+    var asked = line.box.value.trim();
+    lineClear();
+    line.tappedNow = false;
+    var t = chatFree(asked, what + freeNote(), noStep ? "" : tourStep());
+    if (sh.open && panelMode() && !chatOpen()) askScreen(sh.ctx);
+    if (chatOpen() && panelMode()) { chatTell(t); return; }
+    if (sh.open) closeSheet({});
+    chatLine(t);
   }
   function freeWhy(words) {
     lineSay(words);
@@ -3872,13 +4103,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function freeAct(start, what) {
     if (lay.busy) return freeWhy(BUSY_WORDS);
     if (lay.frozen) return freeWhy(FROZEN);
-    if (sh.open) sh.err = lineErr;
+    var was = sh.err;
+    sh.err = lineErr;
     line.mute = true;
     line.also = "";
     var p;
     try { p = start(); } finally { /* the promise settles below */ }
     Promise.resolve(p).then(function (ok) {
       line.mute = false;
+      if (sh.err === lineErr) sh.err = was;
       if (ok) freeDone((what || "Done.") + (line.also ? " " + line.also : ""));
       else if (!line.status.textContent) lineSay(whyNot(null, "That wasn't done"));
     }, function (err) { line.mute = false; if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else lineSay(lostWords(err)); });
@@ -3895,9 +4128,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       stepHistory(name).then(function (r) {
         line.mute = false;
         if (r && r.ok) {
-          /* The page may have changed under the chip: the sheet closes and the bar says what was done. */
-          closeSheet({});
-          say((r.text || "Done.") + freeNote(), true);
+          freeDone(r.text || "Done.", name === "undo");
         } else if (r && r.message) lineSay(r.message);
       });
       return true;
@@ -3907,7 +4138,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       pageList().forEach(function (p) { if (p.path === cmd.path) target = p; });
       if (!target) return false;
       if (target.path === pagePath) return freeWhy("You are already on this page.");
-      try { sessionStorage.setItem("hl-edit-note", "Done." + freeNote()); } catch (e) { /* no storage */ }
+      chatFree(line.box.value.trim(), "Opened " + (target.name || target.path) + "." + freeNote(), "");
+      lineClear();
       if (target.isNew) gotoNewPage(target.path); else leaveTo(pageHref(target.path));
       return true;
     }
@@ -3983,9 +4215,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }
     if (found.section) {
       var sec = found.section;
-      return freeAct(function () { return toggleSection(sec, false, sh.open); }, "Showed the section: " + nameOf(sec) + " again.");
+      return freeAct(function () { return toggleSection(sec, false, true); }, "Showed the section: " + nameOf(sec) + " again.");
     }
-    return freeAct(function () { return toggleItem(found.list, found.ref, false, sh.open); }, "Showed " + itemName(found.list, found.ref).toLowerCase() + " again.");
+    return freeAct(function () { return toggleItem(found.list, found.ref, false, true); }, "Showed " + itemName(found.list, found.ref).toLowerCase() + " again.");
   }
 
 
@@ -6207,7 +6439,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   /* ---------- words: the card on a touch screen, in place with a mouse and keyboard ---------- */
 
-  /* ctx is what the tap was about: Ask and More under the words open on it. */
+  /* ctx is what the tap was about: the ask box is aimed at it, and More under the words opens on it. */
   function changeWords(slot, ctx) {
     var card = useCard();
     /* The edit starts before a waiting reload may run, so the tap is not lost. */
@@ -6215,10 +6447,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (openValue(slot)) { /* a price or a day has its own card, with a mouse too */ }
     else if (card) openCard(slot);
     else startEdit(slot);
-    if (session) session.ctx = ctx || ctxFor(slot.node);
+    if (session) { session.ctx = ctx || ctxFor(slot.node); lineAim(session.ctx); }
     afterClose();
   }
-  /* Ask and More under the words: the words are saved first, as Done saves them. Words that cannot be saved stay where they are, with the reason. */
+  /* More under the words: the words are saved first, as Done saves them. Words that cannot be saved stay where they are, with the reason. */
   function leaveWords(which) {
     if (!session) return;
     var ctx = session.ctx;
@@ -6243,7 +6475,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var list = el("div", "");
     var err = el("p", "err");
     err.setAttribute("role", "alert");
-    var spec = { id: "suggest", title: styleName, sub: ctx.heading + (ctx.sectionName ? ", in " + ctx.sectionName : ""), nodes: [status, list, err].concat(EXTRA.nodes()), focus: null };
+    var spec = { id: "suggest", title: styleName, sub: ctx.heading + (ctx.sectionName ? ", in " + ctx.sectionName : ""), nodes: [status, list, err], focus: null };
     showView(spec);
     sh.err = err;
     if (!ASKHOOK) return;
@@ -8330,6 +8562,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     say("Discarded " + np.name + ".", true);
   }
 
+/*HL_CHAT*/
 /*HL_ASK*/
 /*HL_FORMAT*/
 /*HL_QUICK*/
@@ -8347,6 +8580,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     dead = true;
     [ui.review, ui.hundo, ui.more, ui.status].forEach(function (b) { b.hidden = true; });
     ui.exit.hidden = false;
+    line.wrap.hidden = true;
     ui.count.hidden = false;
     ui.countText.textContent = "This page can't be edited here.";
     ui.changesBtn.hidden = true;

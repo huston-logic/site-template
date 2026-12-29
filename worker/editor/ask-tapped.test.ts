@@ -4,13 +4,13 @@ import vm from "node:vm";
 import { EDIT_SCRIPT } from "./edit-mode/script.ts";
 
 /** The line's own functions, cut from the editor's script and run over stubs. */
-function line(ctx: unknown, clear = false): { block: number | null; tapped: string | null } {
+function line(ctx: unknown): { block: number | null; tapped: string | null } {
   const source = (name: string): string => new RegExp(`\\n  function ${name}\\([\\s\\S]*?\\n  }`).exec(EDIT_SCRIPT)![0];
-  const code = ["lineAim", "lineChipNow"].map(source).join("\n");
-  return vm.runInNewContext(`var LINE_WHOLE = "whole", PART = "part", pagePath = "/", line = { chip: {} };
-    function blockOf(key) { return key; } function lineChipPaint() {}
+  const code = source("lineAim");
+  return vm.runInNewContext(`var LINE_WHOLE = "whole", PART = "part", pagePath = "/", line = { chip: {} }, tour = null;
+    function blockOf(key) { return key; } function lineChipPaint() {} function lineKeep() {}
     ${code}
-    lineAim(ctx); if (clear) line.chip.tapped = null; lineChipNow();`, { ctx, clear }) as { block: number | null; tapped: string | null };
+    lineAim(ctx); ({ block: line.chip.on ? line.chip.block : null, tapped: line.chip.tapped });`, { ctx }) as { block: number | null; tapped: string | null };
 }
 
 const at = (target: string, full: string, sectionKey: number | null = null) => ({ kind: "text", heading: "Headline", sectionKey, slot: { target, full } });

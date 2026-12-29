@@ -1,0 +1,104 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { askAbout, askBox, axeClean, chat, chooseFile, demoHeadline, editorHost, expectNoWrites, isTouch, newestTurn, openLiveDemo, openTryDemo, press, say, seeChat, watch } from "./edit-sheet-support";
+
+// The demo's twin of the conversation (edit-mode-chat.spec.ts): the same box and the same screen, answered in the tab. With the
+// demo's AI off a message gets a prepared answer; with it on the tab sends the visitor's own last messages along.
+const SHOTS = process.env.SHOTS;
+const PICTURE = readFileSync("public/images/examples/vase-and-pears.jpg");
+async function shot(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
+const button = (page: Page, name: string) => editorHost(page).getByRole("button", { name, exact: true });
+const bar = (page: Page) => page.getByRole("region", { name: "Edit mode demo" });
+async function open(page: Page, browserName: string, types: string[] = ["photo-text", "faq"]): Promise<void> {
+  await openTryDemo(page, browserName, types);
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await expect(askBox(page)).toBeVisible();
+}
+
+test("a sentence with no prepared answer says what a real site does and offers the samples; a sample is a message like any other", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const seen = watch(page);
+  await say(page, "Paint the front door blue", touch);
+  await expect(newestTurn(page)).toContainText("On your own site, this asks the AI. Here, try a sample:");
+  await axeClean(page);
+  await shot(page, "demo-samples");
+  await press(chat(page).getByRole("button", { name: /^Make the whole page friendlier/ }), touch);
+  await expect(newestTurn(page)).toContainText("Make the whole page friendlier");
+  await expect(newestTurn(page).getByText("Sample", { exact: true })).toBeVisible();
+  await expect(button(page, "Build")).toBeVisible();
+  await shot(page, "demo-say-back");
+  await press(button(page, "Build"), touch);
+  await expect(demoHeadline(page)).toHaveText("Welcome. Glad you're here.");
+  if (touch) await seeChat(page, touch);
+  await expect(chat(page).locator("[data-turn]")).toHaveCount(2);
+  await expect(newestTurn(page)).toContainText("in this demo only");
+  await shot(page, "demo-built");
+  expectNoWrites(seen);
+});
+
+test("a sentence that names a job offers that job", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName, ["faq"]);
+  await say(page, "change our instagram", touch);
+  await expect(newestTurn(page)).toContainText("You can also do it yourself:");
+  await expect(newestTurn(page).locator('[data-act="own-job"]')).toBeVisible();
+});
+
+test("a photo in the demo: its place is asked for, its words after it, and it is on the page without leaving the browser", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const seen = watch(page);
+  const chooser = page.waitForEvent("filechooser");
+  await press(button(page, "Add photo"), touch);
+  await chooseFile(page, await chooser, { name: "New oven.jpg", mimeType: "image/jpeg", buffer: PICTURE });
+  await expect(editorHost(page).getByRole("button", { name: "Remove New oven.jpg" })).toBeVisible();
+  await press(button(page, "Send"), touch);
+  await expect(newestTurn(page)).toContainText("It's in your files. Where should it go?");
+  await shot(page, "demo-photo-places");
+  await press(newestTurn(page).getByRole("group").getByRole("button").first(), touch);
+  await expect(newestTurn(page)).toContainText("What does the photo show?");
+  await chat(page).getByLabel("Your answer").fill("A steel oven full of loaves");
+  await press(button(page, "Use these words"), touch);
+  await expect(page.locator('img[alt="A steel oven full of loaves"]')).toHaveCount(1);
+  expectNoWrites(seen);
+});
+
+test("a reload keeps the conversation, and Reset forgets it with the changes", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await page.goto("/blocks/sample?try-it");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  void browserName;
+  await say(page, "Paint the front door blue", touch);
+  await expect(newestTurn(page)).toContainText("On your own site, this asks the AI.");
+  await page.reload();
+  await expect(bar(page)).toBeVisible();
+  await press(button(page, "Send"), touch);
+  await expect(chat(page).getByText("Paint the front door blue")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await press(button(page, "Reset"), touch);
+  const sure = page.getByRole("dialog").getByRole("button", { name: /^(Reset|Discard)/ });
+  if (await sure.count()) await press(sure.first(), touch);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("hl-ask-chat"))).toBeNull();
+});
+
+test("with the demo's AI on: the tab sends the visitor's own last messages, and the answer is a message of the same conversation", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const asked: Record<string, unknown>[] = [];
+  await openLiveDemo(page, browserName, (body) => {
+    asked.push(body);
+    return asked.length === 1 ? { outcome: "question", question: "Which days are you closed?" } : { outcome: "cannot", reason: "That needs a new kind of section." };
+  });
+  await askAbout(page, page.locator("h1 [data-hl-f], h1[data-hl-f]").first(), touch, "say when we are closed");
+  await expect(newestTurn(page)).toContainText("Which days are you closed?");
+  await say(page, "Mondays", touch);
+  await expect(newestTurn(page)).toContainText("That needs a new kind of section.");
+  expect(asked[1]).toMatchObject({ ask: "Mondays", earlier: { ask: "say when we are closed", question: "Which days are you closed?" }, turns: [{ ask: "say when we are closed", reply: "Which days are you closed?" }] });
+  await axeClean(page);
+  await shot(page, "demo-live");
+});

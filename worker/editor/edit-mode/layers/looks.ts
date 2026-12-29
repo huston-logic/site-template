@@ -608,7 +608,6 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     clear(host);
     host.appendChild(el("p", "help", "Asking the AI\u2026"));
     announce("Asking the AI\u2026");
-    if (!LG.shorten) EXTRA.nodes().forEach(function (n) { host.appendChild(n); });
     var over = function () { return run !== LG.run || !host.isConnected; };
     (LG.shorten ? LG.shorten(slot, now) : ASKHOOK.suggest(slot, "shorter", now)).then(function (res) {
       if (over()) return;

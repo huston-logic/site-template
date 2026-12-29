@@ -8,7 +8,6 @@
 export const TRY_IT_ASK_SCRIPT = String.raw`  /* ---------- the demo's sample asks (build 13) ---------- */
 
   var SAMPLE_BUTTON = "See the demo";
-  var SAMPLE_PLAYED = "Sample answer played: in this tab, nothing saved. Undo takes it back.";
   var SAMPLE_CLOCK = "A countdown clock is something new, so it needs to be built.";
 
   function trySaturdayNext() {
@@ -86,51 +85,6 @@ export const TRY_IT_ASK_SCRIPT = String.raw`  /* ---------- the demo's sample as
   }
   function tryLeftSample() {
     return { ask: "Add a countdown clock to the holiday", left: [{ what: SAMPLE_CLOCK, kind: "build" }] };
-  }
-
-  /* A sample's answer has the room an owner's has (ask-script.ts, room): the sheet is tall while it is up. */
-  function sampleShow(sample, nodes, head) {
-    showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: head, onLeave: function () { sh.dlg.classList.remove("tall"); } });
-    sh.dlg.classList.add("tall");
-    grabState();
-  }
-  /* The sample's say-back, on the owner's own screen: Do it, or a time, makes it in this tab as one step. */
-  function trySayHeld(sample) {
-    var box = el("div", "sayback");
-    var status = el("p", "snote");
-    status.setAttribute("role", "status");
-    var busy = false;
-    var head = askHeldDraw(box, sample.held, {
-      act: function (answer, control) {
-        if (busy) return;
-        busy = true;
-        control.setAttribute("aria-disabled", "true");
-        api("POST", "/owner/edit/ask/do", { steps: sample.steps(answer) }).then(function (res) {
-          busy = false;
-          control.removeAttribute("aria-disabled");
-          if (!res || res.ok === false) { status.textContent = whyNot(res, "That wasn't played"); control.focus({ preventScroll: true }); return; }
-          closeSheet({});
-          askTour(res, function () { announce(SAMPLE_PLAYED); });
-        });
-      },
-      change: function () {
-        askScreen(sh.ctx || lineCtx());
-        line.box.value = sample.ask;
-        lineGrow();
-        lineCount();
-        line.box.focus({ preventScroll: true });
-      },
-      cancel: function () { closeSheet({}); }
-    });
-    sampleShow(sample, [box, status], head);
-  }
-  function trySayLeft(sample) {
-    var box = el("div", "sayback");
-    var head = askLeftDraw(box, { left: sample.left }, {
-      offer: null,
-      send: function (words1) { sendView(sh.ctx || lineCtx(), "", words1); }
-    });
-    sampleShow(sample, [box], head);
   }
 
   /* One step of the demo's Do it, through the same requests a tap makes. */

@@ -436,32 +436,64 @@ export async function openThing(page: Page, thing: Locator, touch: boolean, name
   return dlg;
 }
 
-/** Taps a thing, then the quiet button `which` that every thing has: under the words being typed, or at the end of the thing's own screen. */
-async function openQuiet(page: Page, thing: Locator, touch: boolean, which: "Ask" | "More", name?: string): Promise<Locator> {
-  await thing.scrollIntoViewIfNeeded();
-  await activate(page, thing, touch);
-  // What was tapped, by its word: the card's or the sheet's name, or the name of the words typed in place.
-  if (name !== undefined) await expect(page.getByRole("dialog", { name, exact: true }).or(page.locator(`[contenteditable][aria-label="${name}"]`)).first()).toBeVisible();
-  const quiet = page.getByRole("button", { name: which, exact: true }).and(page.locator(`[data-act="${which.toLowerCase()}"]`));
+/** The tiles, from a tap on `thing` and its quiet button More: under the words being typed, or at the end of the thing's own screen. `name` is the thing's own word, checked on the way. */
+export async function openMore(page: Page, thing: Locator, touch: boolean, name?: string): Promise<Locator> {
+  await tapThing(page, thing, touch, name);
+  const quiet = page.getByRole("button", { name: "More", exact: true }).and(page.locator('[data-act="more"]'));
   await expect(quiet).toBeVisible();
-  await expect(page.locator(":focus:not(#hl-edit-host)")).toHaveCount(1);
   await activate(page, quiet, touch);
-  const dlg = sheet(page, which);
+  const dlg = sheet(page, "More");
   await expect(dlg).toBeVisible();
   await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
   return dlg;
 }
-/** The tiles, from a tap on `thing`; `name` is the thing's own word, checked on the way. */
-export const openMore = (page: Page, thing: Locator, touch: boolean, name?: string): Promise<Locator> => openQuiet(page, thing, touch, "More", name);
-/** The ask line and what fits under it, from a tap on `thing`. */
-export const openAsk = (page: Page, thing: Locator, touch: boolean, name?: string): Promise<Locator> => openQuiet(page, thing, touch, "Ask", name);
-/** Types `words` in the ask box of the sheet that is open and sends them with the keyboard. */
-export async function sayInSheet(page: Page, words: string, touch: boolean): Promise<void> {
-  const dlg = page.locator("dialog.sheet[open]");
-  const quiet = dlg.locator('.quietrow [data-act="ask"]');
-  if (await quiet.isVisible()) await activate(page, quiet, touch);
-  await dlg.locator("#hl-line-box").fill(words);
-  await dlg.locator("#hl-line-box").press("Enter");
+async function tapThing(page: Page, thing: Locator, touch: boolean, name?: string): Promise<void> {
+  await thing.scrollIntoViewIfNeeded();
+  await activate(page, thing, touch);
+  // What was tapped, by its word: the card's or the sheet's name, or the name of the words typed in place.
+  if (name !== undefined) await expect(page.getByRole("dialog", { name, exact: true }).or(page.locator(`[contenteditable][aria-label="${name}"]`)).first()).toBeVisible();
+  await expect(page.locator(":focus:not(#hl-edit-host)")).toHaveCount(1);
+}
+
+/* ---------- the ask box and its conversation (build 13) ---------- */
+
+/** The editor's own part of the page: its bar, its sheets and its card. */
+export const editorHost = (page: Page): Locator => page.locator("#hl-edit-host");
+/** The one ask box, wherever it stands now: the bar, the foot of a sheet, or the words card. */
+export const askBox = (page: Page): Locator => page.locator("#hl-line-box");
+/** The conversation, while it is open. */
+export const chat = (page: Page): Locator => sheet(page, "Ask");
+/** The newest message with its answer. */
+export const newestTurn = (page: Page): Locator => chat(page).locator("[data-turn]").last();
+/** Types `words` in the ask box and sends them: the Send button on a touch screen, Enter with a keyboard. */
+export async function say(page: Page, words: string, touch: boolean): Promise<void> {
+  await askBox(page).fill(words);
+  if (touch) await editorHost(page).getByRole("button", { name: "Send", exact: true }).tap();
+  else await askBox(page).press("Enter");
+}
+/** Taps `thing` and asks about it: the box is aimed at what was tapped. */
+export async function askAbout(page: Page, thing: Locator, touch: boolean, words: string, name?: string): Promise<void> {
+  await tapThing(page, thing, touch, name);
+  await say(page, words, touch);
+}
+/** Taps `thing`, so that the ask box is about it, and gives back the editor: its box, its card and its sheets. */
+export async function openAsk(page: Page, thing: Locator, touch: boolean, name?: string): Promise<Locator> {
+  await tapThing(page, thing, touch, name);
+  await expect(askBox(page)).toBeVisible();
+  return editorHost(page);
+}
+/** The demo's sample asks about `thing`: Send with nothing typed opens the conversation with them. */
+export async function openSamples(page: Page, thing: Locator, touch: boolean): Promise<Locator> {
+  const editor = await openAsk(page, thing, touch);
+  await press(editor.getByRole("button", { name: "Send", exact: true }), touch);
+  await expect(chat(page).getByText("These are prepared answers, not a live AI. Nothing is sent or saved.")).toBeAttached();
+  return chat(page);
+}
+/** Opens the conversation from the line over the bar. */
+export async function seeChat(page: Page, touch: boolean): Promise<Locator> {
+  await press(editorHost(page).getByRole("button", { name: "See chat", exact: true }), touch);
+  await expect(chat(page)).toBeVisible();
+  return chat(page);
 }
 /** Reaches the tiles from a tap on `thing`: what most specs start from. */
 export const openSheet = openMore;
@@ -745,6 +777,27 @@ export async function openTryDemo(page: Page, browserName: string, types: readon
   });
   await rearrangeDemo(page, types, "/try-demo");
   await page.addScriptTag({ url: "/_try-it/editor.js" });
+}
+
+// Loaded by a variable path, so the site's type check does not read the Worker's file.
+const EDITOR_JS_PATH = "../../worker/editor/edit-mode/try-it/editor-js";
+type LiveAnswer = Record<string, unknown>;
+/** The demo with its own ask box on, on the Home page: the site's build has it off, so its script is made here and the AI's answers are given. */
+export async function openLiveDemo(page: Page, browserName: string, answer: LiveAnswer | ((asked: Record<string, unknown>) => LiveAnswer)): Promise<void> {
+  const { tryItEditorJs } = (await import(EDITOR_JS_PATH)) as { tryItEditorJs(opts: { colors: Record<string, string>; photoBytes: number; ai: boolean; turnstileSiteKey: string | null }): string };
+  const script = tryItEditorJs({ colors: siteConfig.editor.pageColors, photoBytes: 20_000_000, ai: true, turnstileSiteKey: "1x00000000000000000000AA" });
+  await page.route("**/_try-it/editor.js", (route) => route.fulfill({ status: 200, contentType: "application/javascript", body: script }));
+  await page.route("https://challenges.cloudflare.com/**", (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: `(() => { let o = null; window.turnstile = { render(el, given) { o = given; setTimeout(() => o.callback("test-token"), 0); return "w1"; }, reset() { setTimeout(() => o.callback("test-token"), 0); }, remove() {} }; })();` }));
+  const status = { visitorLeft: 3, siteLeft: true };
+  await page.route("**/api/try-it/ask", (route) => {
+    const asked = route.request().method() === "POST" ? (route.request().postDataJSON() as Record<string, unknown>) : null;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(asked ? { ok: true, status, ...(typeof answer === "function" ? answer(asked) : answer) } : { ok: true, ...status, visitorAsks: 5, maxAskChars: 500 }) });
+  });
+  await webkitHeaders(page, browserName);
+  const heard = page.waitForResponse("**/api/try-it/ask");
+  await page.goto("/?try-it");
+  await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
+  await heard;
 }
 
 /** The footer's phone opens "Phone, email and address" (every page shows it): the new number, Save, and the sheet is closed. */

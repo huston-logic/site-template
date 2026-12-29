@@ -1,5 +1,5 @@
 // One name for each thing (Edit mode build 13, part E): no script the owner's editor or the demo is made of, and no module of words the
-// owner reads, may still hold a retired name. "Ask AI" sends an ask; "Send to a person" reaches Huston Logic; what an ask costs is
+// owner reads, may still hold a retired name. **Send**, on the one ask box, sends an ask; "Send to a person" reaches Huston Logic; what an ask costs is
 // counted in asks; and while the AI is asked the screen says so. A new file in these folders is read without being named here.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -19,7 +19,7 @@ const EDITOR = wordsIn("worker/editor");
 // Of src/content only what the owner is sent or given: the rest is the site's own words.
 const FILES = [...EDITOR, ...wordsIn("worker/reports"), ...["src/edit-mode", "src/settings", "src/pristine", "src/nudges", "src/handoff"].flatMap(wordsIn), ...["request-emails.ts", "stopped-change-email.ts", "big-build-emails.ts", "handoff.json"].map((name) => `src/content/${name}`)];
 
-const RETIRED = ["Send this to Huston Logic", "send this to Huston Logic", "Send to Huston Logic", "Ask for a new look", "Ask Huston Logic", "ask Huston Logic", "Ask ${AGENCY_NAME}", "Anything else you want Grant to know", "AI asks", "Working on it"];
+const RETIRED = ["Send this to Huston Logic", "send this to Huston Logic", "Send to Huston Logic", "Ask for a new look", "Ask Huston Logic", "ask Huston Logic", "Ask ${AGENCY_NAME}", "Anything else you want Grant to know", "AI asks", "Working on it", "Ask AI"];
 
 /** A comment's own words are not read by anyone using the editor. */
 const code = (path: string): string => readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
@@ -32,8 +32,9 @@ test("no retired name is left in anything an owner can read", () => {
   }
 });
 
-test("no button that sends an ask is only called Send", () => {
-  for (const path of EDITOR) assert.doesNotMatch(code(path), /\bbutton\("Send"/, path);
+test("one button is called Send: the one on the ask box, which is the same box everywhere", () => {
+  const sends = EDITOR.flatMap((path) => [...code(path).matchAll(/\bbutton\("Send"/g)].map(() => path));
+  assert.deepEqual(sends, ["worker/editor/edit-mode/script.ts"]);
 });
 
 test("what an ask costs is said in asks, never in credits", () => {

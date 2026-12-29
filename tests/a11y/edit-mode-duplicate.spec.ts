@@ -3,7 +3,7 @@
 // Signed in as the owner over the Worker's real routes, and in the demo. Phone (390 wide, touch) and 1280 by 800.
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, exampleItems, holding, isTouch, openMore, openOwnerDemo, openTryDemo, press, sayInSheet, sheet } from "./edit-sheet-support";
+import { activate, axeClean, exampleItems, holding, isTouch, openMore, openOwnerDemo, openTryDemo, press, sheet, say } from "./edit-sheet-support";
 import { openSample } from "./taps/driver";
 
 const COUNT = exampleItems("highlights", "items");
@@ -92,15 +92,15 @@ for (const demo of [false, true]) {
     test("a copy typed in the ask box says the change of design too, and a full list says what can be done", async ({ page, browserName }, testInfo) => {
       const touch = isTouch(testInfo);
       await open(page, browserName, ["highlights", "faq"]);
-      const say = async (words: string): Promise<void> => {
+      const askHere = async (words: string): Promise<void> => {
         await press(part(page).getByRole("button", { name: /: options$/ }).first(), touch);
-        await sayInSheet(page, words, touch);
+        await say(page, words, touch);
       };
       const wide = new RegExp(`Duplicated .+\\. That design holds ${COUNT} .+, so I changed it to the one that holds ${COUNT + 1}\\.`);
-      await say("duplicate this");
+      await askHere("duplicate this");
       await expect(titles(part(page))).toHaveCount(COUNT + 1);
       await expect(page.getByText(wide).filter({ visible: true }).first()).toBeVisible();
-      await say("duplicate this");
+      await askHere("duplicate this");
       const full = sheet(page, "Room for more");
       await expect(full.getByText(new RegExp(`^This part holds ${COUNT + 1} .+, and it is full\\.$`))).toBeVisible();
       await expect(full.getByRole("button", { name: "Duplicate this part", exact: true })).toBeEnabled();
@@ -178,7 +178,7 @@ for (const demo of [false, true]) {
       await page.keyboard.press("Escape");
       // Typed, it gets the same reason, not a way to take the review out.
       await press(reviews.getByRole("button", { name: /: options$/ }).first(), touch);
-      await sayInSheet(page, "duplicate this", touch);
+      await say(page, "duplicate this", touch);
       await expect(page.getByRole("dialog").getByText("A review is somebody's own words, so it isn't duplicated. Add another review with its own words instead.")).toBeVisible();
       await page.keyboard.press("Escape");
       const dlg = await openMore(page, reviews.locator('[data-hl-f="/heading"]'), touch);

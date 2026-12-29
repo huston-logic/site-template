@@ -468,7 +468,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     return out;
   }
   freeButton = function (name, asked) {
-    var ctx = line.chip.on ? sh.ctx : null;
+    var ctx = line.chip.on ? line.ctx : null;
     var all = pageButtons();
     var tapped = ctx && ctx.slot ? all.filter(function (b) { return b.slot && b.slot.full === ctx.slot.full; }) : [];
     var found = name === "" ? tapped : all.filter(function (b) { return freeWords(b.says) === name; });

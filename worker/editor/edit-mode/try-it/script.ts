@@ -2545,7 +2545,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     if (method === "POST" && name === "request") return Promise.resolve(tryRequest(body));
     if (method === "POST" && name === "history") return Promise.resolve(tryHistory(body && body.action));
-    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.dx = {}; T.cat = {}; T.pr = { table: {}, amounts: {}, exact: {} }; T.look = null; T.lastAsk = null; T.question = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
+    if (method === "POST" && name === "discard") { T.edits = {}; T.items = {}; T.dx = {}; T.cat = {}; T.pr = { table: {}, amounts: {}, exact: {} }; T.look = null; T.lastAsk = null; T.hist = { undo: [], redo: [] }; T.stamps = {}; tryClearDraft(); return Promise.resolve({ ok: true }); }
     if (method === "POST" && name === "revert" && body && body.page === BRAND_PAGE && body.pointer === "/look") return Promise.resolve(tryLookBack());
     if (method === "POST" && name === "revert" && body && typeof body.page === "string" && typeof body.pointer === "string") return tryPage().then(function (page) {
       var no = page && body.page === pagePath ? tryOwnBack(page, body) : null;
@@ -2674,7 +2674,15 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
 
   /* ---------- leaving ---------- */
 
+  /* The conversation goes with the changes it made: its messages, and what was still in the box. */
+  function tryForget() {
+    chat.turns = [];
+    line.box.value = "";
+    line.photos = [];
+    try { [CHAT_KEY, CHAT_LATER, LINE_KEY].forEach(function (k) { sessionStorage.removeItem(k); }); } catch (e) { /* no storage */ }
+  }
   exitEdit = function () {
+    tryForget();
     try {
       sessionStorage.removeItem(TRY_FLAG);
       sessionStorage.removeItem(TRY_HINT);
@@ -2691,6 +2699,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   /* Reset: nothing of value is lost, so no question; a fresh load is the page as it was. */
   askDiscard = function () {
     tryClearDraft();
+    tryForget();
     try { sessionStorage.removeItem(TRY_HINT); } catch (e) { /* no storage */ }
     loadAgain();
   };
@@ -2791,7 +2800,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     return T.ts;
   }
-  /* The widget sits in the page (slotted into the ask dialog); it is shown only if Cloudflare needs the visitor to do something. */
+  /* The widget sits in the page (slotted into the ask box, wherever that is); it is shown only if Cloudflare needs the visitor to do something. */
   function tryToken() {
     return tryScript().then(function () {
       return new Promise(function (resolve, reject) {
@@ -2804,15 +2813,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         function finish(next, value) {
           if (done) return;
           done = true;
-          T.pending = null;
           if (T.tsHint) T.tsHint.hidden = true;
           window.clearTimeout(timer);
           if (id !== null) { try { window.turnstile.remove(id); } catch (e) { /* gone already */ } }
           box.remove();
           next(value);
         }
-        /* Closing the ask box stops the check: its widget would have nowhere to show. */
-        T.pending = function () { finish(reject, new Error("closed")); };
         id = window.turnstile.render(box, {
           sitekey: tryKey(),
           action: TRY_ACTION,
@@ -2841,7 +2847,6 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     });
   }
   function tryAskSend(body) {
-    var earlier = body.answering && T.question ? { ask: T.question.ask, question: T.question.question } : null;
     return Promise.all([tryPage(), tryDocs()]).then(function (got) {
       var page = got[0];
       return tryToken().then(function (token) {
@@ -2849,11 +2854,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           method: "POST",
           credentials: "same-origin",
           headers: { accept: "application/json", "content-type": "application/json" },
-          body: JSON.stringify(Object.assign({ page: body.page, block: body.block, ask: body.ask, earlier: earlier, edits: tryEditsToSend(), token: token }, tryContext(got[1])))
+          body: JSON.stringify(Object.assign({ page: body.page, block: body.block, ask: body.ask, earlier: body.earlier || null, turns: body.turns || [], edits: tryEditsToSend(), token: token }, tryContext(got[1])))
         }).then(function (response) {
           return response.json().catch(function () { return null; });
         }).then(function (answer) {
-          return tryAnswer(page, answer, body.ask);
+          return tryAnswer(page, answer);
         });
       }, function () {
         return tryAskFail("The check that you are a person did not finish. Try again.");
@@ -2900,14 +2905,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return out;
   }
   /* Applies an answer's changes in this tab and turns the Worker's answer into the ask box's own. */
-  function tryAnswer(page, a, text) {
+  function tryAnswer(page, a) {
     if (!a || typeof a.outcome !== "string") return tryAskFail("Asking is not available right now. Try again later.");
     if (a.status) tryTake(a.status);
     var out = { ok: !!a.ok, outcome: a.outcome, message: typeof a.message === "string" ? a.message : "", credits: tryCredits() };
-    if (a.outcome !== "question") T.question = null;
     if (a.outcome === "question") {
-      T.question = { ask: text, question: typeof a.question === "string" ? a.question : "" };
-      out.question = T.question.question;
+      out.question = typeof a.question === "string" ? a.question : "";
     } else if (a.outcome === "cannot") {
       /* The same screen as the owner's: what could not be done, and the one way to a person. */
       out.outcome = "nothing";
@@ -2968,7 +2971,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       body.sample.slice(0, 5).forEach(function (s) {
         if (s && typeof s.pointer === "string" && trySave(page, { page: pagePath, pointer: s.pointer, value: s.value }).ok) n += 1;
       });
-      return n > 0 ? { ok: true, outcome: "done", count: tryCount(), changed: n } : tryRefuse("That can't be changed on this page.");
+      return n > 0 ? { ok: true, outcome: "done", count: tryCount() } : tryRefuse("That can't be changed on this page.");
     });
   }
   /* The events sample (build 10, V2): a new Events page with an events list and three sample events, in this tab only, as one step. */
@@ -3019,6 +3022,75 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       { label: "Drop it", run: function () { tourUndo(); } }
     ];
   };
+  /* What a prepared answer brings goes with its tour. */
+  var tryBaseExtra = askExtra;
+  askExtra = function (res) { return res.extra ? Object.assign({ chat: true }, res.extra) : tryBaseExtra(res); };
+
+  /* ---------- photos in the demo's conversation: they stay in this tab, and no AI looks at them ---------- */
+
+  var TRY_PLACES = 6;
+  function tryPhotoPlaces() {
+    var seen = {};
+    return slots.filter(function (s) {
+      return s.field.kind === "image" && s.target === pagePath && !isDoc(s) && isShowable(s.node);
+    }).slice(0, TRY_PLACES).map(function (s) {
+      var wrap = s.node.closest("[data-hl-b]");
+      var name = wrap ? sectionName(wrap, wrap.getAttribute("data-hl-b")) : "";
+      var label = "The photo" + (name ? " in " + name : " on this page");
+      seen[label] = (seen[label] || 0) + 1;
+      return { label: label + (seen[label] > 1 ? " (" + seen[label] + ")" : ""), ask: "Put this in " + label.charAt(0).toLowerCase() + label.slice(1), place: s.full };
+    });
+  }
+  function tryPhotoAsk(body, turn) {
+    if (turn.place) return { ok: true, outcome: "question", question: "What does the photo show? A few words, for people who can't see it.", photoWords: true, held: "photo" };
+    var places = tryPhotoPlaces();
+    var many = turn.photos.length > 1;
+    if (places.length === 0) return { ok: true, outcome: "nothing", message: (many ? "They're" : "It's") + " in your files. This page has no photo to swap, so tap a page that has one.", count: 0 };
+    return { ok: true, outcome: "question", question: (many ? "They're in your files. Where should the first one go?" : "It's in your files. Where should it go?"), chips: places };
+  }
+  function tryPhotoPlace(turn, words1) {
+    var slot = slots.filter(function (s) { return s.full === turn.place; })[0];
+    var label = slot ? changeName(slot.field) : "Photo";
+    return api("POST", "/edit/draft", { page: pagePath, pointer: turn.place, value: { src: "upload:" + turn.photos[0].id, alt: words1 } }).then(function (res) {
+      if (!res || res.ok === false) return { ok: false, outcome: "refused", held: "photo", message: whyNot(res, "That wasn't placed") };
+      return { ok: true, outcome: "done", count: tryCount(), changed: [{ pointer: turn.place, label: label }], message: HLSteps.changedLine([label], tryWhere(pagePath)) };
+    });
+  }
+
+  /* ---------- who answers in the demo's conversation: this tab, or the demo's AI (layers/chat.ts, CHATHOOK) ---------- */
+
+  function tryPromise(res) { return Promise.resolve(res); }
+  /* Nothing in the demo is ever published. */
+  function tryOnly(res) {
+    if (res && typeof res.message === "string") res.message = res.message.replace(", not yet published.", ", in this demo only.");
+    return res;
+  }
+  /* The visitor's own last messages, cut to what the demo's Worker takes. */
+  function tryTurns(turn) {
+    return chat.turns.filter(function (t) { return t !== turn && t.said && t.state !== "sending" && t.state !== "failed"; }).slice(-6).map(function (t) { return { ask: (t.ask || "(photos)").slice(0, 500), reply: t.said.slice(0, 400) }; });
+  }
+  var tryAsked = CHATHOOK;
+  CHATHOOK = {
+    ask: function (body, turn) {
+      if (turn.photos.length > 0) return tryPromise(tryPhotoAsk(body, turn));
+      if (!tryAsked) return tryPromise(tryPrepared(turn)).then(tryOnly);
+      var asked = turn.answers ? chat.turns.filter(function (t) { return t.id === turn.answers; })[0] : null;
+      return tryAsked.ask(Object.assign({}, body, { turns: tryTurns(turn), earlier: asked ? { ask: asked.ask, question: asked.said.split("\n")[0] } : null })).then(tryOnly);
+    },
+    act: function (turn, answer) { return (turn.place ? tryPhotoPlace(turn, answer) : trySampleAct(turn, answer)).then(tryOnly); },
+    build: function (turn) { return trySampleBuild(turn).then(tryOnly); },
+    cancel: function () { return tryPromise({ ok: true, count: 0, message: "Cancelled. Nothing was changed." }); },
+    clear: function () {},
+    note: function () {},
+    offer: function () { return tryPromise({ ok: false, message: "That can't be built in the demo." }); },
+    person: function (words1, what) { return sendRequest(words1, what, ""); },
+    heard: function (res) { if (tryAsked) tryAsked.heard(res); }
+  };
+  function tryPrepared() { return tryAskFail("Asking is not available right now."); }
+  function trySampleAct() { return tryPromise({ ok: false, message: "That can't be played now." }); }
+  function trySampleBuild(turn) { return trySampleAct(turn); }
+  EXTRA.hello = "Say what you want to change, in your own words. Your changes and photos stay in this browser.";
+
   /* Set below (without the demo ask) to the function that plays the first sample; ?try-it=sample runs it. */
   var trySample = null;
   if (!BOOT.ask) {
@@ -3132,24 +3204,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (total >= SAMPLE_PRICE_WARN_AT) lines.push(SAMPLE_PRICE_WARN);
       return { edits: edits, lines: lines, total: total, word: total === 1 ? word.singular : word.plural };
     }
-    function samplePriceSay(sample) {
-      tryCatalog().then(function (file) {
+    function sampleOver() { return { ok: false, outcome: "unusable", message: "That sample doesn't fit this page any more. Try another." }; }
+    function samplePricePlay(sample) {
+      return tryCatalog().then(function (file) {
         var plan = file ? samplePricePlan(file) : null;
-        if (!plan) { announce(whyNot(null, "That wasn't played")); return; }
-        sample.lines = plan.lines;
-        sampleSayBack(sample);
-      });
-    }
-    function samplePricePlay(sample, open) {
-      if (open) closeSheet({});
-      tryCatalog().then(function (file) {
-        var plan = file ? samplePricePlan(file) : null;
-        if (!plan) { announce(whyNot(null, "That wasn't played")); return null; }
+        if (!plan) return sampleOver();
         return api("POST", "/edit/catalog/save", { edits: plan.edits, ask: sample.ask }).then(function (res) {
-          if (!res || res.ok === false) { announce(whyNot(res, "That wasn't played")); return null; }
-          return refresh().then(function () {
-            announce("Sample answer played: the price of " + plan.total + " " + plan.word + " changed in this tab, nothing saved. Undo takes it back.");
-          });
+          if (!res || res.ok === false) return sampleOver();
+          return { ok: true, outcome: "done", count: tryCount(), did: ["The price of " + plan.total + " " + plan.word], message: HLSteps.changedLine(["the price of " + plan.total + " " + plan.word], "") };
         });
       });
     }
@@ -3160,108 +3222,89 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         lines: ["I can build the events page now.", "Connecting your calendar needs a one-time setup with Huston Logic."]
       };
     }
-    /* A line shown and also spoken: results are announced in the editor's live region. */
-    function samplePlay(sample, open) {
-      if (sample.events) { samplePlayEvents(sample, open); return; }
-      if (sample.prices) { samplePricePlay(sample, open); return; }
-      var targets = [];
-      (sample.edits || []).forEach(function (e) {
-        var label = "words";
-        slots.forEach(function (s) { if (s.full === e.pointer) label = fieldName(s).name; });
-        targets.push({ page: pagePath, pointer: e.pointer, label: label });
-      });
-      if (open) closeSheet({});
-      if (showBefore) toggleBefore();
-      /* The first change is scrolled to and outlined before anything changes (A1). */
-      tourPlay(targets, function () {
-        return api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sample: sample.edits }).then(function (res) {
-          if (!res || res.ok === false) { announce(whyNot(res, "That wasn't played")); return null; }
-          return refresh().then(function () {
-            announce("Sample answer played: " + plural(res.changed, "change") + " in this tab, nothing saved. Undo takes it back.");
-          });
+    function samplePlay(sample) {
+      return api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sample: sample.edits }).then(function (res) {
+        if (!res || res.ok === false) return sampleOver();
+        var changed = sample.edits.map(function (e) {
+          var slot = slots.filter(function (s) { return s.full === e.pointer; })[0];
+          return { pointer: e.pointer, label: slot ? changeName(slot.field) : "Words" };
         });
-      }, null);
-    }
-    function samplePlayEvents(sample, open) {
-      api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sampleEvents: true }).then(function (res) {
-        if (!res || res.ok === false) { announce(whyNot(res, "That wasn't played")); return; }
-        if (open) closeSheet({});
-        if (showBefore) toggleBefore();
-        refresh().then(function () {
-          announce("Sample answer played: a new Events page with three sample events, in this tab, nothing saved. Undo takes it back.");
-          return tourPlay([{ page: res.path, section: res.section, label: "A new Events page with three sample events" }], function () { return Promise.resolve(); }, { choices: "events" });
-        });
+        return { ok: true, outcome: "done", count: res.count, changed: changed, message: HLSteps.changedLine(changed.map(function (c) { return c.label; }), tryWhere(pagePath)) };
       });
     }
-    function sampleSayBack(sample) {
-      /* As the owner's: focus goes to the heading, read with what will change and what it costs. */
-      var heading = el("p", "snote sayhead", "Here is what I think you want:");
-      heading.id = "hl-sample-head";
-      heading.setAttribute("tabindex", "-1");
-      heading.setAttribute("aria-describedby", "hl-sample-lines hl-sample-cost");
-      var ul = el("ul", "");
-      ul.id = "hl-sample-lines";
-      var warning = null;
-      sample.lines.forEach(function (line) {
-        if (line === SAMPLE_PRICE_WARN) warning = line;
-        else ul.appendChild(el("li", "", line));
+    function samplePlayEvents(sample) {
+      return api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sampleEvents: true }).then(function (res) {
+        if (!res || res.ok === false) return sampleOver();
+        return { ok: true, outcome: "done", count: res.count, tour: [{ page: res.path, section: res.section, label: "A new Events page with three sample events" }], extra: { choices: "events" }, message: "Changed: a new Events page with three sample events, in this demo only." };
       });
-      var nodes = [heading, ul];
-      if (warning) {
-        var warn = el("div", "warnbox");
-        warn.appendChild(icon("warn"));
-        warn.appendChild(el("p", "", warning));
-        nodes.push(warn);
-        setTimeout(function () { announce(warning); }, 0);
-      }
-      var acts = el("div", "acts");
-      /* The reach (build 10, E2): this page or the whole site, switched before Build. The demo plays this page's words either way; on a real site the plan's outline follows the choice. */
-      var reach = "page";
-      var reachLine = el("p", "snote", "");
-      reachLine.setAttribute("aria-live", "polite");
-      var reachNote = el("p", "help", "");
-      var reachSwitch = button("", "", function () {
-        reach = reach === "site" ? "page" : "site";
-        paintReach();
-        reachSwitch.focus();
-      });
-      var paintReach = function () {
-        reachLine.textContent = reach === "site" ? "Reach: the whole site" : "Reach: this page";
-        reachSwitch.textContent = reach === "site" ? "Switch to this page" : "Switch to the whole site";
-        reachNote.textContent = reach === "site" ? "On your own site the plan would look at every page. In this demo the sample still plays on this page only." : "";
-      };
-      paintReach();
-      nodes.push(reachLine, reachSwitch, reachNote);
-      var cost = el("p", "snote", (sample.events ? "The page uses " : "This uses ") + SAMPLE_CREDITS + " of your asks. Build it?");
-      cost.id = "hl-sample-cost";
-      nodes.push(cost);
-      acts.appendChild(button("Build", "primary", function () { samplePlay(sample, true); }));
-      acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
-      acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
-      nodes.push(acts);
-      sampleShow(sample, nodes, heading);
     }
-    /* The sample asks under the line on the Ask screen: first the ones about the thing that was tapped (each says what it fits), then the ones about the whole page. */
-    function samplesNode(ctx) {
-      var slot = ctx && ctx.slot;
-      var isA = ctx && ctx.piece ? "piece" : slot && ctx.kind === "text" ? fieldName(slot).kind : ctx ? ctx.kind : "";
-      var small = isA === "headline" ? sampleSmall(slot) : null;
+    /* A medium sample, said back as the owner's is. Its reach can be switched; the demo plays on this page either way, and says so. */
+    function sampleSay(lines) {
+      return { ok: true, outcome: "say-back", understood: lines, cost: SAMPLE_CREDITS, reach: "page", siteNote: "On your own site the plan would look at every page. Here it plays on this page only." };
+    }
+    /* Every prepared answer: when it fits, what is asked, what comes back and what a yes does. */
+    function sampleAll(ctx) {
+      var slot = ctx && ctx.slot && ctx.kind === "text" && fieldName(ctx.slot).kind === "headline" ? ctx.slot : null;
+      var small = sampleSmall(slot);
       var medium = sampleMedium();
       var named = tryNamedSample();
       var hide = tryHideSample();
       var clock = tryLeftSample();
       var events = sampleEvents();
       var prices = samplePrices();
-      var all = [
-        { sample: small, key: "sample-small", fits: ["headline"], run: function () { samplePlay(small, true); } },
-        { sample: prices, key: "sample-prices", fits: ["piece"], run: function () { samplePriceSay(prices); } },
-        { sample: medium, key: "sample-medium", fits: ["whole"], run: function () { sampleSayBack(medium); } },
-        { sample: named, key: "sample-named", fits: ["whole"], run: function () { trySayHeld(named); } },
-        { sample: hide, key: "sample-hide", fits: ["whole"], run: function () { trySayHeld(hide); } },
-        { sample: clock, key: "sample-left", fits: ["whole"], run: function () { trySayLeft(clock); } },
-        { sample: events, key: "sample-events", fits: ["whole"], run: function () { sampleSayBack(events); } }
+      var held = function (sample) { return function () { return Object.assign({ ok: true, outcome: "say-back", held: "sample" }, sample.held); }; };
+      var steps = function (sample) { return function (answer) { return api("POST", "/edit/ask/do", { steps: sample.steps(answer) }).then(function (res) { return res && res.ok !== false ? res : sampleOver(); }); }; };
+      return [
+        { sample: small, key: "sample-small", fits: ["headline"], say: function () { return samplePlay(small); } },
+        { sample: prices, key: "sample-prices", fits: ["piece"], say: function () {
+          return tryCatalog().then(function (file) {
+            var plan = file ? samplePricePlan(file) : null;
+            return plan ? sampleSay(plan.lines) : sampleOver();
+          });
+        }, yes: function () { return samplePricePlay(prices); } },
+        { sample: medium, key: "sample-medium", fits: ["whole"], say: function () { return sampleSay(medium.lines); }, yes: function () { return samplePlay(medium); } },
+        { sample: named, key: "sample-named", fits: ["whole"], say: named && held(named), yes: named && steps(named) },
+        { sample: hide, key: "sample-hide", fits: ["whole"], say: hide && held(hide), yes: hide && steps(hide) },
+        { sample: clock, key: "sample-left", fits: ["whole"], say: function () { return { ok: true, outcome: "nothing", left: clock.left }; } },
+        { sample: events, key: "sample-events", fits: ["whole"], say: function () { return sampleSay(events.lines); }, yes: function () { return samplePlayEvents(events); } }
       ].filter(function (x) { return !!x.sample; });
+    }
+    function sampleKeyed(key) { return sampleAll(line.ctx).filter(function (x) { return x.key === key; })[0] || null; }
+    /* With the demo's AI off: a sample's own words get its prepared answer; a sentence that names a job gets that job; anything else gets the samples. */
+    tryPrepared = function (turn) {
+      var said = turn.ask.trim().toLowerCase();
+      var found = turn.sample ? sampleKeyed(turn.sample) : sampleAll(line.ctx).filter(function (x) { return x.sample.ask.toLowerCase() === said; })[0];
+      if (found) {
+        turn.sample = found.key;
+        return found.say();
+      }
+      if (turn.sample) return sampleOver();
+      var job = HLJobWords.jobIn(turn.ask, quickList().map(function (j) { return j.id; }));
+      if (job && quickJob(job)) return { ok: true, outcome: "nothing", message: "On your own site, this asks the AI. You can also do it yourself:", job: job };
+      return { ok: true, outcome: "nothing", message: "On your own site, this asks the AI. Here, try a sample:", samples: true };
+    };
+    trySampleAct = function (turn, answer) {
+      var found = sampleKeyed(turn.sample);
+      return Promise.resolve(found && found.yes ? found.yes(answer) : sampleOver());
+    };
+    /* The sample asks under the messages: first the ones about the thing that was tapped, then the ones about the whole page. Once there are messages they wait behind one quiet button, unless the last answer points at them. */
+    function samplesNode(ctx, talked) {
+      var slot = ctx && ctx.slot;
+      var isA = ctx && ctx.piece ? "piece" : slot && ctx.kind === "text" ? fieldName(slot).kind : ctx ? ctx.kind : "";
+      var last = chatNewest();
       var wrap = el("div", "samples");
+      if (talked && !(last && last.answer && last.answer.samples)) {
+        var more = button("Try a sample ask", "linkbtn", function () {
+          var full = samplesNode(ctx, false);
+          wrap.parentNode.replaceChild(full, wrap);
+          full.querySelector("button").focus({ preventScroll: true });
+          sh.body.scrollTop += full.getBoundingClientRect().top - sh.body.getBoundingClientRect().top;
+        });
+        more.setAttribute("data-act", "samples");
+        wrap.appendChild(more);
+        return wrap;
+      }
+      var all = sampleAll(ctx);
       var group = function (words, id, list) {
         if (list.length === 0) return;
         var label = el("p", "cl", words);
@@ -3271,7 +3314,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         row.setAttribute("aria-labelledby", id);
         wrap.appendChild(label);
         list.forEach(function (x) {
-          var b = button(x.sample.ask, "samplechip", function () { sh.lastAct = x.key; sh.tile = x.key; x.run(); });
+          var b = button(x.sample.ask, "samplechip", function () { chatSay(x.sample.ask, [], { sample: x.key }); });
           b.setAttribute("data-act", x.key);
           b.setAttribute("data-sample", "1");
           b.appendChild(el("span", "sampletag", "Sample"));
@@ -3294,11 +3337,11 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var fit = plain.length <= max ? plain : (at > 0 ? cut.slice(0, at) : plain.slice(0, max)).replace(/[\s,;:.\u2013\u2014-]+$/, "");
       return Promise.resolve({ ok: true, outcome: "options", options: [fit], sample: true });
     };
-    /* The line is live: a free command runs in this tab, and anything else is answered with the samples under it. */
-    EXTRA.noAsk = "On your own site, this asks the AI. Try a sample below.";
+    /* The box is live: a free command runs in this tab, and anything else gets a prepared answer. */
+    EXTRA.noAsk = "On your own site, this asks the AI.";
     trySample = function () {
       var small = sampleSmall();
-      if (small) samplePlay(small, false);
+      if (small) chatSay(small.ask, [], { sample: "sample-small", silent: true });
     };
   }
 
@@ -3353,20 +3396,21 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   };
 
 
-  /* The ask box is in the sheet. Its credits are the demo's own, read fresh each time; the Turnstile widget is slotted into whatever view waits on the server. */
+  /* The ask box is in the sheet. Its credits are the demo's own, read fresh each time; the Turnstile widget is slotted into the ask box, which is on every screen. */
   if (BOOT.ask) {
     ASKHOOK.credits = function () { return T.status ? tryCredits() : null; };
     EXTRA.fileOnly = true;
-    EXTRA.nodes = function () {
+    var tryAiBuildUi = buildUi;
+    buildUi = function () {
+      tryAiBuildUi();
       var hint = el("p", "help", "Cloudflare needs you to confirm you are a person. Complete the check below, then wait.");
       hint.hidden = true;
       T.tsHint = hint;
       var slot = document.createElement("slot");
       slot.setAttribute("name", "hl-try-ts");
-      return [hint, slot];
+      line.wrap.insertBefore(hint, line.strip);
+      line.wrap.insertBefore(slot, line.strip);
     };
-    /* Leaving the view (Back, close) stops a check that has no widget to show it in. */
-    EXTRA.leave = function () { if (T.pending) T.pending(); };
     var tryBaseAskRender = askRender;
     askRender = function () {
       if (T.status) ask.credits = tryCredits();

@@ -1,0 +1,265 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { askAbout, askBox, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, newestTurn, openOwnerDemo, press, rigs, say, seeChat, SITE, type OwnerRig } from "./edit-sheet-support";
+
+// The ask box and its answers as one conversation (docs/superpowers/specs/2026-12-29-ask-conversation-design.md), in the owner's
+// editor against the real Worker routes with the rig's scripted fake AI. The demo's twin is try-it-chat.spec.ts.
+const PICTURE = readFileSync("public/images/examples/vase-and-pears.jpg");
+const SHOTS = process.env.SHOTS;
+async function shot(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
+type Requests = { requests: Record<string, unknown>[] };
+/** The bodies the page sent to one of the ask's routes, in order. */
+function sent(page: Page, route: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === `/owner/edit/${route}`) out.push(request.postDataJSON() as Record<string, unknown>);
+  });
+  return out;
+}
+const bar = (page: Page) => page.getByRole("region", { name: "Edit mode" });
+async function open(page: Page, browserName: string, types: string[] = ["photo-text", "faq"], options: Record<string, unknown> = {}): Promise<OwnerRig> {
+  const rig = await openOwnerDemo(page, browserName, types, { ai: {}, site: SITE, files: { "public/images/examples/vase-and-pears.jpg": "jpg-bytes" }, ...options });
+  // The rig keeps a photo's bytes as they came; its small picture is a real one here.
+  await page.route("**/owner/uploads/*/preview", (route) => route.fulfill({ contentType: "image/jpeg", body: PICTURE }));
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await expect(askBox(page)).toBeVisible();
+  return rig;
+}
+const button = (page: Page, name: string) => editorHost(page).getByRole("button", { name, exact: true });
+/** Queues the AI's next answers: each a list of tool calls. */
+async function replies(rig: OwnerRig, ...answers: ((body: unknown) => readonly (readonly [string, unknown])[])[]): Promise<void> {
+  const { toolsReply } = (await rigs()) as unknown as { toolsReply(calls: readonly (readonly [string, unknown])[]): Response };
+  const queue = (rig as unknown as { queue: ((body: unknown) => Response)[] }).queue;
+  for (const answer of answers) queue.push((body) => toolsReply(answer(body)));
+}
+type Field = { id: string; label: string; words: string };
+async function fieldsOf(body: unknown): Promise<Field[]> {
+  const { pageOf } = (await rigs()) as unknown as { pageOf(body: unknown): { sections: { words?: Field[] }[] } };
+  const all: Field[] = [];
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === "object") {
+      const one = value as Record<string, unknown>;
+      if (typeof one.id === "string" && typeof one.words === "string") all.push(one as unknown as Field);
+      Object.values(one).forEach(walk);
+    }
+  };
+  walk(pageOf(body).sections);
+  return all;
+}
+
+test("five messages, each leaning on the one before, with a photo in the third: every change is seen, and nothing typed is lost", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await open(page, browserName);
+  const asked = sent(page, "ask");
+  const hero = demoHeadline(page);
+
+  // 1. About the headline that was tapped.
+  await askAbout(page, hero, touch, "make this shorter");
+  await expect(hero).toHaveText("A shorter headline");
+  await expect(button(page, "Undo").first()).toBeVisible();
+  expect(asked[0]).toMatchObject({ ask: "make this shorter", tappedNow: true });
+  expect(asked[0]!.tapped).toBeTruthy();
+
+  // 2. "It" is what the conversation is about: the Worker sends what was said before.
+  if (touch) await seeChat(page, touch);
+  await say(page, "a new headline for it, warmer", touch);
+  await expect(hero).toHaveText("A new headline");
+  expect(asked[1]!.tappedNow).toBe(false);
+  expect(JSON.stringify((rig as unknown as Requests).requests.at(-1))).toContain("make this shorter");
+
+  // 3. A photo, with words about it. Send waits for the upload.
+  if (touch) await seeChat(page, touch);
+  const chooser = page.waitForEvent("filechooser");
+  await press(button(page, "Add photo"), touch);
+  await chooseFile(page, await chooser, { name: "New oven.jpg", mimeType: "image/jpeg", buffer: PICTURE });
+  await expect(editorHost(page).getByRole("listitem").filter({ hasText: "New oven" }).or(editorHost(page).getByRole("img", { name: /New oven/ })).first()).toBeVisible();
+  await shot(page, "chat-photo-in-box");
+  const { pageOf } = (await rigs()) as unknown as { pageOf(body: unknown): { sections: { photos?: { photo: string }[] }[] } };
+  await replies(rig, (body) => {
+    const place = pageOf(body).sections.flatMap((section) => section.photos ?? [])[0]!.photo;
+    const file = /up\w+/.exec(JSON.stringify(asked.at(-1)!.photos))?.[0] ?? String((asked.at(-1)!.photos as string[])[0]);
+    return [["set_photo", { photo: place, file, description: "", shows: "same" }]];
+  });
+  await say(page, "use this one in the part below it", touch);
+  await expect.poll(() => asked.length).toBe(3);
+  expect(asked[2]!.photos).toHaveLength(1);
+  await expect(chat(page).getByText(/^What does your photo/)).toBeVisible();
+  await expect(chat(page).getByRole("img")).toHaveCount(1);
+  await shot(page, "chat-photo-question");
+  await chat(page).getByLabel("Your answer").fill("A steel oven full of loaves");
+  await press(button(page, "Use these words"), touch);
+  await expect(page.locator('img[alt="A steel oven full of loaves"]')).toHaveCount(1);
+
+  // 4. Said back first, and "yes" typed in the box is Do it.
+  if (touch) await seeChat(page, touch);
+  await say(page, "hide the second part, it looks better without", touch);
+  await expect(button(page, "Do it")).toBeVisible();
+  await axeClean(page);
+  await shot(page, "chat-say-back");
+  await say(page, "yes", touch);
+  await expect(page.locator('[data-block="photo-text"]')).toBeHidden();
+
+  // 5. A question back, answered in the same box.
+  if (touch) await seeChat(page, touch);
+  await say(page, "which days did I say?", touch);
+  await expect(newestTurn(page)).toContainText("Which days are you closed?");
+  await expect(newestTurn(page).getByRole("button", { name: "Tuesday and Wednesday" })).toBeVisible();
+  await shot(page, "chat-question");
+  await say(page, "Mondays", touch);
+  await expect(hero).toHaveText("Closed on the days you named");
+  expect(asked.at(-1)).toMatchObject({ ask: "Mondays", answering: true });
+  if (touch) await seeChat(page, touch);
+  for (const words of ["make this shorter", "a new headline for it, warmer", "use this one in the part below it", "hide the second part, it looks better without", "which days did I say?", "Mondays"]) await expect(chat(page).getByText(words, { exact: true })).toHaveCount(1);
+  await axeClean(page);
+  await shot(page, "chat-end");
+});
+
+test("a page loaded while a message is on its way asks for it again by its id, and it is made once", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await open(page, browserName);
+  const asked = sent(page, "ask");
+  // The answer is lost on the way back, as when a phone sleeps: the Worker made it all the same.
+  let lost = 0;
+  await page.route("**/owner/edit/ask", async (route) => {
+    if (lost > 0) return route.fallback();
+    lost += 1;
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    await rig.handle(new Request("https://example.test/owner/edit/ask", { method: "POST", headers: { "content-type": "application/json", origin: "https://example.test", "sec-fetch-site": "same-origin", "cf-access-jwt-assertion": await (await rigs()).accessToken() }, body: JSON.stringify(body) }));
+    await route.abort();
+  });
+  await say(page, "make this shorter", touch);
+  await expect(demoHeadline(page)).toHaveText("A shorter headline", { timeout: 15_000 });
+  expect(new Set(asked.map((body) => body.id)).size).toBe(1);
+  expect((rig as unknown as Requests).requests).toHaveLength(1);
+});
+
+test("a message that cannot get through says so, keeps the words, and Try again sends the same one", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const asked = sent(page, "ask");
+  await page.route("**/owner/edit/ask", (route) => route.abort());
+  await say(page, "make this shorter", touch);
+  await expect(newestTurn(page)).toContainText("That didn't go through.", { timeout: 20_000 });
+  await expect(newestTurn(page)).toContainText("make this shorter");
+  await expect(newestTurn(page)).toContainText("Check your connection");
+  await axeClean(page);
+  await shot(page, "chat-failed");
+  await page.unroute("**/owner/edit/ask", undefined);
+  await press(button(page, "Try again"), touch);
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  expect(new Set(asked.map((body) => body.id)).size).toBe(1);
+});
+
+test("Start over empties the conversation here and in the Worker, and keeps the page's changes", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  await say(page, "make this shorter", touch);
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  if (touch) await seeChat(page, touch);
+  const cleared = page.waitForResponse("**/owner/edit/ask/clear");
+  await press(button(page, "Start over"), touch);
+  expect((await cleared).ok()).toBe(true);
+  await expect(chat(page).locator("[data-turn]")).toHaveCount(0);
+  await expect(button(page, "Start over")).toBeHidden();
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  expect(await page.evaluate(() => sessionStorage.getItem("hl-ask-chat"))).toBeNull();
+});
+
+test("the box keeps its words and its photos as it moves: the bar, a sheet, the words card and back", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  await askBox(page).fill("half a thought");
+  /* While the phone's keyboard is up the bar's own buttons wait under it. */
+  await askBox(page).blur();
+  await press(button(page, "Quick changes"), touch);
+  await expect(page.locator("dialog.sheet[open]")).toBeVisible();
+  await expect(askBox(page)).toHaveValue("half a thought");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet[open]")).toHaveCount(0);
+  await expect(askBox(page)).toHaveValue("half a thought");
+  await press(demoHeadline(page), touch);
+  await expect(page.locator("[contenteditable]")).toBeVisible();
+  await expect(askBox(page)).toBeVisible();
+  await expect(askBox(page)).toHaveValue("half a thought");
+  if (touch) await expect(page.locator("dialog.card[open] #hl-line-box")).toBeVisible();
+});
+
+test("words being typed are saved before an ask about them is sent", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const order: string[] = [];
+  page.on("request", (request) => { if (request.method() === "POST") order.push(new URL(request.url()).pathname.replace("/owner/edit/", "")); });
+  await press(demoHeadline(page), touch);
+  await page.locator("[contenteditable]").fill("Words by hand");
+  await say(page, "make this shorter", touch);
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  expect(order.indexOf("draft")).toBeGreaterThan(-1);
+  expect(order.indexOf("draft")).toBeLessThan(order.indexOf("ask"));
+});
+
+test("an ask that waits for a yes survives closing the sheet, and after an hour it says so with Ask again", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await open(page, browserName);
+  const done = sent(page, "ask/do");
+  await say(page, "hide the second part", touch);
+  await expect(button(page, "Do it")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(editorHost(page).getByText("Your ask is ready. It waits for your yes.")).toBeVisible();
+  await shot(page, "chat-waits-line");
+  await seeChat(page, touch);
+  await expect(button(page, "Do it")).toBeVisible();
+  // The Worker keeps it an hour, then lets it go.
+  const store = (rig as unknown as { t: { kv: { store: Map<string, unknown> } } }).t.kv.store;
+  for (const key of [...store.keys()]) if (key.startsWith("askheld:")) store.delete(key);
+  await press(button(page, "Do it"), touch);
+  await expect(newestTurn(page)).toContainText("That waited too long, so the page may have changed.");
+  expect(done).toHaveLength(1);
+  await expect(page.locator('[data-block="photo-text"]')).toBeVisible();
+  await press(button(page, "Ask again"), touch);
+  await expect(button(page, "Do it")).toBeVisible();
+});
+
+test("photos with no words: the answer asks where they go, and a tap on a place sends the next message with the same photo", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const asked = sent(page, "ask");
+  const chooser = page.waitForEvent("filechooser");
+  await press(button(page, "Add photo"), touch);
+  await chooseFile(page, await chooser, { name: "Shop front.jpg", mimeType: "image/jpeg", buffer: PICTURE });
+  await press(button(page, "Send"), touch);
+  await expect(newestTurn(page)).toContainText("It's in your files. Where should it go?");
+  const chips = newestTurn(page).getByRole("group").getByRole("button");
+  await expect(chips.first()).toBeVisible();
+  await shot(page, "chat-photo-places");
+  await press(chips.first(), touch);
+  await expect.poll(() => asked.length).toBe(2);
+  expect(asked[1]!.photos).toEqual(asked[0]!.photos);
+  expect(String(asked[1]!.ask)).toMatch(/^Put this photo in /);
+});
+
+test("the phone's keyboard: the box stands on top of it, the bar's own buttons wait, and both come back", async ({ page, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "a phone's keyboard");
+  await page.addInitScript(() => {
+    const vv = Object.assign(new EventTarget(), { height: 0, offsetTop: 0, scale: 1, width: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0 });
+    Object.defineProperty(vv, "height", { get: () => window.innerHeight - ((window as unknown as { keys?: number }).keys ?? 0) });
+    Object.defineProperty(window, "visualViewport", { value: vv, configurable: true });
+  });
+  await open(page, browserName);
+  const keys = (n: number): Promise<void> => page.evaluate((height) => { (window as unknown as { keys?: number }).keys = height; window.visualViewport!.dispatchEvent(new Event("resize")); }, n);
+  const bottom = (): Promise<number> => editorHost(page).getByRole("button", { name: "Send", exact: true }).evaluate((node) => window.innerHeight - node.getBoundingClientRect().bottom);
+  await askBox(page).tap();
+  await keys(300);
+  await expect.poll(bottom).toBeGreaterThanOrEqual(300);
+  await expect(button(page, "Quick changes")).toBeHidden();
+  await shot(page, "chat-keyboard-bar");
+  await askBox(page).evaluate((node) => (node as HTMLElement).blur());
+  await keys(0);
+  await expect(button(page, "Quick changes")).toBeVisible();
+  await expect.poll(bottom).toBeLessThan(120);
+});
