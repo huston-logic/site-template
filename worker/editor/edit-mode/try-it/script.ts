@@ -3118,7 +3118,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     act: function (turn, answer) { return (turn.place ? tryPhotoPlace(turn, answer) : trySampleAct(turn, answer)).then(tryOnly); },
     build: function (turn) { return trySampleBuild(turn).then(tryOnly); },
     cancel: function () { return tryPromise({ ok: true, count: 0, message: "Cancelled. Nothing was changed." }); },
-    clear: function () {},
+    clear: function () { return tryPromise({ ok: true }); },
     note: function () {},
     offer: function () { return tryPromise({ ok: false, message: "That can't be built in the demo." }); },
     person: function (words1, what) { return sendRequest(words1, what, ""); },

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { askAbout, askBox, axeClean, chat, demoHeadline, editorHost, isTouch, newestTurn, press, rigs, say, sheet } from "./edit-sheet-support";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { askAbout, askBox, axeClean, chat, closeChanges, demoHeadline, editorHost, fromChanges, isTouch, newestTurn, press, rigs, say, seeChat, sheet } from "./edit-sheet-support";
 import { bar, button, onHome, open, PICTURE, replies, sent } from "./chat-support";
 
 // What the owner's conversation must never lose, hide or claim (docs/EDITING.md, "The conversation on the screen"): the bar beside the
@@ -219,4 +219,134 @@ test("a change that lands while the next message is typed leaves the keyboard in
   await expect(askBox(page)).toBeFocused();
   await page.keyboard.type("the photo");
   await expect(askBox(page)).toHaveValue("and then the photo");
+});
+
+/** An ask that is said back first gets its Do it. */
+async function saidYes(page: Page, touch: boolean): Promise<void> {
+  await expect(editorHost(page).locator('[data-turn="sending"]')).toHaveCount(0);
+  if (await button(page, "Do it").isVisible()) await press(button(page, "Do it"), touch);
+}
+/** Where an edge of `thing` stands between the site's own bar and the editor's, from 0 (at the top) to 1. */
+const standsAt = (thing: Locator, edge: "top" | "bottom"): Promise<number> => thing.evaluate((node, side) => {
+  const bar = document.getElementById("hl-edit-host")!.shadowRoot!.querySelector(".bar")!.getBoundingClientRect().top;
+  const top = document.querySelector("header")!.getBoundingClientRect().bottom;
+  return (node.getBoundingClientRect()[side] - Math.max(0, top)) / (bar - Math.max(0, top));
+}, edge);
+
+test("after something is taken out, by an ask or by plain words, the page shows the place where it stood", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  test.setTimeout(60_000);
+  const rig = await open(page, browserName);
+  const faq = page.locator('[data-block="faq"]');
+  const text = page.locator('[data-block="photo-text"]');
+  const near = (thing: Locator): Promise<void> => expect.poll(async () => { const at = await standsAt(thing, "top"); return at >= -0.02 && at < 0.4; }, { message: "near the top of what shows" }).toBe(true);
+  /** It was the last part: the end of the one above it, never the foot of the page alone. */
+  const ends = (thing: Locator): Promise<void> => expect.poll(() => standsAt(thing, "bottom"), { message: "the end of the part above" }).toBeGreaterThan(0.25);
+  // Taller than the screen, as a part with a photo is on a phone.
+  const add = async (after: number): Promise<void> => {
+    await replies(rig, () => [["add_section", { design: "prose/default", after, words: [{ name: "heading", text: "Wedding cakes", target: "" }, ...[1, 2, 3, 4].map((n) => ({ name: `paragraphs/${n}/text`, text: "Ask about a cake for your day, with as many guests as you like, and what it should taste of. ".repeat(4).trim(), target: "" }))] }]]);
+    if (touch && (await button(page, "Done").count())) await press(button(page, "Done"), touch);
+    await say(page, "add a part about wedding cakes", touch);
+    await expect(page.getByRole("heading", { name: "Wedding cakes" })).toBeVisible();
+  };
+  await add(3);
+  // A part that was never published leaves nothing behind: the page would stay at its foot.
+  await replies(rig, () => [["section", { section: 4, do: "remove", to: 0, side: "none", design: "" }]]);
+  await say(page, "take it out again", touch);
+  await saidYes(page, touch);
+  await expect(page.getByRole("heading", { name: "Wedding cakes" })).toHaveCount(0);
+  await ends(faq);
+  // The same by its own words, which ask no AI; what stands there now comes to the top.
+  await add(2);
+  if (touch) await press(button(page, "Done"), touch);
+  else await page.keyboard.press("Escape");
+  await askAbout(page, page.getByRole("heading", { name: "Wedding cakes" }), touch, "take this out");
+  await expect(page.getByRole("heading", { name: "Wedding cakes" })).toHaveCount(0);
+  await near(faq);
+  // A published part leaves its strip there, with Take back.
+  await replies(rig, () => [["section", { section: 2, do: "remove", to: 0, side: "none", design: "" }]]);
+  await say(page, "take out the part with the photo", touch);
+  await saidYes(page, touch);
+  await expect(text).toBeHidden();
+  await near(page.locator("[data-hl-strip]").filter({ has: page.getByRole("button", { name: /^Take back/ }) }).first());
+});
+
+test("Start over says the changes are safe, and only once the Worker has forgotten the conversation", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const said = (words: string): Locator => editorHost(page).getByText(words, { exact: true }).filter({ visible: true }).first();
+  await say(page, "make this shorter", touch);
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  if (touch) await seeChat(page, touch);
+  // It does not get through: the conversation is still there, here as it is there.
+  await page.route("**/owner/edit/ask/clear", (route) => route.abort());
+  await press(button(page, "Start over"), touch);
+  await expect(said("Starting over didn't go through, so the conversation is still here. Try again.")).toBeVisible();
+  await expect(chat(page).locator("[data-turn]")).toHaveCount(1);
+  await page.unroute("**/owner/edit/ask/clear");
+  // The page was read just before the conversation was cleared, and that answer comes after it.
+  const before = await page.evaluate(async () => (await (await fetch("/owner/edit/state?path=%2Fedit-demo")).json()) as Record<string, unknown>);
+  await press(button(page, "Start over"), touch);
+  await expect(said("Started over. Your changes are still here.")).toBeVisible();
+  await page.route("**/owner/edit/state?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(before) }), { times: 1 });
+  await page.keyboard.press("Escape");
+  await press(bar(page).getByRole("button", { name: "1 change", exact: true }), touch);
+  await expect(sheet(page, "Your changes")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(button(page, "See chat")).toHaveCount(0);
+});
+
+test("a change taken back stays taken back in the chat, wherever Undo was pressed, and Redo brings its words again", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  await say(page, "make this shorter", touch);
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  if (touch) await seeChat(page, touch);
+  await press(chat(page).locator('[data-act="chat-undo"]'), touch);
+  await expect(newestTurn(page)).toContainText("Undid");
+  await expect(newestTurn(page)).not.toContainText("Changed:");
+  await page.keyboard.press("Escape");
+  await fromChanges(page, /^Redo/, touch);
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  await closeChanges(page);
+  await seeChat(page, touch);
+  await expect(newestTurn(page)).toContainText("Changed: ");
+  await page.keyboard.press("Escape");
+  await press(bar(page).getByRole("button", { name: /^Undo/ }), touch);
+  await expect(demoHeadline(page)).not.toHaveText("A shorter headline");
+  // The page is read again, with the Worker's own copy of the conversation in it.
+  await press(button(page, "Quick changes"), touch);
+  await page.keyboard.press("Escape");
+  await seeChat(page, touch);
+  await expect(newestTurn(page)).toContainText("Undid");
+  await expect(newestTurn(page)).not.toContainText("Changed:");
+});
+
+test("what goes wrong is said where the owner is: an Undo that failed, and a Do it with the chat closed", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await open(page, browserName);
+  const heard = editorHost(page).locator("[aria-live], [role=status], [role=alert]");
+  await say(page, "make this shorter", touch);
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  if (touch) await seeChat(page, touch);
+  await page.route("**/owner/edit/history", (route) => route.abort());
+  await press(chat(page).locator('[data-act="chat-undo"]'), touch);
+  await expect(newestTurn(page)).toContainText("Couldn't reach the site.");
+  await expect(heard.filter({ hasText: "Couldn't reach the site." }).first()).toBeAttached();
+  await page.unroute("**/owner/edit/history");
+
+  await replies(rig, () => [["section", { section: 2, do: "remove", to: 0, side: "none", design: "" }], ["section", { section: 3, do: "hide", to: 0, side: "none", design: "" }]]);
+  await say(page, "take the second part out and hide the third", touch);
+  await expect(button(page, "Do it")).toBeVisible();
+  let fail = (): void => undefined;
+  const held = new Promise<void>((go) => { fail = go; });
+  await page.route("**/owner/edit/ask/do", async (route) => { await held; await route.abort(); });
+  await press(button(page, "Do it"), touch);
+  await page.keyboard.press("Escape");
+  const line = editorHost(page).locator(".chatline");
+  await expect(line).toContainText("Making your changes");
+  fail();
+  await expect(line).toContainText("Couldn't reach the site.");
+  await expect(line).not.toContainText("Making your changes");
 });

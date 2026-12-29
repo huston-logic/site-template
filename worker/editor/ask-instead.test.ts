@@ -168,3 +168,25 @@ test("a stored draft keeps what a section stands for", async () => {
   const entries: LayoutEntry[] = [{ from: 0 }, { from: 1, removed: true }, { id: "abc123", type: "prose", content: {}, insteadOf: "1", anchor: "cakes" }];
   assert.deepEqual(parseLayouts(JSON.parse(JSON.stringify({ "/": entries })))["/"], entries);
 });
+
+test("what is asked for under a section that is replaced in the same ask stands under its replacement, new or published", async () => {
+  const more = (after: number, section: number): Calls => [
+    ["add_section", { design: "prose/default", after, words: [{ name: "heading", text: "Cake questions", target: "" }, { name: "paragraphs/1/text", text: "Made-up answers.", target: "" }] }],
+    ["section", { section: 2, do: "move", to: section, side: "after", design: "" }],
+  ];
+  // A section that is new itself: its place in the draft goes with it.
+  const fresh = await rigOf();
+  fresh.r.queue.push(() => toolsReply(textSection()), () => toolsReply([...photoSection(fresh.photo, { after: 5, section: 5 }), ...more(5, 5)]));
+  assert.equal((await ask(fresh.r, "I want a part about sample cakes")).outcome, "done");
+  // One the site has published.
+  const live = await rigOf([hero, prose("Our breads"), prose("Our tea"), prose("Our sample cakes", CAKES), prose("Our jam"), closing]);
+  live.r.queue.push(() => toolsReply([...photoSection(live.photo), ...more(4, 4)]));
+  for (const { r, photo } of [fresh, live]) {
+    let done = await ask(r, "put this in it, questions under it, and the breads after it", { photos: [photo] });
+    if (done.outcome === "say-back") done = await send(r, "ask/do", { held: done.held });
+    assert.equal(done.outcome, "done", JSON.stringify(done));
+    const shown = (await order(r)).filter((heading) => !heading.startsWith("gone: "));
+    const at = shown.indexOf("Our sample cakes");
+    assert.deepEqual(shown.slice(at, at + 3), ["Our sample cakes", "Our breads", "Cake questions"], JSON.stringify(shown));
+  }
+});

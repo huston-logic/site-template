@@ -297,6 +297,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     await kv.delete(`askheld:${key}`);
   }
 
+  /** The answer with the stamp of the step it made. */
+  const stepped = (answer: { status: number; body: AskAnswer }): typeof answer => (trace.step === null ? answer : { ...answer, body: { ...answer.body, step: trace.step } });
+
   /** A turn with what it was answered. */
   function told(turn: Turn, answer: AskAnswer): Turn {
     const body = { ...answer };
@@ -320,7 +323,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   function saved(turn: Turn, last: LandedAsk): Turn {
     trace.landed = last.did;
     trace.step = last.step;
-    return told(turn, { ok: true, outcome: "done", message: last.said, count: last.count, did: last.did.map((step) => step.line) });
+    return told(turn, { ok: true, outcome: "done", message: last.said, count: last.count, did: last.did.map((step) => step.line), step: last.step });
   }
 
   const running = (): { status: number; body: AskAnswer } => ({ status: 202, body: { ok: true, outcome: "running", message: RUNNING } });
@@ -396,7 +399,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     trace.tries = Math.max(run?.attempt ?? 0, old?.tries ?? 0) + 1;
     const charged = trace.tries > ASK_LIMITS.maxTries ? undefined : known ? old.paid : run?.charged;
     trace.paid = charged ?? null;
-    const answer = (await pressed(owner, key, body, newest, waiting)) ?? (await answerTo(owner, key, body, before, waiting, question, marks));
+    const answer = stepped((await pressed(owner, key, body, newest, waiting)) ?? (await answerTo(owner, key, body, before, waiting, question, marks)));
     if (answer.body.outcome === "running") return answer;
     await thread(key).put(told(turn, answer.body), trace.ended || answer.body.held !== undefined);
     return answer;
@@ -1070,7 +1073,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       trace.id = turn.id;
       trace.after = turn.step ?? null;
     }
-    const plain = await run(key);
+    const plain = stepped(await run(key));
     if (!turn) return plain;
     const answer = offered(plain, await thread(key).turns(), turn);
     const over = answer.status === 200 && (trace.ended || (answer.body.held !== undefined && answer.body.held !== held));

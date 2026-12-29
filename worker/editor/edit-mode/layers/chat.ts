@@ -20,6 +20,7 @@ export const CHAT_SCRIPT = String.raw`
   var CHAT_HELLO = "Say what you want to change, in your own words. Nothing is live until you publish.";
   var CHAT_LOST = "That didn't go through.";
   var CHAT_GONE = "The page changed before the answer came.";
+  var CHAT_KEPT_ON = "Starting over didn't go through, so the conversation is still here. Try again.";
   var CHAT_LATE = "That waited too long, so the page may have changed.";
   var CHAT_READY = "Your ask is ready. It waits for your yes.";
   /*
@@ -33,7 +34,7 @@ export const CHAT_SCRIPT = String.raw`
   /* Several answers' states, by what came back (ask/thread.ts has the same table). */
   var CHAT_STATE = { done: "done", question: "question", nothing: "nothing", "say-back": "say-back", big: "big", partial: "partial", unusable: "refused", refused: "refused", "no-credits": "failed", "too-fast": "failed", unavailable: "failed" };
   /* turns: oldest first. box, foot: the open chat's thread and what stands under it. head: the newest reply's heading. */
-  var chat = { turns: [], box: null, foot: null, head: null, shows: null, ready: false, loaded: false, keepAim: false };
+  var chat = { turns: [], box: null, foot: null, head: null, shows: null, ready: false, loaded: false, keepAim: false, over: {} };
 
   function chatOpen() { return sh.open && sh.view === "ask" && !!chat.box && chat.box.isConnected; }
   function chatNewest() {
@@ -94,15 +95,19 @@ export const CHAT_SCRIPT = String.raw`
     chat.turns.forEach(function (t) { mine[t.id] = t; });
     var now = Date.now();
     var fresh = function (t) { return !!t.touched && now - t.touched < 60000; };
-    var out = list.map(function (t) {
+    /* Read before Start over reached the Worker: those messages are gone. */
+    var out = list.filter(function (t) { return !chat.over[t.id]; }).map(function (t) {
       known[t.id] = true;
       var own = mine[t.id];
+      /* What was taken back here says so; the Worker keeps only what was answered. */
+      if (own && own.undone) return own;
       if (own && (own.busy || own.flying || (fresh(own) && t.waiting && !own.waiting))) return own;
       var view = Object.assign({}, t);
       if (own) {
-        view.step = own.step;
+        view.step = t.step || own.step;
         view.landed = own.landed;
         if (own.typed) view.typed = own.typed;
+        if (own.trouble && t.waiting) view.trouble = own.trouble;
         view.unseen = own.unseen || own.state === "sending";
         view.photos = t.photos.map(function (p) { return own.photos.filter(function (x) { return x.id === p.id; })[0] || p; });
         /* The same object, so a press or an answer on its way still finds its message. */
@@ -118,7 +123,7 @@ export const CHAT_SCRIPT = String.raw`
       if (at < 0) out.push(t); else out.splice(at, 0, t);
     });
     chat.turns = out;
-    if (running && !known[running.id] && !mine[running.id]) {
+    if (running && !chat.over[running.id] && !known[running.id] && !mine[running.id]) {
       chat.turns.push(chatTurnOf(running.ask, running.photos.map(function (id) { return { id: id, name: "Photo" }; }), { id: running.id, page: running.page }));
     }
     chatSave();
@@ -245,10 +250,11 @@ export const CHAT_SCRIPT = String.raw`
   }
   function chatLand(t, a) {
     var targets = askTargets(a);
-    /* The step the bar's Undo takes back now is this message's. The Worker may have written it down as a message of its own (an answer to a question). */
+    var stood = targets.length > 0 ? stoodOf(targets[0]) : [];
+    /* The step is the answer's own; in the demo it is the newest. The Worker may have written it down as a message of its own (an answer to a question). */
     var drawn = function () {
       var last = chatNewest();
-      [t, last && last !== t ? last : t].forEach(function (x) { x.step = tourStep(); x.landed = true; });
+      [t, last && last !== t ? last : t].forEach(function (x) { x.step = a.step || tourStep(); x.landed = true; });
       chatSave();
       if (chatOpen()) chatDraw(false);
     };
@@ -262,7 +268,8 @@ export const CHAT_SCRIPT = String.raw`
         askRefresh(function () {
           drawn();
           chatArrive(t);
-          chatShow(targets);
+          var gone = goneOf(stood);
+          if (gone) { clearTarget(); showPlace(gone); } else chatShow(targets);
         }, lost);
       });
       return;
@@ -315,10 +322,13 @@ export const CHAT_SCRIPT = String.raw`
     chat.shows = null;
     if (!t || dead) { fitBody(); return; }
     var sending = t.state === "sending" || !!t.busy;
+    var trouble = sending ? "" : t.trouble || "";
     chat.shows = t;
     t.unseen = false;
-    ui.chat.className = "ol chatline" + (sending || chatAsks(t) ? " stays" : "");
-    ui.chat.appendChild(el("p", "", sending ? t.busy || CHAT_ASKING : t.state === "failed" ? CHAT_LOST : t.state === "say-back" ? CHAT_READY : chatFirst(t) + chatPart(t)));
+    ui.chat.className = "ol chatline" + (sending || trouble || chatAsks(t) ? " stays" : "");
+    /* What went wrong is what an ask that still waits has to say. */
+    if (!trouble || !t.waiting) ui.chat.appendChild(el("p", "", sending ? t.busy || CHAT_ASKING : t.state === "failed" ? CHAT_LOST : t.state === "say-back" ? CHAT_READY : chatFirst(t) + chatPart(t)));
+    if (trouble) ui.chat.appendChild(el("p", "", trouble));
     if (chatCanUndo(t) && !chatAsks(t)) {
       ui.chat.appendChild(button("Undo", "", function () {
         chatLine(null);
@@ -528,14 +538,7 @@ export const CHAT_SCRIPT = String.raw`
       if (session || lay.busy || ui.stepping) { announce(BUSY_WORDS); return; }
       back.setAttribute("aria-disabled", "true");
       stepHistory("undo").then(function (r) {
-        if (!r.ok) { back.removeAttribute("aria-disabled"); if (r.message) { t.trouble = r.message; chatDraw(false); } return; }
-        t.landed = false;
-        t.said = r.text;
-        t.did = [];
-        t.answer = null;
-        t.state = "done";
-        chatSave();
-        chatDraw(false);
+        if (!r.ok) { back.removeAttribute("aria-disabled"); if (r.message) { t.trouble = r.message; chatDraw(false); announce(r.message); } return; }
         /* Under a phone's sheet the bar's own line cannot be heard. */
         if (sh.open && !panelMode()) announce(r.text);
       });
@@ -606,6 +609,10 @@ export const CHAT_SCRIPT = String.raw`
     t.busy = "";
     t.trouble = typeof err === "string" ? err : lostWords(err);
     chatPaintBox();
+    chatSave();
+    /* With the chat closed, the line over the bar says it, in place of what was being made. */
+    if (!chatOpen() && !session && !sh.open) { chatLine(t); return; }
+    if (!chatOpen()) t.unseen = true;
     chatDraw(true);
     announce(t.trouble);
   }
@@ -813,22 +820,58 @@ export const CHAT_SCRIPT = String.raw`
   function chatTell(t) {
     var on = ui.root.activeElement;
     var typing = on === line.box && line.box.value !== "";
+    var trouble = t.trouble ? " " + t.trouble : "";
     chatDraw(true);
-    if (chat.head && !typing && !chatQuestion() && (chatAsks(t) || !on || chat.box.contains(on))) { chat.head.focus({ preventScroll: true }); return; }
+    if (chat.head && !typing && !chatQuestion() && (chatAsks(t) || !on || chat.box.contains(on))) { chat.head.focus({ preventScroll: true }); if (trouble) announce(t.trouble); return; }
     if (chat.head && !typing && chatQuestion() && t.answer && ((t.answer.choices || []).length || (t.answer.chips || []).length || t.answer.button)) { chat.head.focus({ preventScroll: true }); return; }
-    announce(t.state === "failed" ? CHAT_LOST + " " + t.said : String(t.said).split("\n").join(" "));
+    announce(t.state === "failed" ? CHAT_LOST + " " + t.said : String(t.said).split("\n").join(" ") + trouble);
   }
+
+  /* Undo and Redo anywhere in the editor: the reply of the message whose step it was says so too, so no reply claims what is not on the page. */
+  var chatBaseStep = stepHistory;
+  stepHistory = function (action) {
+    var hist = (st && st.history) || {};
+    var at = action === "undo" ? hist.undoAt : hist.redoAt;
+    return chatBaseStep(action).then(function (r) {
+      if (!at || !(r.ok || r.leaves)) return r;
+      var hit = chat.turns.filter(function (t) { return t.step === at && (action === "undo" ? t.landed && !t.undone : t.undone); });
+      hit.forEach(function (t) {
+        if (action === "undo") {
+          t.undone = { state: t.state, said: t.said, did: t.did, answer: t.answer };
+          Object.assign(t, { state: "done", said: r.text, did: [], answer: null, landed: false, waiting: false, trouble: "" });
+        } else {
+          Object.assign(t, t.undone, { landed: true });
+          delete t.undone;
+        }
+      });
+      if (hit.length > 0) { chatSave(); chatDraw(false); }
+      return r;
+    });
+  };
 
   function chatClear() {
     if (chatSending()) { lineSay(BUSY_WORDS); return; }
+    var was = chat.turns;
     chat.turns = [];
+    was.forEach(function (t) { chat.over[t.id] = true; });
     chatSave();
-    if (CHATHOOK) CHATHOOK.clear();
     lineSay("");
     chatPaintBox();
     chatDraw(true);
-    if (chatOpen()) announce("Started over. The page keeps your changes."); else lineSay("Started over. The page keeps your changes.");
     line.box.focus({ preventScroll: true });
+    (CHATHOOK ? CHATHOOK.clear() : Promise.resolve({ ok: true })).then(function (res) {
+      if (!res || !res.ok) throw new Error("");
+      lineSay("Started over." + (st && st.draft.count > 0 ? " Your changes are still here." : ""), true);
+    }).catch(function (err) {
+      was.forEach(function (t) { delete chat.over[t.id]; });
+      if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); return; }
+      /* The Worker still has the conversation, so it is still here too. */
+      chat.turns = was.concat(chat.turns);
+      chatSave();
+      chatPaintBox();
+      chatDraw(true);
+      lineSay(CHAT_KEPT_ON);
+    });
   }
 
   /* ---------- where it plugs in ---------- */

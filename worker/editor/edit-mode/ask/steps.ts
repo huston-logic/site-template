@@ -929,6 +929,9 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
   }
   /** The new sections' lists as they stand after the steps so far, by the places the steps name. */
   const places = (): Places => new Map([...lists].flatMap(([key, list]) => (inNew(key) ? [[key, list.refs] as const] : [])));
+  /** A section that was replaced in this ask, by what stands for it now: later steps still name the old one. */
+  const replacedBy = new Map<string, string>();
+  const standing = <K extends string | null>(page: string, key: K): K | string => (key === null ? key : (replacedBy.get(`${page}|${key}`) ?? key));
   let made = 0;
   /** The order a section's or an item's save left, as the draft has it now. */
   const entriesOf = (saved: Saved): string[] | null => {
@@ -1066,10 +1069,11 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         const mine = onNew(step.page) ? fresh : null;
         if (onNew(step.page) && !mine) { refuse(step, "its page was not made"); break; }
         const page = mine ? mine.path : step.page;
-        const after = mine ? mine.keys[Math.min(Math.max(Number((step.after.key ?? "").slice(NEW_PAGE.length)), 1), mine.keys.length) - 1] : step.after.key;
-        const saved: Saved = await ops.layoutSave(owner, { page, action: "add", after, type: step.type, variant: step.variant, words: step.words.map(beforeSpot), ...(step.instead ? { insteadOf: step.instead.key } : {}) });
+        const after = mine ? mine.keys[Math.min(Math.max(Number((step.after.key ?? "").slice(NEW_PAGE.length)), 1), mine.keys.length) - 1] : standing(page, step.after.key);
+        const saved: Saved = await ops.layoutSave(owner, { page, action: "add", after, type: step.type, variant: step.variant, words: step.words.map(beforeSpot), ...(step.instead ? { insteadOf: standing(page, step.instead.key) } : {}) });
         const id = isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : null;
         if (saved.isError || id === null) { refuse(step, why(saved), saved); break; }
+        if (step.instead) replacedBy.set(`${page}|${step.instead.key}`, id);
         for (const { name, spot } of step.spots) spotted(step, await ops.editSave(owner, { page, pointer: `/blocks/${id}/content/${placed(name)}/href`, value: null, spot }));
         for (const { name, text, spot } of step.words) if (spot) spotted(step, await ops.editSave(owner, { page, pointer: `/blocks/${id}/content/${placed(name)}`, value: text, spot }));
         const now = entriesOf(saved);
@@ -1081,29 +1085,30 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
       }
       case "section": {
         const order = orders.get(step.page) ?? [];
+        const key = standing(step.page, step.key);
         let saved: Saved;
         if (step.act === "move" && step.next) {
-          const rest = order.filter((key) => key !== step.key);
-          const at = rest.indexOf(step.next.to) + (step.next.side === "after" ? 1 : 0);
-          if (order.indexOf(step.key) === at) { run.already += 1; break; }
-          saved = await ops.layoutSave(owner, { page: step.page, action: "move", block: step.key, to: at + 1 });
+          const rest = order.filter((other) => other !== key);
+          const at = rest.indexOf(standing(step.page, step.next.to)) + (step.next.side === "after" ? 1 : 0);
+          if (order.indexOf(key) === at) { run.already += 1; break; }
+          saved = await ops.layoutSave(owner, { page: step.page, action: "move", block: key, to: at + 1 });
           const now = saved.isError ? null : entriesOf(saved);
           if (now) orders.set(step.page, now);
           // Asked for a place it can't have: it went as far as it goes, and says so. Already there, nothing changed.
           const said = isObject(saved.data) && typeof saved.data.said === "string" ? saved.data.said : null;
-          if (said !== null && now && now.indexOf(step.key) === order.indexOf(step.key)) { run.left.push({ what: said, limit: at === 0 ? "top" : "closing" }); break; }
-          if (said !== null) { land(step, { page: step.page, section: step.key }, saved); break; }
+          if (said !== null && now && now.indexOf(key) === order.indexOf(key)) { run.left.push({ what: said, limit: at === 0 ? "top" : "closing" }); break; }
+          if (said !== null) { land(step, { page: step.page, section: key }, saved); break; }
         } else if (step.act === "remove" || step.act === "put_back" || step.act === "duplicate") {
-          saved = await ops.layoutSave(owner, { page: step.page, action: step.act === "remove" ? "remove" : step.act === "duplicate" ? "duplicate" : "restore", block: step.key });
+          saved = await ops.layoutSave(owner, { page: step.page, action: step.act === "remove" ? "remove" : step.act === "duplicate" ? "duplicate" : "restore", block: key });
           const now = saved.isError ? null : entriesOf(saved);
           if (now) orders.set(step.page, now);
         } else {
-          saved = await ops.editSave(owner, { page: step.page, pointer: step.act === "design" ? `/blocks/${step.key}/variant` : `/blocks/${step.key}/hidden`, value: step.act === "design" ? step.design : step.act === "hide" ? true : null });
+          saved = await ops.editSave(owner, { page: step.page, pointer: step.act === "design" ? `/blocks/${key}/variant` : `/blocks/${key}/hidden`, value: step.act === "design" ? step.design : step.act === "hide" ? true : null });
         }
         if (saved.isError) refuse(step, why(saved), saved);
         else {
           const copy = step.act === "duplicate" && isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : undefined;
-          land(step, { page: step.page, section: copy ?? step.key }, saved, copy === undefined ? {} : { made: copy });
+          land(step, { page: step.page, section: copy ?? key }, saved, copy === undefined ? {} : { made: copy });
         }
         break;
       }

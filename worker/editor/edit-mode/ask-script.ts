@@ -49,7 +49,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       act: function (turn, answer) { var body = answer ? { answer: answer } : {}; if (turn.held) body.held = turn.held; return api("POST", "/owner/edit/ask/do", body); },
       build: function (turn, reach) { return api("POST", "/owner/edit/ask/build", { held: turn.held, reach: reach }); },
       cancel: function (turn) { return api("POST", "/owner/edit/ask/cancel", turn.held ? { held: turn.held } : {}); },
-      clear: function () { api("POST", "/owner/edit/ask/clear", {}).catch(function () {}); },
+      clear: function () { return api("POST", "/owner/edit/ask/clear", {}); },
       note: function (turn) { api("POST", "/owner/edit/ask/note", { id: turn.id, page: turn.page, ask: turn.ask, said: turn.said }).catch(function () {}); },
       offer: function (body) { return api("POST", "/owner/edit/ask/offer", body); },
       /* What is held with the ask (what the AI said was missing) goes along with the words. */

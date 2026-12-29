@@ -606,6 +606,50 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (t.section) return wrapOf(String(t.section));
     return null;
   }
+  /* ---------- the place where something stood ---------- */
+
+  function isStrip(n) { return n.hasAttribute("data-hl-strip") || !!n.querySelector(":scope > [data-hl-strip]"); }
+  function shownBeside(node, way) {
+    var n = node[way];
+    while (n && (!isShowable(n) || isStrip(n))) n = n[way];
+    return n;
+  }
+  /* Read before a thing goes: itself and what stands beside it. key: a section's own. */
+  function stoodAt(node, key) {
+    return node && isShowable(node) ? { node: node, key: key, next: shownBeside(node, "nextElementSibling"), prev: shownBeside(node, "previousElementSibling") } : null;
+  }
+  /* The same for what an ask names: the section, and each item in it. */
+  function stoodOf(t) {
+    var wrap = t.section && t.page === pagePath ? wrapOf(String(t.section)) : null;
+    if (!wrap) return [];
+    var out = [stoodAt(wrap, String(t.section))];
+    listsOf(t.section).forEach(function (l) {
+      var els = itemEls(wrap, l.pointer).els;
+      Object.keys(els).forEach(function (k) { out.push(stoodAt(els[k], "")); });
+    });
+    return out.filter(function (w) { return !!w; });
+  }
+  /* The one of them that has gone from the page since. */
+  function goneOf(stood) {
+    return (stood || []).filter(function (w) { return !!w && !isShowable(w.node); })[0] || null;
+  }
+  /* A thing taken out or hidden: its place comes near the top of the screen, with its strip where it left one, and what stands there now. */
+  function showPlace(was) {
+    var before = was.node.isConnected ? was.node.previousElementSibling : null;
+    var strip = was.key && lay.bars[was.key] ? lay.bars[was.key].host : before && isStrip(before) && isShowable(before) ? before : null;
+    var here = strip || (was.next && was.next.isConnected && isShowable(was.next) ? was.next : null);
+    var n = here || was.prev;
+    if (!n || !isShowable(n)) return;
+    var top = topCover(n) + 16;
+    var r = n.getBoundingClientRect();
+    /* It was the last: the end of what is above it. */
+    var by = here ? r.top - top : r.bottom - top - Math.min(r.height, (pageEnd() - top) * 0.4);
+    window.scrollBy({ top: by, behavior: reduced() ? "instant" : "smooth" });
+  }
+  /* The same after a tap: once the sheet has stepped back over its history entry. */
+  function showGone(was) {
+    if (goneOf([was])) afterPop(function () { showPlace(was); });
+  }
   function tourSlot(t) {
     if (!t || !t.pointer || t.page !== pagePath) return null;
     for (var i = 0; i < slots.length; i++) if (slots[i].full === t.pointer && slots[i].node.isConnected && slots[i].field.kind === "text") return slots[i];
@@ -774,12 +818,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
     tourSave();
     var node = tourNode(t);
     var slot = tourSlot(t);
-    if (node) {
-      showFound(tourFind(t));
-      if (tour.note) tour.note.hidden = true;
-    }
+    /* Taken out or hidden, there is nothing to outline: the place where it stood. */
+    var gone = goneOf(tour.stood ? tour.stood[i] : null);
+    if (gone) { clearFound(); showPlace(gone); node = null; }
+    else if (node) showFound(tourFind(t));
+    if ((gone || node) && tour.note) tour.note.hidden = true;
     var before = tour.before ? tour.before[t.pointer || ""] : undefined;
-    return tourWait(node ? 350 : 0).then(function () { return node ? tourFade(node, slot, before) : null; }).then(function () {
+    return tourWait(node || gone ? 350 : 0).then(function () { return node ? tourFade(node, slot, before) : null; }).then(function () {
       if (!tour) return;
       if (tour.note) tour.note.hidden = false;
       tourNote(fromUser);
@@ -792,6 +837,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (tour) tourEnd();
     if (list.length === 0) return Promise.resolve(apply());
     tour = { targets: list, i: 0, extra: extra || null, before: {}, note: null, line: null, acts: null };
+    tour.stood = list.map(stoodOf);
     list.forEach(function (t) {
       var slot = tourSlot(t);
       if (slot) tour.before[t.pointer] = shown(slot);
@@ -6964,6 +7010,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
         var still = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
         if (here && !still) {
           try { sessionStorage.setItem("hl-edit-note", text); } catch (e) { /* no storage */ }
+          result.leaves = true;
+          result.text = text;
           loadAgain(lay.inPlace ? null : function () { location.assign("/"); });
           return;
         }
@@ -7827,8 +7875,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var live = liveEntries();
     var at = live.findIndex(function (x) { return x.key === e.key; });
     var name = nameOf(e);
+    var stood = stoodAt(wrapOf(e.key), e.key);
     return layoutCall({ action: "remove", block: e.key }, function () {
       closeSheet({ noFocus: true });
+      showGone(stood);
       /* One that was never on the site leaves nothing where it was. */
       if (e.isNew) {
         announce("Removed " + name + ", not published. Undo brings it back.");
@@ -8080,9 +8130,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function toggleSection(e, hide, fromSheet) {
     var name = nameOf(e);
+    var stood = hide ? stoodAt(wrapOf(e.key), e.key) : null;
     return hideCall("/blocks/" + e.key + "/hidden", hide ? true : null, function () {
       line.lastHidden = hide ? { key: e.key } : null;
       if (fromSheet) closeSheet({ noFocus: true });
+      showGone(stood);
       announce((hide ? "Hid " : "Showed ") + name + (hide ? "" : " again") + ", not published." + (hide ? " Show again is where it was." : ""));
       var bar = lay.bars[e.key];
       var target = hide && bar ? bar.restore || bar.label : null;
@@ -8113,9 +8165,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return bar;
   }
   function toggleItem(list, index, hide, fromSheet) {
+    var stood = hide ? stoodAt(itemNode(list, index), "") : null;
     return hideCall(itemPointerOf(list, index), hide ? true : null, function () {
       line.lastHidden = hide ? { block: list.block, pointer: list.pointer, ref: index } : null;
       if (fromSheet) closeSheet({ noFocus: true });
+      showGone(stood);
       announce((hide ? "Hid " : "Showed ") + itemName(list, index).toLowerCase() + (hide ? "" : " again") + ", not published." + (hide ? " Show again is where it was." : ""));
       var bar = lay.itemBars[list.block + list.pointer + "|" + index];
       var target = hide && bar ? bar.restore || bar.label : null;
@@ -8235,8 +8289,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (m && m.btn.isConnected) m.btn.focus({ preventScroll: true });
   }
   function removeItem(list, ref) {
+    var stood = stoodAt(itemNode(list, ref), "");
     return layoutCall({ action: "remove-item", block: list.block, list: list.pointer, index: ref }, function () {
       closeSheet({ noFocus: true });
+      showGone(stood);
       announce("Took out " + (typeof ref === "number" ? itemName(list, ref).toLowerCase() : "the new " + itemOne(list)) + ", not published." + (inNew(list) ? " Undo brings it back." : typeof ref === "number" ? " Take back is where it was." : ""));
       var strip = typeof ref === "number" ? lay.itemBars[list.block + list.pointer + "|" + ref] : null;
       var target = strip ? strip.restore || strip.label : null;
@@ -8295,8 +8351,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return document.querySelector('[data-hl-doc="item:' + item.key + '"]');
   }
   function takeOutDoc(item, sectionKey) {
+    var stood = stoodAt(document.querySelector('[data-hl-newdoc="' + item.key + '"]') || docNode(item), "");
     return layoutCall({ action: "remove-doc", item: item.key }, function () {
       closeSheet({ noFocus: true });
+      showGone(stood);
       announce(docIsOut(item.key) ? "Took out this " + item.word + ", not published. It leaves the page when you publish. Take back is on the " + item.word + "." : "Took out the new " + item.word + ".");
       focusMark(sectionKey);
     }, sheetSay);

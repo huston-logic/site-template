@@ -390,7 +390,7 @@ test("start over, said in the box, does what Start over does and is free", async
   else await page.keyboard.press("Escape");
   await askBox(page).fill("can we start this conversation over?");
   await press(button(page, "Send"), touch);
-  await expect(editorHost(page).getByText("Started over. The page keeps your changes.").filter({ visible: true }).first()).toBeVisible();
+  await expect(editorHost(page).getByText("Started over. Your changes are still here.").filter({ visible: true }).first()).toBeVisible();
   await expect(askBox(page)).toHaveValue("");
   await expect(button(page, "See chat")).toHaveCount(0);
   await expect(demoHeadline(page)).toHaveText("A shorter headline");
