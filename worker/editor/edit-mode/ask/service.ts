@@ -580,7 +580,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // A part the owner does here themself (a photo's words, publishing first) is nothing to send.
     const others = left.filter((part) => part.kind !== undefined);
     if (others.length === 0) return;
-    const needs = others.map((part) => part.what).join(" ").slice(0, ASK_LIMITS.maxNeedsChars);
+    const needs = oneLine(others.map((part) => part.what).join(" "), ASK_LIMITS.maxNeedsChars) ?? "";
     await kv.put(`askout:${key}`, JSON.stringify({ page: asked.page, ask: asked.ask, needs, ...(left.some((part) => part.kind === "build") ? { build: true } : {}), where: `${page?.name ?? asked.page} (${asked.page})${section ? `, the ${section} section` : ""}` }), { expirationTtl: ASK_LIMITS.holdSeconds });
   }
 

@@ -37,6 +37,8 @@ export const STYLES = ["look", "main_color", "accent_color", "heading_font", "bo
 export const BUTTON_LOOKS = ["same", "button", "link"] as const;
 /** What a closure's or a week's time holds when it is the usual one. */
 export const USUAL = "usual";
+/** What an announcement's last day holds when the call did not say one: the day it has stays. */
+export const KEEP = "same";
 
 type Schema = Record<string, unknown>;
 const text = (description: string): Schema => ({ type: "string", description });
@@ -257,68 +259,86 @@ export const schemaOf = (tools: readonly unknown[], name: string): unknown => (t
 
 type Input = Record<string, unknown>;
 const isInput = (value: unknown): value is Input => typeof value === "object" && value !== null && !Array.isArray(value);
+const isBlank = (value: unknown): boolean => typeof value === "string" && value.trim() === "";
 /** A key that is there and says something. */
-const says = (input: Input, key: string): boolean => typeof input[key] === "string" && input[key].trim() !== "";
+const says = (input: Input, key: string): boolean => typeof input[key] === "string" && !isBlank(input[key]);
 const timed = (input: Input): boolean => says(input, "opens") || says(input, "closes");
-const beside = (input: Input): string[] => (input.do === "move" ? [] : ["to", "side"]);
+/** A closure's time when it is left out: one time given alone is the one that changes, so the other is the usual one. With neither said it is asked for. */
+const otherTime = (given: unknown): string => (typeof given === "string" && /^\s*\d{1,2}:\d\d\s*$/.test(given) ? USUAL : "");
+const beside = (input: Input): Input => (input.do === "move" ? {} : { to: 0, side: "none" });
+const NEW_WORDS: Input = { words: [], "words.text": "", "words.target": "" };
 
 /**
- * The keys each tool's call may leave out: each then holds its empty value, which there only means "not used" or "as it is", or is asked for or
- * named by steps.ts. Every other key is one the call cannot go without, because its empty value would do something nobody said: no words would
- * empty a line, no address would take a link out, no side would pick one. A key inside a list is written after a dot.
+ * The keys each tool's call may leave out, with what each then holds: "not used", "as it is", or nothing yet, which steps.ts asks for or names.
+ * Never a value that takes out or changes something that is there. Every other key is one the call cannot go without: no words would empty a
+ * line, no address would take a link out, no side would pick one. A key inside a list is written after a dot. "" given for words is not a key
+ * left out: it holds what the tool says it means.
  */
-const MAY_LEAVE_OUT: Record<StepTool | typeof LEAVE_TOOL | typeof QUESTION_TOOL | typeof SIZE_TOOL, (input: Input) => readonly string[]> = {
-  change_text: () => [],
-  set_photo: (input) => ["description", "shows", ...(says(input, "description") ? [] : ["file"])],
-  add_section: () => ["words", "words.text", "words.target"],
-  section: (input) => [...beside(input), ...(input.do === "design" ? [] : ["design"])],
-  add_item: () => ["words", "words.text", "words.target"],
+const MAY_LEAVE_OUT: Record<StepTool | typeof LEAVE_TOOL | typeof QUESTION_TOOL | typeof SIZE_TOOL, (input: Input) => Input> = {
+  change_text: () => ({}),
+  set_photo: (input) => ({ description: "", shows: "same", ...(says(input, "description") ? {} : { file: "" }) }),
+  add_section: () => NEW_WORDS,
+  section: (input) => ({ ...beside(input), ...(input.do === "design" ? {} : { design: "" }) }),
+  add_item: () => NEW_WORDS,
   item: beside,
-  button: (input) => (input.do === "add" ? ["button", "look"] : ["page", "section", "words", "goes_to", "look"]),
-  add_doc: () => ["start", "end", "place", "role", "url", "description", "body"],
-  doc: () => [],
-  set_announcement: () => ["text", "last_day"],
-  set_closure: (input) => ["opens", "closes", "announce", ...(input.do === "remove" || timed(input) ? ["closed"] : [])],
-  set_hours: (input) => [...(input.closed === true || timed(input) ? ["opens", "closes"] : []), ...(timed(input) ? ["closed"] : [])],
-  set_social: () => [],
-  set_menu: (input) => [...(input.do === "move" ? [] : ["next_to", "side"]), ...(input.do === "rename" ? [] : ["name"])],
-  set_style: () => [],
-  new_page: () => ["title", "description", "menu", "words", "words.text", "words.target"],
-  [LEAVE_TOOL]: () => [],
-  [QUESTION_TOOL]: () => ["choices"],
-  [SIZE_TOOL]: () => ["needs", "pages", "photos", "huston_part"],
+  button: (input) => (input.do === "add" ? { button: "", look: "same" } : { page: "", section: 0, words: "", goes_to: "", look: "same" }),
+  add_doc: () => ({ start: "", end: "", place: "", role: "", url: "", description: "", body: "" }),
+  doc: () => ({}),
+  set_announcement: () => ({ text: "", last_day: KEEP }),
+  set_closure: (input) => ({ opens: otherTime(input.closes), closes: otherTime(input.opens), announce: false, ...(input.do === "remove" || timed(input) ? { closed: false } : {}) }),
+  set_hours: (input) => ({ ...(input.closed === true || timed(input) ? { opens: USUAL, closes: USUAL } : {}), ...(timed(input) ? { closed: false } : {}) }),
+  set_social: () => ({}),
+  set_menu: (input) => ({ ...(input.do === "move" ? {} : { next_to: "", side: "none" }), ...(input.do === "rename" ? {} : { name: "" }) }),
+  set_style: () => ({}),
+  new_page: () => ({ title: "", description: "", menu: false, ...NEW_WORDS }),
+  [LEAVE_TOOL]: () => ({ kind: "person" }),
+  [QUESTION_TOOL]: () => ({ choices: [] }),
+  [SIZE_TOOL]: () => ({ needs: "", pages: [], photos: [], huston_part: "" }),
 };
 
-/** What a key holds when a call does not use it; undefined where no value of it says that. */
-function emptyOf(schema: Schema): unknown {
-  if (Array.isArray(schema.enum)) return ["none", "same"].find((value) => (schema.enum as unknown[]).includes(value));
-  return { string: "", integer: 0, number: 0, boolean: false, array: [] as unknown[] }[String(schema.type)];
-}
+/** The calls that change nothing: a key of their own is dropped whatever it holds, so what they do say is not lost with it. */
+const SAY_ONLY: readonly string[] = [LEAVE_TOOL, QUESTION_TOOL, SIZE_TOOL];
+/** Keys in which a model only comments on its own call. */
+const COMMENTS: readonly string[] = ["reason", "note", "explanation", "comment", "thought"];
+const saysNothing = (value: unknown): boolean => value === null || value === undefined || value === 0 || value === false || isBlank(value) || (Array.isArray(value) && value.length === 0);
 
-function whole(schema: Schema, value: unknown, out: readonly string[], at = ""): unknown {
-  if (typeof value === "string" && ((schema.type === "integer" && /^\s*-?\d+\s*$/.test(value)) || (schema.type === "number" && /^\s*-?\d+(\.\d+)?\s*$/.test(value)))) return Number(value);
-  if (schema.type === "array" && Array.isArray(value)) return value.map((entry) => whole(schema.items as Schema, entry, out, at));
-  if (schema.type !== "object" || !isInput(value)) return value;
+/** What was given, as its schema's types: undefined is a key left out. A key the schema does not have stays when it says something, so the call does not fit. */
+function tidied(schema: Schema, value: unknown, sayOnly: boolean): unknown {
+  const { type } = schema;
+  if (value === null || (isBlank(value) && (type !== "string" || schema.enum !== undefined))) return undefined;
+  if (typeof value === "string" && ((type === "integer" && /^\s*-?\d+\s*$/.test(value)) || (type === "number" && /^\s*-?\d+(\.\d+)?\s*$/.test(value)))) return Number(value);
+  if (typeof value === "string" && type === "boolean" && /^\s*(true|false)\s*$/i.test(value)) return value.trim().toLowerCase() === "true";
+  if (type === "array" && Array.isArray(value)) return value.map((entry) => tidied(schema.items as Schema, entry, sayOnly));
+  if (type !== "object" || !isInput(value)) return value;
+  const known = schema.properties as Record<string, Schema>;
   return Object.fromEntries(
-    Object.entries(schema.properties as Record<string, Schema>).flatMap(([key, inner]) => {
-      const path = at === "" ? key : `${at}.${key}`;
-      const given = Object.hasOwn(value, key) ? (value[key] ?? undefined) : undefined;
-      const held = given !== undefined ? whole(inner, given, out, path) : out.includes(path) ? emptyOf(inner) : undefined;
+    Object.entries(value).flatMap(([key, given]) => {
+      if (!Object.hasOwn(known, key)) return sayOnly || COMMENTS.includes(key) || saysNothing(given) ? [] : [[key, given]];
+      const held = tidied(known[key], given, sayOnly);
       return held === undefined ? [] : [[key, held]];
     }),
   );
 }
 
 /**
- * A call's input as its tool's own keys and no other: a number written as text is the number, null is a key left out, and a key left out holds
- * its empty value where that says nothing (`MAY_LEAVE_OUT`). Any other key left out stays out. Undefined for a tool the request does not have,
- * and for an input that is not an object.
+ * A call's input as its tool's own keys: a number, true or false written as text is read as what it says, null is a key left out, and so is ""
+ * where the key holds no words. A key left out holds what `MAY_LEAVE_OUT` says; any other stays out, and then the call does not fit. Undefined
+ * for a tool the request does not have, and for an input that is not an object.
  */
 export function wholeInput(tools: readonly unknown[], name: string, input: unknown): Input | undefined {
   const schema = schemaOf(tools, name) as Schema | undefined;
   if (schema === undefined || !isInput(input) || !Object.hasOwn(MAY_LEAVE_OUT, name)) return undefined;
-  const given = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null));
-  return whole(schema, given, MAY_LEAVE_OUT[name as keyof typeof MAY_LEAVE_OUT](given)) as Input;
+  const made = tidied(schema, input, SAY_ONLY.includes(name)) as Input;
+  const known = schema.properties as Record<string, Schema>;
+  // A part no tool can do is told in its own words, whatever kind it was called.
+  if (name === LEAVE_TOOL && !(known.kind.enum as unknown[]).includes(made.kind)) delete made.kind;
+  for (const [path, empty] of Object.entries(MAY_LEAVE_OUT[name as keyof typeof MAY_LEAVE_OUT](made))) {
+    const [key, inner] = path.split(".");
+    if (!Object.hasOwn(known, key)) continue;
+    if (inner === undefined) { if (!Object.hasOwn(made, key)) made[key] = empty; continue; }
+    if (Array.isArray(made[key])) for (const entry of made[key]) if (isInput(entry) && !Object.hasOwn(entry, inner)) entry[inner] = empty;
+  }
+  return made;
 }
 
 /** The one way in for a call's input: brought to its tool's whole shape, or undefined when it does not fit even then. */
