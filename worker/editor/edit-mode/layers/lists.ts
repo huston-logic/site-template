@@ -86,8 +86,9 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
   }
   /* What the Add under a list is called. */
   function addLabel(list) { return "Add " + withA(itemOne(list)); }
-  function addButton(node, key, label, part, run) {
+  function addButton(node, key, label, part, run, note) {
     var made = putAfter(node, "add:" + key);
+    if (note) made.root.appendChild(el("p", "addnote", note));
     var row = el("div", "addrow");
     var b = button(label, "addone", function () { afterWords(run); });
     b.setAttribute("data-act", "page-add");
@@ -102,10 +103,6 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     if (!session) run();
     else if (session.card) cardDone(run);
     else finishEdit(true, run);
-  }
-  function addNote(node, key, text) {
-    var made = putAfter(node, "note:" + key);
-    made.root.appendChild(el("p", "addnote", text));
   }
   function focusAdd(key) {
     fur.hosts.forEach(function (h) { if (h.key === key && h.btn) h.btn.focus({ preventScroll: true }); });
@@ -254,12 +251,9 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     });
     var key = list.block + list.pointer;
     if (list.canAdd) {
-      addButton(last, key, addLabel(list), part, function () { addItem(freshList(list) || list); });
-      /* Read before the button is pressed: it stands above it. */
-      if (bendNote(list, 1)) addNote(last, key, bendNote(list, 1));
+      addButton(last, key, addLabel(list), part, function () { addItem(freshList(list) || list); }, bendNote(list, 1));
     } else {
-      addButton(last, "full:" + key, "Need more " + itemMany(list) + "?", part, function () { fullView(freshList(list) || list); });
-      addNote(last, key, HLLimits.fullLine(mostOf(list), listWord(list)));
+      addButton(last, "full:" + key, "Need more " + itemMany(list) + "?", part, function () { fullView(freshList(list) || list); }, HLLimits.fullLine(mostOf(list), listWord(list)));
     }
   }
   /* A day or a line of one item as the page shows it now, or before the changes under Show before. */

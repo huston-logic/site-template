@@ -48,5 +48,5 @@ test("a closing section taken out is not put back beside a new one", async () =>
   const t = makeUploadsEditor({ github: seedSite(page([prose, closing])) });
   assert.equal((await layout(t, { action: "remove", block: "2" })).isError, undefined);
   assert.equal((await layout(t, { action: "add", after: "1", type: "closing-cta" })).isError, undefined);
-  assert.deepEqual(said(await layout(t, { action: "restore", block: "2" })), ["A page takes one “Closing call to action”, and this page has it. Put it on a new page instead?"]);
+  assert.deepEqual(said(await layout(t, { action: "restore", block: "2" })), ["A page takes one part like this, and this page has it. Add a different part here, or put this one on a new page."]);
 });

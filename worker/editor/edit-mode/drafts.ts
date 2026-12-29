@@ -62,7 +62,7 @@ import { RETRY_MS, TICK_MS, moments } from "../../../src/timed/moments.ts";
 import { NUDGE_SITE_KEY, withPhotoDay, type NudgeSite } from "./nudges.ts";
 import type { Snapshot } from "../site-reader.ts";
 import { GITHUB_DOWN, type ChangeView, type Owner, type ToolResult } from "../types.ts";
-import type { AskMark, AskMarks, LandedStep } from "./ask/about.ts";
+import type { About, AskMark, AskMarks, LandedStep } from "./ask/about.ts";
 import { factsOf, parseSent, SENT_MAX, type SentFacts, type SentRequest } from "./again.ts";
 import { emptyHistory, lowerFirst, nextLabels, parseHistory, parseStamps, parseTop, pushed, quote, topOf, trimmedHistory, upperFirst, wasWords, type ChangeRow, type History, type HistoryLabels, type HistoryTop } from "./history.ts";
 import {
@@ -134,6 +134,7 @@ import {
   listsNow,
   liveListOf,
   showing,
+  movedCount,
 } from "./lists.ts";
 
 const DRAFT_TTL = 2_592_000;
@@ -837,7 +838,7 @@ export interface PlanOutline {
 /** The draft methods a plan's steps go through: the ones every tap uses. */
 export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave" | "pageDrop" | "itemSave" | "saveClosure" | "editSavePost" | "planOutline"> & {
   /** Puts back the newest ask's change, while it is still the newest step (`step` is its stamp). */
-  takeBack(step: string): Promise<{ isError?: boolean; text: string; data: unknown }>;
+  takeBack(step: string): Promise<{ isError?: boolean; text: string; data: unknown; /** What that change was about, for the message that takes it back. */ about?: About[] }>;
   /** Several saves that are one change: when the last answer is a refusal, the draft is as it was before the first. */
   whole<T extends { isError?: boolean } | null>(run: () => Promise<T>): Promise<T>;
 };
@@ -3486,7 +3487,7 @@ function build(deps: DraftDeps): Built {
         const part = partOfPage((snapshot ? layoutView(snapshot, draft, page) : null)?.entries.find((entry) => entry.key === String(named.block))?.heading ?? "");
         for (const group of addedGroups(list.added)) if (group.batch !== undefined) add({ ...base, id: `l:${page}|${key}|b${group.batch}`, text: `Added ${group.items.length} ${itemWords(item)} to ${part}`, back: { route: "layout", body: { page, action: "remove-item", block: named.block, list: named.pointer, batch: group.batch } } });
         for (const added of addedGroups(list.added).flatMap((group) => (group.batch === undefined ? group.items : []))) add({ ...base, id: `l:${page}|${key}|a${added.id}`, text: `Added ${item}${says(wordsOf(foldedItem(added, page, named.block, named.pointer, draft.edits)))}`, back: { route: "layout", body: { page, action: "remove-item", block: named.block, list: named.pointer, index: `@${added.id}` } } });
-        if (list.order !== undefined) add({ ...base, id: `l:${page}|${key}|o`, text: `Reordered the ${itemWords(item)}`, back: { route: "layout", body: { page, action: "reset-order", block: named.block, list: named.pointer } } });
+        if (movedCount(list) > 0) add({ ...base, id: `l:${page}|${key}|o`, text: `Reordered the ${itemWords(item)}`, back: { route: "layout", body: { page, action: "reset-order", block: named.block, list: named.pointer } } });
       }
     }
     for (const [key, entry] of Object.entries(draft.items)) {
@@ -4848,8 +4849,9 @@ function build(deps: DraftDeps): Built {
       return saved;
     };
     const takeBack: PlanOps["takeBack"] = async (step) => {
-      const { lastAsk, top } = await scoped.load(owner);
-      return lastAsk?.plan?.step === step && top?.undo?.at === step ? scoped.methods.editDropAsk(owner) : fail(CANT.back, null);
+      const { lastAsk, top, asked } = await scoped.load(owner);
+      if (lastAsk?.plan?.step !== step || top?.undo?.at !== step) return fail(CANT.back, null);
+      return { ...(await scoped.methods.editDropAsk(owner)), about: asked?.step === step ? asked.did.flatMap((done) => done.about) : [] };
     };
     const done = await run({ ...scoped.methods, whole, takeBack });
     const after = await scoped.load(owner);

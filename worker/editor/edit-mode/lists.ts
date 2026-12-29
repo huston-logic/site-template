@@ -653,9 +653,10 @@ function moveOperations(draft: ListDraft, page: string, block: number, list: str
   return ops;
 }
 
-/** How many items the draft moves. */
+/** How many of the page's own items the draft moves. Where a new one stands is part of adding it, so a copy beside its original is one change. */
 export function movedCount(draft: ListDraft): number {
-  return moveOperations(draft, "/", 0, "/x", "/x", []).length / 2;
+  const order = draft.order?.filter((ref) => typeof ref === "number");
+  return moveOperations({ ...draft, added: [], order }, "/", 0, "/x", "/x", []).length / 2;
 }
 
 /** The changes lists add to the owner's count: each item taken out, each item added (a batch added together is one) and each move, on a section that is still on the page. */

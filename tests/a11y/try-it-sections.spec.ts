@@ -96,6 +96,8 @@ test.describe("sections in try-it mode, at 390 wide", () => {
     await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(1);
     await expect(bar.getByText("2 changes", { exact: true })).toBeVisible();
     expect(await order(page)).not.toContain(before[1]);
+    // The new part clear of the site's own header, which stays at the top: a button that has half scrolled under it is not there to press.
+    await page.locator('[data-hl-b^="@"]').first().evaluate((node) => window.scrollBy({ top: node.getBoundingClientRect().top - 90, behavior: "instant" }));
     await axeClean(page);
     await press(gone.getByRole("button", { name: `Take back: ${secondName}` }), touch);
     await expect(page.locator('[data-hl-sect="removed"]')).toHaveCount(0);

@@ -340,13 +340,13 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var e = live[i];
     if (i === 0 || e.position === "first") return HLLimits.ONE_TOP;
     if (e.position === "last") return HLLimits.ONE_CLOSING;
-    return tryRoomWhy(live, e);
+    return tryRoomWhy(live, e, true);
   }
-  /* The page is full, or has the most of this kind; null when there is room. */
-  function tryRoomWhy(live, e) {
+  /* The page is full, or has the most of this kind; null when there is room. here: a part that is on the page, whose design is never named. */
+  function tryRoomWhy(live, e, here) {
     if (live.length >= HLLimits.MAX_SECTIONS) return HLLimits.pageFullLine(HLLimits.MAX_SECTIONS);
     var fits = function (x) { return typeof x.maxPerPage !== "number" || live.filter(function (y) { return y.type === x.type; }).length < x.maxPerPage; };
-    return fits(e) ? null : HLLimits.mostLine(e.maxPerPage, e.title, HLLimits.nearestTo(e.type, T.sec.filter(function (x) { return x.pickable && fits(x); })));
+    return fits(e) ? null : here ? HLLimits.mostHereLine(e.maxPerPage) : HLLimits.mostLine(e.maxPerPage, e.title, HLLimits.nearestTo(e.type, T.sec.filter(function (x) { return x.pickable && fits(x); })));
   }
   /* The largest set of existing sections that keep their order (a longest increasing run); the rest are the moved ones. The same rule as stayingSet in layout.ts. */
   function tryStaying(order) {
@@ -1523,13 +1523,14 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     var e = T.edits[tryEditKey(ptr)];
     return e ? e.value === true : (list.hidden || []).indexOf(ref) >= 0;
   }
-  /* How many items the order moves: the Worker's own count (a remove and an insert for each item out of its place). */
+  /* How many of the page's own items the order moves: the Worker's own count (movedCount in lists.ts). Where a new one stands is part of adding it. */
   function tryMoveCount(d) {
     if (!d.order) return 0;
     var live = d.order.filter(function (r) { return typeof r === "number"; }).length;
     var all = tryNatural(live, d);
-    var wanted = d.order.filter(function (r) { return all.indexOf(r) >= 0 && (typeof r === "string" || d.removed.indexOf(r) < 0); });
-    var now = all.filter(function (r) { return typeof r === "string" || d.removed.indexOf(r) < 0; });
+    var own = function (r) { return typeof r === "number" && d.removed.indexOf(r) < 0; };
+    var wanted = d.order.filter(function (r) { return own(r) && all.indexOf(r) >= 0; });
+    var now = all.filter(own);
     var n = 0;
     wanted.forEach(function (ref, place) {
       if (now[place] === ref) return;
@@ -1939,7 +1940,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       var one = tryLower(d.word || "Item");
       d.removed.forEach(function (i) { add(Object.assign({}, base, { id: "l:" + k + "|r" + i, text: "Took out " + one + " " + (i + 1), back: here ? { route: "layout", body: { page: parts[0], action: "restore-item", block: Number(parts[1]), list: parts[2], index: i } } : null })); });
       d.added.forEach(function (a) { add(Object.assign({}, base, { id: "l:" + k + "|a" + a.id, text: "Added " + one + tryItemWords(parts, a), back: here ? { route: "layout", body: { page: parts[0], action: "remove-item", block: Number(parts[1]), list: parts[2], index: "@" + a.id } } : null })); });
-      if (d.order) add(Object.assign({}, base, { id: "l:" + k + "|o", text: "Reordered the " + one + "s", back: here ? { route: "layout", body: { page: parts[0], action: "reset-order", block: Number(parts[1]), list: parts[2] } } : null }));
+      if (tryMoveCount(d) > 0) add(Object.assign({}, base, { id: "l:" + k + "|o", text: "Reordered the " + one + "s", back: here ? { route: "layout", body: { page: parts[0], action: "reset-order", block: Number(parts[1]), list: parts[2] } } : null }));
     });
     Object.keys(T.dx).forEach(function (k) {
       var kind = k.split("/")[0];

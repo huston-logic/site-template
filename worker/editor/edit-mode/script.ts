@@ -1105,6 +1105,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       /* The screen a tap opens is as tall as what it holds, in whatever font the owner's device has: only one taller than the screen scrolls. */
       "dialog.sheet.own{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}",
       ".pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
+      ".roomfor:not(:empty){margin-bottom:12px}",
+      ".pair .act:only-child{grid-column:1/-1}",
       ".pair button.act,.pair~button.act[data-act=add-buttons]{justify-content:center;text-align:center;margin:0}",
       "button.act.mid{justify-content:center;text-align:center}",
       "button.act.primary{background:" + A + ";border-color:" + A + ";color:" + C.white + "}",
@@ -7383,7 +7385,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var host = el("div", "");
     var line1 = HLLimits.fullLine(mostOf(list), listWord(list));
     host.appendChild(el("p", "snote", line1));
-    var place = el("div", "");
+    var place = el("div", "roomfor");
     host.appendChild(place);
     if (e && !e.removed && !e.dup) {
       addAct(host, "Duplicate this part", function () { duplicateSection(e); }, lay.frozen ? FROZEN : "", "part-copy");

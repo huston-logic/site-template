@@ -19,7 +19,7 @@ export const CANT = {
 } as const;
 
 /** Every limit an owner can meet, by name: what is done instead and what is offered beside it is its row in limit-rows.ts. */
-export type LimitName = "top" | "closing" | "full" | "few" | "design" | "most" | "page" | "buttons" | "publish" | "stays";
+export type LimitName = "top" | "closing" | "full" | "few" | "design" | "most" | "page" | "buttons" | "publish" | "stays" | "steps";
 
 /** One item and several, in the owner's words: "photo", "photos". */
 type Word = { readonly one: string; readonly many: string };
@@ -66,6 +66,8 @@ export const ONE_CLOSING = "A page has one closing section, so this one can't be
 /** A page with the most of one kind of section. `near`: the title of one that says the same kind of thing and still fits. */
 export const mostLine = (most: number, title: string, near: string | null): string =>
   `A page takes ${most === 1 ? `one “${title}”, and this page has it` : `${most} of “${title}”, and this page has them`}. ${near === null ? "Put it on a new page instead?" : `“${near}” says the same kind of thing, or put it on a new page.`}`;
+/** The same for a part that stands on the page, where no design is named: only the list of parts to add calls them by their titles. */
+export const mostHereLine = (most: number): string => `A page takes ${most === 1 ? "one part like this, and this page has it" : `${most} parts like this, and this page has them`}. Add a different part here, or put this one on a new page.`;
 /** The most sections a page takes: `MAX_BLOCKS` of src/blocks/schema.ts, for the browser (a test holds the two together). */
 export const MAX_SECTIONS = 20;
 export const pageFullLine = (max: number): string => `This page has ${max} sections, which is as many as a page takes. Take one out, or start a new page?`;
@@ -74,6 +76,8 @@ export const twoButtonsLine = (names: readonly string[]): string => (names.lengt
 export const publishLine = (what: string): string => `One publish carries ${what}, and you have that many. Publish what you have, then go on.`;
 /** The items of one publish, on an item's own screen: `next` is what the owner was doing, "take out this event". */
 export const itemsFullLine = (max: number, next: string): string => `One publish carries changes to ${max} items, and you have that many. Publish what you have, then ${next}.`;
+/** An ask for more than one answer holds: what stands above the rest, which waits for a yes. */
+export const moreStepsLine = (rest: number): string => `That is a lot for one go, so I did the first part. ${rest === 1 ? "One more thing is" : `${rest} more things are`} left:`;
 export const staysLine = (why: string): string => `${why} Its words and photos can still be changed.`;
 
 /** The kinds of section that say much the same thing, nearest first: what to offer when a page has the most of one. */

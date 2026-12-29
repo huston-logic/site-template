@@ -268,11 +268,13 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
   /* A third button: which of the two it takes the place of. That one is opened, to say something else and go somewhere else. */
   function whichView(ctx) {
     var key = String(ctx.sectionKey);
-    var here = pageButtons().filter(function (b) { return b.slot && String(b.slot.full).indexOf("/blocks/" + key + "/") === 0; });
+    var here = pageButtons().filter(function (b) { return b.slot ? String(b.slot.full).indexOf("/blocks/" + key + "/") === 0 : String(b.list.block) === key; });
     var host = el("div", "");
     host.appendChild(el("p", "snote", HLLimits.twoButtonsLine(here.map(function (b) { return cut(b.says, 40); }))));
     here.forEach(function (b, i) {
       addAct(host, cut(b.says, 40), function () {
+        /* One that is not on the page yet has a screen of its own. */
+        if (!b.slot) { openButton(b.list, b.list.added.filter(function (a) { return addedRef(a) === b.ref; })[0] || null); return; }
         closeSheet({ noFocus: true });
         afterPop(function () { var now = b.slot.node.isConnected ? ctxFor(b.slot.node) : null; if (now) openThing(now); });
       }, "", "replace-" + i);

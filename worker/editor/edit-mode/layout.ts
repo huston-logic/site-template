@@ -435,7 +435,7 @@ export function applyLayoutAction(entries: readonly LayoutEntry[], input: Layout
     // A closing section was added in the meantime, or other sections were put after its place.
     const here = list.filter((item) => item.removed !== true);
     const types = here.map((item) => typeOf(item, ctx));
-    const why = roomLimit(types, typeOf(entry, ctx), ctx.registry, ctx.liveKinds);
+    const why = roomLimit(types, typeOf(entry, ctx), ctx.registry, ctx.liveKinds, true);
     if (why !== null) return no(why.problem, why.limit);
     const back = { ...entry };
     delete back.removed;

@@ -57,7 +57,7 @@ for (const demo of [false, true]) {
       await open(page, browserName, ["highlights", "faq"]);
       const dlg = await openMore(page, page.locator('[data-block="faq"] [data-hl-f="/heading"]'), touch);
       await expect(partGroup(dlg).getByRole("button", { name: "Duplicate", exact: true })).toBeDisabled();
-      await expect(dlg.getByText(/^A page takes one “.+”, and this page has it\. .+ put it on a new page/i)).toBeVisible();
+      await expect(dlg.getByText(/^A page takes one part like this, and this page has it\. .+ put this one on a new page\.$/)).toBeVisible();
       await axeClean(page);
     });
 

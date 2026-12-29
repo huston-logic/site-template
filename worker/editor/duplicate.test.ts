@@ -51,7 +51,7 @@ test("what stands once says so, with another way, before and after it is pressed
   const entries = (await stateOf(t)).layout?.entries ?? [];
   assert.deepEqual(entries.map((entry) => entry.dup), [
     "A page has one top section, so this one can't be duplicated. Add another part under it instead.",
-    "A page takes one “Questions and answers”, and this page has it. “Numbered steps” says the same kind of thing, or put it on a new page.",
+    "A page takes one part like this, and this page has it. Add a different part here, or put this one on a new page.",
     "A page has one closing section, so this one can't be duplicated. Add another part above it instead.",
   ]);
   const no = await layout(t, { action: "duplicate", block: "1" });
@@ -72,6 +72,8 @@ test("a list item's copy stands right after it, in a live section and in a new o
   assert.equal(made.id, "@1");
   assert.deepEqual(made.list?.refs, [0, "@1", 1, 2]);
   assert.match(String((await stateOf(t)).history?.undo), /^duplicated step 1 on Home$/);
+  // One press is one change: where the copy stands is part of it.
+  assert.equal((await stateOf(t)).draft.count, 2, "the words typed before it, and the copy");
   const key = (ok(await layout(t, { action: "duplicate", block: "1" })).data as LayoutSaveData).id ?? "";
   const again = ok(await layout(t, { action: "duplicate-item", block: key, list: "/steps", index: 3 })).data as LayoutSaveData;
   assert.equal(again.id, "4");

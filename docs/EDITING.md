@@ -202,13 +202,17 @@ A limit bends before it refuses. When nothing can bend, the owner reads the reas
 - **A design may hold less than its list.** A design in a section's definition may say what it holds, `holds: { items: { max: 2 } }` (src/site-blocks/README.md). The list's own `min` and `max` are the widest any design takes. When the design on the page is full and another holds one more, the editor changes to it and adds, as one step: "That design holds 2 photos, so I changed it to the one that holds 4." Of several, the one with the least room to spare is taken. Taking out or hiding one too many works the same way. Before the button is pressed, a line above it says so. **Undo** puts both back. The design is an ordinary change of its own in Your changes; taking only that back is refused while the part holds too many for the old design. The page shows the new design once it is published.
 - **No design holds more.** The number stands where Add was, with one button, "Need more photos?". It opens **Room for more**: **Build it for me** (only where a build could start; opening the screen asks the Worker, `POST /owner/edit/ask/offer`, and costs no ask), **Duplicate this part** (when the page has room for a second one), and **Send to a person**.
 - **A move goes as far as it can.** Asked to put a part at the top: "Nothing can go above the top section, so I moved it to second." A part added after the closing section goes just above it, and says so.
-- **Too many of one kind of part.** The list of sections names the nearest one that says the same kind of thing. A page with 20 sections offers **New page**.
+- **Too many of one kind of part.** The list of sections names the nearest one that says the same kind of thing. A page with 20 sections offers **New page**. On the page itself a design is never named: "A page takes one part like this, and this page has it."
 - **A third button.** **Add a button** asks which of the two it takes the place of, and opens that one to change.
 
 **Duplicate** makes a copy right after the original, as it looks now with the changes not published yet, as one step. It stands beside Move up, Move down, Hide and Remove for a part and for an item of a list, and for a person, a post, an event, a video or an episode; "duplicate this" in the ask line does the same without an ask.
 
 - A part's copy is a new part: everything in it can be changed before it is published. It has no address of its own until something links to it. The top part, the closing part and a part a page has once say why and what to do instead. A copy of a part with a form shows the same form.
 - A copy of a person has the name, the role and the place in the order, never the photo or the story, which are somebody's own. A copy of a post has its words and photo, today's date and an address of its own, and its title and summary end with "(copy)" until they are changed: two pages of a site may not have the same ones. A review is a customer's own words, so it has no Duplicate. A button in a row has none either.
+
+**A photo can come with something new in an ask.** "Add Maria to the team with this photo" and "write a post about this" put it on the person and the post. A new page shows it in its top section where the site's design has a photo there. An event, a video and an episode have no place for one: the thing is made, the photo stays in the files, and the answer says to ask for a part with it.
+
+**What the conversation keeps of each step** is made in `ask/landed.ts`: one line with the words before and after, and what the step touched or made, by the name the draft gave it, so "make it shorter" in the next message finds it.
 
 ### Set it up on one site
 

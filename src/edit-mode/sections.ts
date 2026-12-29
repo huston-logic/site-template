@@ -2,7 +2,7 @@
 // block schema, so the Worker, the build and the browser share one copy.
 import { MAX_BLOCKS, PAGE_PATH_RE, RESERVED_FIRST_SEGMENTS } from "../blocks/schema.ts";
 import type { AnyBlockDefinition } from "../blocks/schema.ts";
-import { ONE_CLOSING, ONE_TOP, mostLine, nearestTo, pageFullLine, staysLine, type LimitName } from "./limits.ts";
+import { ONE_CLOSING, ONE_TOP, mostHereLine, mostLine, nearestTo, pageFullLine, staysLine, type LimitName } from "./limits.ts";
 
 /** The longest address a new page may get from its name. */
 export const PATH_MAX = 40;
@@ -31,13 +31,14 @@ const CLOSES = "This section closes the page, so it stays last.";
 
 export type Limited = { problem: string; limit: LimitName };
 
-/** The limit a section of this type meets on a page with these sections, or null when there is room. The page's own check refuses the same (src/blocks/validate.ts). */
-export function roomLimit(types: readonly string[], type: string, registry: readonly AnyBlockDefinition[], liveKinds: ReadonlySet<string>): Limited | null {
+/** The limit a section of this type meets on a page with these sections, or null when there is room. `here`: for one that is on the page, not one picked by its title. The page's own check refuses the same (src/blocks/validate.ts). */
+export function roomLimit(types: readonly string[], type: string, registry: readonly AnyBlockDefinition[], liveKinds: ReadonlySet<string>, here = false): Limited | null {
   const def = registry.find((entry) => entry.type === type);
   const most = def?.placement.maxPerPage;
   if (types.length >= MAX_BLOCKS) return { problem: pageFullLine(MAX_BLOCKS), limit: "page" };
   const has = (name: string): number => types.filter((entry) => entry === name).length;
   if (!def || typeof most !== "number" || has(type) < most) return null;
+  if (here) return { problem: mostHereLine(most), limit: "most" };
   const fitting = registry.filter((entry) => pickable(entry, liveKinds) && (entry.placement.maxPerPage === undefined || has(entry.type) < entry.placement.maxPerPage));
   return { problem: mostLine(most, def.title, nearestTo(type, fitting)), limit: "most" };
 }
@@ -55,7 +56,7 @@ export function copyLimit(types: readonly string[], at: number, registry: readon
   const placement = registry.find((def) => def.type === types[at])?.placement;
   if (at === 0 || placement?.position === "first") return { problem: ONE_TOP, limit: "most" };
   if (placement?.position === "last") return { problem: ONE_CLOSING, limit: "most" };
-  return roomLimit(types, types[at], registry, liveKinds);
+  return roomLimit(types, types[at], registry, liveKinds, true);
 }
 
 export type MoveLimit = { up: string | null; down: string | null };

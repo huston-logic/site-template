@@ -38,4 +38,6 @@ export const LIMITS: Readonly<Record<LimitName, { readonly closest: string; read
   publish: { closest: "publish what is there, then go on", buttons: [PUBLISH] },
   /** A section its page can't do without. */
   stays: { closest: "change its words or its look, or hide what can be hidden", buttons: [] },
+  /** More steps than one answer holds. */
+  steps: { closest: "make the first ones, and say the rest back as the next step", buttons: [] },
 };
