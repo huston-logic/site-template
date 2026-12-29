@@ -6,12 +6,12 @@
 // spec in a copy of the site with the snapshot laid over the content, built first. The editor's specs then see the same pages in the
 // browser, on disk and in the fake GitHub, and none of it is anything the owner can change (docs/PROCESS.md rule 21).
 //
-// On GitHub, for code, the first two shards then each scan the pages of one of the busy owner's two copies (scripts/busy-owner.mjs, --stage scans).
+// On GitHub, for code, with four shards or more, the first two then each scan the pages of one of the busy owner's two copies (scripts/busy-owner.mjs, --stage scans); with fewer the `check` job does.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { onGitHubForCode } from "./busy-owner/run.mjs";
+import { onGitHubForCode, scansInCheck } from "./busy-owner/run.mjs";
 import { hasSnapshot, SNAPSHOT_DIR, SNAPSHOT_PLACES } from "./site-snapshot.mjs";
 import { cleanEnv, copyFolder, makeCopy } from "./site-copy.mjs";
 
@@ -123,10 +123,10 @@ function suite(args) {
  * Which of the busy owner's two copies this run scans afterwards: none unless it is on GitHub, for code (never an owner's own publish)
  * and the whole suite was asked for. The two are shared between the first two shards, one copy each (the spare one, the lighter, with
  * the first shard, which is the longest): with both in the first shard it took 13 min 54 s of the job's 15 (pull request 152's own
- * run). A run with no shard, or a suite of one shard, scans both. They run in this job because it is the one with a browser.
+ * run). A suite with too few shards for that scans none here: the `check` job does (`scansInCheck`).
  */
-export function copiesToScan(args, env) {
-  if (!onGitHubForCode(env) || env.A11Y_GROUP || choosesTests(args)) return [];
+export function copiesToScan(args, env, inCheck = scansInCheck()) {
+  if (inCheck || !onGitHubForCode(env) || env.A11Y_GROUP || choosesTests(args)) return [];
   const shard = shardOf(args);
   if (shard === undefined || shard === "1/1") return ["busy", "spare"];
   if (shard.startsWith("1/")) return ["spare"];

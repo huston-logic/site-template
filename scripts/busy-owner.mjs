@@ -4,8 +4,9 @@
 // repo's own checks on each. Busy has everything added and filled in; Spare has everything taken away.
 //
 //   npm run check:busy                          everything: the checks, the page scans and Lighthouse, on both copies
-//   npm run check:busy -- --stage checks        what the `check` job runs on GitHub (worker/editor/busy-owner.test.ts): all but a browser
-//   npm run check:busy -- --stage scans         what the `a11y` job runs, one copy in each of its first two shards (scripts/test-a11y.mjs): the page scans
+//   npm run check:busy -- --stage check-job     what the `check` job runs on GitHub (worker/editor/busy-owner.test.ts): the checks, and the page scans where the browser suite has no time for them
+//   npm run check:busy -- --stage checks        all but a browser
+//   npm run check:busy -- --stage scans         the page scans: on GitHub after the checks in the `check` job, or, with four shards or more, one copy in each of the `a11y` job's first two (`scansInCheck`)
 //   npm run check:busy -- --stage checks,scans  both, on one build (`npm run check` on a computer)
 //   npm run check:busy -- --stage lighthouse    what the `lighthouse` job runs (scripts/test-lighthouse.mjs)
 //   npm run check:busy -- --stage lighthouse --all-pages
@@ -22,7 +23,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, wr
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { IS_TEMPLATE, SESSION_NAMES, SessionFault, play, siteFiles, templateStart } from "../worker/editor/busy-owner/session.ts";
-import { browserEnv, copyEnv, essence, failureText, freePorts, onGitHubForCode, runIn, stopAll } from "./busy-owner/run.mjs";
+import { browserEnv, copyEnv, essence, failureText, freePorts, onGitHubForCode, runIn, stopAll, scansInCheck } from "./busy-owner/run.mjs";
 import { cleanEnv, copyFolder, makeCopy } from "./site-copy.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
@@ -44,13 +45,17 @@ export { onGitHubForCode };
 
 const STAGES = ["checks", "scans", "lighthouse"];
 
-export function parseArgs(args) {
+/** What the `check` job runs, and for how many seconds. The job is stopped at 15 minutes and its own steps take about three and a half. */
+const checkJob = (scans) => (scans ? { stages: ["checks", "scans"], limit: 600 } : { stages: ["checks"], limit: 540 });
+
+export function parseArgs(args, scans = scansInCheck) {
   const out = { stages: [...STAGES], copies: [...SESSION_NAMES], keep: false, allPages: false, find: null, limit: 3600 };
   for (let at = 0; at < args.length; at += 1) {
     const [name, value] = [args[at], args[at + 1]];
     if (name === "--keep") out.keep = true;
     else if (name === "--all-pages") out.allPages = true;
     else if (name === "--stage" && value === "all") at += 1;
+    else if (name === "--stage" && value === "check-job") [at] = [at + 1, Object.assign(out, checkJob(scans()))];
     else if (name === "--stage" && value?.split(",").every((stage) => STAGES.includes(stage))) [out.stages, at] = [value.split(","), at + 1];
     else if (name === "--limit" && Number(value) > 0) [out.limit, at] = [Number(value), at + 1];
     else if (name === "--copy" && SESSION_NAMES.includes(value)) [out.copies, at] = [[value], at + 1];

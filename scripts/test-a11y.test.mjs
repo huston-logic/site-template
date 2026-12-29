@@ -8,6 +8,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { siteConfig } from "../site.config.ts";
 import { SITE_SPECS, SITE_SPEC_RE, groupOf } from "../tests/a11y/groups.ts";
+import { scansInCheck } from "./busy-owner/run.mjs";
 import { cleanEnv, makeCopy } from "./site-copy.mjs";
 import { SNAPSHOT_DIR, SNAPSHOT_PLACES, writeSnapshot } from "./site-snapshot.mjs";
 import { argsIn, choosesTests, copiesToScan, hasSnapshot, readList, runParts, secondsForScans, shardEnv, withoutShard } from "./test-a11y.mjs";
@@ -125,19 +126,28 @@ describe("Playwright's list", () => {
 describe("the busy owner's page scans", () => {
   const code = { GITHUB_ACTIONS: "true", GITHUB_HEAD_REF: "feat/x" };
 
-  test("are shared between the first two shards on GitHub, for code only, and never follow a run of chosen tests", () => {
+  test("are shared between the first two shards on GitHub where the shards have the time, for code only, and never follow a run of chosen tests", () => {
+    const inShards = (args, env) => copiesToScan(args, env, false);
     // One copy a shard: with both in the first, that shard took 13 min 54 s of its 15 (pull request 152's own run).
-    assert.deepEqual(copiesToScan(["--shard=1/3"], code), ["spare"]);
-    assert.deepEqual(copiesToScan(["--shard", "1/6"], code), ["spare"]);
-    assert.deepEqual(copiesToScan(["--shard=2/3"], code), ["busy"]);
-    assert.deepEqual(copiesToScan(["--shard", "2/6"], code), ["busy"]);
+    assert.deepEqual(inShards(["--shard=1/5"], code), ["spare"]);
+    assert.deepEqual(inShards(["--shard", "1/6"], code), ["spare"]);
+    assert.deepEqual(inShards(["--shard=2/5"], code), ["busy"]);
+    assert.deepEqual(inShards(["--shard", "2/6"], code), ["busy"]);
     // The whole suite in one go, or a suite of one shard, scans both.
-    assert.deepEqual(copiesToScan([], code), ["busy", "spare"]);
-    assert.deepEqual(copiesToScan(["--shard=1/1"], code), ["busy", "spare"]);
-    for (const args of [["--shard=3/3"], ["--shard", "6/6"], ["--shard=1/3", "--grep", "x"], ["--shard=2/3", "tests/a11y/site.a11y.spec.ts"]]) assert.deepEqual(copiesToScan(args, code), [], args.join(" "));
-    assert.deepEqual(copiesToScan(["--shard=1/3"], { ...code, GITHUB_HEAD_REF: "change/owner-x" }), []);
-    assert.deepEqual(copiesToScan(["--shard=2/3"], { ...code, A11Y_GROUP: "site" }), []);
-    assert.deepEqual(copiesToScan(["--shard=1/3"], {}), []);
+    assert.deepEqual(inShards([], code), ["busy", "spare"]);
+    assert.deepEqual(inShards(["--shard=1/1"], code), ["busy", "spare"]);
+    for (const args of [["--shard=3/5"], ["--shard", "6/6"], ["--shard=1/5", "--grep", "x"], ["--shard=2/5", "tests/a11y/site.a11y.spec.ts"]]) assert.deepEqual(inShards(args, code), [], args.join(" "));
+    assert.deepEqual(inShards(["--shard=1/5"], { ...code, GITHUB_HEAD_REF: "change/owner-x" }), []);
+    assert.deepEqual(inShards(["--shard=2/5"], { ...code, A11Y_GROUP: "site" }), []);
+    assert.deepEqual(inShards(["--shard=1/5"], {}), []);
+  });
+
+  test("run in the check job, and in no shard, where the workflow has three shards or fewer", () => {
+    const workflow = (list) => `jobs:\n  a11y-shard:\n    strategy:\n      matrix:\n        shard: [${list}]\n`;
+    assert.deepEqual([scansInCheck(workflow("1, 2, 3")), scansInCheck(workflow("1, 2, 3, 4")), scansInCheck(workflow("1, 2, 3, 4, 5, 6")), scansInCheck("jobs: {}")], [true, false, false, true]);
+    for (const args of [["--shard=1/3"], ["--shard=2/3"], ["--shard=3/3"], []]) assert.deepEqual(copiesToScan(args, code, true), [], args.join(" "));
+    // The two jobs ask one question of one file, so the scans always run in exactly one of them.
+    assert.match(readFileSync(join(repo, "worker/editor/busy-owner.test.ts"), "utf8"), /"--stage", "check-job"/);
   });
 
   test("get what the job has left, and at most seven minutes", () => {

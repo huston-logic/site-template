@@ -20,6 +20,9 @@ test("the arguments: everything by default, one stage or one copy when asked, ne
   assert.deepEqual(parseArgs([]), { stages: ["checks", "scans", "lighthouse"], copies: ["busy", "spare"], keep: false, allPages: false, find: null, limit: 3600 });
   assert.deepEqual(parseArgs(["--stage", "checks,scans", "--copy", "spare", "--keep", "--limit", "9"]), { stages: ["checks", "scans"], copies: ["spare"], keep: true, allPages: false, find: null, limit: 9 });
   assert.equal(parseArgs(["--copy", "busy", "--find", "npm run build"]).find, "npm run build");
+  // The check job: with the page scans where the browser suite has no time for them, and more seconds for them.
+  const job = (scans) => { const { stages, limit } = parseArgs(["--stage", "check-job"], () => scans); return [stages.join(), limit]; };
+  assert.deepEqual([job(true), job(false)], [["checks,scans", 600], ["checks", 540]]);
   for (const wrong of [["--stage", "fast"], ["--stage", "checks,fast"], ["--limit", "soon"], ["--copy"], ["--all"]]) assert.throws(() => parseArgs(wrong), /Not understood/);
 });
 
