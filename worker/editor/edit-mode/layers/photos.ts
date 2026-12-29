@@ -502,7 +502,7 @@ export const PHOTOS_SCRIPT = String.raw`  /* ---------- a photo made ready befor
       var step = function (at) {
         if (at >= todo.length || !photosHere(ctx)) return Promise.resolve();
         return photosAskSend(todo.slice(at, at + 6).map(function (p) { return p.id; })).then(function (res) {
-          if (!res.ok) { wrong = res.message || "That could not be done."; return null; }
+          if (!res.ok) { wrong = whyNot(res, "That wasn't done"); return null; }
           said = res.message || said;
           (res.descriptions || []).forEach(function (d) {
             todo.forEach(function (p) {

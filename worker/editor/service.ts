@@ -1,3 +1,4 @@
+import { CANT } from "../../src/edit-mode/limits.ts";
 import { siteConfig } from "../../site.config.ts";
 import { pathForFile } from "../../src/blocks/schema.ts";
 import { DEFAULT_FORM_SETTINGS } from "../../src/forms/schema.ts";
@@ -23,7 +24,7 @@ import { catalogResult, collectionResult, collectionsResult, formResult, formsRe
 import { filesFor, formFilesFor, formKeyOf, isCommittablePath, isPageFile, itemFilesFor, itemKeyOf, createSiteReader, settingNameOf, settingsFilesFor, validateSet, type Pending, type Snapshot } from "./site-reader.ts";
 import { BRANCH_PREFIX, changePulls, changeTitle, createStatusReader, deployedReader, editorPulls, isEditorPull, isMergedBuild, statusLine, withdrawnKey, type ChangeStatus } from "./status.ts";
 import { createStoppedWatch, FLIGHT_KEY, WATCH_TTL } from "./stopped-watch.ts";
-import { GITHUB_DOWN, type ChangeView, type Editor, type EditorDeps, type Owner, type ProposalView, type ToolResult, type UploadView } from "./types.ts";
+import { EXPIRED, GITHUB_DOWN, type ChangeView, type Editor, type EditorDeps, type Owner, type ProposalView, type ToolResult, type UploadView } from "./types.ts";
 import { cardRepoPath, hasUploadRef, markCardUploads, markSmallUploads, MISSING_CARD, photosWithoutCopies, resolveUploads, smallRepoPath, type ProposalUpload } from "./uploads.ts";
 import { AGENCY_NAME, LOOK_AGAIN, WAITING_LINE } from "./words.ts";
 
@@ -36,7 +37,6 @@ import { AGENCY_NAME, LOOK_AGAIN, WAITING_LINE } from "./words.ts";
 const PROPOSAL_TTL = 259_200;
 const ID_RE = /^[a-z0-9]{8}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-const EXPIRED = "That proposal has expired or does not exist. Propose it again.";
 const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const KINDS = ["change", "undo", "withdraw"];
 const PREVIEW_COUNT_TTL = 172_800;
@@ -539,7 +539,7 @@ export function createEditor(deps: EditorDeps): Editor {
       }
     } catch (caught) {
       await stopPull(pull);
-      if (caught instanceof GitHubError) return error("The change was opened but could not be queued, so it was stopped. Nothing is live.", { reason: "github" });
+      if (caught instanceof GitHubError) return error(CANT.queue, { reason: "github" });
       throw caught;
     }
     await kv.delete(`proposal:${proposal.id}`);

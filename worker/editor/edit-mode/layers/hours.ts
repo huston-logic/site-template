@@ -110,7 +110,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       if (yes.getAttribute("aria-disabled") === "true") return;
       yes.setAttribute("aria-disabled", "true");
       api("POST", "/owner/edit/closure", { entry: offer.entry, until: true }).then(function (res) {
-        if (!res.ok) { dropAlso(); say(words(res.problems, res.message || "That could not be changed.")); return null; }
+        if (!res.ok) { dropAlso(); say(whyNot(res, "That wasn't changed")); return null; }
         /* Said only of a save that changed the hours and left something to publish. The saved line shows after this, never before. */
         var hoursToo = (res.changed || []).some(function (c) { return c.pointer === "/specialHours"; });
         hr.done = hoursToo && res.count !== 0 ? offer.done : "";
@@ -253,7 +253,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     api("POST", "/owner/edit/" + name, body).then(function (res) {
       if (!res.ok) {
         free();
-        var why = words(res.problems, res.message || "That could not be saved.");
+        var why = whyNot(res, "That wasn't saved");
         if (!here()) sheetSay(why);
         else if (refused) refused(why);
         else err.textContent = why;
@@ -987,7 +987,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     session.saving = true;
     api("POST", "/owner/edit/draft", { page: NOTICE, pointer: "/text", value: "" }).then(function (res) {
       if (session) session.saving = false;
-      if (!res.ok) { hrSessionErr(words(res.problems, res.message || "That could not be saved.")); return null; }
+      if (!res.ok) { hrSessionErr(whyNot(res, "That wasn't saved")); return null; }
       if (session && session.card) closeCard(); else endEdit();
       return refresh().then(function () { announce(TAKEN_DOWN); });
     }).catch(hrFailed);
@@ -1003,7 +1003,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     if (hrNewDay() && posted !== "") body.endsOn = session.day.value || null;
     return api("POST", "/owner/edit/draft", body).then(function (res) {
       if (!res.ok) {
-        var why = words(res.problems, res.message || "That could not be saved.");
+        var why = whyNot(res, "That wasn't saved");
         /* The words' own refusal is written first; one about the day then moves to its box. */
         if (/^Pick /.test(why)) window.setTimeout(function () { hrDayErr(why); }, 0);
         return { ok: false, message: why };
@@ -1023,7 +1023,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
       session.saving = true;
       api("POST", "/owner/edit/draft", { page: NOTICE, pointer: "/endsOn", value: session.day.value || null }).then(function (res) {
         if (session) session.saving = false;
-        if (!res.ok) { hrSessionErr(words(res.problems, res.message || "That could not be saved.")); return; }
+        if (!res.ok) { hrSessionErr(whyNot(res, "That wasn't saved")); return; }
         base(function () { refresh().then(function () { announce(CHANGED); if (next) next(); }); });
       }).catch(hrFailed);
     };
@@ -1090,7 +1090,7 @@ export const HOURS_SCRIPT = String.raw`  /* ---------- hours, closures and annou
     lineBusy(true);
     var was = hrShowing();
     api("POST", "/owner/edit/closure", { entry: entry }).then(function (res) {
-      if (!res.ok) { lineBusy(false); lineSay(words(res.problems, res.message || "That could not be changed.")); return null; }
+      if (!res.ok) { lineBusy(false); lineSay(whyNot(res, "That wasn't changed")); return null; }
       return refresh().then(function () {
         lineBusy(false);
         if (!sh.open) return;

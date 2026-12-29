@@ -239,7 +239,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
       if (dest.spot) body.spot = dest.spot;
       api("POST", "/owner/edit/draft", body).then(function (res) {
         busy = false;
-        if (!res.ok) { tell(words(res.problems, res.message || "That could not be saved.")); return; }
+        if (!res.ok) { tell(whyNot(res, "That wasn't saved")); return; }
         return kept(res, function () {
           closeSheet({ noFocus: true });
           if (slot.node.isConnected) { stopOf(slot.node).focus({ preventScroll: true }); pop(slot.node); }
@@ -330,7 +330,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
         if (reworded) body.label = says;
       }
       api("POST", "/owner/edit/draft", body).then(function (r) {
-        if (!r.ok) { tell(words(r.problems, r.message || "That could not be saved.")); return; }
+        if (!r.ok) { tell(whyNot(r, "That wasn't saved")); return; }
         return kept(r, done);
       }).catch(function (e) { busy = false; if (isSignin(e)) signedOut(); else err.textContent = lostWords(e); });
     });
@@ -393,7 +393,7 @@ export const BUTTONS_SCRIPT = String.raw`  /* ---------- where a button goes (bu
     lay.busy = true;
     fail("");
     return api("POST", "/owner/edit/" + route, body).then(function (res) {
-      if (!res.ok) { lay.busy = false; update(); fail(words(res.problems, res.message || "That could not be changed.")); return false; }
+      if (!res.ok) { lay.busy = false; update(); fail(whyNot(res, "That wasn't changed")); return false; }
       return kept(res, done);
     }).catch(function (err) { lay.busy = false; update(); failed(err, fail); return false; });
   }

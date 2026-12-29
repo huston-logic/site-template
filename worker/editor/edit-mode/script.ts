@@ -128,6 +128,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
     return problems && problems.length ? problems.join(" ") : fallback;
   }
 
+  /* Why an answer said no: its own reason. One that brought none still says which thing it was, and what to do. The Worker always sends one, so this is for the day it does not. */
+  function whyNot(res, what) {
+    return words(res && res.problems, (res && res.message) || what + ", and the site didn't say why. Try again, or send to a person.");
+  }
+
   function isSignin(err) {
     return !!err && err.message === "signin";
   }
@@ -1761,7 +1766,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* more: what goes with the value (an event's end, the tick for a review's words). */
   function commitTextOne(slot, posted, more) {
     return api("POST", "/owner/edit/draft", Object.assign({ page: slot.target, pointer: slot.ptr, value: posted }, more || {})).then(function (res) {
-      if (!res.ok) return { ok: false, message: words(res.problems, res.message || "That could not be saved.") };
+      if (!res.ok) return { ok: false, message: whyNot(res, "That wasn't saved") };
       /* The words as they were kept: a link to a section comes back with that section's address. */
       if (typeof res.value === "string") posted = res.value;
       var before = beforeOf(slot);
@@ -3831,8 +3836,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     Promise.resolve(p).then(function (ok) {
       line.mute = false;
       if (ok) freeDone(what);
-      else if (!line.status.textContent) lineSay("That could not be changed.");
-    }, function () { line.mute = false; lineSay("That could not be changed."); });
+      else if (!line.status.textContent) lineSay(whyNot(null, "That wasn't done"));
+    }, function (err) { line.mute = false; if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else lineSay(lostWords(err)); });
     return true;
   }
   /* Runs the editor's own action and answers true; false hands the words on to the ask box. Never an API call of its own beyond what the button makes. */
@@ -3966,7 +3971,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var cur = lookNow(slot);
       var explicit = slot.lookSet || (edits[sp] ? edits[sp].value !== "" : false) || (!edits[sp] && !!pubs[sp] && pubs[sp].value !== "");
       api("POST", "/owner/edit/draft", { page: slot.target, pointer: sp, value: post }).then(function (res) {
-        if (!res.ok) { fail(words(res.problems, res.message || "That could not be saved.")); return; }
+        if (!res.ok) { fail(whyNot(res, "That wasn't saved")); return; }
         if (same(post, before)) delete edits[sp];
         else edits[sp] = { page: slot.target, pointer: sp, value: post, before: before, label: changeName(slot.field) + " look" };
         st.draft.count = res.count;
@@ -4249,7 +4254,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (busyBtn) busyBtn.setAttribute("aria-disabled", "true");
     return api("POST", DRAFT_URL, { page: pieceKey(slug), pointer: pointer, value: value }).then(function (res) {
       if (busyBtn) busyBtn.removeAttribute("aria-disabled");
-      if (!res.ok) { sheetSay(words(res.problems, res.message || "That could not be saved.")); return false; }
+      if (!res.ok) { sheetSay(whyNot(res, "That wasn't saved")); return false; }
       return refresh().then(function () {
         announce(said || CHANGED);
         if (sh.open) showPiece(slug, "", focusAct);
@@ -4260,7 +4265,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function pieceStatus(slug, status, note) {
     sheetSay("");
     api("POST", CAT_URL + "/status", { slug: slug, status: status }).then(function (res) {
-      if (!res.ok) { sheetSay(words(res.problems, res.message || "That could not be changed.")); return; }
+      if (!res.ok) { sheetSay(whyNot(res, "That wasn't changed")); return; }
       return Promise.all([refresh(), loadCatalog()]).then(function () {
         announce(note);
         if (sh.open) showPiece(slug, note, "status");
@@ -4523,7 +4528,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         add.setAttribute("aria-disabled", "true");
         api("POST", CAT_URL + "/new", { name: nm, description: ds, photo: { src: "upload:" + chosen.id, alt: text }, price: price, filters: chosenFilters, options: optBoxes.length > 0 ? optBoxes.filter(function (ob) { return ob.checked; }).map(function (ob) { return ob.value; }) : undefined }).then(function (res) {
           add.removeAttribute("aria-disabled");
-          if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be added."); return; }
+          if (!res.ok) { err.textContent = whyNot(res, "That wasn't added"); return; }
           announce("Added as a draft. Choose Show on the site, then publish, when it's ready.");
           loadCatalog().catch(function () {});
           pieceView(res.slug, "Added as a draft. Choose Show on the site, then publish, when it's ready.", "status");
@@ -4687,7 +4692,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         finish([]);
         return;
       }
-      var list = res.problems && res.problems.length ? res.problems : res.ok === false ? [res.message || "That could not be checked."] : [];
+      var list = res.problems && res.problems.length ? res.problems : res.ok === false ? [whyNot(res, "Your changes weren't checked")] : [];
       var items = list.map(function (t) {
         if (typeof t !== "string") return t;
         var hit = null;
@@ -5217,7 +5222,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         return api("POST", "/owner/edit/draft", { page: one ? one.page : pagePath, pointer: t.r.f.pointer, value: t.v }).then(function (res) {
           if (!res.ok) {
             save.removeAttribute("aria-disabled");
-            hrRefuse(err, t.r.input, words(res.problems, res.message || "That could not be saved."));
+            hrRefuse(err, t.r.input, whyNot(res, "That wasn't saved"));
             return refresh();
           }
           if (st) st.draft.count = res.count;
@@ -5303,7 +5308,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (control) control.removeAttribute("aria-disabled");
       if (!res.ok) {
         if (refused && Object.prototype.hasOwnProperty.call(res, "nearest")) { refused(res); return null; }
-        err.textContent = words(res.problems, res.message || "That could not be saved.");
+        err.textContent = whyNot(res, "That wasn't saved");
         if (err.scrollIntoView) err.scrollIntoView({ block: "nearest" });
         return null;
       }
@@ -5547,7 +5552,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (back.getAttribute("aria-disabled") === "true") return;
         back.setAttribute("aria-disabled", "true");
         api("POST", "/owner/edit/revert", { page: "settings:brand", pointer: "/look" }).then(function (res) {
-          if (!res.ok) { back.removeAttribute("aria-disabled"); err.textContent = words(res.problems, res.message || "That could not be taken back."); return null; }
+          if (!res.ok) { back.removeAttribute("aria-disabled"); err.textContent = whyNot(res, "That wasn't taken back"); return null; }
           if (st) st.draft.count = res.count;
           return refresh().then(function () { sh.lastAct = "look-now"; styleView(ctx, "look-now"); showChange("look", "Your look is back as it was", "look-now"); announce("Your look is back as it was."); });
         }).catch(function (e) {
@@ -6049,7 +6054,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         done();
         if (res && res.ok) { sent(res.message); return; }
         status.textContent = "";
-        err.textContent = (res && words(res.problems, res.message)) || "That could not be sent. Try again.";
+        err.textContent = whyNot(res, "That wasn't sent");
       }).catch(function (e) {
         done();
         status.textContent = "";
@@ -6064,7 +6069,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* ---------- the same words elsewhere (build 10, E1; since build 12 an offer after the save, never a question before it) ---------- */
 
   var SAME_MAX = 40;
-  var SAME_ERR = "That could not be changed everywhere. Try again.";
+  var SAME_ERR = "Those words weren't changed everywhere";
   /* waiting: an offer not shown yet goes too. A tap takes away only one that shows. */
   function dropAlso(waiting) {
     if (waiting) ui.alsoWaits = null;
@@ -6126,7 +6131,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function changeOthers(places, old, next) {
     var body = { targets: places.map(function (x) { return { page: x.page, pointer: x.pointer }; }), value: next, was: old };
     return api("POST", "/owner/edit/draft", body).then(function (res) {
-      if (!res.ok) return words(res.problems, res.message || SAME_ERR);
+      if (!res.ok) return whyNot(res, SAME_ERR);
       st.draft.count = res.count;
       return refresh().then(function () { return ""; });
     });
@@ -6189,7 +6194,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var mineView = sh.view;
     ASKHOOK.suggest(slot, style).then(function (res) {
       if (!sh.open || sh.view !== mineView || sh.ctx !== ctx) return;
-      status.textContent = res && res.message ? res.message : "That did not work. Try again.";
+      status.textContent = whyNot(res, "That wasn't done");
       if (!res || res.outcome !== "options" || !Array.isArray(res.options)) return;
       var opts = [];
       var now = String(visible(slot, shown(slot))).trim();
@@ -6490,7 +6495,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     dropAlso(true);
     var gone = row.back.route === "page/drop" && row.back.body.path === pagePath;
     api("POST", "/owner/edit/" + row.back.route, row.back.body).then(function (res) {
-      if (!res.ok) { btn.removeAttribute("aria-disabled"); sheetSay(words(res.problems, res.message || "That could not be taken back.")); return null; }
+      if (!res.ok) { btn.removeAttribute("aria-disabled"); sheetSay(whyNot(res, "That wasn't taken back")); return null; }
       if (tour && tour.targets.some(function (t) { return tourFind(t) !== "" && tourFind(t) === row.target; })) tourOver();
       if (gone) { try { sessionStorage.setItem("hl-edit-note", "Took back: " + row.text + "."); } catch (e) { /* no storage */ } if (lay.inPlace) location.reload(); else location.assign("/"); return null; }
       var items = btn.closest ? btn.closest("ul") : null;
@@ -6557,7 +6562,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var asks = !!tour && !tour.own && action === "undo" && !!tour.at && tour.at === hist.undoAt;
     var here = ((st && st.newPages) || []).some(function (p) { return p.path === pagePath; });
     return api("POST", "/owner/edit/history", expect ? { action: action, expect: expect } : { action: action }).then(function (res) {
-      if (!res.ok) { result.message = res.message || "That could not be changed."; say(result.message); return refresh().then(function () { afterStep(pressed); }); }
+      if (!res.ok) { result.message = whyNot(res, "That wasn't changed"); say(result.message); return refresh().then(function () { afterStep(pressed); }); }
       var text = HLSteps.stepSentence(action === "undo" ? "Undid" : "Redid", res.label);
       if (asks) tourOver();
       return refresh().then(function () {
@@ -6586,7 +6591,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function undoLast() {
     say("");
     api("POST", "/owner/edit/undo").then(function (res) {
-      if (!res.ok) { say(res.message); return; }
+      if (!res.ok) { say(whyNot(res, "That wasn't done")); return; }
       openReview(res, "This takes back your last published change.");
     }).catch(function (err) { failed(err); });
   }
@@ -6595,7 +6600,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ctl.error("");
     api("POST", "/owner/edit/publish", { proposal: id }).then(function (res) {
       ctl.busy(false);
-      if (!res.ok) { ctl.error(res.message || "That could not be published."); return; }
+      if (!res.ok) { ctl.error(whyNot(res, "Your changes weren't published")); return; }
       ctl.close();
       publishedOnce();
       var sectionsMoved = layoutChanged();
@@ -6763,7 +6768,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     api("POST", "/owner/edit/draft", { page: slot.target, pointer: slot.ptr, value: value }).then(function (res) {
       busy(false);
       if (!res.ok) {
-        var no = words(res.problems, res.message || "That could not be saved.");
+        var no = whyNot(res, "That wasn't saved");
         if (!then || !then.refused(no)) tell(no);
         return;
       }
@@ -6890,7 +6895,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         if (!res && xhr.status >= 500) { stopped(cutOff(xhr.status, xhr.responseText, true).said); return; }
         ctl.busy(false);
         if (!res) { note.textContent = ""; ctl.close(); signedOut(); return; }
-        if (!res.ok || !res.upload) { note.textContent = ""; ctl.error(res.message || "That photo could not be added."); return; }
+        if (!res.ok || !res.upload) { note.textContent = ""; ctl.error(whyNot(res, "That photo wasn't added")); return; }
         chosen.id = res.upload.id;
         chosen.record = res.upload;
         if (res.upload.kind !== "pdf") prev.setAttribute("src", input.view || "/owner/uploads/" + res.upload.id + "/preview");
@@ -6910,7 +6915,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var PADDING = ["pt-18", "pb-16", "py-16", "md:py-24", "md:pb-24", "py-12", "md:py-16", "pb-12", "md:pb-16"];
   var lay = { pieces: null, loading: null, wraps: {}, bars: {}, busy: false, frozen: false, published: false, sheet: null, newFocus: null, home: null, shell: null, inPlace: false };
   var LAYOUT_URL = "/owner/edit/layout";
-  var NEW_PAGE_PROBLEM = "The new page could not be made.";
+  var NEW_PAGE_PROBLEM = "The new page wasn't made";
 
   function entries() {
     return st && st.layout && Array.isArray(st.layout.entries) ? st.layout.entries : [];
@@ -7198,7 +7203,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* The documents the page shows are asked for again, or their edits would stop showing after any other change. */
     var keys = docKeys();
     return api("GET", stateUrl(pagePath) + (keys.length ? "&docs=" + encodeURIComponent(keys.join(",")) : "")).then(function (res) {
-      if (!res.ok) { say(res.message); return; }
+      if (!res.ok) { say(whyNot(res, "That wasn't done")); return; }
       ingest(res);
       applyLayout();
       applyLists();
@@ -7215,7 +7220,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lay.busy = true;
     report("");
     return api("POST", LAYOUT_URL, Object.assign({ page: pagePath }, body)).then(function (res) {
-      if (!res.ok) { lay.busy = false; update(); report(words(res.problems, res.message || "That could not be changed.")); return false; }
+      if (!res.ok) { lay.busy = false; update(); report(whyNot(res, "That wasn't changed")); return false; }
       return kept(res, done);
     }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
   }
@@ -7449,7 +7454,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lay.busy = true;
     report("");
     return api("POST", "/owner/edit/draft", { page: pagePath, pointer: pointer, value: value }).then(function (res) {
-      if (!res.ok) { lay.busy = false; update(); report(words(res.problems, res.message || "That could not be changed.")); return false; }
+      if (!res.ok) { lay.busy = false; update(); report(whyNot(res, "That wasn't changed")); return false; }
       return refresh().then(function () { lay.busy = false; update(); done(res); return true; });
     }).catch(function (err) { lay.busy = false; update(); failed(err, report); return false; });
   }
@@ -7740,7 +7745,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
           if (isNow) { announce("That design is already chosen."); return; }
           err.textContent = "";
           api("POST", "/owner/edit/draft", { page: pagePath, pointer: ptr, value: p.variant }).then(function (res) {
-            if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); return null; }
+            if (!res.ok) { err.textContent = whyNot(res, "That wasn't saved"); return null; }
             return refresh().then(function () {
               closeSheet({ noFocus: true });
               announce("Changed this section's design, not published. The page shows it once you publish.");
@@ -7785,7 +7790,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       inp.removeAttribute("aria-invalid");
       inp.setAttribute("aria-describedby", hint.id);
       api("POST", "/owner/edit/draft", { page: key, pointer: link.pointer, value: inp.value }).then(function (res) {
-        if (!res.ok) { err.textContent = words(res.problems, res.message || "That could not be saved."); inp.setAttribute("aria-invalid", "true"); inp.setAttribute("aria-describedby", hint.id + " " + err.id); inp.focus({ preventScroll: true }); return null; }
+        if (!res.ok) { err.textContent = whyNot(res, "That wasn't saved"); inp.setAttribute("aria-invalid", "true"); inp.setAttribute("aria-describedby", hint.id + " " + err.id); inp.focus({ preventScroll: true }); return null; }
         return refresh().then(function () {
           closeSheet({ noFocus: true });
           announce("Changed the address, not published. It plays from the new address once you publish.");
@@ -7877,7 +7882,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var known = {};
     entries().forEach(function (e) { known[e.key] = true; });
     api("POST", LAYOUT_URL, { page: pagePath, action: "add", after: after.key, type: piece.type, variant: piece.variant }).then(function (res) {
-      if (!res.ok) { lay.busy = false; err.textContent = words(res.problems, res.message || "That section could not be added."); return null; }
+      if (!res.ok) { lay.busy = false; err.textContent = whyNot(res, "That section wasn't added"); return null; }
       return refresh().then(function () {
         lay.busy = false;
         var key = typeof res.id === "string" ? (res.id.charAt(0) === "@" ? res.id : "@" + res.id) : "";
@@ -7971,7 +7976,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (desc.length < 50 || desc.length > 160) { fail("The line under the title needs 50 to 160 characters. It has " + desc.length + ".", descIn); return; }
       make.setAttribute("aria-disabled", "true");
       api("POST", "/owner/edit/page", { name: name, title: title, description: desc, menu: !BOOT.fixedMenu }).then(function (res) {
-        if (!res.ok) { make.removeAttribute("aria-disabled"); fail(words(res.problems, res.message || NEW_PAGE_PROBLEM), nameIn); return null; }
+        if (!res.ok) { make.removeAttribute("aria-disabled"); fail(whyNot(res, NEW_PAGE_PROBLEM), nameIn); return null; }
         if (st) st.draft.count = res.count;
         return Promise.resolve(gotoNewPage(res.path)).then(function () {
           closeSheet({ noFocus: true });
@@ -8057,7 +8062,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
         c.busy(true);
         api("POST", "/owner/edit/page/drop", { path: np.path }).then(function (res) {
           c.busy(false);
-          if (!res.ok) { c.error(words(res.problems, res.message || "That page could not be discarded.")); return; }
+          if (!res.ok) { c.error(whyNot(res, "That page wasn't dropped")); return; }
           if (lay.inPlace) { c.close(); dropped(np); } else location.assign("/");
         }).catch(function (err) {
           c.busy(false);

@@ -1,6 +1,7 @@
 // Catalog editing in Edit mode, PR 2, the Worker side (docs/superpowers/specs/2026-12-20-catalog-editing-design.md: D4, P1, P3, R2 to R4, Q3, Q5):
 // a piece's base price and the pricing table are draft targets; every price change is checked first (the site's own checks, the pieces it moves,
 // what a visitor sees) and saved as one step of history through the same build, review and publish.
+import { CANT } from "../../src/edit-mode/limits.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PricingTable } from "../../src/catalog/schema.ts";
@@ -137,7 +138,7 @@ test("a change the price check refuses is answered in plain words naming the pie
   const range = await check(t, [priceOf("plain-band", { low: 900, high: 100 })]);
   assert.deepEqual(range.problems, ['A price takes a low and a high amount in whole numbers (the low not above the high), or "Price on request".']);
   const part = await check(t, [edit(PRICING_KEY, "/taxRate", 0.2)]);
-  assert.deepEqual(part.problems, ["That part of the page can't be changed here. Ask your AI app instead."]);
+  assert.deepEqual(part.problems, [CANT.part]);
   assert.deepEqual((await check(t, [edit(PRICING_KEY, "/spread", 70)])).problems, ["The spread must be a whole percent from 0 to 50."]);
   assert.equal((await state(t)).draft.count, 0);
 });

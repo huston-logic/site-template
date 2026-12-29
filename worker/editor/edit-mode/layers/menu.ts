@@ -93,7 +93,7 @@ export const MENU_SCRIPT = `  var MENU_FIXED = ${JSON.stringify(MENU_FIXED_MESSA
 
   function menuSaveChange(path, pointer, value, said, tell, after) {
     api("POST", "/owner/edit/draft", { page: path, pointer: pointer, value: value }).then(function (res) {
-      if (!res.ok) { tell(words(res.problems, res.message || "That could not be saved.")); return; }
+      if (!res.ok) { tell(whyNot(res, "That wasn't saved")); return; }
       return kept(res, function () { announce(said); after(); });
     }).catch(function (e) { if (isSignin(e)) { closeSheet({ noFocus: true }); signedOut(); } else tell(lostWords(e)); });
   }

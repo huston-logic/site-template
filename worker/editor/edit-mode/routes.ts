@@ -1,5 +1,6 @@
 // The /owner/edit routes (design, "Routes"). Called from handleOwner after the owner check and the rate limit. All answer 404
 // while Edit mode is off. JSON in and out, never cached; a POST must come from this site's own page.
+import { CANT } from "../../../src/edit-mode/limits.ts";
 import type { EditorConfig } from "../../config.ts";
 import { BASE_HEADERS, jsonResponse } from "../../http.ts";
 import { readBytes } from "../../read-body.ts";
@@ -11,7 +12,7 @@ import { ALT_MAX } from "../../../src/edit-mode/fields.ts";
 import { GitHubError } from "../github.ts";
 import { isObject } from "../json.ts";
 import type { ThemeColors } from "../owner-page.ts";
-import type { AssetsLike, Editor, Owner, ToolResult } from "../types.ts";
+import { EXPIRED, type AssetsLike, type Editor, type Owner, type ToolResult } from "../types.ts";
 import { requestIdOf, type SentFacts } from "./again.ts";
 import { ASK_LIMITS, ASK_MARKER, type AskBoot } from "./ask/contract.ts";
 import { askExtra, askService, handleAsk } from "./ask/routes.ts";
@@ -51,9 +52,9 @@ const MAX_CATALOG_BODY = 512 * 1024;
 const MAX_WIDE_BODY = 64 * 1024;
 const COOKIE = "hl_edit=1; Path=/; Secure; SameSite=Lax; Max-Age=28800";
 const PUBLISH_WORDS = "Published from Edit mode by the signed-in owner.";
-const TOO_BIG = "That is too much to send at once.";
+const TOO_BIG = CANT.tooMuch;
 const SAVED_UNREAD = "That was saved, but this page couldn't be read again just now. Load it again to see it.";
-const NOT_FOUND = "There is nothing at this address.";
+const NOT_FOUND = CANT.old;
 
 /** Exported for the list of taps (tap-keys.ts). */
 export const POSTS: ReadonlySet<string> = new Set(["draft", "revert", "discard", "review", "publish", "undo", "layout", "page", "page/drop", "request", "history", "same", "looks", "closure", "nudge", "catalog/new", "catalog/status", "catalog/check", "catalog/save"]);
@@ -98,8 +99,8 @@ function mayBeWide(name: string, body: Record<string, unknown>): boolean {
 /** `wide` lets the few requests it names be bigger than `max`, up to its own size: what a request is can only be told once it is read. */
 async function readJson(request: Request, config: EditorConfig, max = MAX_BODY, wide?: { max: number; allows: (body: Record<string, unknown>) => boolean }): Promise<Record<string, unknown> | Response> {
   const site = request.headers.get("Sec-Fetch-Site");
-  if (request.headers.get("Origin") !== config.siteUrl || (site !== null && site !== "same-origin")) return no(403, "That didn't come from this site's own page.");
-  if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return no(415, "That wasn't sent the way this page sends it.");
+  if (request.headers.get("Origin") !== config.siteUrl || (site !== null && site !== "same-origin")) return no(403, CANT.elsewhere);
+  if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return no(415, CANT.old);
   const most = wide?.max ?? max;
   if (Number(request.headers.get("content-length") ?? 0) > most) return no(413, TOO_BIG);
   const raw = await readBytes(request, most);
@@ -111,7 +112,7 @@ async function readJson(request: Request, config: EditorConfig, max = MAX_BODY, 
   } catch {
     // Falls through to the same refusal.
   }
-  return no(400, "That wasn't understood.");
+  return no(400, CANT.old);
 }
 
 /** The build's section pieces, read through ASSETS and passed on as they are; 404 when this build has none. */
@@ -271,7 +272,7 @@ async function postRoute(name: string, body: Record<string, unknown>, ctx: EditR
       const proposal = typeof body.proposal === "string" ? body.proposal : "";
       const result = await editor.publish(proposal, PUBLISH_WORDS, owner);
       const change = isObject(result.data) && typeof result.data.change === "number" ? result.data.change : null;
-      if (result.isError || change === null) return no(400, result.text);
+      if (result.isError || change === null) return no(400, result.text === EXPIRED ? CANT.review : result.text);
       await editor.editPublished(owner, proposal, change);
       return jsonResponse(200, { ok: true, message: result.text, change });
     }
@@ -301,7 +302,7 @@ export async function handleEditMode(
   const method = request.method === "HEAD" ? "GET" : request.method;
 
   if (sub === "") {
-    if (method !== "GET") return no(405, "That is not something this page does.");
+    if (method !== "GET") return no(405, CANT.old);
     // A page on another site must not be able to switch Edit mode on for the signed-in owner: a click on this site's own link sets it.
     const params = new URL(request.url).searchParams;
     const to = sameSitePath(params.get("to"));
@@ -313,20 +314,20 @@ export async function handleEditMode(
     return new Response(null, { status: 303, headers: { ...BASE_HEADERS, location, "set-cookie": COOKIE } });
   }
   if (sub === "editor.js") {
-    if (method !== "GET") return no(405, "That is not something this page does.");
+    if (method !== "GET") return no(405, CANT.old);
     return new Response(bootLine(ctx) + EDIT_SCRIPT.replace(ASK_MARKER + "\n", () => (askService(ctx) ? ASK_SCRIPT + "\n" + (askService(ctx)?.big ? BIG_BUILD_SCRIPT : "") : "")), { headers: { ...BASE_HEADERS, "content-type": "application/javascript; charset=utf-8" } });
   }
   if (sub === "status") {
-    if (method !== "GET") return no(405, "That is not something this page does.");
+    if (method !== "GET") return no(405, CANT.old);
     const status = await ctx.editor.editState(owner, null);
     return answer(status, await askExtra(ctx, owner, status));
   }
   if (sub === "sections") {
-    if (method !== "GET") return no(405, "That is not something this page does.");
+    if (method !== "GET") return no(405, CANT.old);
     return sectionPieces(ctx);
   }
   if (sub === "state") {
-    if (method !== "GET") return no(405, "That is not something this page does.");
+    if (method !== "GET") return no(405, CANT.old);
     const params = new URL(request.url).searchParams;
     const docs = (params.get("docs") ?? "").split(",").filter((key) => key !== "");
     const state = await ctx.editor.editState(owner, params.get("path") ?? "/", docs.slice(0, MAX_DOC_KEYS));
@@ -336,7 +337,7 @@ export async function handleEditMode(
     const desk = nudgesOf(ctx);
     if (!desk) return no(404, NOT_FOUND);
     if (sub === "nudges") {
-      if (method !== "GET") return no(405, "That is not something this page does.");
+      if (method !== "GET") return no(405, CANT.old);
       const asked = await desk.list(owner);
       return asked.isError || asked.data === null ? no(400, asked.text) : jsonResponse(200, { ok: true, nudges: asked.data.nudges });
     }
@@ -345,14 +346,14 @@ export async function handleEditMode(
     // Catalog editing's routes do not exist while it is off.
     if (!ctx.config.catalog) return no(404, NOT_FOUND);
     if (sub === "catalog") {
-      if (method !== "GET") return no(405, "That is not something this page does.");
+      if (method !== "GET") return no(405, CANT.old);
       return answer(await ctx.editor.catalogState(owner), { words: { unavailable: catalogWords.unavailableTag } });
     }
   }
   const asked = await handleAsk(request, method, sub, ctx, owner, { readJson: (sent) => readJson(sent, ctx.config), no, path: sameSitePath, notFound: NOT_FOUND });
   if (asked) return asked;
   if (!POSTS.has(sub)) return no(404, NOT_FOUND);
-  if (method !== "POST") return no(405, "That is not something this page does.", {});
+  if (method !== "POST") return no(405, CANT.old, {});
   const wide = sub === "draft" || sub === "layout" ? { max: MAX_WIDE_BODY, allows: (sent: Record<string, unknown>) => mayBeWide(sub, sent) } : undefined;
   const body = await readJson(request, ctx.config, sub === "catalog/check" || sub === "catalog/save" ? MAX_CATALOG_BODY : MAX_BODY, wide);
   return body instanceof Response ? body : post(sub, body, ctx, owner, requestIdOf(request));

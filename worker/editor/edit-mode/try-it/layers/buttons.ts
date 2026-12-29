@@ -81,7 +81,7 @@ export const TRY_IT_BUTTONS_SCRIPT = String.raw`  /* Where a link may go in the 
     var own = /\/buttons\/@[0-9]+\/action\/href$/.test(full);
     /* A new button's words, saved with its place: both or neither. */
     if (own && body.label !== undefined) {
-      var said = tryPageNow ? trySave(tryPageNow, { page: body.page, pointer: full.replace(/href$/, "label"), value: body.label }) : tryRefuse("That could not be saved.");
+      var said = tryPageNow ? trySave(tryPageNow, { page: body.page, pointer: full.replace(/href$/, "label"), value: body.label }) : tryRefuse("This page isn't ready yet. Try again in a moment.");
       if (!said.ok) return said;
     }
     var slot = null;

@@ -1,3 +1,4 @@
+import { CANT } from "../../src/edit-mode/limits.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { accessToken, makeOwnerRig, RIG_SITE } from "./edit-mode-rig.ts";
@@ -36,7 +37,7 @@ test("the pieces route says 404 in build 1's words when the file or the binding 
     const rig = await makeOwnerRig({}, options);
     const response = await get(rig, "/owner/edit/sections");
     assert.equal(response.status, 404);
-    assert.deepEqual(await response.json(), { ok: false, message: "There is nothing at this address." });
+    assert.deepEqual(await response.json(), { ok: false, message: CANT.old });
   }
 });
 

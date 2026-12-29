@@ -118,7 +118,7 @@ export const ABILITIES: readonly Ability[] = [
   { id: "piece-words", does: "Change a piece's words, photos and filters", tap: ["set catalog /name", "set catalog /description", "set catalog /photos", "set catalog /filters", "set catalog /available", "set catalog /options"], busy: busy("catalog"), ask: never(CATALOG_NEVER) },
   { id: "prices", does: "Change a piece's price and the pricing table", tap: ["catalog/save", "set catalog /price", "set pricing /groups", "set pricing /exact", "set pricing /amounts", "set pricing /perPerson", "set pricing /rounding", "set pricing /spread", "set pricing /note", "set pricing /amounts/<piece>", "set pricing /exact/<piece>"], busy: busy("catalog"), ask: tool("size_up") },
   // Taking changes back
-  { id: "take-back", does: "Take one change back", tap: ["revert"], busy: busy("second-thoughts"), ask: { free: "undo that" } },
+  { id: "take-back", does: "Take one change back", tap: ["revert"], busy: busy("second-thoughts"), ask: { tool: "take_back" } },
   { id: "undo-redo", does: "Undo and Redo", tap: ["history"], busy: busy("second-thoughts"), ask: { free: "undo" } },
   { id: "discard", does: "Discard every change", tap: ["discard"], busy: { none: "It empties the draft, so nothing of it is ever published." }, ask: never("It throws every change away at once, so it takes the owner's own tap and a yes.") },
   { id: "answer-question", does: "Answer the site's question", tap: ["nudge"], busy: { none: "Each answer runs a closure, takes an event out, hides a section or takes the announcement down: each has its own recipe here." }, ask: never("The site asks and the owner answers with one tap; the same change can be asked for in words.") },

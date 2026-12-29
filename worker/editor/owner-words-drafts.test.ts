@@ -6,7 +6,7 @@ import { SITE, makeTestEditor, registry, seedSite } from "./test-support.ts";
 import { makeUploadsEditor, OWNER, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
-const UNFIT = "Something in this change doesn't fit. Send to a person.";
+const UNFIT = "Your site's own rules didn't take that change, so nothing was changed. Try it another way, or send to a person.";
 const page = {
   path: "/help",
   title: "Help",

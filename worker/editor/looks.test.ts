@@ -1,5 +1,6 @@
 // Build 12, "Pristine by construction": POST /owner/edit/looks, the check of an owner's outside links. `fetch` is a mock: nothing
 // here reaches the network.
+import { CANT } from "../../src/edit-mode/limits.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkLinks } from "./edit-mode/looks.ts";
@@ -206,7 +207,7 @@ test("more than 40 links, a list that is not one and a body over the cap are ref
     [{ links: "https://example.com" }, 400, "Say which links to check."],
     [{ links: [5] }, 400, "Say which links to check."],
     [{}, 400, "Say which links to check."],
-    [JSON.stringify({ links: [link("x".repeat(17_000))] }), 413, "That is too much to send at once."],
+    [JSON.stringify({ links: [link("x".repeat(17_000))] }), 413, CANT.tooMuch],
   ] as const) {
     const refused = await send(rig, body);
     assert.equal(refused.status, code, message);

@@ -1,5 +1,6 @@
 // The site's questions (build 12, 8.2), over the real owner routes and the editor's fakes: what is asked, what each answer does and
 // remembers, two owners, and the card on the owner home. The rules themselves are tested in src/nudges/.
+import { CANT } from "../../src/edit-mode/limits.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { siteConfig } from "../../site.config.ts";
@@ -360,8 +361,8 @@ describe("the answers", () => {
       refuse(site, "nudge:");
       const lost = await site.answer(THANKS, answer);
       assert.equal(lost.status, 400);
-      assert.equal(lost.body.message, "That wasn't saved. Try again in a moment.");
-      assert.match(await (await site.tap({ nudge: THANKS, answer })).text(), /That wasn(?:'|&#39;)t saved\. Try again in a moment\./);
+      assert.equal(lost.body.message, CANT.answer);
+      assert.ok((await (await site.tap({ nudge: THANKS, answer })).text()).replaceAll("&#39;", "'").includes(CANT.answer));
       assert.equal((await site.ask()).length, 1);
     }
     // The first day not being kept loses nothing: the answer itself was.

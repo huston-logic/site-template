@@ -145,7 +145,7 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
     /* What did change is read out first, with the heading that focus goes to. */
     var first = on.said ? "hl-ask-said" : "";
     if (on.said) host.appendChild(el("p", "", on.said)).id = first;
-    var left = res.left && res.left.length ? res.left : [{ what: res.message || "That could not be done", kind: "person" }];
+    var left = res.left && res.left.length ? res.left : [{ what: whyNot(res, "That wasn't done"), kind: "person" }];
     var view = HLSteps.leftView(left, !!(res.bigBuild && on.offer));
     /* What the owner does here is said as it comes; only what nobody here can do gets the heading and a button. */
     var head = view.head ? null : askHead(host, view.notes[0] || "", first);

@@ -570,7 +570,7 @@ test("a photo: Choose a photo opens the chooser and saves it at once, then the d
   await dlg.getByRole("button", { name: "Save" }).click();
   await expect(dlg).toBeHidden();
   const img = page.locator('[data-block="photo-text"] [data-hl-f="/image"] img');
-  await expect(img).toHaveAttribute("src", /\/owner\/uploads\/up\d{6}\/preview$/);
+  await expect(img).toHaveAttribute("src", /\/owner\/uploads\/[a-z0-9]{8}\/preview$/);
   await expect(img).toHaveAttribute("alt", "The team on the shop steps");
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
 

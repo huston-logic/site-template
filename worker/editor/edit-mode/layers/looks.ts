@@ -590,7 +590,7 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
     if (own) own.focus({ preventScroll: true });
     var undo = function (text) { clear(host); lgLock(false); err.textContent = text; if (own && own.isConnected) own.focus({ preventScroll: true }); };
     api("POST", "/owner/edit/draft", { page: w.page, pointer: w.pointer, value: value }).then(function (res) {
-      if (!res.ok) { if (run === LG.run) undo(words(res.problems, res.message || "That could not be saved.")); return null; }
+      if (!res.ok) { if (run === LG.run) undo(whyNot(res, "That wasn't saved")); return null; }
       return refresh().then(function () { return run === LG.run ? lgLook(run, null, i, true) : null; });
     }).catch(function (e) {
       if (run !== LG.run) return;

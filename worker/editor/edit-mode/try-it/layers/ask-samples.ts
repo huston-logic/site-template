@@ -108,7 +108,7 @@ export const TRY_IT_ASK_SCRIPT = String.raw`  /* ---------- the demo's sample as
         api("POST", "/owner/edit/ask/do", { steps: sample.steps(answer) }).then(function (res) {
           busy = false;
           control.removeAttribute("aria-disabled");
-          if (!res || res.ok === false) { status.textContent = (res && res.message) || "That could not be played."; control.focus({ preventScroll: true }); return; }
+          if (!res || res.ok === false) { status.textContent = whyNot(res, "That wasn't played"); control.focus({ preventScroll: true }); return; }
           closeSheet({});
           askTour(res, function () { announce(SAMPLE_PLAYED); });
         });

@@ -1,3 +1,4 @@
+import { CANT } from "../../src/edit-mode/limits.ts";
 import type { CheckRun } from "./github.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -536,7 +537,7 @@ test("GitHub failures become plain errors that carry no detail", async () => {
   const v = makeTestEditor({ github: withOverrides(seedSite(), { enableAutoMerge: async () => Promise.reject(down) }) });
   const unqueued = await v.editor.publish(await propose(v), "Yes", OWNER);
   assert.equal(unqueued.isError, true);
-  assert.equal(unqueued.text, "The change was opened but could not be queued, so it was stopped. Nothing is live.");
+  assert.equal(unqueued.text, CANT.queue);
   assert.equal(v.github.pulls[0].state, "closed");
   assert.throws(() => v.github.filesOn("change/owner-p0000001"), "the stopped change's branch is deleted");
 });

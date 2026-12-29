@@ -1382,7 +1382,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryListAction(page, body) {
     var list = null;
     (page.lists || []).forEach(function (l) { if (l.block === body.block && l.pointer === body.list) list = l; });
-    if (!list) return tryRefuse("That list can't be changed here.");
+    if (!list) return tryRefuse(HLLimits.CANT.list);
     var blockGone = false;
     (T.lay[pagePath] || []).forEach(function (x) { if (x.key === String(list.block) && x.removed) blockGone = true; });
     if (blockGone) return tryRefuse("Take that section back first.");
@@ -1918,7 +1918,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     return slug;
   }
   function tryCatNew(file, body) {
-    if (!file) return tryRefuse("There is nothing at this address.");
+    if (!file) return tryRefuse(HLLimits.CANT.old);
     var b = body || {};
     var problems = [];
     var name = typeof b.name === "string" ? b.name.replace(/[\r\n\u2028\u2029]+/g, " ").trim() : "";
@@ -2106,7 +2106,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   }
   function tryPriceCheck(file, body, commit) {
     var b = body || {};
-    if (!file || !window.HLCatalog) return tryRefuse("There is nothing at this address.");
+    if (!file || !window.HLCatalog) return tryRefuse(HLLimits.CANT.old);
     if (!Array.isArray(b.edits) || b.edits.length < 1 || b.edits.length > 20) return { ok: false, message: "Say what to change.", problems: ["Say what to change."] };
     var word = file.settings.itemWord;
     var before = tryPricing(file);
@@ -2149,7 +2149,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
   function tryApi(method, url, body) {
     var name = String(url).split("?")[0].split("/edit/")[1] || "";
     if (method === "GET" && name === "sections") return trySections();
-    if (method === "GET" && name === "catalog") return tryCatalog().then(function (file) { return file ? tryCatList(file) : { ok: false, message: "There is nothing at this address." }; });
+    if (method === "GET" && name === "catalog") return tryCatalog().then(function (file) { return file ? tryCatList(file) : { ok: false, message: HLLimits.CANT.old }; });
     if (method === "POST" && (name === "catalog/check" || name === "catalog/save")) return tryCatalog().then(function (file) { return tryPriceCheck(file, body, name === "catalog/save"); });
     if (method === "POST" && name === "catalog/new") return tryCatalog().then(function (file) { return tryCatNew(file, body); });
     if (method === "POST" && name === "catalog/status") return tryCatalog().then(function (file) { return tryCatStatus(file, body); });
@@ -2536,7 +2536,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     } else if (Array.isArray(a.problems)) {
       out.problems = a.problems.filter(function (p) { return typeof p === "string"; });
     }
-    if (!out.message) out.message = "That did not work. Try again.";
+    if (!out.message) out.message = whyNot(null, "That wasn't done");
     return out;
   }
   /* Applies an answer's changes in this tab and turns the Worker's answer into the ask box's own. */
@@ -2775,7 +2775,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     function samplePriceSay(sample) {
       tryCatalog().then(function (file) {
         var plan = file ? samplePricePlan(file) : null;
-        if (!plan) { announce("That could not be played."); return; }
+        if (!plan) { announce(whyNot(null, "That wasn't played")); return; }
         sample.lines = plan.lines;
         sampleSayBack(sample);
       });
@@ -2784,9 +2784,9 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (open) closeSheet({});
       tryCatalog().then(function (file) {
         var plan = file ? samplePricePlan(file) : null;
-        if (!plan) { announce("That could not be played."); return null; }
+        if (!plan) { announce(whyNot(null, "That wasn't played")); return null; }
         return api("POST", "/edit/catalog/save", { edits: plan.edits, ask: sample.ask }).then(function (res) {
-          if (!res || res.ok === false) { announce((res && res.message) || "That could not be played."); return null; }
+          if (!res || res.ok === false) { announce(whyNot(res, "That wasn't played")); return null; }
           return refresh().then(function () {
             announce("Sample answer played: the price of " + plan.total + " " + plan.word + " changed in this tab, nothing saved. Undo takes it back.");
           });
@@ -2815,7 +2815,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       /* The first change is scrolled to and outlined before anything changes (A1). */
       tourPlay(targets, function () {
         return api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sample: sample.edits }).then(function (res) {
-          if (!res || res.ok === false) { announce((res && res.message) || "That could not be played."); return null; }
+          if (!res || res.ok === false) { announce(whyNot(res, "That wasn't played")); return null; }
           return refresh().then(function () {
             announce("Sample answer played: " + plural(res.changed, "change") + " in this tab, nothing saved. Undo takes it back.");
           });
@@ -2824,7 +2824,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     }
     function samplePlayEvents(sample, open) {
       api("POST", "/edit/ask", { page: pagePath, ask: sample.ask, sampleEvents: true }).then(function (res) {
-        if (!res || res.ok === false) { announce((res && (res.message || (res.problems && res.problems[0]))) || "That could not be played."); return; }
+        if (!res || res.ok === false) { announce(whyNot(res, "That wasn't played")); return; }
         if (open) closeSheet({});
         if (showBefore) toggleBefore();
         refresh().then(function () {

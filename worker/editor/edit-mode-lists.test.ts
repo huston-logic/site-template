@@ -1,3 +1,4 @@
+import { CANT } from "../../src/edit-mode/limits.ts";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { DEFAULT_UPLOADS } from "../config.ts";
@@ -198,13 +199,13 @@ test("refusals for lists that are not there", async () => {
   ]) {
     const result = await layout(t, body);
     assert.equal(result.isError, true, JSON.stringify(body));
-    assert.equal(problems(result)[0], "That list can't be changed here.");
+    assert.equal(problems(result)[0], CANT.list);
   }
   assert.equal(problems(await layout(t, { action: "add-item", block: "1", list: "/items" }))[0], "Say which page, which section and which list.");
   assert.equal(problems(await layout(t, { action: "remove-item", block: 1, list: "/items" }))[0], "Say which item to take out.");
   assert.equal(problems(await layout(t, { action: "remove-item", block: 1, list: "/items", index: 7 }))[0], "That item isn't on this page any more. Reload the page and try again.");
   assert.equal(problems(await layout(t, { action: "restore-item", block: 1, list: "/items", index: 0 }))[0], "That question isn't taken out.");
-  assert.equal(problems(await layout(t, { action: "remove-item", page: "/nowhere", block: 1, list: "/items", index: 0 }))[0], "That list can't be changed here.");
+  assert.equal(problems(await layout(t, { action: "remove-item", page: "/nowhere", block: 1, list: "/items", index: 0 }))[0], CANT.list);
   assert.equal((await state(t)).draft.count, 0);
 });
 

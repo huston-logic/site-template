@@ -15,6 +15,7 @@ import { NOTICE_MAX } from "../../../../src/settings/notice.ts";
 import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { tidyAddress } from "../../../../src/settings/tidy-address.ts";
 import { ALT_MAX } from "../../../../src/edit-mode/fields.ts";
+import { CANT } from "../../../../src/edit-mode/limits.ts";
 import { isObject } from "../../json.ts";
 import type { Owner } from "../../types.ts";
 import { MAX_ITEMS, MAX_OPERATIONS, MAX_PAGES } from "../../operations.ts";
@@ -63,7 +64,7 @@ export type Step =
   | { do: "style"; pointer: string; value: string; line: string }
   | { do: "page"; name: string; title: string; description: string; menu: boolean; words: NewWord[] }
   /** The newest ask's change put back. It stands first, and what follows is made on the page as it then is. */
-  | { do: "take_back" };
+  | { do: "take_back"; step: string; says: string };
 
 /** Steps on the page the plan's own `new_page` makes: its address is not known until it is made. */
 const onNew = (page: string): boolean => page === NEW_PAGE;
@@ -326,6 +327,8 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       }
       return s("words") === "" && goes === null && s("look") === "same" ? "a button change that did not say what to change" : [{ do: "button", ref, words: fitting(s("words"), undefined), goes, look: s("look") }];
     }
+    // With nothing to take back, the draft says why.
+    case "take_back": return [{ do: "take_back", step: map.last?.step ?? "", says: map.last?.says ?? "" }];
     case "add_doc": {
       const kind = s("kind");
       if (!(ASK_DOC_KINDS as readonly string[]).includes(kind)) return "an item I could not make";
@@ -523,6 +526,9 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
       else out.left.push({ what: `${upper(newThing(step))} needs ${photos === 1 ? "one of your photos" : `${photos} of your photos`}. Add ${photos === 1 ? "it" : "them"} to your files, then ask again.` });
     }
   }
+  // It stands first, once: what the owner wants instead is made on the page as it was before.
+  const back = out.steps.find((step) => step.do === "take_back");
+  if (back) out.steps = [back, ...out.steps.filter((step) => step.do !== "take_back")];
   // The owner's own notice is the one that shows: a closure beside it writes no standard line over it.
   if (out.steps.some((step) => step.do === "announce")) out.steps = out.steps.map((step) => (step.do === "closure" ? { ...step, announce: false, added: false, quiet: true } : step));
   return out;
@@ -588,7 +594,7 @@ export function stepLine(step: Step, today: string): string {
     case "menu": return step.act === "add" ? `Put ${quote(step.name)} in the menu${step.label === step.name ? "" : ` as ${quote(step.label)}`}` : step.act === "take_out" ? `Take ${quote(step.name)} out of the menu` : step.act === "rename" ? `Call ${quote(step.name)} ${quote(step.label)} in the menu` : `Move ${quote(step.name)} ${step.next?.side ?? "after"} ${quote(step.next?.says ?? "")} in the menu`;
     case "style": return step.line;
     case "page": return `A new page: ${quote(step.name)}${step.menu ? ", in the menu" : ""}`;
-    case "take_back": return "Put the last change back";
+    case "take_back": return `Take back the last change${step.says === "" ? "" : `: ${step.says}`}`;
   }
 }
 
@@ -746,7 +752,10 @@ function isAboutTap(step: Step, map: AskMap): boolean {
  * nothing tapped, when there is one that takes nothing away. Emptying a line is always said back, whatever was tapped. A blank is always asked, and so is an announcement the owner did not ask for that
  * would take another one's place.
  */
-export function saidBack(steps: readonly Step[], map: AskMap): boolean {
+export function saidBack(all: readonly Step[], map: AskMap): boolean {
+  // Taking back what the last ask did is no change of its own: "no, the other one" with one more change lands as that one does.
+  const steps = all.filter((step) => step.do !== "take_back");
+  if (steps.length === 0 && all.length > 0) return false;
   if (steps.some(empties)) return true;
   if (steps.some((step) => step.do === "closure" && ((!step.closed && (step.opens === null || step.closes === null)) || (step.added && map.site.notice.text !== "")))) return true;
   if (steps.length > 0 && steps.every((step) => isAboutTap(step, map))) return false;
@@ -786,8 +795,18 @@ const NOT_BUILT = "it can't be done here yet";
 export const noRoom = (count: number, why: string): LeftPart[] => (count === 0 ? [] : [{ what: `${count} more ${count === 1 ? "change" : "changes"} did not fit: ${why}. Publish these, then ask again.` }]);
 
 /** Runs checked steps in order through the draft's own methods, over the site as `outline` has it. What the draft refuses is named, and the rest go on. */
-export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[], outline: PlanOutline): Promise<Run> {
+export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[], given: PlanOutline): Promise<Run> {
   const run: Run = { count: 0, landed: [], changed: [], did: [], tour: [], left: [], already: 0, refused: [], instead: new Map() };
+  // Taking back stands first, and what follows is made on the page as it then is: everything below is read from there.
+  const [first] = steps;
+  const taken = first?.do === "take_back" ? await ops.takeBack(first.step) : null;
+  const renewed = taken !== null && !taken.isError ? (await ops.planOutline(owner)).data : null;
+  const outline = renewed ?? given;
+  /** What a place holds now that the last change is taken back; undefined for one that is not a field of a page or an item. */
+  const held = new Map<string, unknown>(renewed === null ? [] : [
+    ...renewed.pages.flatMap((page) => [...page.meta, ...page.blocks.flatMap((block) => block.fields)].map((field) => [`${page.path}|${field.pointer}`, field.value] as const)),
+    ...renewed.docs.flatMap((doc) => doc.fields.map((field) => [`item:${doc.key}|${field.pointer}`, field.value] as const)),
+  ]);
   const { site } = outline;
   const orders = new Map(outline.pages.map((page) => [page.path, (page.layout?.entries ?? []).filter((entry) => !entry.removed).map((entry) => entry.key)]));
   /** Each list's items in order, and which of them are hidden: a move counts only the ones that show. */
@@ -845,13 +864,15 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
     const label = stepLine(step, site.today);
     switch (step.do) {
       case "take_back": {
-        refuse(step, NOT_BUILT);
+        if (taken === null || taken.isError) refuse(step, taken === null ? CANT.back : why(taken));
+        else land(step);
         break;
       }
       case "words": {
         const { ref, text } = step;
-        const photo = ref.image ? (photos.get(`${ref.target}|${ref.pointer}`) ?? ref.image) : null;
-        if (text === (photo ? photo.alt : ref.now)) { run.already += 1; break; }
+        const at = held.get(`${ref.target}|${ref.pointer}`);
+        const photo = ref.image ? (photos.get(`${ref.target}|${ref.pointer}`) ?? (isObject(at) ? at : ref.image)) : null;
+        if (text === (photo ? photo.alt : renewed === null ? ref.now : at)) { run.already += 1; break; }
         const doc = ref.target.slice("item:".length);
         const pointer = ref.pointer;
         let saved: Saved;
@@ -878,7 +899,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, steps: readonly Step[
       case "photo": {
         const { ref } = step;
         const key = `${ref.target}|${ref.pointer}`;
-        const now = photos.get(key) ?? ref.now;
+        const was = held.get(key);
+        const now = photos.get(key) ?? (isObject(was) ? was : ref.now);
         const { focus, ...rest } = step.file ? { ...now, src: `upload:${step.file.id}`, alt: step.alt } : now;
         // A file's own size went with the old one.
         const kept = step.file ? { src: rest.src, alt: rest.alt } : rest;

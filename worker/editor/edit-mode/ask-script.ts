@@ -224,7 +224,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
               else showActs();
               return;
             }
-            if (!next.ok && next.outcome !== "unusable") { show([next.message || "That did not work. Try again."]); control.focus({ preventScroll: true }); return; }
+            if (!next.ok && next.outcome !== "unusable") { show([whyNot(next, "That wasn't done")]); control.focus({ preventScroll: true }); return; }
             holding(false);
             sayUp = false;
             sayShow(false);
@@ -285,7 +285,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         /* Another day still misses its time: that one is asked next. */
         if (res.outcome === "say-back" && res.lines) { show([]); showHeld(res); return; }
         if (res.outcome === "nothing" && res.left) { showLeft(res); return; }
-        show([res.message || "That did not work. Try again."], res.problems);
+        show([whyNot(res, "That wasn't done")], res.problems);
         /* A say-back that has run out, or cannot be made, is over: the words are free again. One that is still held keeps its question up, with the reason. */
         if ((res.outcome === "refused" && !res.held) || res.outcome === "unusable") showActs();
         else control.focus({ preventScroll: true });
@@ -439,7 +439,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         showActs();
         return;
       }
-      show([res.message || "That did not work. Try again."]);
+      show([whyNot(res, "That wasn't done")]);
       if (res.outcome === "no-credits") { buildShort = true; buildBtn.setAttribute("aria-disabled", "true"); }
       buildBtn.focus();
     }
@@ -527,7 +527,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       } else if (res.outcome === "refused") {
         show([res.message], res.problems);
       } else {
-        show([res.message || "That did not work. Try again."]);
+        show([whyNot(res, "That wasn't done")]);
       }
       focusOn.focus({ preventScroll: true });
     }
@@ -609,7 +609,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     api("POST", "/owner/edit/ask/drop", {}).then(function (res) {
       ask.dropping = false;
       ui.drop.removeAttribute("aria-disabled");
-      if (!res.ok) { say(res.message); return; }
+      if (!res.ok) { say(whyNot(res, "That wasn't done")); return; }
       toBar();
       ask.last = null;
       askRender();

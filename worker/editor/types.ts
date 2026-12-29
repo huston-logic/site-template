@@ -95,4 +95,5 @@ export interface Editor extends DraftMethods {
   uploadPreview(id: string): Promise<Uint8Array | null>;
 }
 
+export const EXPIRED = "That proposal has expired or does not exist. Propose it again.";
 export const GITHUB_DOWN = "GitHub could not be reached right now, so nothing was changed. Try again in a minute.";

@@ -56,7 +56,7 @@ export const BIG_BUILD_SCRIPT = `
       };
       api("POST", "/owner/edit/ask/big/start", {}).then(function (r) {
         if (r.gone) { gone(r.message); return; }
-        if (!r.ok) { again(r.message || "That could not be started. Try again."); return; }
+        if (!r.ok) { again(whyNot(r, "The build wasn't started")); return; }
         big.busy = false;
         bigHear(r);
         if (started) started();
@@ -207,7 +207,7 @@ export const BIG_BUILD_SCRIPT = `
     };
     api("POST", "/owner/edit/ask/big/" + which, head ? { head: head } : {}).then(function (r) {
       /* Not what the owner looked at: it is being checked again. */
-      if (!r.ok && !r.state) { back(r.message || "That did not work. Try again."); return; }
+      if (!r.ok && !r.state) { back(whyNot(r, "That wasn't done")); return; }
       big.busy = false;
       bigHear(r.ok ? {} : r);
       if (!bigAlive(panel)) return;
