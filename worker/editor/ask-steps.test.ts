@@ -349,8 +349,7 @@ test("a list below its smallest size, a button and a photo that were left out: a
   const photo = await rig();
   photo.queue.push(() => toolsReply([addSection("photo-text/photo-start", 2, ["heading", "Our oven"], ["paragraphs/1/text", "It is big."])]));
   const none = await ask(photo, "add a part with a photo of our oven");
-  assert.equal(none.body.outcome, "nothing", JSON.stringify(none.body));
-  assert.deepEqual(none.body.left, [{ what: "The new part “Our oven” needs one of your photos. Add it to your files, then ask again." }]);
+  assert.deepEqual([none.body.outcome, none.body.question, none.body.button?.go], ["question", "The new part “Our oven” needs one of your photos. Add it and I'll put it in.", "add-photo"], JSON.stringify(none.body));
 });
 
 test("a new item without a line it needs is asked about too", async () => {

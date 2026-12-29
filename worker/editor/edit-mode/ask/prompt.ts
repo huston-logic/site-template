@@ -71,6 +71,13 @@ const talking = (takesBack: boolean): string => `How to read <conversation>, the
 - "waiting" is not done yet, and this ask takes its place. "Yes, but only the first", "make that Friday" or "and hide the menu too" is about it: make the calls for everything they still want of it, with the change.
 - When two things fit equally well, call ${QUESTION_TOOL} with the two as choices. When one fits better, do that one.`;
 
+/** How the pictures of a message are read; only where the owner may use files. */
+const PHOTOS = `Photos the owner sends:
+- <photos> lists the pictures that follow the message, in order, each with the id of its file. "This", "these", "it" and "the photo" mean the ones sent "with this ask"; the ask, or what was tapped, says where they go. Use every one of them, each once: "put these in the gallery" is one add_item for each, even when that is more than ${ASK_LIMITS.maxSteps} calls.
+- Describe each by what you see in its picture, in one plain line. Never write its file's name, and never name a person or a place you were not told.
+- "The second photo" and "the other photo" count in the order the photos were sent, as <photos> and the "photos" of <conversation> list them. One sent "with an earlier message" is used only when this ask is about it.
+- A photo marked "gone" was taken out of the owner's files: when the ask needs it, call ${QUESTION_TOOL} to have it added again, by its name.`;
+
 const CONTEXT_TAGS = ["owner_voice", "business_facts"];
 
 function assembled(how: string, tools: readonly unknown[], context: AskContext | undefined, tags: readonly string[], voice: string | null): string {
@@ -105,8 +112,8 @@ ${READING.replace("PAGE_TAG", "page")}
 ${PARTS}
 - Call ${SIZE_TOOL} only for a job on several pages, a new page, or more than ${ASK_LIMITS.maxSteps} calls. Everything on this page, and any setting of the site, you do now.
 
-${talking(tools.some((entry) => (entry as { name: string }).name === "take_back"))}`;
-  return assembled(how, tools, input.context, [...input.tags, "conversation"], input.voice);
+${talking(tools.some((entry) => (entry as { name: string }).name === "take_back"))}${input.offer.files ? `\n\n${PHOTOS}` : ""}`;
+  return assembled(how, tools, input.context, [...input.tags, "conversation", ...(input.offer.files ? ["photos"] : [])], input.voice);
 }
 
 /** The plan call's system text: the same tools, each with its page, after the owner said Build. */
@@ -130,14 +137,25 @@ ${PARTS}`;
 const roomLine = (room: number, pages = 1): string =>
   `There is room for ${room} more ${room === 1 ? "change" : "changes"} before the owner publishes. Each field, photo, item, button, section or setting you change is one, so a change_text with 12 fields is 12.${pages > 1 ? ` The outline has ${pages} pages: for an ask about all of them, that is at most ${Math.floor(room / pages)} on each.` : ""}`;
 
+/** One picture of the message, as <photos> lists it. */
+export interface SentPhoto {
+  picture: number;
+  file: string;
+  name: string;
+  sent: "with this ask" | "with an earlier message";
+}
+
 /** The first call's message: the data, then the conversation so far, then the ask. */
-export function askMessage(input: { ask: string; conversation?: string; answers?: boolean; tapped: string | null; tappedEarlier?: boolean; parts: readonly string[]; context: AskContext | undefined; room: number }): string {
+export function askMessage(input: { ask: string; conversation?: string; answers?: boolean; tapped: string | null; tappedEarlier?: boolean; photos?: readonly SentPhoto[]; parts: readonly string[]; context: AskContext | undefined; room: number }): string {
+  const photos = input.photos ?? [];
   return [
     // A mark on a thing says "now"; one from before an earlier message is only told below. The quotes of words are escaped, so this is never one of them.
     ...(input.tappedEarlier ? input.parts.map((part) => part.replaceAll(',"tapped":true', "")) : input.parts),
     ...contextParts(input.context),
     ...(input.conversation ? [`<conversation>${input.conversation}</conversation>`] : []),
     ...(input.answers ? ["The owner's ask below answers your last question. Do what that question was about, with this answer."] : []),
+    ...(photos.length > 0 ? [`<photos>${safe(photos)}</photos>`, photos.length === 1 ? "The picture follows this message." : "The pictures follow this message, in that order."] : []),
+    ...(input.ask === "" && photos.length > 0 ? [`The owner sent ${photos.length === 1 ? "this photo" : "these photos"} and typed nothing: do what your last message asked for ${photos.length === 1 ? "it" : "them"} for.`] : []),
     input.tapped === null ? "The owner tapped nothing before asking." : input.tappedEarlier ? `The owner tapped ${input.tapped} before an earlier message, and nothing since.` : `The owner tapped ${input.tapped} before asking.`,
     ...(input.room < ASK_LIMITS.maxChanges ? [roomLine(input.room)] : []),
     `<owner_ask>${safe(input.ask)}</owner_ask>`,

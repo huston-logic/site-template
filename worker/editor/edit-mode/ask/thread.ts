@@ -182,7 +182,7 @@ export function answerOf(turn: Turn): AskAnswer {
 
 /** What a reply said, whole: its line, then what it listed or asked. */
 export function saidIn(answer: AskAnswer): string {
-  if (answer.outcome === "question") return [answer.question ?? answer.message, ...(answer.choices && answer.choices.length > 0 ? [answer.choices.join(" / ")] : [])].join("\n");
+  if (answer.outcome === "question") return [answer.question ?? answer.message, ...(answer.choices && answer.choices.length > 0 ? [answer.choices.join(" / ")] : []), ...(answer.chips && answer.chips.length > 0 ? [answer.chips.map((chip) => chip.label).join(" / ")] : [])].join("\n");
   return [answer.message, ...(answer.lines ?? []), ...(answer.understood ?? []), ...(answer.blank ? [answer.blank.question] : []), ...(answer.left ?? []).map((part) => part.what), ...(answer.problems ?? [])].join("\n");
 }
 
@@ -286,8 +286,8 @@ export function conversation(turns: readonly Turn[], map: AskMap, marks: AskMark
     const about = [...new Set(turn.about.map((entry) => found(entry, map, isSince(turn, marks))?.id ?? "gone"))];
     const back = turns.some((later) => later.takes !== undefined && later.takes === turn.step && !takenBack(later, marks, map)) || takenBack(turn, marks, map);
     return {
-      owner: turn.ask,
-      ...(turn.photos.length > 0 ? { photos: turn.photos } : {}),
+      owner: turn.ask === "" ? "(only the photos)" : turn.ask,
+      ...(turn.photos.length > 0 ? { photos: turn.photos.map((photo) => ({ ...photo, ...(map.files.get(photo.id)?.kind === "photo" ? {} : { gone: true as const }) })) } : {}),
       ...(turn.page === map.page ? {} : { on_page: turn.page }),
       you: turn.state === "failed" ? "(no answer: nothing was done)" : turn.said,
       ...(turn.did.length > 0 ? { did: turn.did } : {}),

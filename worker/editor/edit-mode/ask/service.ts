@@ -24,6 +24,7 @@ import {
   SIZES,
   type AskAnswer,
   type AskBlank,
+  type LeftButton,
   type LeftPart,
   type AskDropAnswer,
   type AskSendAnswer,
@@ -50,10 +51,10 @@ import { buildDescribePrompt, describeTools, readDescriptions } from "./describe
 import { createMeter, monthStamp, type Charged, type Taken } from "./meter.ts";
 import type { About, AskMarks, LandedStep } from "./about.ts";
 import { aboutOf } from "./about-steps.ts";
-import { Thread, answerOf, answeredBy, conversation, isWaiting, newestStep, saidIn, stateOf, type Turn, type TurnView } from "./thread.ts";
+import { Thread, answerOf, answeredBy, conversation, isWaiting, newestStep, saidIn, stateOf, type Turn, type TurnPhoto, type TurnView } from "./thread.ts";
 import { RequestKv } from "./request-kv.ts";
 import { buildContext, offerOf, type AskMap } from "./context.ts";
-import { askMessage, askSystem, planMessage, planSystem, type AskContext } from "./prompt.ts";
+import { askMessage, askSystem, planMessage, planSystem, type AskContext, type SentPhoto } from "./prompt.ts";
 import { callAsk, type ProviderInput } from "./provider.ts";
 import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
@@ -140,6 +141,15 @@ const SUGGEST_UNUSABLE = "The assistant gave no words that fit here, so nothing 
 const SUGGEST_NOT_TEXT = "Only words can get suggestions. Tap the words you mean.";
 const SUGGEST_EMPTY = "There are no words here yet, so there is nothing to make shorter or friendlier. Type some first.";
 
+const ADD_PHOTO: LeftButton = { label: "Add photo", go: "add-photo" };
+const TOO_MANY_SENT = `Up to ${ASK_LIMITS.maxPhotos} photos can go with one message. Send the rest with the next one.`;
+const PHOTOS_OFF = "Photos can't be added to this site here yet. Say what you want in words, or send to a person.";
+/** A step's part that was left for want of a photo, however it is said. */
+const wantsPhoto = (part: LeftPart): boolean => part.button?.go === "add-photo" || /\bneeds (?:one|\d+) of your photos\b|\bneeds a photo from your files\b/.test(part.what);
+
+/** The same part with the button that adds one, in place of telling the owner to go and do it. */
+const withAddPhoto = (part: LeftPart): LeftPart => (wantsPhoto(part) ? { what: part.what.replace(/ Add (?:it|them) to your files, then ask again\.$/, ""), button: ADD_PHOTO } : part);
+
 const NO_PHOTOS = "Say which photos to describe.";
 const TOO_MANY_PHOTOS = `Up to ${ASK_LIMITS.maxDescribePhotos} photos can be described at once.`;
 const PHOTO_GONE = "One of those photos isn't in your uploads any more. Add it again.";
@@ -164,6 +174,7 @@ interface Body {
   held?: string;
   /** A string the owner's tap named; whether it is an offered field is decided where the prompt is built. */
   tapped?: string;
+  photos: string[];
 }
 
 const plainWords = (text: string): string => text.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z']+/g, " ").trim();
@@ -174,14 +185,17 @@ const MESSAGE_ID = /^[A-Za-z0-9-]{12,64}$/;
 
 function parseBody(raw: unknown): Body | string {
   if (!isObject(raw)) return CANT.old;
-  const { id, page, block, ask, answering, tapped, held } = raw;
+  const { id, page, block, ask, answering, tapped, held, photos } = raw;
   if (id !== undefined && !(typeof id === "string" && MESSAGE_ID.test(id))) return CANT.old;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return "Say which page the ask is about.";
   const section = (typeof block === "number" && Number.isInteger(block) && block >= 0) || (typeof block === "string" && /^@[a-z0-9]{6}$/.test(block));
   if (block !== null && block !== undefined && !section) return "Say which section the ask is about.";
   if (typeof ask !== "string") return "Type what you want changed.";
   if (answering !== undefined && typeof answering !== "boolean") return CANT.old;
-  return { id: id ?? crypto.randomUUID(), page, block: block ?? null, ask: ask.trim(), answering: answering === true, ...(typeof tapped === "string" ? { tapped } : {}), ...(typeof held === "string" ? { held } : {}) };
+  const sent = photos ?? [];
+  if (!Array.isArray(sent) || !sent.every((entry): entry is string => typeof entry === "string" && /^[a-z0-9]{8}$/.test(entry))) return CANT.old;
+  if (sent.length > ASK_LIMITS.maxPhotos) return TOO_MANY_SENT;
+  return { photos: [...new Set(sent)], id: id ?? crypto.randomUUID(), page, block: block ?? null, ask: ask.trim(), answering: answering === true, ...(typeof tapped === "string" ? { tapped } : {}), ...(typeof held === "string" ? { held } : {}) };
 }
 
 const oneLine = (text: unknown, max: number): string | null => {
@@ -235,8 +249,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   let threadOf: Thread | null = null;
   const thread = (key: string): Thread => (threadOf ??= new Thread(real, key, now));
-  /** What this request did, for its turn of the conversation (`id`): the steps that landed and their stamp, or what a question or a say-back is about; which try it was, and the ask it took. */
-  const trace: { landed: LandedStep[]; about: About[]; step: string | null; takes: string | null; back: string | null; ended: boolean; id: string | null; tries: number; paid: Charged | null } = { landed: [], about: [], step: null, takes: null, back: null, ended: false, id: null, tries: 1, paid: null };
+  /** What this request did, for its turn of the conversation (`id`): the steps that landed and their stamp, or what a question or a say-back is about; which try it was, and the ask it took; its photos by name, and the ones the AI was shown as this ask's own. */
+  const trace: { landed: LandedStep[]; about: About[]; step: string | null; takes: string | null; back: string | null; ended: boolean; id: string | null; tries: number; paid: Charged | null; photos: TurnPhoto[] | null; pictures: string[] } = { landed: [], about: [], step: null, takes: null, back: null, ended: false, id: null, tries: 1, paid: null, photos: null, pictures: [] };
 
   /** Nothing asked before this waits any more. */
   async function endWaiting(key: string): Promise<void> {
@@ -252,7 +266,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const about = trace.landed.length > 0 ? trace.landed.flatMap((step) => step.about) : trace.about;
     const state = stateOf(answer);
     return {
-      ...turn, state, said: saidIn(answer), did: trace.landed.map((step) => step.line), about: [...new Map(about.map((entry) => [JSON.stringify(entry), entry])).values()],
+      ...turn, ...(trace.photos ? { photos: trace.photos } : {}), state, said: saidIn(answer), did: trace.landed.map((step) => step.line), about: [...new Map(about.map((entry) => [JSON.stringify(entry), entry])).values()],
       held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }), ...(trace.takes === null ? {} : { takes: trace.takes }),
       ...(state === "failed" ? { tries: trace.tries, ...(trace.paid ? { paid: trace.paid } : {}) } : {}),
     };
@@ -285,7 +299,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   }
 
   /** The first call's request, from one read of the site; or the refusal, before anything is spent. */
-  async function buildAsk(owner: Owner, body: Pick<Body, "page" | "block" | "ask" | "tapped">): Promise<(Omit<BuiltAsk, "user"> & { message: (told: Pick<Parameters<typeof askMessage>[0], "conversation" | "answers" | "tappedEarlier">) => string; catalog: AskCatalog | undefined }) | { status: number; body: AskAnswer }> {
+  async function buildAsk(owner: Owner, body: Pick<Body, "page" | "block" | "ask" | "tapped">): Promise<(Omit<BuiltAsk, "user"> & { message: (told: Pick<Parameters<typeof askMessage>[0], "conversation" | "answers" | "tappedEarlier" | "photos">) => string; catalog: AskCatalog | undefined }) | { status: number; body: AskAnswer }> {
     const read = await editor.planOutline(owner);
     if (read.isError || !read.data) return reply(502, { ok: false, outcome: "unavailable", message: read.isError ? read.text : GITHUB_DOWN });
     const outline = read.data;
@@ -307,7 +321,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   async function ask(owner: Owner, raw: unknown): Promise<{ status: number; body: AskAnswer }> {
     const body = parseBody(raw);
     if (typeof body === "string") return refuse(body, false);
-    if (body.ask.length < ASK_LIMITS.minAskChars || body.ask.length > ASK_LIMITS.maxAskChars) {
+    const wordless = body.ask === "" && body.photos.length > 0;
+    if ((body.ask.length < ASK_LIMITS.minAskChars && !wordless) || body.ask.length > ASK_LIMITS.maxAskChars) {
       const message = `Type between ${ASK_LIMITS.minAskChars} and ${ASK_LIMITS.maxAskChars} characters about what you want changed.`;
       return body.answering && body.held !== undefined ? stay(body.held, message) : refuse(message);
     }
@@ -323,7 +338,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // An answer is one to the newest question, however long ago it was asked: the question goes to the AI with it.
     const question = waiting?.state === "question" ? waiting : body.answering && newest?.state === "question" ? newest : undefined;
     const turn: Turn = {
-      id: body.id, at: now().toISOString(), page: body.page, block: body.block, ask: body.ask, photos: [], tapped: body.tapped ?? null, state: "failed", said: "", did: [], about: [], held: null, waiting: false,
+      id: body.id, at: now().toISOString(), page: body.page, block: body.block, ask: body.ask, photos: body.photos.map((id) => ({ id, name: "" })), tapped: body.tapped ?? null, state: "failed", said: "", did: [], about: [], held: null, waiting: false,
       ...(question ? { answers: question.id } : {}),
     };
     const marks = await editor.askMarks(owner);
@@ -348,7 +363,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   /** A typed yes or no is the button of what waits: it asks no AI. Null when it is a message like any other. */
   async function pressed(owner: Owner, key: string, body: Body, newest: Turn | undefined, waiting: Turn | undefined): Promise<{ status: number; body: AskAnswer } | null> {
     const words = plainWords(body.ask);
-    if (newest === undefined || !newest.waiting || (newest.state !== "say-back" && newest.state !== "question")) return null;
+    if (body.photos.length > 0 || newest === undefined || !newest.waiting || (newest.state !== "say-back" && newest.state !== "question")) return null;
     // "No" may be the answer to a question; "never mind" is not.
     if (waiting !== undefined && NO.test(words) && (newest.state === "say-back" || !/^(?:no|nope|don't)\b/.test(words))) {
       await endWaiting(key);
@@ -367,7 +382,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   /** A refusal of what waited too long, or was overtaken, with the words that ask for it again. */
   function offered(answer: { status: number; body: AskAnswer }, turns: readonly Turn[], turn: Turn): { status: number; body: AskAnswer } {
     if (!([HELD_GONE, HELD_OTHER, HELD_MOVED] as string[]).includes(answer.body.message)) return answer;
-    const whole = answeredBy(turns, turn).map((entry) => entry.ask).join(" ");
+    const whole = answeredBy(turns, turn).map((entry) => entry.ask).filter((words) => words !== "").join(" ");
     return { ...answer, body: { ...answer.body, again: whole.length > ASK_LIMITS.maxAskChars ? turn.ask : whole } };
   }
 
@@ -381,7 +396,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   async function answerTo(owner: Owner, key: string, body: Body, before: readonly Turn[], waiting: Turn | undefined, question: Turn | undefined, marks: AskMarks): Promise<{ status: number; body: AskAnswer }> {
     // The answer to "what does this photo show?" or "what should it say?" is the owner's own words: they go in the step that waited, with no AI and no credit.
     if (body.answering) {
-      const held = await heldAsk(key);
+      const held = body.photos.length > 0 ? null : await heldAsk(key);
       if (held && held.id === body.held) return held.done ? again(held.done) : answerHeld(owner, held, body.ask);
       if (waiting && body.held !== undefined && waiting.held !== body.held) return refuse(HELD_OTHER);
     }
@@ -395,8 +410,12 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // The browser names what was tapped with every message, so one tap may stand behind several: then the newest message says what "it" is.
     const newest = before.findLast((turn) => turn.free !== true);
     const stale = newest !== undefined && (body.block !== null || body.tapped !== undefined) && newest.page === body.page && newest.block === body.block && newest.tapped === (body.tapped ?? null);
-    const user = built.message({ conversation: conversation(before, map, marks, now()), answers: question !== undefined, tappedEarlier: stale });
-    const asked = [...answeredBy(before, question).map((turn) => turn.ask), body.ask].join("\n");
+    const chain = answeredBy(before, question);
+    const said = [...chain.map((turn) => turn.ask), body.ask].filter((words) => words !== "");
+    const shown = await picturesFor(body, before, chain, outline, map, said.length === 0 && !asksForPhoto(newest));
+    if (!("photos" in shown)) return shown;
+    const user = built.message({ photos: shown.photos, conversation: conversation(before, map, marks, now()), answers: question !== undefined, tappedEarlier: stale });
+    const asked = said.join("\n");
 
     const taken: Taken = trace.paid ? { ok: true, charged: trace.paid } : await meter.take(key);
     if (!taken.ok) {
@@ -419,7 +438,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     // A credit is given back only while no answer has come back: once the AI has answered, the ask was paid for (design A9).
     let answered = false;
     try {
-      const result = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system, user, tools, several: true, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+      const result = await callAsk({ apiKey: askKey(deps.env), model: settings.model, system, user, tools, several: true, images: shown.images, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
       if (result.kind === "no-answer") {
         await giveBack();
         log("ask_no_answer", { status: result.status, reason: result.reason });
@@ -442,6 +461,64 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return reply(502, { ok: false, outcome: "unavailable", message: answered ? BROKE : UNAVAILABLE });
     }
   }
+
+  /** Whether the owner was last asked for a photo: one sent with no words is then the answer. */
+  const asksForPhoto = (turn: Turn | undefined): boolean => turn?.answer?.button?.go === "add-photo" || (turn?.answer?.left ?? []).some(wantsPhoto);
+
+  /** The places of this page a photo can go, each as the message it stands for. */
+  function photoPlaces(map: AskMap, many: boolean): { label: string; ask: string }[] {
+    const what = many ? "these photos" : "this photo";
+    const into = (label: string) => ({ label, ask: `Put ${what} in “${label}”` });
+    const takes = new Set([...[...map.photos.values()].filter((ref) => ref.target === map.page).map((ref) => ref.section), ...[...map.lists.values()].filter((list) => list.page === map.page && list.takes.some((take) => take.kind === "photo")).map((list) => list.section)]);
+    const sections = (map.pages.get(map.page)?.sections ?? []).filter((section) => !section.out && takes.has(section.key));
+    const first = sections.filter((section) => section.key === map.tapped.section);
+    const names = [...new Set([...first, ...sections].map((section) => section.says))].slice(0, ASK_LIMITS.maxPlaces);
+    const post = map.pages.has(map.page) ? [] : [...map.photos.values()].slice(0, 1).map((ref) => ref.where);
+    return [...[...names, ...post].map(into), ...(map.choices.some((choice) => choice.takes.some((take) => take.kind === "photo")) && map.pages.has(map.page) ? [{ label: "A new part", ask: `Make a new part with ${what}` }] : [])];
+  }
+
+  /**
+   * The pictures of one call: the message's own photos with those of the messages it answers, else the newest ones sent a moment ago. A photo
+   * that is not there, and photos with no words about them, are asked about in place of the call, for nothing.
+   */
+  async function picturesFor(body: Body, before: readonly Turn[], chain: readonly Turn[], outline: PlanOutline, map: AskMap, wordless: boolean): Promise<{ photos: SentPhoto[]; images: string[] } | { status: number; body: AskAnswer }> {
+    const isPhoto = (id: string): boolean => map.files.get(id)?.kind === "photo";
+    const names = new Map(before.flatMap((turn) => turn.photos.map((photo) => [photo.id, photo.name] as const)));
+    const nameOf = (id: string): string => map.files.get(id)?.name ?? names.get(id) ?? "";
+    trace.photos = body.photos.map((id) => ({ id, name: nameOf(id) }));
+    if (body.photos.length > 0 && outline.uploads === null) return refuse(PHOTOS_OFF);
+    const answered = chain.flatMap((turn) => turn.photos.map((photo) => photo.id));
+    const missing = (ids: readonly string[]) => {
+      const [id] = ids;
+      const name = nameOf(id);
+      const question = ids.length > 1 ? `${ids.length} of those photos aren't in your files any more. Add them again and I'll go on.` : map.files.has(id) ? `“${name}” isn't a photo. Add a photo and I'll go on.` : `${name === "" ? "That photo" : `“${name}”`} isn't in your files any more. Add it again and I'll go on.`;
+      return askFor(question, { button: ADD_PHOTO });
+    };
+    // One of an earlier message is only named as gone: whatever the owner says next, they are never asked the same thing again.
+    const gone = body.photos.filter((id) => !isPhoto(id));
+    if (gone.length > 0) return missing(gone);
+    const own = [...new Set([...answered.filter(isPhoto), ...body.photos])].slice(-ASK_LIMITS.maxPhotos);
+    if (wordless && own.length > 0) {
+      const many = own.length > 1;
+      return askFor(many ? "They're in your files. Where should they go?" : "It's in your files. Where should it go?", { chips: photoPlaces(map, many) });
+    }
+    const recent = before.filter((turn) => turn.free !== true).slice(-3).findLast((turn) => turn.photos.length > 0);
+    const earlier = own.length > 0 ? [] : (recent?.photos ?? []).map((photo) => photo.id).filter(isPhoto).slice(0, ASK_LIMITS.maxEarlierPhotos);
+    const photos: SentPhoto[] = [];
+    const images: string[] = [];
+    for (const id of [...own, ...earlier]) {
+      const bytes = await editor.planPhoto(id, ASK_LIMITS.planPhotoPx);
+      if (!bytes && own.includes(id)) return missing([id]);
+      if (!bytes) continue;
+      images.push(toBase64(bytes));
+      photos.push({ picture: images.length, file: id, name: nameOf(id), sent: own.length > 0 ? "with this ask" : "with an earlier message" });
+    }
+    trace.pictures = own;
+    return { photos, images };
+  }
+
+  /** A question no AI asked, for nothing. */
+  const askFor = (question: string, more: Pick<AskAnswer, "button" | "chips">) => reply(200, { ok: true, outcome: "question", held: newId(), message: "I have one question before I change anything.", question, choices: [], ...more });
 
   async function suggest(owner: Owner, raw: unknown): Promise<{ status: number; body: SuggestAnswer }> {
     const answer = async (status: number, body: Omit<SuggestAnswer, "credits">, withCredits = true) => ({ status, body: withCredits ? { ...body, credits: await meter.credits() } : body });
@@ -656,9 +733,17 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
     const steps = calls.filter((call) => call.name !== LEAVE_TOOL);
     const written = steps.reduce((sum, call) => sum + (isObject(call.input) && Array.isArray(call.input.changes) ? call.input.changes.length : 0), 0);
-    if (steps.length > ASK_LIMITS.maxSteps || written > ASK_LIMITS.maxChanges) return unusable();
+    // Each photo sent may need a step of its own.
+    if (steps.length > Math.max(ASK_LIMITS.maxSteps, trace.pictures.length + 2) || written > ASK_LIMITS.maxChanges) return unusable();
     const read = readCalls(calls, tools, map, asked.ask, given);
     if (read.question !== undefined) return askBack(read.question, read.choices ?? []);
+    const [only] = read.left;
+    if (read.steps.length === 0 && read.left.length === 1 && wantsPhoto(only)) {
+      await meter.recordEnd("question");
+      const them = /\d+ of your photos/.test(only.what) ? "them" : "it";
+      return askFor(`${withAddPhoto(only).what.replace(/[.\s]+$/, "")}. Add ${them} and I'll put ${them} in.`, { button: ADD_PHOTO });
+    }
+    read.left = read.left.map(withAddPhoto);
     if (read.steps.length === 0) {
       // Nothing it named was there, and it did not say anything was left: that is no answer.
       if (steps.length === calls.length && read.left.every((part) => part.kind !== undefined)) return unusable();
@@ -941,6 +1026,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   /** A medium ask is held for Build; a big or Huston Logic ask is held for Send. */
   async function sizeOutcome(owner: Owner, key: string, body: Body, asked: string, input: unknown, tools: readonly unknown[], outline: PlanOutline, withCatalog: boolean): Promise<{ status: number; body: AskAnswer }> {
     const parsed = parseSize(input, tools, body.page, withCatalog);
+    if (parsed) parsed.photos = [...new Set([...trace.pictures, ...parsed.photos])].slice(0, ASK_LIMITS.maxPlanPhotos);
     if (parsed === null) {
       log("ask_unusable");
       return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
@@ -1041,7 +1127,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /** A plan asks nothing, so a time it left open is a part left; and it stays on as many pages as one publish may touch. */
   function readPlan(read: ReturnType<typeof readCalls>): { steps: Step[]; left: LeftPart[] } {
-    const left = [...read.left, ...(read.question === undefined ? [] : [read.choices ? { what: `${read.question} Ask again with its date.` } : read.own ? { what: `${read.question} Ask again with it.` } : { what: `Your different hours need a time: ${read.question}`, kind: "person" as const }])];
+    const left = [...read.left.map(withAddPhoto), ...(read.question === undefined ? [] : [read.choices ? { what: `${read.question} Ask again with its date.` } : read.own ? { what: `${read.question} Ask again with it.` } : { what: `Your different hours need a time: ${read.question}`, kind: "person" as const }])];
     const pages = new Set<string>();
     let over = 0;
     const steps = read.steps.filter((step) => {

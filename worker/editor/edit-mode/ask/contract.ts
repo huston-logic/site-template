@@ -35,6 +35,11 @@ export const ASK_LIMITS = {
   /** How often one message may be run on the ask it took: a run that was cut off left nothing to answer with. */
   maxTries: 3,
   minAskChars: 2,
+  /** The photos one message may carry, and how many of an earlier message's are shown again to one that carries none. */
+  maxPhotos: 12,
+  maxEarlierPhotos: 4,
+  /** The places offered for a photo sent with no words, beside a new part. */
+  maxPlaces: 5,
   maxAskChars: 500,
   /** The demo's page data; an owner's ask is shortened to `maxPageChars` instead. */
   maxPageDataChars: 20_000,
@@ -68,7 +73,7 @@ export const ASK_LIMITS = {
   /** The page outline the plan call gets is cut to this many characters. */
   maxOutlineChars: 40_000,
   /** At most this many of the owner's photos go to the plan call, each downsized to `planPhotoPx` on its long side. */
-  maxPlanPhotos: 6,
+  maxPlanPhotos: 12,
   planPhotoPx: 768,
   /** How long a say-back waits for Build. */
   sayBackHoldSeconds: 3600,
@@ -183,6 +188,8 @@ export interface AskRequest {
    * ("item:posts/<slug>/title", "settings:business/phone"). Used only when it is a field offered for this ask.
    */
   tapped?: string;
+  /** Ids of the owner's uploaded photos sent with the message, in order, at most 12. With photos `ask` may be "". */
+  photos?: string[];
 }
 
 export type AskOutcome = "done" | "question" | "nothing" | "say-back" | "big" | "partial" | "unusable" | "refused" | "no-credits" | "too-fast" | "unavailable" | "running";
@@ -207,6 +214,10 @@ export interface AskAnswer {
   question?: string;
   /** question: up to four short answers the owner can tap. */
   choices?: string[];
+  /** question: places to tap where a photo sent with no words can go. `ask` is sent as the owner's next message, with the same photos and `answering`. */
+  chips?: { label: string; ask: string }[];
+  /** question: what the owner does to answer it, when that is not words: Add photo. */
+  button?: LeftButton;
   /** question: it asks what a photo shows, so the screen gives it a box of its own for the description, and the answer makes no AI call. */
   photoWords?: true;
   /** say-back of a held ask (build 13): what will change, one line per step, in the editor's words. A medium ask's say-back has `understood` in its place. */

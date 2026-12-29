@@ -498,10 +498,10 @@ test("big and Huston Logic asks are said back, then sent as one write-up, under 
   assert.equal(r.t.github.issues.length, 5);
 });
 
-test("photos named in a medium ask go to the plan call: at most 6, resized, only the owner's own files", async () => {
+test("photos named in a medium ask go to the plan call: at most 12, resized, only the owner's own files", async () => {
   const r = await rig();
   const ids: string[] = [];
-  for (let n = 0; n < 8; n += 1) {
+  for (let n = 0; n < 14; n += 1) {
     const added = await r.t.store.add(JPEG, `Photo ${n}.jpg`);
     assert.ok(added.ok);
     ids.push(added.upload.id);
