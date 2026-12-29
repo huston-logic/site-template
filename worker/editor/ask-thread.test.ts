@@ -101,7 +101,7 @@ test("a failed reply stays in the thread, uses no ask, and what waited before it
   assert.deepEqual(turns.map((turn) => [turn.state, turn.waiting]), [["say-back", true], ["failed", false]]);
   assert.equal((await send(r, "ask/do", { held: held.body.held })).body.outcome, "done");
   const [first] = await threadOf(r);
-  assert.deepEqual([first.state, first.waiting, first.did], ["done", false, ["Hide “Our breads”", "Hide “Our cakes”"]]);
+  assert.deepEqual([first.state, first.waiting, first.did], ["done", false, ["“Our breads” is hidden now", "“Our cakes” is hidden now"]]);
 });
 
 test("Cancel says so on its own turn; Start over forgets everything, and a message sent before it is not added after", async () => {
@@ -221,7 +221,7 @@ test("no, the other one: the last change is taken back and the other made, at on
   assert.equal(other.body.outcome, "done", JSON.stringify(other.body));
   assert.deepEqual((await get<{ draft: { edits: { value: unknown }[] } }>(r, "state?path=/")).draft.edits.map((edit) => edit.value), ["Cakes"]);
   const turn = (await threadOf(r))[1];
-  assert.match(turn.did[0], /^Take back the last change/);
+  assert.match(turn.did[0], /^Taken back\. Section heading is “Our breads” again$/);
   assert.ok(!("takes" in turn), "the draft's own stamps stay in the Worker");
   await ask(r, "good, and shorter still");
   const [first, second] = told(r);

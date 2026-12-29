@@ -186,7 +186,7 @@ test("by ask: a part and an item are duplicated, a move to the top is second, an
     ["item", { list: idOf(map.lists, (list) => list.word === "Step"), item: 1, do: "duplicate" }],
   ]);
   assert.deepEqual(ran.left, []);
-  assert.deepEqual(ran.run.did, ["Nothing can go above the top section, so I moved it to second.", "Duplicate “How it works”", "Duplicate the step “One”"]);
+  assert.deepEqual(ran.run.did, ["“Part 1” moved. Nothing can go above the top section, so I moved it to second.", "“How it works” has a copy right below it", "The step “One” has a copy right below it"]);
   const page = await publishedPage(t, "home.json");
   assert.deepEqual(page.blocks.map((block) => block.content.heading ?? block.content.title), ["Hello there", "Part 1", "How it works", "How it works", "Ready?"]);
   const twice = await runCalls(site(words(1)), () => [["section", { section: 2, do: "move", to: 1, side: "before" }]]);

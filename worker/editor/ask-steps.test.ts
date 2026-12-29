@@ -183,7 +183,7 @@ test("a part that cannot be done never stops the others: they land, and it is na
   r.queue.push((body) => toolsReply([callOf.words([fieldId(body, "Things done"), "Done well"]), callOf.left("Online ordering needs to be set up by a person.")]));
   const answer = await ask(r, "make this punchier and add online ordering", { block: 0 });
   assert.equal(answer.body.outcome, "partial", JSON.stringify(answer.body));
-  assert.equal(answer.body.message, "Changed: headline on Home, not yet published.");
+  assert.equal(answer.body.message, "Changed: Headline on Home is now “Done well”, not yet published.");
   assert.deepEqual(answer.body.left, [{ what: "Online ordering needs to be set up by a person.", kind: "person" }]);
   assert.equal((await state(r)).draft.count, 1);
   const sent = await send<{ ok: boolean }>(r, "ask/send", {});
@@ -287,7 +287,7 @@ test("a button is moved by swapping it with the one beside it; a button alone ha
   pair.queue.push((body) => toolsReply([callOf.button({ do: "move", button: first(body) })]));
   const moved = await ask(pair, "swap these two buttons", { block: 1 });
   assert.equal(moved.body.outcome, "done", JSON.stringify(moved.body));
-  assert.deepEqual(moved.body.did, ["Move the button “See the bread” to after “Order a cake”"]);
+  assert.deepEqual(moved.body.did, ["The button “See the bread” is now after “Order a cake”"]);
   assert.equal((await state(pair)).draft.count, 1);
 });
 

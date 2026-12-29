@@ -15,6 +15,7 @@ import { NOTICE_MAX } from "../../../../src/settings/notice.ts";
 import { MENU_FIXED_MESSAGE } from "../../../../src/settings/menu-fixed.ts";
 import { tidyAddress } from "../../../../src/settings/tidy-address.ts";
 import { ALT_MAX } from "../../../../src/edit-mode/fields.ts";
+import { calledNow, doneLine, undoneLine } from "./done.ts";
 import { landedLine, touchedNow, type Stands } from "./landed.ts";
 import { LIMITS } from "../../../../src/edit-mode/limit-rows.ts";
 import { CANT, twoButtonsLine, type LimitName } from "../../../../src/edit-mode/limits.ts";
@@ -85,8 +86,8 @@ export interface ReadCalls {
 }
 
 const oneLine = (text: string, max: number): string => text.replace(/\s+/g, " ").trim().slice(0, max);
-const quote = (words: string, max = 80): string => { const said = oneLine(plainText(words), 400); return `“${said.length > max ? `${said.slice(0, max - 1).trimEnd()}…` : said}”`; };
-const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+export const quote = (words: string, max = 80): string => { const said = oneLine(plainText(words), 400); return `“${said.length > max ? `${said.slice(0, max - 1).trimEnd()}…` : said}”`; };
+export const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 /** One of the owner's photos on something new. */
 export type NewPhoto = { id: string; name: string; alt: string };
 const person = (what: string): LeftPart => ({ what: /[.!?…)]$/.test(what) ? what : `${what}.`, kind: "person" });
@@ -585,9 +586,10 @@ export function readCalls(calls: readonly Call[], tools: readonly unknown[], map
 // ---- Said back ----
 
 const inList = (step: { list: ListTarget }): string => step.list.word.toLowerCase();
-const sideWords = (side: "before" | "after"): string => (side === "before" ? "just above" : "just below");
+export const itemName = (step: { list: ListTarget; says: string }): string => `the ${inList(step)}${step.says === "" ? "" : ` ${quote(step.says)}`}`;
+export const sideWords = (side: "before" | "after"): string => (side === "before" ? "just above" : "just below");
 
-function eventWhen(start: string, today: string): string {
+export function eventWhen(start: string, today: string): string {
   if (!isDay(start.slice(0, 10))) return "";
   return `, ${formatDates(start.slice(0, 10), start.slice(0, 10), today)}${TIME.test(start.slice(11)) ? ` at ${clockWords(start.slice(11))}` : ""}`;
 }
@@ -649,7 +651,7 @@ export function stepLine(step: Step, today: string): string {
     }
     case "item-add": return `${upper(aThing(step.list.word))} more on ${step.list.where}: ${step.words.map((word) => quote(word.text, 90)).join(", ")}`.replace(/^(An?) (.*?) more on/, "A new $2 on");
     case "item": {
-      const it = `the ${inList(step)}${step.says === "" ? "" : ` ${quote(step.says)}`}`;
+      const it = itemName(step);
       if (step.act === "move") return `Move ${it} to ${sideWords(step.next?.side ?? "after")} ${quote(step.next?.says ?? "")}`;
       return { hide: `Hide ${it}`, show: `Show ${it} again`, remove: `Take out ${it}`, put_back: `Put back ${it}`, duplicate: `Duplicate ${it}` }[step.act];
     }
@@ -855,10 +857,14 @@ export interface Run {
   /** The same steps one by one, with their words before and after and what each touched. */
   landed: LandedStep[];
   changed: { pointer: string; label: string; page?: string }[];
-  /** What the steps did that is not one field, one plain line each. */
+  /** The same steps for the owner, one plain line each: how things are now. */
   did: string[];
   tour: AskTarget[];
   left: LeftPart[];
+  /** How many of them changed the words or the photo of one field. */
+  fields: number;
+  /** The first of them took the last change back. */
+  back?: true;
   /** Steps that asked for what is already so. */
   already: number;
   /** The places in the list of the steps the draft refused. */
@@ -887,7 +893,7 @@ export const noRoom = (count: number, why: string): LeftPart[] => (count === 0 ?
 
 /** Runs checked steps in order through the draft's own methods, over the site as `outline` has it. What the draft refuses is named, and the rest go on. `can.build`: a new version of a part can be built for the owner now. */
 export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Step[], given: PlanOutline, can: { build?: boolean } = {}): Promise<Run> {
-  const run: Run = { count: 0, landed: [], changed: [], did: [], tour: [], left: [], already: 0, refused: [], instead: new Map(), places: new Map() };
+  const run: Run = { count: 0, landed: [], changed: [], did: [], tour: [], left: [], already: 0, fields: 0, refused: [], instead: new Map(), places: new Map() };
   // Taking back stands first, and what follows is made on the page as it then is: everything below is read from there.
   const [first] = written;
   const taken = first?.do === "take_back" ? await ops.takeBack(first.step) : null;
@@ -895,7 +901,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
   const outline = renewed ?? given;
   const back = renewed === null ? null : placesAfter(given, renewed, taken?.about ?? []);
   const gone = new Set<Step>();
-  const steps = back === null ? written : written.map((step) => {
+  let steps = back === null ? written : written.map((step) => {
     const now = movedOn(step, back);
     if (now === null) gone.add(step);
     return now ?? step;
@@ -911,6 +917,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
     ...Object.entries(renewed.site.business).map(([name, value]) => [`settings:business|/${name}`, Array.isArray(value) && value.every((line) => typeof line === "string") ? value.join("\n") : value] as const),
     ...renewed.draftEdits.map((edit) => [`${edit.page}|${edit.pointer}`, edit.value] as const),
   ]);
+  if (renewed !== null) steps = steps.map((step) => { const named = calledNow(step, renewed, taken?.about ?? [], held); if (gone.has(step)) gone.add(named); return named; });
   const { site } = outline;
   const orders = new Map(outline.pages.map((page) => [page.path, (page.layout?.entries ?? []).filter((entry) => !entry.removed).map((entry) => entry.key)]));
   /** Each list's items in order, and which of them are hidden: a move counts only the ones that show. */
@@ -979,27 +986,30 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
   const spotted = (step: Step, saved: Saved): void => { if (saved.isError) run.left.push(person(`The link in ${stepLine(step, site.today)} goes to the top of its page (${why(saved).replace(/[.\s]+$/, "")})`)); };
   /** A line's name as the draft points at it: the AI counts a list's items from 1. */
   const placed = (name: string): string => name.replace(/\/([1-9]\d?)\//, (_, at: string) => `/${Number(at) - 1}/`);
-  const land = (step: Step, tour?: AskTarget, saved?: Saved, instead?: string, now: Stands = {}): void => {
+  const land = (step: Step, tour?: Omit<AskTarget, "label">, saved?: Saved, stands: Stands = {}): void => {
     run.count += 1;
+    if (step.do === "words" || step.do === "photo") run.fields += 1;
+    if (step.do === "take_back") run.back = true;
+    const told = isObject(saved?.data) ? saved.data : {};
+    const now = typeof told.said === "string" ? { ...stands, said: told.said } : stands;
     // What had to change with it, such as the design a full list went to.
-    const also = isObject(saved?.data) ? [saved.data.bent, saved.data.said].filter((line) => typeof line === "string").map((line) => ` ${String(line)}`).join("") : "";
-    if (step.do !== "words" && step.do !== "photo") run.did.push(instead ?? `${stepLine(step, site.today)}${also === "" ? "" : `.${also}`}`);
-    run.landed.push({ line: `${landedLine(step, now, site.today, instead)}${instead !== undefined || also === "" ? "" : `.${also}`}`, about: touchedNow(step, outline, now) });
-    if (tour) run.tour.push(tour);
+    const also = typeof told.bent === "string" ? `. ${told.bent}` : "";
+    run.did.push(`${doneLine(step, now, site.today)}${also}`);
+    run.landed.push({ line: `${landedLine(step, now, site.today)}${also}`, about: touchedNow(step, outline, now), back: undoneLine(step, now, site.today) });
+    if (tour) run.tour.push({ ...tour, label: `${doneLine(step, now, site.today, true)}${also}` });
   };
   /** Where a document's change shows, for the tour: on the first page that shows its kind, and nowhere while none does. */
-  const docStop = (target: string, pointer: string, label: string): AskTarget | undefined => {
+  const docStop = (target: string, pointer: string): Omit<AskTarget, "label"> | undefined => {
     const page = target.startsWith("item:") ? outline.pages.find((entry) => Object.values(entry.shows).some((shown) => target.startsWith(`item:${shown.kind}/`)))?.path : "/";
-    return page === undefined ? undefined : { page, pointer: `${target}${pointer}`, label };
+    return page === undefined ? undefined : { page, pointer: `${target}${pointer}` };
   };
 
   for (const step of steps) {
-    const label = stepLine(step, site.today);
     if (gone.has(step)) { refuse(step, BACK_GONE); continue; }
     switch (step.do) {
       case "take_back": {
         if (taken === null || taken.isError) refuse(step, taken === null ? CANT.back : why(taken));
-        else land(step, undefined, undefined, undefined, { about: taken.about });
+        else land(step, undefined, undefined, { about: taken.about });
         break;
       }
       case "words": {
@@ -1029,7 +1039,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (saved.isError) { refuse(step, why(saved)); break; }
         const page = ref.target.startsWith("/");
         run.changed.push(page ? { page: ref.target, pointer, label: ref.name } : { pointer: `${ref.target}${pointer}`, label: `${ref.name}${ref.where === "" ? "" : ` of ${ref.where}`}` });
-        land(step, page ? { page: ref.target, pointer, label: ref.name } : docStop(ref.target, pointer, ref.name), undefined, undefined, { pointer, before });
+        land(step, page ? { page: ref.target, pointer } : docStop(ref.target, pointer), undefined, { pointer, before });
         break;
       }
       case "photo": {
@@ -1049,7 +1059,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         photos.set(key, value);
         const page = ref.target.startsWith("/");
         run.changed.push(page ? { page: ref.target, pointer, label: ref.name } : { pointer: `${ref.target}${pointer}`, label: ref.name });
-        land(step, page ? { page: ref.target, pointer, label: ref.name } : docStop(ref.target, pointer, ref.name), undefined, undefined, { pointer, ...(step.file ? { before: String(now.alt ?? "") } : {}) });
+        land(step, page ? { page: ref.target, pointer } : docStop(ref.target, pointer), undefined, { pointer, ...(step.file ? { before: String(now.alt ?? "") } : {}) });
         break;
       }
       case "section-add": {
@@ -1066,8 +1076,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (now && mine) mine.keys = now;
         else if (now) orders.set(page, now);
         if (step.type === "event-list") run.addedEvents = true;
-        const turned = step.instead && insteadLine(step.instead, true);
-        land(step, { page, section: id, label: turned ?? label }, saved, turned, { made: id, page });
+        land(step, { page, section: id }, saved, { made: id, page });
         break;
       }
       case "section": {
@@ -1083,7 +1092,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
           // Asked for a place it can't have: it went as far as it goes, and says so. Already there, nothing changed.
           const said = isObject(saved.data) && typeof saved.data.said === "string" ? saved.data.said : null;
           if (said !== null && now && now.indexOf(step.key) === order.indexOf(step.key)) { run.left.push({ what: said, limit: at === 0 ? "top" : "closing" }); break; }
-          if (said !== null) { land(step, { page: step.page, section: step.key, label }, undefined, said); break; }
+          if (said !== null) { land(step, { page: step.page, section: step.key }, saved); break; }
         } else if (step.act === "remove" || step.act === "put_back" || step.act === "duplicate") {
           saved = await ops.layoutSave(owner, { page: step.page, action: step.act === "remove" ? "remove" : step.act === "duplicate" ? "duplicate" : "restore", block: step.key });
           const now = saved.isError ? null : entriesOf(saved);
@@ -1094,7 +1103,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (saved.isError) refuse(step, why(saved), saved);
         else {
           const copy = step.act === "duplicate" && isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : undefined;
-          land(step, { page: step.page, section: copy ?? step.key, label }, undefined, undefined, copy === undefined ? {} : { made: copy });
+          land(step, { page: step.page, section: copy ?? step.key }, saved, copy === undefined ? {} : { made: copy });
         }
         break;
       }
@@ -1107,7 +1116,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         relist(key, saved);
         if (typeof list.block === "string") lists.get(key)?.refs.push(`new${made++}`);
         for (const { name, text, spot } of step.words) if (spot && id !== null) spotted(step, await ops.editSave(owner, { page: list.page, pointer: `/blocks/${list.block}/content${list.pointer}/${id}/${name}`, value: text, spot }));
-        land(step, { page: list.page, section: String(list.block), label }, saved, undefined, id === null ? {} : { made: id });
+        land(step, { page: list.page, section: String(list.block) }, saved, id === null ? {} : { made: id });
         break;
       }
       case "item": {
@@ -1154,7 +1163,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (saved?.isError) refuse(step, why(saved), saved);
         else {
           const copy = step.act === "duplicate" && isObject(saved?.data) && typeof saved.data.id === "string" ? saved.data.id : undefined;
-          land(step, { page: list.page, section: String(list.block), label }, saved ?? undefined, undefined, copy === undefined ? {} : { made: copy });
+          land(step, { page: list.page, section: String(list.block) }, saved ?? undefined, copy === undefined ? {} : { made: copy });
         }
         break;
       }
@@ -1168,7 +1177,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
           const key = `${step.page}|${block}|/buttons`;
           lists.set(key, { refs: [...(lists.get(key)?.refs ?? []), `new${made++}`], hidden: new Set() });
         }
-        land(step, { page: step.page, section: step.section, label });
+        land(step, { page: step.page, section: step.section });
         break;
       }
       case "button": {
@@ -1185,7 +1194,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         });
         if (saved === null || saved.isError) { refuse(step, saved === null ? "nothing to change" : why(saved)); break; }
         run.changed.push({ page: ref.page, pointer: `${ref.pointer}/label`, label: "Button" });
-        land(step, { page: ref.page, pointer: `${ref.pointer}/label`, label }, undefined, undefined, { pointer: ref.pointer });
+        land(step, { page: ref.page, pointer: `${ref.pointer}/label` }, undefined, { pointer: ref.pointer });
         break;
       }
       case "button-move": {
@@ -1196,7 +1205,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (saved === null || saved.isError) { refuse(step, saved === null ? "it has no other button beside it" : why(saved)); break; }
         // A row holds two at most, so a move swaps them.
         if (typeof ref.row?.block === "string") lists.get(key)?.refs.reverse();
-        land(step, { page: ref.page, section: ref.section, label });
+        land(step, { page: ref.page, section: ref.section });
         break;
       }
       case "button-out": {
@@ -1208,7 +1217,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (saved === null || saved.isError) refuse(step, saved === null ? "This part needs its button. Its words and where it goes can change" : why(saved));
         else {
           if (row && typeof ref.row?.block === "string") row.refs = row.refs.filter((entry) => entry !== ref.row?.ref);
-          land(step, { page: ref.page, section: ref.section, label });
+          land(step, { page: ref.page, section: ref.section });
         }
         break;
       }
@@ -1223,7 +1232,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (step.kind === "events") run.addedEvents = true;
         const key = isObject(saved.data) && typeof saved.data.item === "string" ? saved.data.item : "";
         const added = photo && !place ? plain : step;
-        land(added, docStop(`item:${key}`, "", stepLine(added, site.today)), undefined, undefined, key === "" ? {} : { made: key });
+        land(added, docStop(`item:${key}`, ""), undefined, key === "" ? {} : { made: key });
         break;
       }
       case "doc": {
@@ -1232,7 +1241,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         if (saved.isError) refuse(step, why(saved), saved);
         else {
           const copy = step.act === "duplicate" && isObject(saved.data) && typeof saved.data.item === "string" ? saved.data.item : undefined;
-          land(step, undefined, undefined, undefined, copy === undefined ? {} : { made: copy });
+          land(step, undefined, undefined, copy === undefined ? {} : { made: copy });
         }
         break;
       }
@@ -1246,7 +1255,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         run.changed.push({ pointer: "settings:notice/text", label: "Announcement" });
         const over = step.do === "announce" ? replaced(step.text) : "";
         if (over !== "") run.said = over;
-        land(step, undefined, undefined, undefined, over === "" ? {} : { before: site.notice.text });
+        land(step, undefined, undefined, over === "" ? {} : { before: site.notice.text });
         break;
       }
       case "closure": {
@@ -1271,7 +1280,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         const saved = await ops.editSave(owner, { page: "settings:business", pointer: "/specialHours", value: rest });
         if (saved.isError) { refuse(step, why(saved)); break; }
         special = rest;
-        run.changed.push({ pointer: "settings:business/specialHours", label });
+        run.changed.push({ pointer: "settings:business/specialHours", label: stepLine(step, site.today) });
         land(step);
         break;
       }
@@ -1347,7 +1356,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         fresh = { path, name: oneLine(step.name, 60), keys: [first] };
         if (menuWhy !== undefined) run.left.push(person(`${quote(step.name)} in the menu (${menuWhy.replace(/\.$/, "")})`));
         const added = { ...step, ...(menuFixed ? { menu: false } : {}), ...(photoLeft ? { photo: undefined } : {}) };
-        land(added, { page: path, label: stepLine(added, site.today) }, undefined, undefined, { made: path });
+        land(added, { page: path }, undefined, { made: path });
         break;
       }
     }

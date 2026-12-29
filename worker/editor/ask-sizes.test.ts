@@ -123,7 +123,7 @@ test("a medium ask is said back, costs 1 until Build, and Build costs 4 more and
   assert.equal(built.body.outcome, "done", JSON.stringify(built.body));
   assert.equal(built.body.message, "Changed: 3 things, not yet published.");
   assert.equal(built.body.changed?.length, 2);
-  assert.equal(built.body.did?.length, 1);
+  assert.equal(built.body.did?.length, 3, "every change has its line");
   assert.equal(built.body.credits?.left, 95);
   assert.equal(built.body.credits?.dailyLeft, 25);
   assert.equal(r.requests.length, 2);
@@ -226,7 +226,7 @@ test("a plan with a step outside the list is partial: the rest lands and the box
   );
   const built = await build(r);
   assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
-  assert.equal(built.body.message, "Changed: 1 thing, not yet published.");
+  assert.equal(built.body.message, "Changed: Headline on Guide is now “Your friendly guide”, not yet published.");
   assert.ok(built.body.left?.some((part) => part.what === "A link to Instagram inside a photo." && part.kind === "person"));
   assert.equal(built.body.left?.length, 4);
   assert.equal(built.body.changed?.length, 1);
@@ -450,7 +450,7 @@ test("new pages count toward the cap of 5 pages", async () => {
   r.queue.push((body) => toolsReply([callOf.words([idOf(body, "/guide", "The guide"), "Your friendly guide"]), ...[1, 2, 3, 4, 5, 6].map(pageStep)]));
   const built = await build(r);
   assert.equal(built.body.outcome, "partial", JSON.stringify(built.body));
-  assert.equal(built.body.did?.length, 4, "the guide page and four new pages make five");
+  assert.equal(built.body.did?.length, 5, "the guide page and four new pages make five");
   assert.deepEqual(built.body.left, [{ what: "2 more changes did not fit: one publish changes at most 5 pages. Publish what you have, then go on.", limit: "publish", button: { label: "Publish", go: "publish" } }]);
 });
 

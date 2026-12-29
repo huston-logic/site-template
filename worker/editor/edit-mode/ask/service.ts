@@ -5,7 +5,7 @@
 import type { Mark } from "../../../../src/lib/marks.ts";
 import { CANT } from "../../../../src/edit-mode/limits.ts";
 import { moreStepsLine } from "../../../../src/edit-mode/limits.ts";
-import { changedLine } from "../../../../src/edit-mode/step-words.ts";
+import { changedLine, changedTo } from "../../../../src/edit-mode/step-words.ts";
 import { PAGE_PATH_RE } from "../../../../src/blocks/schema.ts";
 import { log } from "../../../env.ts";
 import { isObject } from "../../json.ts";
@@ -52,12 +52,13 @@ import { buildDescribePrompt, describeTools, readDescriptions } from "./describe
 import { createMeter, monthStamp, type Charged, type Taken } from "./meter.ts";
 import { madeBefore, type About, type AskMarks, type LandedAsk, type LandedStep } from "./about.ts";
 import { aboutOf } from "./about-steps.ts";
-import { Thread, answerOf, answeredBy, conversation, cut, isWaiting, lastDone, newestStep, saidIn, stateOf, type Turn, type TurnPhoto, type TurnView } from "./thread.ts";
+import { Thread, answerOf, answeredBy, conversation, cut, isWaiting, newestStep, saidIn, stateOf, type Turn, type TurnPhoto, type TurnView } from "./thread.ts";
 import { onlyGiven } from "./given-links.ts";
 import { RequestKv } from "./request-kv.ts";
 import { buildContext, offerOf, type AskMap } from "./context.ts";
 import { askMessage, askSystem, planMessage, planSystem, type AskContext, type SentPhoto } from "./prompt.ts";
 import { callAsk, type ProviderInput } from "./provider.ts";
+import { undoneAll } from "./done.ts";
 import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, restOf, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
@@ -176,12 +177,6 @@ const TIDY_UNFIT = "The assistant's post didn't fit your site's rules. Try again
 const overMessage = (word: { plural: string }): string => `One publish can change at most ${BASE_PIECES_MAX} ${possessive(word.plural)} own prices, so Huston Logic will make this change for you.`;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-/** What was taken back, by what stands there again: a change is told as "Headline: “old” → “new”". */
-const takenBackLine = (says: string): string => {
-  const [, what, was] = /^(.+?): “(.*)” → “.*”$/s.exec(says) ?? [];
-  return what !== undefined ? `Taken back. ${what} is “${was}” again.` : says === "" ? "Taken back. It is as it was before." : `Taken back: ${says}`;
-};
-
 /** An item's word for how many there are: "2 photos", "3 people". */
 const manyOf = (word: string, count: number): string => {
   const one = word.toLowerCase();
@@ -293,7 +288,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   let threadOf: Thread | null = null;
   const thread = (key: string): Thread => (threadOf ??= new Thread(real, key, now));
   /** What this request did, for its turn of the conversation (`id`): the steps that landed and their stamp (`after`: the part of it that was made by an earlier press), or what a question or a say-back is about; which try it was, and the ask it took; whether it only said how things stand, so what waits goes on (`free`); what was said when its change was made before (`made`); its photos by name, and the ones the AI was shown as this ask's own. */
-  const trace: { landed: LandedStep[]; about: About[]; step: string | null; after: string | null; takes: string | null; back: string | null; ended: boolean; id: string | null; tries: number; paid: Charged | null; free: boolean; made: string | null; photos: TurnPhoto[] | null; pictures: string[] } = { landed: [], about: [], step: null, after: null, takes: null, back: null, ended: false, id: null, tries: 1, paid: null, free: false, made: null, photos: null, pictures: [] };
+  const trace: { landed: LandedStep[]; about: About[]; step: string | null; after: string | null; takes: string | null; ended: boolean; id: string | null; tries: number; paid: Charged | null; free: boolean; made: string | null; photos: TurnPhoto[] | null; pictures: string[] } = { landed: [], about: [], step: null, after: null, takes: null, ended: false, id: null, tries: 1, paid: null, free: false, made: null, photos: null, pictures: [] };
 
   /** Nothing asked before this waits any more. */
   async function endWaiting(key: string): Promise<void> {
@@ -310,9 +305,10 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const state = stateOf(answer);
     // Do it on the rest of a big ask: the first part stays on the same turn.
     const [did, lines] = [turn.did, trace.landed.map((step) => step.line)];
+    const undone = undoneAll(trace.landed.flatMap((step) => step.back ?? []));
     return {
       ...turn, ...(trace.photos ? { photos: trace.photos } : {}), state, said: saidIn(answer), did: [...did, ...lines], about: [...new Map([...about, ...(did.length > 0 ? turn.about : [])].map((entry) => [JSON.stringify(entry), entry])).values()],
-      held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }), ...(trace.takes === null ? {} : { takes: trace.takes }), ...(trace.free ? { free: true as const } : {}), ...(did.length > 0 && lines.length > 0 ? { first: did.length } : {}),
+      held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }), ...(lines.length > 0 ? { undone } : {}), ...(trace.takes === null ? {} : { takes: trace.takes }), ...(trace.free ? { free: true as const } : {}), ...(did.length > 0 && lines.length > 0 ? { first: did.length } : {}),
       ...(state === "failed" ? { tries: trace.tries, ...(trace.paid ? { paid: trace.paid } : {}) } : {}),
     };
   }
@@ -480,7 +476,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if ("status" in built) return built;
     const { outline, map, tools, system } = built;
     const last = newestStep(before, marks);
-    if (last?.step !== undefined) map.last = { step: last.step, says: lastDone(last) };
+    if (last?.step !== undefined) map.last = { step: last.step, says: last.undone ?? "" };
     trace.about = aboutTap(map);
     // The browser names what was tapped with every message, so one tap may stand behind several: then the newest message says what "it" is.
     const newest = before.findLast((turn) => turn.free !== true);
@@ -878,7 +874,6 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   /** Runs the steps on the draft as one step of its history, and keeps what landed for the conversation. `more`: others are to be said back after them. */
   async function applySteps(owner: Owner, steps: readonly Step[], outline: PlanOutline, more = false): Promise<Awaited<ReturnType<Editor["planApply"]>>> {
     const [first] = steps;
-    trace.back = first?.do === "take_back" ? first.says : null;
     const can = await able();
     const applied = await editor.planApply(
       owner,
@@ -886,10 +881,10 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       {
         id: trace.id ?? "",
         after: trace.after,
-        said: ({ value, label }) => ({ said: `${changedWords(value, label, outline)}${more ? ` ${REST_LOST}` : ""}`, did: value.landed }),
+        said: ({ value }) => ({ said: `${changedWords(value, outline)}${more ? ` ${REST_LOST}` : ""}`, did: value.landed }),
         again: (made): Run => {
           trace.made = made.said;
-          return { count: made.did.length, landed: made.did, changed: [], did: made.did.map((step) => step.line), tour: [], left: [], already: 0, refused: [], instead: new Map(), places: new Map() };
+          return { count: made.did.length, landed: made.did, changed: [], did: made.did.map((step) => step.line), tour: [], left: [], already: 0, fields: 0, refused: [], instead: new Map(), places: new Map() };
         },
       },
     );
@@ -986,25 +981,28 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     return reply(200, { ok: true, outcome: "nothing", message: left.every((part) => part.button?.go === "open-page") ? ELSEWHERE : leftLine(left), left, words: asked.ask, ...(await offerFor(left)) });
   }
 
-  /** What changed, in one line: each field by name when they are few and on one page, one other thing by its own name, more counted. */
-  function changedWords(run: Run, label: string | undefined, outline: PlanOutline): string {
+  /** What changed, in one line: one change as it is now, several fields of one page by name, more counted. Each stands in `did`. */
+  function changedWords(run: Run, outline: PlanOutline): string {
     if (trace.made !== null) return trace.made;
-    if (trace.back !== null && run.count === 1 && !run.refused.includes(0)) return takenBackLine(trace.back);
+    // Taking back is no change of its own: it is said first, and then what was made after it.
+    const back = run.back ? `${run.did[0]}.` : "";
+    const [did, count] = run.back ? [run.did.slice(1), run.count - 1] : [run.did, run.count];
+    if (count === 0) return back;
     const pages = [...new Set(run.changed.map((item) => item.page))];
-    const fields = run.did.length === 0 && pages.length === 1 && pages[0] !== undefined && run.changed.length > 0;
-    const line = fields ? changedLine(run.changed.map((item) => item.label), outline.pages.find((page) => page.path === pages[0])?.name ?? "") : run.count === 1 && label !== undefined ? changedLine([label], "") : `Changed: ${plural(run.count, "thing", "things")}, not yet published.`;
-    return run.said === undefined ? line : `${line} ${run.said}`;
+    const fields = run.fields === count && pages.length === 1 && pages[0] !== undefined;
+    const line = count === 1 ? changedTo(did[0]) : fields ? changedLine(run.changed.map((item) => item.label), outline.pages.find((page) => page.path === pages[0])?.name ?? "") : `Changed: ${plural(count, "thing", "things")}, not yet published.`;
+    return [back, line, run.said ?? ""].filter((part) => part !== "").join(" ");
   }
 
   /** The answer once steps have run. */
   async function landed(key: string, asked: Asked, outline: PlanOutline, before: readonly LeftPart[], applied: Awaited<ReturnType<Editor["planApply"]>>): Promise<{ status: number; body: AskAnswer }> {
     if (applied.isError || !applied.data) return reply(502, { ok: false, outcome: "unavailable", message: applied.isError ? applied.text : GITHUB_DOWN });
-    const { count, label } = applied.data;
+    const { count } = applied.data;
     const run = applied.data.value as Run;
     const left = [...before, ...run.left];
     if (run.count === 0) return left.length > 0 ? leftOnly(key, asked, outline, left) : already();
     const done = { count, changed: run.changed, did: run.did, tour: run.tour };
-    const message = changedWords(run, label, outline);
+    const message = changedWords(run, outline);
     if (left.length === 0) {
       await meter.recordEnd("done");
       return reply(200, { ok: true, outcome: "done", message, ...done });
@@ -1418,7 +1416,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         const pageName = outline.pages.find((entry) => entry.path === page)?.name ?? page;
         await kv.put(`askout:${key}`, JSON.stringify({ page, ask: asked, understood, needs: hustonPart, where: `${pageName} (${page}), and what was just built` }), { expirationTtl: ASK_LIMITS.holdSeconds });
       }
-      const changed = `Changed: ${plural(run.count, "thing", "things")}, not yet published.`;
+      const changed = changedWords(run, outline);
       if (left.length > 0) {
         await meter.recordEnd("partial");
         // One held write-up: the parts left join the part only a person can set up.

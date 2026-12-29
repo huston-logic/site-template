@@ -25,6 +25,8 @@ export type About =
 export interface LandedStep {
   line: string;
   about: About[];
+  /** What stands again once it is taken back: "Section heading is “Our cakes” again". */
+  back?: string;
 }
 
 /** What the draft keeps of the newest ask whose change it holds, saved in the same write as the change: when its answer was lost, it is told from this. */

@@ -91,7 +91,7 @@ test("a change comes back as a draft on the page, and Drop last ask puts the ori
   await axeClean(page);
   // The conversation has it too, with its own Undo.
   await seeChatOf(page, touch);
-  await expect(newestTurn(page)).toContainText(`Changed: ${HEADLINE_LABEL.toLowerCase()} on Home, not yet published.`);
+  await expect(newestTurn(page)).toContainText(`Changed: ${HEADLINE_LABEL} on Home is now “A shorter headline”, not yet published.`);
   await expect(newestTurn(page).getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 

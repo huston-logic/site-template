@@ -143,7 +143,7 @@ test("the conversation never says that a step was the one that has its place now
   r.queue.push(() => toolsReply([["ask_owner", { question: "Which one?", choices: [] }]]));
   await ask(r, "no, the other one");
   const [turn] = JSON.parse(/<conversation>(.*?)<\/conversation>/s.exec(userMessageOf(r.requests[1]))?.[1] ?? "[]") as Record<string, unknown>[];
-  assert.match(JSON.stringify(turn), /Take out the step “Alpha”/);
+  assert.match(JSON.stringify(turn), /The step “Alpha” is taken out/);
   assert.match(JSON.stringify(turn), /something in section 2/);
   assert.doesNotMatch(JSON.stringify(turn), /item 1 of/);
 });
