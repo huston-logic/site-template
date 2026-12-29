@@ -1,6 +1,6 @@
 // Running this repo's own commands inside a copy of the site, and saying what broke in words a person can act on.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { posix } from "node:path";
@@ -17,6 +17,16 @@ const SHOWN_LINES = 80;
 
 /** Whether a stage runs after a job's own work: on GitHub, and never on an owner's own publish, which must not get slower. */
 export const onGitHubForCode = (env = process.env) => env.GITHUB_ACTIONS === "true" && !(env.GITHUB_HEAD_REF ?? "").startsWith("change/") && env.BUSY_OWNER_COPY !== "1";
+
+/**
+ * Whether the page scans of the two copies run in the `check` job, after its checks, and not after the first two shards of the browser
+ * suite. With three shards or fewer their own tests fill the job (15 minutes; on a slow machine two of three ran out, pull request 167),
+ * and `check` has the time; with more, the shards do. The workflow says how many there are (`shard: [1, 2, 3]`), so both jobs ask here.
+ */
+export function scansInCheck(workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8")) {
+  const shards = /^\s*shard: \[([\d, ]+)\]/m.exec(workflow)?.[1].split(",").length ?? 1;
+  return shards <= 3;
+}
 
 /** The environment inside a copy: marked, so nothing in it makes copies of its own, and without the test runner's and git's variables. */
 export function copyEnv(extra = {}) {
