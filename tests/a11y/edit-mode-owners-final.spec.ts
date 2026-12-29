@@ -55,12 +55,14 @@ async function hold(page: Page, target: Locator, touch: boolean, meanwhile: () =
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
-/** The first item of each of these parts is taken out, one after the other. */
-async function takeOut(page: Page, touch: boolean, parts: readonly string[]): Promise<Locator> {
+/** The first item of each of these parts is taken out, one after the other. `then` is told where the page stood while the sheet was open. */
+async function takeOut(page: Page, touch: boolean, parts: readonly string[], then?: (from: number) => Promise<void>): Promise<Locator> {
   for (const part of parts) {
     await press(page.locator(`[data-block="${part}"]`).getByRole("button", { name: /: options$/ }).first(), touch);
+    const from = await page.evaluate(() => window.scrollY);
     await press(sheet(page).getByRole("button", { name: "Remove", exact: true }), touch);
     await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await then?.(from);
   }
   return page.getByRole("button", { name: /^Take back/ });
 }
@@ -72,7 +74,8 @@ test("the page never slides away under a finger: Take back pressed the moment th
   // The very first change of a visit has a tip beside it; this is about the ones after it.
   await press(await takeOut(page, touch, ["highlights"]), touch);
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
-  const back = await takeOut(page, touch, ["highlights"]);
+  // The page goes to the place in one jump, a moment after the sheet is gone and sooner than a hand can aim. From then on it stands still: a slide would still be under way here.
+  const back = await takeOut(page, touch, ["highlights"], async (from) => { await page.waitForFunction((was) => Math.abs(window.scrollY - was) > 100, from); });
   await hold(page, back, touch);
   await expect(bar(page).getByText("No changes yet")).toBeVisible();
 });

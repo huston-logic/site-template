@@ -3,13 +3,13 @@
 Business priorities live in the Google Doc "00 Huston Logic: Source of Truth"; this file is the repo's status.
 How sites are built: `docs/PROCESS.md`. Rules for keeping this file: CLAUDE.md, "Status and source of truth", and the
 caps in `docs/PROCESS.md` (max 150 lines; current state, Needs Grant, For the master and the last run only). Older
-history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-24.
+history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on 2026-12-29.
 
 ## Current state
 
 - **Repo:** `huston-logic/site-template`, a GitHub template; default branch `main`, ruleset "Protect main", "Allow auto-merge" on.
 - **Live:** not checked from the repo; client sites deploy from their own repos.
-- **Merged:** PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 to #112 merged with every required check green; one-command setup: #114 and #115 merged with every required check green. Owner home look: #118 and Edit mode on by default: #119 merged with every required check green. Editor call budget: #122 to #124 merged with every required check green. Merges run to #139.
+- **Merged:** everything through #167 (open: #165, Dependabot). PRs #1 to #84 except #3 (Dependabot, closed unmerged) and #43 (a closed proof PR); build 9: #79 (fixes from the phone), #80 (asks in three sizes), #81 (more by tapping), #82 (easy sign-in, the showcase recorder), #83 (two decisions), 2026-12-13, all required checks green. #84 and #85 (big asks, thin and off). Build 10: #86 to #92 merged 2026-12-13. Owner home, guide and note: #95, #96 merged 2026-12-14; #97 merged; #98 merged. Run of 14 December, stage 4: #99 to #103 merged. Run of 15 December: #104 (ask from anywhere) and #105 (the showcase videos) merged with every required check green; stage 3 landed as ghuston/huston-tech-website#106. #107 and #108 (Dependabot) and #109 (the a11y suite in three shards) merged. Run of 20 December: catalog editing, #110 to #112 merged with every required check green; one-command setup: #114 and #115 merged with every required check green. Owner home look: #118 and Edit mode on by default: #119 merged with every required check green. Editor call budget: #122 to #124 merged with every required check green. Merges run to #139.
 - **Edit mode (#61 to #104; on by default with the editor since #119):** every sheet starts with the ask line (type or speak; free commands cost no credit, #104); one tap opens a sheet of one-word tiles (Text, Image, Button; Section, Switch page, New, Files, Style, Business); words, photos, links, page names and search text,
   the logo, brand colors (approved first) and fonts (shown at once), sections, pages, files and list items; Send this to Huston Logic; the ask box and try-it mode (saves nothing). Mocks and a fake AI only. Build 8: Looks (a whole-site set of colors and fonts, tried at once, one change) and the Business tile (facts, hours, social links and the voice the AI writes in).
 - **Edit mode build 12, "zero learning curve" (#126, #127, #130 to #139):** a tap acts at once (words are typed where they are; a photo, a price, a day, the hours, the announcement and a button each open their own short screen);
@@ -18,6 +18,9 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
   words are tidied as they are saved and **Publish** first checks how the changes look. Off by default: reviews (`editor.editMode.reviews`), the timed rebuild (`timed.rebuild`), big builds. On by default with Edit mode: the questions (`editor.editMode.nudges`, country US).
   Mocks and the fake AI only. Tap budgets: 28 of 33 jobs within budget (7 before); adding a review takes 4 taps against 3, and four jobs are not on the sample page.
 - **After build 12 (#140 to #148):** a site's own sections say which jobs they answer; a made-up business's page (`data-hl-own`) keeps to itself, in the demo and in a signed-in owner's editor; "Tap to change" finds a headline with room; the two Dependabot alerts closed. Then (#149): an owner's own edit (an announcement, hours, the name, colors, a font, a post) can no longer fail a site's checks because a test expected the old words; found when Grant's first closure on hustonlogic.com could not publish. And (#150, corrected in #151): the editor names the page to change first when a change would leave a link leading nowhere; a link on a page or item that is not live no longer counts.
+- **Edit mode build 13, "ask for anything" (#152 to #164, #166, #167; merged 27 to 29 December, every required check green):** the ask box is a chat that is always there (messages and answers in order, photos in a message, Try again, Start over; it survives closing, switching pages and a failed answer); whatever an owner can tap, the AI can do when asked, but for 8 things with a written reason (#157);
+  limits bend (a section takes the design that holds more, or a second section takes the rest) and what cannot be done is answered with what can; Duplicate; no save or press is lost; buttons, where a link goes, your menu and Format by tapping; Send to a person emails Huston Logic; a stopped change loses nothing and is reported (#152); every check runs on what two busy owners publish, so an owner's change cannot fail one (#152 to #155);
+  **Build it for me** is on (`bigAsks.perMonth` 2) and shows itself only once a site's GitHub setup is there. Tested with a small real model answering written cases (`tests/asks/`), never with the real AI service from here; the service itself answers on hustonlogic.com.
 - **Catalog editing in Edit mode (#110 to #112), off by default** (`editor.editMode.catalog.enabled`): tap a piece to change its words, photos,
   filters, option groups and prices, hide it or mark it unavailable, add one as a draft; a Prices screen that checks every change first and warns at 10
   or more prices; bulk price asks the Worker counts and applies. Mocks and the fake AI only; try-it on the `/blocks` example.
@@ -30,8 +33,15 @@ history, unchanged: `docs/history/STATUS-history.md`. Last verified with `gh` on
 
 In order. First: read "Needs your eyes" on #74 (AGENTS.md), #70 (CLAUDE.md: auto-merge for every PR), #71 (AGENTS.md, README), #68 (AGENTS.md) and #67 (AGENTS.md), then on #63 (AGENTS.md, package.json, site.config.ts), then on #61 (the same three), then on #53 (AGENTS.md, CLAUDE.md, README, package.json) and on #51, #52, #54, #55, and the owner words listed in #55.
 
-0. Client sites: the four-repo cloud run of 2026-12-24 brings hustonlogic.com and Dylan's site to this template's newest commit, and Jewelry Creation Studios by four open pull requests that wait
-   for you. Each site's own STATUS says what is live and what is yours; it wins over this file.
+0. Client sites: hustonlogic.com has all of build 13. Dylan's site has it through #162 and takes #163, #164, #166 and #167 next; the jewelry site has it through #153. Both wait for your word (29 December). Each site's own STATUS wins over this file.
+
+00. Build 13, in order:
+   a. Copy `docs/proposals/a11y-shards/ci.yml.proposed` over `.github/workflows/ci.yml` in this repo (five browser test groups for three; the only difference is that number). On a slow GitHub machine three are tight: twice a group ran out of time with every test passed.
+   b. Read "Needs your eyes" on #152, #154 to #157, #159, #160, #162, #163, #166 and #167 (AGENTS.md, CLAUDE.md, package.json).
+   c. For each new site with the ask box: Workers Paid first (the Free plan stops a save at 10 ms), then deploy once more; the Anthropic workspace's monthly limit above the site's 300 or so asks (about $2.40).
+   d. The three proposals in `docs/proposals/big-ask-files/` for each site that should have Build it for me (hustonlogic.com has them).
+   e. Decide: "See it as visitors will" before Publish (two pretend owners looked for it); whether an owner may ask for the 8 things the AI never does (#157's text).
+   f. #165 (Dependabot: Next 16.5.3 and five more) is green and every version in it is over 7 days old. It brings a new Next.js, so compare the pages first (AGENTS.md, "Maintenance").
 
 Older open items (1 to 5, 11, 14, 19, 23, 29, 31, 33, 58, 59 and 60) are kept, unchanged, in `docs/history/STATUS-history.md`, "Open items moved out of STATUS.md on 2026-12-23".
 
@@ -95,46 +105,33 @@ Older open items (1 to 5, 11, 14, 19, 23, 29, 31, 33, 58, 59 and 60) are kept, u
 
 ## For the master
 
-- Every client site runs on the Workers Paid plan: on the Free plan one Edit mode ask could pass the 50-call limit per request and fail at random.
-- Editing a site now makes far fewer calls (one ask: 620 to 16 on a large test site), and every failure says why in the log.
-- A new client with the editor on can edit by tapping at once: Edit mode is now on by default; the ask box and uploads still wait for their set-up.
-- The owner home has a finished look in each client's own colors, with Edit this site first.
-- An owner who has never seen the editor can now make the common changes on a phone: three simulated first-time owners did 29 jobs, all 87 tries finished, and none made a wrong tap on the eighteen most common jobs.
-- A tap changes the thing tapped at once; "Quick changes" lists what the site can do, in the owner's words.
-- Owners can now change their hours, add a day off, and put up an announcement with a last day.
-- Lists (questions, prices, team, photos, posts, events) are added to and reordered on the page; many photos go up at once.
-- The site asks the owner one quick question at a time (a holiday, old hours), with no AI and no email.
-- Before a publish the editor checks how the changes look and warns; it never blocks.
-- To make a day off or an offer come down on its own, each site needs one deploy hook and one secret (yours to set).
+- Asking for a change is now a conversation: the box is on every editing screen, it remembers what was said, and photos go in the message.
+- Whatever an owner can tap, they can also ask for; the AI only proposes, and nothing goes live without Publish.
+- When something does not fit or cannot be done, the editor does the closest thing and says so, or offers what it can do.
+- "Build it for me" makes a new section as a preview the owner accepts or drops; two a month, on once a site is set up for it.
+- "Send to a person" now emails Huston Logic and sends the owner a copy.
+- A published change that a check stops loses nothing: the owner is told in plain words and Huston Logic is emailed.
+- An owner's own edit can no longer fail a site's checks.
+- Every client site runs on the Workers Paid plan: on the Free plan a save can be stopped after 10 milliseconds.
+- The jewelry site and Dylan's site wait for the newest editor; Grant says when.
 - Reviews from customers stay off until Grant turns them on per site.
 
-## Last run: Edit mode build 12, "zero learning curve" (2026-12-22 and 23)
+## Last run: Edit mode build 13, "ask for anything" (2026-12-27 to 29)
 
-- A process run of Grant's brief of 22 December in a cloud session. The main session designed, planned, reviewed and judged; every implementer and simulated owner was a subagent on Opus or Sonnet.
-- After it, from the four-repo port run (2026-12-24): #141 to #148, small fixes found by the ports (#143: test traces without the film strip; #144: the business name beside a logo picture is typed, the picture opens the logo; #145: the editor's rings show on a dark page; #146, #147: tests that failed on a site with the quick questions off, or on a busy machine; #148: the demo's new page opens at its top).
-- Twelve pull requests: #126 (measure first), #127 (four sections), #130 (owner page forms), #131 (tap it, change it), #132 and #133 (hours, closures, announcements), #134 (lists on the page), #135 (Quick changes), #136 (pristine by construction), #137 (the site asks), #138 (photos and a post), and #139 (the final round).
-- Each merged with every required check green; three CI failures on the way (#132 CodeQL on a test, #136 a frame test that heard Playwright's own trace script, #138 a test that raced an answer) were each fixed at the cause.
-- The six faults of 21 December (nothing says the page can be tapped; a headline took four taps; the first tap opened too much; a photo offered "Make this headline shorter"; the card said "Headline, line 1 (first voice)"; "That's the most this text can hold" with no count) are each fixed and pinned by a test.
-- **First-time owners, before and after** (three simulated owners: hurried, cautious, not technical; taps and wrong taps in that order; a session's taps count every tap it made, also looking around; the budgets, 2, 3 and 4, are measured by script with `npm run report:taps`; "Now" is the last full round, 87 sessions on the final code).
-
-| Job | Before: done, taps, wrong taps | Now: done, taps, wrong taps |
-| --- | --- | --- |
-| 1 Closed this Friday | 3 of 3, but as words in another place; 6, 7, 9; 2, 3, 4 | 3 of 3, a real day off; 4, 5, 6; 0, 0, 0 |
-| 2 Saturday closes at 4 | 0 of 3; 10, 8, 11; 6, 4, 7 | 3 of 3; 4, 4, 4; 0, 0, 0 |
-| 4 Change the headline | 3 of 3; 4, 4, 4; 0, 0, 0 | 3 of 3; 2, 2, 2; 0, 0, 0 |
-| 5 Swap a photo | 3 of 3; 9, 9, 10; 2, 2, 3 | 3 of 3; 4, 5, 5; 0, 0, 0 |
-| 7 New phone number | 3 of 3; 3, 3, 5; 0, 0, 0 | 3 of 3; 4, 4, 4; 0, 0, 0 (it now also changes the other two places) |
-| 11 Add a team member | 3 of 3; 17, 13, 18; 9, 4, 6 | 3 of 3; 5, 5, 5; 0, 0, 0 |
-| 13 Add a question | 2 of 3; 8, 20, 21; 6, 4, 5 | 3 of 3; 6, 5, 6; 0, 0, 0 |
-| 17 Change a button's words | 3 of 3; 4, 4, 4; 0, 0, 0 | 3 of 3; 2, 2, 2; 0, 0, 0 |
-| All 29 jobs on the sample page | 8 were tried; the rest had no way by tapping | 87 of 87 done; jobs 1 to 7: no wrong tap; jobs 8 to 18: no wrong tap; jobs 19 to 33: 5 wrong taps (the first round on `main`: 86 of 87, with 0, 5 and 16) |
-
-The full table for all 29 jobs is in `docs/EDITING.md`, "Tap budgets and first-time owners". Jobs 21, 29, 30 and 31 are not on the sample page and were not tried.
-One design critique from screenshots at 390 and 1440 (light and dark), one accessibility review of the whole build (15 findings, 3 important) and a keyboard-only walk (18 notes): fixed in #139, but for the few it lists as left by ruling.
+- An autonomous run of Grant's brief of 27 December over four repos, with his eight points of 28 December added (the conversation, #163 and #167). The main session planned, judged and merged; builders, reviewers and pretend owners were subagents.
+- Eighteen pull requests here: #149 to #164, #166 and #167. What each did is in its own text; the design files are `docs/superpowers/specs/2026-12-27-edit-mode-build-13-design.md` and `2026-12-29-ask-conversation-design.md`.
+- **First-time owners:** three rounds on the way and a last one of three on the finished chat (a phone whose connection drops, a careful owner on a computer, one who pushes the limits). Every job done, no hard dead end; nine faults found and fixed in #167.
+- **Real faults the live site showed, fixed at the cause:** the AI service refused the request (#161: too many strict tools), saves stopped by the Free plan's 10 ms (Workers Paid, and #164), a test file that stopped a deploy (#158).
+- **Not proven here:** a real phone's keyboard, microphone and photo picker, Safari, and a real screen reader.
+- **For the next change** (small; the first three found by the port to hustonlogic.com):
+  1. `worker/editor/edit-mode/layers/lists.ts` (`putHost`, `addHandle`, the Add strip) puts its `div` straight inside a `dl`, `tbody` or `tr`, which a screen reader does not expect. Put an Add after the closest list or table, and an item's dots inside its first cell, `dt` or `dd`.
+  2. On a computer, after a conversation, a tapped headline and then **See chat** offers samples for the whole page only (`chatSee` in `layers/chat.ts`: keep `line.ctx` before `lineLeave` and aim at it again).
+  3. The words sweep's list of the editor's words lacks "Try a sample ask".
+  4. The design picker does not say that two designs look the same on a phone. Ask case T22: the small model hides the newer of two galleries and does not ask which.
 
 | Measure | Value |
 |---|---|
-| Wall-clock time | 07:39 UTC 22 December to 21:44 UTC 23 December (the last merge), with two stops for usage (12:00 to 16:38 and 01:35 to 02:40); the weekly limit also refused 17 owner sessions at 20:10, re-run at once |
-| Commits | 237 in the eleven merged pull requests, plus 60 in #139 |
-| Time in checks | roughly 8 hours of machine time, run by the builders in parallel (an estimate: about a minute of `check:fast` before each commit, and about 20 minutes of full `check` and browser suite before each pull request) |
-| Time waiting on CI | about 4 hours 40 minutes from open to merge across the eleven merged pull requests (6 to 84 minutes each; the three with a CI failure took 43, 67 and 84), with reviews and owner rounds running meanwhile |
+| Wall-clock time | 06:30 UTC 27 December to 17:02 UTC 29 December (the last merge here), with stops for usage limits and one of two hours waiting for an approval |
+| Commits | about 530 in the pull requests from #153 on, squashed when merged |
+| Time in checks | not measured as a whole; a full `npm run check` takes 6 to 8 minutes and the browser suite about 25 on the cloud machine, run before each pull request |
+| Time waiting on CI | 13 hours from open to merge over the eighteen (9 to 38 minutes each, but #156 at 6 hours and #167 at 2 hours 48 minutes, which were still being built while open) |
