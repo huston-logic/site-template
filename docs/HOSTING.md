@@ -40,6 +40,10 @@ site (a 40-page test site), with room to spare, but the plan is still required. 
 writes a day for the whole account, and the editor keeps a copy of each site file in KV: the first read of a large site
 writes about one key per file (about 120 on that test site), and every form, booking and ask counts in KV too.
 
+The Free plan also stops a request after 10 ms of its own work. On 2026-12-29 on hustonlogic.com six ordinary saves in Edit mode were stopped
+that way ("Worker exceeded CPU time limit" in the log; many take 200 ms or more). Paid allows 30 seconds. **After turning Paid on, deploy the
+site once more:** a version from before the change keeps the old limit. Any merge into `main` does it.
+
 Source: Cloudflare's [Workers limits page](https://developers.cloudflare.com/workers/platform/limits/).
 
 `npm run provision -- --check <site folder>` reports the account's plan (`docs/PROVISION.md`, section 10). Choosing or

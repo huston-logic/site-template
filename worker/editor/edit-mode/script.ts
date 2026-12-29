@@ -128,7 +128,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function isSignin(err) {
     return !!err && err.message === "signin";
   }
-  /* A reply that is not JSON is Access's sign-in page; a fetch that throws is the network. */
+  /* A reply that is not JSON is Access's sign-in page, unless it is a server error; that and a fetch that throws are the network. */
   function failed(err, report) {
     if (isSignin(err)) signedOut();
     else (report || say)(NETWORK);
@@ -159,7 +159,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       init.body = JSON.stringify(body || {});
     }
     return fetch(url, init).then(function (response) {
-      if ((response.headers.get("content-type") || "").indexOf("application/json") < 0) throw new Error("signin");
+      /* A server error with a page of its own (Cloudflare stopped the request) is no sign-in page: it reads as not reached, and can be tried again. */
+      if ((response.headers.get("content-type") || "").indexOf("application/json") < 0) throw new Error(response.status >= 500 ? "cut" : "signin");
       return response.json();
     }).then(function (res) { noteHistory(res); if (method === "POST") noteSaved(String(url).split("/edit/")[1], body, res); return res; });
   }
