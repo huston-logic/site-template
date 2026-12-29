@@ -69,8 +69,10 @@ export const idOf = <V extends object>(among: Map<string, V>, is: (value: V) => 
 
 /** What a page's blocks hold once the draft is published: the file as the change writes it. */
 export async function publishedPage(t: TestEditor, file: string): Promise<{ blocks: { type: string; variant?: string; hidden?: boolean; content: Record<string, unknown> }[] }> {
+  t.kv.resetRequest();
   const review = await t.editor.editReview(OWNER);
   assert.ok(!review.isError && review.data && "proposal" in review.data, review.text);
+  t.kv.resetRequest();
   const sent = await t.editor.publish(review.data.proposal, "Yes", OWNER);
   assert.ok(!sent.isError, sent.text);
   const pull = t.github.pulls.at(-1);

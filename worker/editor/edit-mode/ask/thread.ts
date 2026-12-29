@@ -246,6 +246,9 @@ function found(about: About, map: AskMap, trusted: boolean): Found | null {
   const elsewhere = (page: string): Found => ({ id: map.pages.has(page) ? `something on the page ${page}` : "gone", same: false });
   const typed = (was: Was, type: string): boolean => was.type === "" || was.type === type;
   const sections = map.pages.get(map.page)?.sections ?? [];
+  /** An item of a new section is named by its place, which moves: without its words there, only the section is sure. */
+  const moves = (key: string, pointer: string): boolean => key.startsWith("@") && /^\/[A-Za-z][A-Za-z0-9_-]*\/\d+(?:\/|$)/.test(pointer);
+  const inSection = (key: string): Found | null => { const entry = sections.find((at) => at.key === key); return entry ? { id: `something in section ${entry.number}`, same: false } : null; };
   const numberOf = (key: string | undefined): string => { const section = sections.find((entry) => entry.key === key); return section ? ` in section ${section.number}` : ""; };
   switch (about.kind) {
     case "page": return map.pages.has(about.page) ? { id: about.page === map.page ? "this page" : `the page ${about.page}`, same: true } : null;
@@ -267,14 +270,19 @@ function found(about: About, map: AskMap, trusted: boolean): Found | null {
         ...[...map.fields].map(([id, ref]) => ({ id, target: ref.target, pointer: ref.pointer, now: ref.now, section: ref.section })),
         ...[...map.buttons].map(([id, ref]) => ({ id, target: ref.page, pointer: ref.pointer, now: ref.words, section: ref.section })),
       ].filter((entry) => entry.target === about.page);
+      const [, key = "", inside = ""] = /^\/blocks\/([^/]+)\/content(\/.*)$/.exec(about.pointer) ?? [];
+      const loose = moves(key, inside);
       const tail = (pointer: string): string => pointer.replace(/^\/blocks\/[^/]+/, "").replace(/\/(?:label|href|style)$/, "");
-      const at = place(all, (entry) => entry.pointer === about.pointer || (entry.id.startsWith("b") && about.pointer.startsWith(`${entry.pointer}/`)), (entry) => tail(entry.pointer) === tail(about.pointer) && sameWords(about.was.says, entry.now), trusted);
+      const at = place(all, (entry) => entry.pointer === about.pointer || (entry.id.startsWith("b") && about.pointer.startsWith(`${entry.pointer}/`)), (entry) => tail(entry.pointer) === tail(about.pointer) && sameWords(about.was.says, entry.now), trusted && !loose);
+      if (at === null && loose) return inSection(key);
       return at && { id: `${at.entry.id}${numberOf(at.entry.section)}`, same: at.same };
     }
     case "item": {
       if (about.page !== map.page) return elsewhere(about.page);
+      const loose = moves(about.key, `${about.list}/${about.item}`);
       const all = [...map.lists].flatMap(([id, list]) => list.items.map((item, n) => ({ id, list, item, number: n + 1 }))).filter((entry) => entry.list.pointer === about.list);
-      const at = place(all, (entry) => entry.list.section === about.key && String(entry.item.ref) === about.item, (entry) => sameWords(about.was.says, entry.item.says), trusted);
+      const at = place(all, (entry) => entry.list.section === about.key && String(entry.item.ref) === about.item, (entry) => sameWords(about.was.says, entry.item.says), trusted && !loose);
+      if (at === null && loose) return inSection(about.key);
       return at && { id: `item ${at.entry.number} of ${at.entry.id}${numberOf(at.entry.list.section)}`, same: at.same };
     }
   }

@@ -58,7 +58,7 @@ import { RequestKv } from "./request-kv.ts";
 import { buildContext, offerOf, type AskMap } from "./context.ts";
 import { askMessage, askSystem, planMessage, planSystem, type AskContext, type SentPhoto } from "./prompt.ts";
 import { callAsk, type ProviderInput } from "./provider.ts";
-import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
+import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, restOf, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
 import { LEAVE_TOOL, QUESTION_TOOL, askTools, inputOf, schemaOf, wholeInput } from "./tools.ts";
@@ -889,7 +889,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         said: ({ value, label }) => ({ said: `${changedWords(value, label, outline)}${more ? ` ${REST_LOST}` : ""}`, did: value.landed }),
         again: (made): Run => {
           trace.made = made.said;
-          return { count: made.did.length, landed: made.did, changed: [], did: made.did.map((step) => step.line), tour: [], left: [], already: 0, refused: [], instead: new Map() };
+          return { count: made.did.length, landed: made.did, changed: [], did: made.did.map((step) => step.line), tour: [], left: [], already: 0, refused: [], instead: new Map(), places: new Map() };
         },
       },
     );
@@ -944,8 +944,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (applied.isError || !applied.data) return landed(key, asked, outline, before, applied);
     const run = applied.data.value as Run;
     const read = await editor.planOutline(owner);
-    const more = [...before, ...run.left];
-    const said = read.isError || !read.data ? { failed: read.text } : await sayBack(owner, key, asked, read.data, steps.slice(now), more);
+    const rest = restOf(steps.slice(now), run.places, outline.site.today);
+    const more = [...before, ...run.left, ...rest.left];
+    const said = read.isError || !read.data ? { failed: read.text } : await sayBack(owner, key, asked, read.data, rest.steps, more);
     if ("failed" in said || said.lines === undefined) {
       const left = "failed" in said ? [...more, { what: REST_LOST }] : said.left;
       return finished(key, was, await landed(key, asked, outline, left, { ...applied, data: { ...applied.data, value: { ...run, left: [] } } }));
