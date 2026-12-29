@@ -2384,9 +2384,17 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }, { passive: false });
     ui.root.appendChild(d);
   }
+  /* A screen that asks something opens tall when its answers would be under the fold. The next screen starts at its own height again. */
+  function growSheet() {
+    if (sh.dlg.classList.contains("tall") || sh.body.scrollHeight <= sh.body.clientHeight + 1) return;
+    sh.dlg.classList.add("tall");
+    sh.grown = true;
+    if (sh.open) grabState();
+  }
   /* A tap on the handle: a sheet whose content is cut off grows, and the next tap puts it back. */
   function sheetTall() {
     var cls = sh.dlg.classList;
+    sh.grown = false;
     if (cls.contains("tall")) cls.remove("tall");
     else if (sh.body.scrollHeight > sh.body.clientHeight + 1) cls.add("tall");
     else return;
@@ -2708,6 +2716,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     clear(sh.body);
     sh.body.classList.toggle("slide", !again);
     sh.dlg.classList.remove("own");
+    if (sh.grown) sh.dlg.classList.remove("tall");
+    sh.grown = false;
     sh.back.hidden = main || (spec.id === "more" && !!sh.ctx.bare) || (sh.base === "goes" && spec.id === "goes");
     sh.title.textContent = spec.title;
     sh.sub.textContent = spec.sub || "";
@@ -2721,6 +2731,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       sh.dlg.classList.add("own");
       if (sh.body.scrollHeight > sh.body.clientHeight + 1) sh.dlg.classList.remove("own");
     }
+    if (spec.tall) growSheet();
     sh.body.scrollTop = 0;
     if (!again) announce(spec.title);
     reveal();
@@ -7394,7 +7405,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     host.appendChild(personButton("act", function () { sendView(ctx, null, "I need room for more " + itemMany(list) + " here. " + line1); }));
     var err = el("p", "err");
     err.setAttribute("role", "alert");
-    showView({ id: "full", title: "Room for more", sub: wrap ? sectionName(wrap, key) : "", nodes: [host, err] });
+    showView({ id: "full", title: "Room for more", sub: wrap ? sectionName(wrap, key) : "", tall: true, nodes: [host, err] });
     sh.err = err;
     bigPlace(place, list);
   }

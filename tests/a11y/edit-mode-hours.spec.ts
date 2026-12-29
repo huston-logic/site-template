@@ -775,13 +775,13 @@ test("one press of Escape is one way out, also when the browser will not let it 
     (window as unknown as { held: boolean[] }).held = seen;
     document.getElementById("hl-edit-host")!.shadowRoot!.addEventListener("cancel", (e) => seen.push(e.cancelable), true);
   });
-  const between = async (box: Locator, value: string): Promise<void> => {
+  const between = async (box: Locator, value: string, settles = 1200): Promise<void> => {
     await box.evaluate((node: HTMLInputElement, to) => void setTimeout(() => {
       node.value = to;
       for (const name of ["input", "change"]) node.dispatchEvent(new Event(name, { bubbles: true }));
     }, 700), value);
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(settles);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
   };
@@ -803,7 +803,8 @@ test("one press of Escape is one way out, also when the browser will not let it 
   const words = notice.getByLabel("Words");
   await page.route("**/owner/edit/draft", (route) => route.abort());
   await words.fill("Back on Tuesday");
-  await between(words, "");
+  // A save that is stopped is tried once more before it says so.
+  await between(words, "", 3000);
   expect(await lastHeld(), "the browser would not hold this one").toBe(false);
   await expect(notice.getByRole("alert")).toContainText("Not saved yet. Fix this, or leave again to drop it.");
   await expect(words).toHaveValue("");
