@@ -5,7 +5,10 @@ import { test } from "node:test";
 import type { AskAnswer } from "./edit-mode/ask/contract.ts";
 import { ASK_LIMITS } from "./edit-mode/ask/contract.ts";
 import { accessToken, callOf, makeOwnerRig, noteHeld, pageOf, RIG_SITE, toolsReply, userMessageOf, withHeld, type OwnerRig } from "./edit-mode-rig.ts";
-import { seedFiles } from "./test-support.ts";
+import type { AskMap } from "./edit-mode/ask/context.ts";
+import type { EditStateData } from "./edit-mode/drafts.ts";
+import { idOf, OWNER, runCalls } from "./steps-test-support.ts";
+import { makeTestEditor, seedFiles, seedSite } from "./test-support.ts";
 import { JPEG } from "./uploads-test-support.ts";
 
 const home = JSON.stringify({
@@ -513,6 +516,28 @@ test("an item moved after another one went, came back or was hidden in the same 
   assert.equal(await after({ item: 2, do: "remove" }, { item: 4, do: "move", to: 1, side: "before" }), "DAC");
   assert.equal(await after({ item: 2, do: "hide" }, { item: 1, do: "move", to: 3, side: "after" }), "CAD");
   assert.equal(await after({ item: 3, do: "remove" }, { item: 3, do: "put_back" }, { item: 3, do: "move", to: 1, side: "before" }), "CABD");
+});
+
+test("an item asked for before the first or past the last goes to that end, and is never left out for not saying where to", async () => {
+  const moved = async (move: Record<string, unknown>, first?: Record<string, unknown>) => {
+    const t = makeTestEditor({ github: seedSite({ "src/content/pages/home.json": long }) });
+    const list = (map: AskMap): string => idOf(map.lists, (entry) => entry.pointer === "/items");
+    if (first) await runCalls(t, (map) => [["item", { list: list(map), ...first }]]);
+    const { run, left } = await runCalls(t, (map) => [["item", { list: list(map), do: "move", ...move }]]);
+    const view = ((await t.editor.editState(OWNER, "/")).data as EditStateData).lists?.find((entry) => entry.block === 4);
+    return { order: view?.refs.map((ref) => "ABCD"[Number(ref)]).join(""), left, already: run.already };
+  };
+  for (const to of [0, -1]) assert.deepEqual(await moved({ item: 3, to, side: "before" }), { order: "CABD", left: [], already: 0 }, String(to));
+  assert.deepEqual(await moved({ item: 3, to: 0, side: "after" }), { order: "CABD", left: [], already: 0 }, "above the first, whatever side was said");
+  for (const to of [5, 99]) assert.deepEqual(await moved({ item: 2, to, side: "before" }), { order: "ACDB", left: [], already: 0 }, String(to));
+  assert.deepEqual(await moved({ item: 1, to: 0, side: "before" }), { order: "ABCD", left: [], already: 1 }, "it is first already");
+  // One that was taken out has no place on the page: the end is the last one that shows. Its own number is still past the end of those.
+  assert.deepEqual(await moved({ item: 1, to: 4, side: "after" }, { item: 4, do: "remove" }), { order: "BCA", left: [], already: 0 });
+  // The end is the last one a visitor sees: a hidden one after it keeps its place.
+  assert.deepEqual(await moved({ item: 1, to: 9, side: "after" }, { item: 4, do: "hide" }), { order: "BCAD", left: [], already: 0 });
+  // The same for a section that is the last already, however far down it was asked to go.
+  const { left, run } = await runCalls(makeTestEditor({ github: seedSite({ "src/content/pages/home.json": long }) }), () => [["section", { section: 6, do: "move", to: 99, side: "after" }]]);
+  assert.deepEqual([left, run.already], [[], 1]);
 });
 
 test("a section put in the place of one that was taken out does not shift a later move", async () => {

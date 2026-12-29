@@ -258,6 +258,13 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
     return file?.kind === "photo" ? { id: s("photo"), name: file.name, alt: s("photo_shows") } : "a photo that is not in your files";
   };
   const sided = (): "before" | "after" => (input.side === "before" ? "before" : "after");
+  /** What a move goes beside, and on which side. A place before the first or past the last is that end: beside the first or last of the others, or null when there is none. */
+  const beside = <T extends { hidden?: boolean }>(shown: readonly T[], it: T, named: () => T | undefined): [T | null | undefined, "before" | "after"] => {
+    const to = n("to");
+    if (to >= 1 && to <= shown.length) return [named(), sided()];
+    const others = shown.filter((one) => one !== it && !one.hidden);
+    return to < 1 ? [others[0] ?? null, "before"] : [others.at(-1) ?? null, "after"];
+  };
   switch (name) {
     case "change_text": {
       const changes = input.changes as { field: string; text: string }[];
@@ -304,9 +311,9 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       const base = { do: "section" as const, page: pagePath, where, key: section.key, says: section.says, act };
       if (act === "design") return section.designs.includes(s("design")) ? [{ ...base, design: s("design") }] : `a design ${quote(section.says)} does not have`;
       if (act !== "move") return [base];
-      // Above the top or past the end: beside the first or the last, and the layout's own rule says how far it could go.
-      const shown = page?.sections.filter((one) => !one.out) ?? [];
-      const [next, side] = n("to") < 1 ? [shown[0], "before" as const] : n("to") > (page?.sections.length ?? 0) ? [shown.at(-1), "after" as const] : [sectionAt(n("to")), sided()];
+      // Above the top or past the end: the layout's own rule says how far it could go.
+      const [next, side] = beside((page?.sections ?? []).filter((one) => !one.out), section, () => sectionAt(n("to")));
+      if (next === null) return `moving ${quote(section.says)}, which is the only part there`;
       if (!next || next.out || next.key === section.key) return `moving ${quote(section.says)}, which did not say where to`;
       return [{ ...base, next: { to: next.key, says: next.says, side } }];
     }
@@ -324,8 +331,9 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       const act = input.do as (typeof ITEM_DOES)[number];
       const base = { do: "item" as const, list: target, ref: item.ref, says: item.says, act };
       if (act !== "move") return [base];
-      const next = list.items[n("to") - 1];
-      return !next || next.out || next === item ? `moving ${aThing(list.word)}, which did not say where to` : [{ ...base, next: { to: next.ref, says: next.says, side: sided() } }];
+      const [next, side] = beside(list.items.filter((one) => !one.out), item, () => list.items[n("to") - 1]);
+      if (next === null) return `moving ${aThing(list.word)}, which is the only one there`;
+      return !next || next.out || next === item ? `moving ${aThing(list.word)}, which did not say where to` : [{ ...base, next: { to: next.ref, says: next.says, side } }];
     }
     case "button": {
       const goes = s("goes_to") === "" ? null : placeOf(s("goes_to"), map);

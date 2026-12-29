@@ -60,7 +60,7 @@ export interface ListRef {
   pointer: string;
   word: string;
   /** Item n is items[n - 1]: the ones shown, in order, then the ones taken out. */
-  items: { ref: number | string; says: string; out?: true }[];
+  items: { ref: number | string; says: string; out?: true; hidden?: boolean }[];
   takes: Take[];
   needs: Need[];
 }
@@ -252,7 +252,7 @@ export function buildContext(input: ContextInput): BuiltContext {
         const added = typeof item === "string" ? (list.added.find((entry) => `@${entry.id}` === item)?.fields ?? []).map((field) => ({ field, pointer: field.pointer })) : [];
         const words = [...live, ...added].filter(({ field }) => !field.label.endsWith(": button text")).flatMap(({ field, pointer }) => fieldOf(page, key, pointer, field) ?? []);
         const first = [...live, ...added].map(({ field, pointer }) => edited(page, pointer, field.value)).map((value: unknown) => (isObject(value) ? str(value.alt) : str(value))).find((value) => value !== "") ?? "";
-        ref.items.push({ ref: item, says: plainName(first) });
+        ref.items.push({ ref: item, says: plainName(first), hidden: typeof item === "number" && list.hidden.includes(item) });
         return { item: at + 1, ...(typeof item === "number" && list.hidden.includes(item) ? { hidden: true } : {}), words };
       });
       const out = list.removed.map((index) => {
