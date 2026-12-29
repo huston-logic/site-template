@@ -2592,7 +2592,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       tryAskStatus();
     }
     fitBody();
-    window.setTimeout(function () { announce("Demo. Tap anything on the page to change it. Nothing is saved."); }, 400);
+    /* Only while nothing was said or typed yet: on a slow machine this comes after the visitor's first press, and would speak over its answer. */
+    window.setTimeout(function () { if (!session && ui.sr.textContent === "") announce("Demo. Tap anything on the page to change it. Nothing is saved."); }, 400);
   };
   var tryBaseNoEdit = noEdit;
   noEdit = function () {
