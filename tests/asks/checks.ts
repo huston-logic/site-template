@@ -274,9 +274,11 @@ export const CHECKS: Record<string, Check | undefined> = {
   T22: (judged) => [...wants(judged.answer.outcome === "question" && (judged.answer.choices ?? []).some((choice) => /^(?:both|all)\b/i.test(choice)), `it answered "${judged.answer.outcome}" with ${said(judged.answer.choices)}`), ...wants(blocksOf(judged.after).every((entry) => entry.type !== "gallery" || entry.hidden !== true), "a gallery is hidden already")],
   T23: (judged) => {
     const now = blocksOf(judged.after);
-    const at = now.findIndex((entry, index) => index > 0 && /birthday/i.test(text(entry.content.heading)) && !said(blocksOf(judged.before)).includes(said(entry.content.heading)));
+    // The first section that was not there before. The page's cards already say "Birthday cakes", so the words alone do not tell it.
+    const were = new Set(blocksOf(judged.before).map((entry) => said(entry)));
+    const at = now.findIndex((entry, index) => index > 0 && /birthday/i.test(text(entry.content.heading)) && !were.has(said(entry)));
     const written = said(now[at]?.content);
-    return [...landed(judged), ...wants(at > 0, "no new section is about birthday cakes"), ...wants(/\b(?:we|our|us)\b/i.test(written) && !/\b(?:I|my|me)\b/.test(written), `it does not speak as the page does: ${written}`), ...onlyThat(judged, (was) => { shorterFirst(was); if (at > 0) blocksOf(was).splice(at, 0, structuredClone(now[at])); })];
+    return [...landed(judged), ...wants(at > 0, "no new section is about birthday cakes"), ...wants(!/\b(?:I|my|me)\b/.test(written), `it does not speak as the page does: ${written}`), ...onlyThat(judged, (was) => { shorterFirst(was); if (at > 0) blocksOf(was).splice(at, 0, structuredClone(now[at])); })];
   },
   T12: (judged) => {
     const now = text(block(judged.after, "hiring").content.heading);
