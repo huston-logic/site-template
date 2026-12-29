@@ -65,7 +65,17 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     fur.hosts.push(made);
     return made;
   }
-  function putAfter(node, key) {
+  /* A table's row or cell and a term have nothing after them but their own kind: what is drawn there goes after the whole table or list. */
+  function outOf(node) {
+    var home = node.parentNode;
+    if (/^(TABLE|THEAD|TBODY|TFOOT|TR)$/.test(home.tagName)) return home.closest("table");
+    if (home.tagName === "DL") return home;
+    return inTerms(home) ? home.parentNode : node;
+  }
+  function putAfter(last, key) {
+    var node = outOf(last);
+    /* The dots that had to stand after the table too (cornerHome) come first, in the order of the items. */
+    if (node !== last) while (fur.hosts.some(function (h) { return h.corner && h.outer === node.nextSibling; })) node = node.nextSibling;
     var made = itemHost(node, key);
     /* In a grid it has a row of its own: half a phone's width is too narrow for its words. */
     made.outer.style.gridColumn = "1 / -1";
@@ -125,12 +135,28 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     var head = found || thing.list ? null : thing.el.querySelector("h2,h3,h4");
     return found || (head ? cutWords(head.textContent, 40) : "");
   }
+  /* Where an item's dots stand in the page, so Tab meets them at the item: inside it, or in the first cell or term of its own that is not itself typed over. */
+  function cornerHome(thing) {
+    var item = thing.el;
+    var mark = item.hasAttribute("data-hl-f");
+    if (/^(TBODY|TR|DL)$/.test(item.tagName) || inTerms(item)) {
+      return Array.prototype.filter.call(cornerOf(thing) === item ? item.querySelectorAll("td,th,dt,dd") : [cornerOf(thing)], function (n) { return !n.hasAttribute("data-hl-f"); })[0] || null;
+    }
+    return mark ? null : item;
+  }
+  /* What an item's dots stand at the corner of: the item, or its own first term where a list of terms has no element around each item. */
+  function cornerOf(thing) {
+    if (thing.el.tagName !== "DL" || !thing.list) return thing.el;
+    var mine = "/blocks/" + thing.list.block + "/content" + thing.list.pointer + "/" + thing.ref;
+    var own = slots.filter(function (s) { return thing.el.contains(s.node) && (s.full === mine || s.full.indexOf(mine + "/") === 0); })[0];
+    return (own && own.node.closest("dt,dd")) || thing.el;
+  }
   /* The three dots at an item's top corner. The host takes no room: it is placed over the corner, inside the item so Tab meets it there. */
   function addHandle(thing) {
     var host = el("div", "");
     host.setAttribute("data-hl-strip", "options");
     host.style.cssText = "position:absolute;width:44px;height:44px;z-index:5;margin:0;padding:0";
-    var made = { outer: host, root: host.attachShadow({ mode: "open" }), corner: thing.el };
+    var made = { outer: host, root: host.attachShadow({ mode: "open" }), corner: cornerOf(thing) };
     var b = button("", "dots", function () { openSheet(itemCtx(thing, b)); });
     var pill = el("span", "");
     pill.appendChild(icon("dots"));
@@ -142,9 +168,23 @@ export const LISTS_SCRIPT = String.raw`  /* ---------- lists, on the page (build
     b.setAttribute("aria-describedby", thing.says.id);
     b.setAttribute("aria-haspopup", "dialog");
     made.root.appendChild(b);
-    /* Words that are an item by themselves are typed over, so nothing is put inside them. */
-    if (thing.el.hasAttribute("data-hl-f")) putHost(made, thing.el, thing.el.parentNode);
-    else putHost(made, thing.el.firstChild, thing.el);
+    var home = cornerHome(thing);
+    var out = outOf(thing.el);
+    if (home) putHost(made, home.firstChild, home);
+    else if (out !== thing.el) {
+      while (fur.hosts.some(function (h) { return h.outer === out.nextSibling; })) out = out.nextSibling;
+      putHost(made, out.nextSibling, out.parentNode);
+    } else {
+      /* Words that are an item by themselves are typed over, so nothing is put inside them. */
+      var up = thing.el.parentNode;
+      if (up.tagName === "UL" || up.tagName === "OL") {
+        made.outer = el("li", "");
+        made.outer.style.cssText = host.style.cssText + ";list-style:none";
+        host.style.cssText = "display:block";
+        made.outer.appendChild(host);
+      }
+      putHost(made, thing.el, up);
+    }
     made.btn = b;
     thing.btn = b;
     fur.things.push(thing);

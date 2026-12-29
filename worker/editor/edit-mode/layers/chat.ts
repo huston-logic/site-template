@@ -350,7 +350,13 @@ export const CHAT_SCRIPT = String.raw`
     fitBody();
   }
   function chatSee() {
-    lineLeave(function () { chatGo(true); });
+    /* What was tapped is still what the next message is about, though its words are put away. */
+    var about = line.ctx;
+    var now = line.tappedNow;
+    lineLeave(function () {
+      if (about) { lineAim(about); line.tappedNow = now; }
+      chatGo(true);
+    });
   }
   /* Nothing is open any more, with a message on its way, one that waits, or an answer nobody has seen: the bar says so. */
   function chatLeft() {

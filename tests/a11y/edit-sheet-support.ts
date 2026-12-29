@@ -481,7 +481,7 @@ export async function openMore(page: Page, thing: Locator, touch: boolean, name?
   await expect(dlg.locator(":focus:not(.sclose)")).toHaveCount(1);
   return dlg;
 }
-async function tapThing(page: Page, thing: Locator, touch: boolean, name?: string): Promise<void> {
+export async function tapThing(page: Page, thing: Locator, touch: boolean, name?: string): Promise<void> {
   await thing.scrollIntoViewIfNeeded();
   await activate(page, thing, touch);
   // What was tapped, by its word: the card's or the sheet's name, or the name of the words typed in place.

@@ -520,8 +520,7 @@ test("at 320 wide the conversation's heading and the box's grey words are whole"
   expect((await title.boundingBox())!.height).toBeLessThan(30);
   // The ring around the box in use clears the buttons under it.
   await askBox(page).focus();
-  const boxes = await askBox(page).evaluate((box) => { const send = (box.getRootNode() as ShadowRoot).querySelector("[data-act=line-send]")!.getBoundingClientRect(); return { box: box.getBoundingClientRect().bottom, send: send.top }; });
-  expect(boxes.send - boxes.box).toBeGreaterThanOrEqual(6);
+  await expect.poll(() => askBox(page).evaluate((box) => (box.getRootNode() as ShadowRoot).querySelector("[data-act=line-send]")!.getBoundingClientRect().top - box.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(6);
 });
 
 test("a published part made into another kind is one part on the page: no box says the old one was taken out", async ({ page, browserName }, testInfo) => {

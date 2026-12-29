@@ -8078,16 +8078,34 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function itemMany(list) { return HLWords.itemWords(list.itemWord); }
   /* A taken-out item is folded to one strip where it was, with Take back. */
   /* A strip stands among a list's items. An li cannot hold a shadow root, so in a ul or ol the strip's host is a div inside an li that is not a list item (it takes no number). */
+  /* The one kind of div a list of terms takes: a group of its terms and descriptions. */
+  function inTerms(node) { return !!node && node.tagName === "DIV" && !!node.parentNode && node.parentNode.tagName === "DL"; }
   function itemHost(target, key) {
     var host = el("div", "");
     host.setAttribute("data-hl-strip", key);
     host.style.display = "block";
     var outer = host;
-    if (target && target.parentNode && (target.parentNode.tagName === "UL" || target.parentNode.tagName === "OL")) {
+    /* A list, a table and a list of terms take only their own kind of child, so there the host stands inside one. */
+    var home = target ? target.parentNode : null;
+    var tag = home ? home.tagName : "";
+    var cell = null;
+    if (tag === "UL" || tag === "OL") {
       outer = el("li", "");
       outer.style.display = "block";
       outer.style.listStyle = "none";
       outer.appendChild(host);
+    } else if (/^(TABLE|THEAD|TBODY|TFOOT|TR)$/.test(tag)) {
+      cell = el("td", "");
+      cell.colSpan = 99;
+      cell.appendChild(host);
+      outer = cell;
+      if (tag !== "TR") { outer = el("tr", ""); outer.appendChild(cell); }
+    } else if (tag === "DL" || inTerms(home)) {
+      outer = el("dd", "");
+      outer.style.margin = "0";
+      outer.appendChild(host);
+      /* Beside groups, a group of its own. */
+      if (inTerms(target)) { cell = outer; outer = el("div", ""); outer.appendChild(cell); }
     }
     return { outer: outer, root: host.attachShadow({ mode: "open" }) };
   }

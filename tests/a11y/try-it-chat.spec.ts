@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { activate, askAbout, askBox, axeClean, changeWords, chat, chooseFile, demoHeadline, editorHost, expectNoWrites, headline, isTouch, newestTurn, openLiveDemo, openMore, openScreen, openTryDemo, press, say, seeChat, sheet, watch } from "./edit-sheet-support";
+import { activate, askAbout, askBox, axeClean, changeWords, chat, chooseFile, demoHeadline, editorHost, expectNoWrites, headline, isTouch, newestTurn, openLiveDemo, openMore, openScreen, openTryDemo, press, say, seeChat, sheet, tapThing, watch } from "./edit-sheet-support";
 
 // The demo's twin of the conversation (edit-mode-chat.spec.ts): the same box and the same screen, answered in the tab. With the
 // demo's AI off a message gets a prepared answer; with it on the tab sends the visitor's own last messages along.
@@ -71,6 +71,20 @@ test("a photo in the demo: its place is asked for, its words after it, and it is
   if (touch) await seeChat(page, touch);
   await expect(newestTurn(page)).toContainText("Changed: Photo on Try demo is now your photo “New oven”, in this demo only.");
   expectNoWrites(seen);
+});
+
+test("See chat after a tap keeps what was tapped: its samples come first", async ({ page }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await page.goto("/blocks/sample?try-it");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  await say(page, "Paint the front door blue", touch);
+  await expect(newestTurn(page)).toContainText("On your own site, this asks the AI.");
+  await page.keyboard.press("Escape");
+  await tapThing(page, demoHeadline(page), touch);
+  // On a phone the words' own card is open, where Send with nothing typed is the way to the chat.
+  await press(button(page, touch ? "Send" : "See chat").filter({ visible: true }), touch);
+  await expect(chat(page).getByRole("button", { name: "Ask about the whole page" })).toBeVisible();
+  await expect(chat(page).getByRole("group", { name: "Try a sample:" }).getByRole("button", { name: /^Make this headline shorter/ })).toBeVisible();
 });
 
 test("a reload keeps the conversation, and Reset forgets it with the changes", async ({ page, browserName }, testInfo) => {
