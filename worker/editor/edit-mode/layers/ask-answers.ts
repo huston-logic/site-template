@@ -31,7 +31,8 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
   /* Focus on an answer's heading, brought to the top of the sheet so what is asked under it is on the screen; with something said above it, that comes to the top. */
   function askFocus(head, top) {
     head.focus({ preventScroll: true });
-    (top || head).scrollIntoView({ block: "start", behavior: "auto" });
+    /* The sheet's own scroller, by hand: scrollIntoView would move the sheet too, and its title with it. The 10 px are the focus outline's. */
+    sh.body.scrollTop += (top || head).getBoundingClientRect().top - sh.body.getBoundingClientRect().top - 10;
   }
   /* The heading of an answer: focus moves to it, and that is what says it. */
   function askHead(host, text, describedby) {

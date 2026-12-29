@@ -1020,6 +1020,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".sbody{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 16px 12px;-webkit-overflow-scrolling:touch}",
       /* The handle's tap: a sheet with more than it shows grows (build 12). */
       "dialog.sheet.tall{max-height:85vh;max-height:85dvh}",
+      /* An answer with the ask line still over it: the line gives way until the owner writes in it again, and the chip says in full what it is about. */
+      "dialog.sheet.answer .ssub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      "dialog.sheet.answer .askline textarea:not(:focus){max-height:66px}",
       /* The screen a tap opens is as tall as what it holds, in whatever font the owner's device has: only one taller than the screen scrolls. */
       "dialog.sheet.own{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}",
       ".pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
@@ -1092,11 +1095,11 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ".askstatus p{margin:0 0 6px}",
       ".askstatus ul{margin:0 0 6px;padding-left:1.25rem}",
       ".personbox{margin:4px 0 8px}",
-      ".sayback{margin:12px 0 0;scroll-margin-top:10px}",
+      ".sayback{margin:12px 0 0}",
       ".sayback p{margin:0 0 6px}",
       ".sayback ul{margin:0 0 6px;padding-left:1.25rem}",
       /* The room above it keeps its outline whole when it is brought to the top of the sheet. */
-      ".sayhead{font-weight:600;scroll-margin-top:10px}",
+      ".sayhead{font-weight:600}",
       ".sayhead:focus{outline:3px solid " + A + ";outline-offset:2px}",
       "button.linkbtn{min-height:44px;border:0;background:transparent;color:" + A + ";text-decoration:underline;padding:8px 6px;font-weight:600;border-radius:8px}",
       ".crows{list-style:none;margin:4px 0 8px;padding:0}",
@@ -3420,11 +3423,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var LINE_WHOLE = "About the whole page";
   var MIC_HELP = "Use the microphone key on your keyboard to speak.";
   var NO_ASKBOX = "That needs the ask box, which isn't on for this site.";
-  var LOCK_WORDS = "Build, change or cancel this ask first.";
   var ANSWER_FIRST = "Answer the question first, then change what the ask is about.";
   var LINE_HINT = "Enter sends. Shift+Enter starts a new line.";
   var BUSY_WORDS = "One moment, then try again.";
-  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, usWrap: null, aiNote: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, locked: false, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, hint: null };
+  var line = { wrap: null, chipText: null, chipClear: null, label: null, box: null, mic: null, send: null, status: null, count: null, us: null, usWrap: null, aiNote: null, demo: null, chip: { on: false, text: LINE_WHOLE, block: null, tapped: null }, rec: null, listening: false, level: 0, busy: false, spent: false, answering: false, max: 1000, lastHidden: null, attempt: 0, mute: false, hint: null };
   /* Sample asks that sit under the line on the Ask screen: a function of what was tapped that returns their node, or null (only the demo sets it). */
   var SAMPLES = null;
 
@@ -3563,13 +3565,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* A busy or used-up Send keeps focus and says why (aria-disabled, described by the ask screen's status), instead of dropping focus as a disabled button does. */
   function linePaintSend() {
-    var off = line.busy || line.locked || line.spent;
+    var off = line.busy || line.spent;
     if (off) line.send.setAttribute("aria-disabled", "true"); else line.send.removeAttribute("aria-disabled");
     if (line.busy || line.spent) line.send.setAttribute("aria-describedby", "hl-ask-status");
     else line.send.removeAttribute("aria-describedby");
-    /* The chip cannot change while a question back or a say-back is waiting: the button says so instead of dropping focus. */
-    var held = line.locked || line.answering;
-    if (held) { line.chipClear.setAttribute("aria-disabled", "true"); line.chipClear.setAttribute("aria-describedby", "hl-line-status"); }
+    /* The chip cannot change while a question back is waiting: the button says so instead of dropping focus. */
+    if (line.answering) { line.chipClear.setAttribute("aria-disabled", "true"); line.chipClear.setAttribute("aria-describedby", "hl-line-status"); }
     else { line.chipClear.removeAttribute("aria-disabled"); line.chipClear.removeAttribute("aria-describedby"); }
   }
   function lineBusy(on) {
@@ -3580,14 +3581,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function lineSpent(on) {
     line.spent = !!on;
     linePaintSend();
-  }
-  /* A say-back is up: the words are read-only until it is built, changed or cancelled. */
-  function lineLock(on) {
-    line.locked = !!on;
-    line.box.readOnly = !!on;
-    linePaintSend();
-    if (on) lineSay(LOCK_WORDS);
-    else if (line.status.textContent === LOCK_WORDS) lineSay("");
   }
   /* Called when the sheet opens for a tap: what the ask is about, in plain words. The whole page when the tap was on the page itself, a link in the menu or a document. */
   function lineAim(ctx) {
@@ -3614,7 +3607,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.chipClear.hidden = !line.chip.on;
   }
   function lineClearChip() {
-    if (line.locked || line.answering) { lineSay(line.locked ? LOCK_WORDS : ANSWER_FIRST); return; }
+    if (line.answering) { lineSay(ANSWER_FIRST); return; }
     var chip = line.chip;
     chip.on = false;
     chip.text = LINE_WHOLE;
@@ -3643,9 +3636,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lineClear();
     lineLabel(null);
     line.busy = false;
-    line.locked = false;
     line.spent = false;
-    line.box.readOnly = false;
     linePaintSend();
     lineSay("");
     lineHide(true);
@@ -3668,7 +3659,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (r) { try { r.abort(); } catch (e) { /* already over */ } }
   }
   function lineMic() {
-    if (line.locked) return;
     if (line.listening && line.rec) {
       try { line.rec.stop(); } catch (e) { lineStopMic(); }
       return;
@@ -3705,7 +3695,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     };
     var begin = function () {
       /* The check may have taken a moment: only the newest press, with the sheet still open and the line still usable, goes on. */
-      if (attempt !== line.attempt || line.rec !== null || !sh.open || line.locked) return;
+      if (attempt !== line.attempt || line.rec !== null || !sh.open) return;
       base = line.box.value;
       line.rec = mine;
       line.listening = true;
@@ -3728,7 +3718,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* ---------- sending the line: free commands first, then the ask box ---------- */
 
   function lineSend() {
-    if (line.busy || line.locked) return;
+    if (line.busy) return;
     lineStopMic();
     var text = line.box.value.trim();
     lineSay("");

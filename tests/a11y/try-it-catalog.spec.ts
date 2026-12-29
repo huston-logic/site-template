@@ -166,6 +166,10 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     expect(Number(/\d+/.exec((await count.textContent()) ?? "")![0])).toBeGreaterThanOrEqual(moved.length);
     await expect(say.locator(".warnbox").getByText("That's a lot of prices. Look at the preview before you publish.")).toBeVisible();
     await expect(say.getByText("This uses 5 of your asks. Build it?")).toBeVisible();
+    // The page moved up to keep the piece above the sheet, which can leave its Filters button half under the site's own bar: it goes
+    // off the screen first, so the scan measures no target nobody can reach.
+    const filters = await page.locator('#showcase-catalog-grid [data-trigger="mobile"]').boundingBox();
+    if (filters && filters.y + filters.height > 0) await page.evaluate((by) => window.scrollBy(0, by), Math.ceil(filters.y + filters.height));
     await axeClean(page);
     await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);
     await expect(page.locator("dialog.sheet")).toBeHidden();

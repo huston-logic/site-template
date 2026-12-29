@@ -185,6 +185,29 @@ export async function ringWhole(target: Locator): Promise<void> {
   await expect.poll(cut, { message: "the sides of the outline that are cut off" }).toBe("");
 }
 
+/** The least of an answer the sheet shows at once, on the smallest phone: about five lines. An answer shorter than that is shown whole. */
+const ANSWER_ROOM = 120;
+/**
+ * An answer to an ask has real room (build 13): the part of the sheet that scrolls shows five lines or all of it, `target` (its
+ * heading, or its first words) is whole inside that part, and nothing above it was pushed off: the title still stands at the sheet's top.
+ */
+export async function answerRoom(view: Locator, target: Locator): Promise<void> {
+  await expect(target).toBeVisible();
+  const wrong = (): Promise<string> => target.evaluate((node, least) => {
+    const body = node.closest(".sbody")!;
+    const dialog = node.closest("dialog")!;
+    const [box, room, top, title] = [node, body, dialog, dialog.querySelector("h2")!].map((each) => each.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect, DOMRect];
+    const said: string[] = [];
+    if (body.clientHeight < Math.min(least, body.scrollHeight)) said.push(`${body.clientHeight} px for an answer of ${body.scrollHeight} px`);
+    if (room.bottom > top.bottom + 1 || room.bottom > innerHeight + 1) said.push("the answer runs past the end of the sheet");
+    if (box.top < room.top || box.bottom > room.bottom) said.push("its first words are cut");
+    if (dialog.scrollTop !== 0 || title.top < top.top) said.push("the title is pushed off the sheet");
+    return said.join("; ");
+  }, ANSWER_ROOM);
+  await expect.poll(wrong, { message: "what is wrong with the room the answer has" }).toBe("");
+  await expect(view.getByRole("button", { name: "Close", exact: true })).toBeInViewport({ ratio: 1 });
+}
+
 export const sheet = (page: Page, name?: string | RegExp): Locator => (name === undefined ? page.getByRole("dialog") : page.getByRole("dialog", { name }));
 /**
  * What this site's settings and its own page files make of the things the specs tap. The specs never hard-code the template's

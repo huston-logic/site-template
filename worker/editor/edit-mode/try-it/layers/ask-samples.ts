@@ -88,6 +88,12 @@ export const TRY_IT_ASK_SCRIPT = String.raw`  /* ---------- the demo's sample as
     return { ask: "Add a countdown clock to the holiday", left: [{ what: SAMPLE_CLOCK, kind: "build" }] };
   }
 
+  /* A sample's answer has the room an owner's has (ask-script.ts, room): the sheet is tall while it is up. */
+  function sampleShow(sample, nodes, head) {
+    showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: head, onLeave: function () { sh.dlg.classList.remove("tall"); } });
+    sh.dlg.classList.add("tall");
+    grabState();
+  }
   /* The sample's say-back, on the owner's own screen: Do it, or a time, makes it in this tab as one step. */
   function trySayHeld(sample) {
     var box = el("div", "sayback");
@@ -116,7 +122,7 @@ export const TRY_IT_ASK_SCRIPT = String.raw`  /* ---------- the demo's sample as
       },
       cancel: function () { closeSheet({}); }
     });
-    showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: [box, status], focus: head });
+    sampleShow(sample, [box, status], head);
   }
   function trySayLeft(sample) {
     var box = el("div", "sayback");
@@ -124,7 +130,7 @@ export const TRY_IT_ASK_SCRIPT = String.raw`  /* ---------- the demo's sample as
       offer: null,
       send: function (words1) { sendView(sh.ctx || lineCtx(), "", words1); }
     });
-    showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: [box], focus: head });
+    sampleShow(sample, [box], head);
   }
 
   /* One step of the demo's Do it, through the same requests a tap makes. */

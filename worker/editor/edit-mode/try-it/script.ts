@@ -2879,7 +2879,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       acts.appendChild(button("Change my ask", "", function () { backToMain(); }));
       acts.appendChild(button("Cancel", "", function () { closeSheet({}); }));
       nodes.push(acts);
-      showView({ id: "sample-say", title: "Sample answer", sub: "You asked: " + sample.ask, nodes: nodes, focus: heading });
+      sampleShow(sample, nodes, heading);
     }
     /* The sample asks under the line on the Ask screen: first the ones about the thing that was tapped (each says what it fits), then the ones about the whole page. */
     function samplesNode(ctx) {
