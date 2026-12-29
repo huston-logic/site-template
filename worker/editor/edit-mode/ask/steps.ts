@@ -46,7 +46,7 @@ type Going = Place & { says: string };
 export type Step =
   | { do: "words"; ref: FieldRef; text: string; spot?: Resolved["spot"] }
   | { do: "photo"; ref: PhotoRef; file: { id: string; name: string } | null; alt: string; shows: string }
-  | { do: "section-add"; page: string; where: string; after: { key: string; says: string }; type: string; variant: string; title: string; words: Resolved[]; needs: Need[]; spots: { name: string; spot: { page: string; block: number } }[] }
+  | { do: "section-add"; page: string; where: string; /** The section it goes under; no key asks for the very top. */ after: { key: string | null; says: string }; type: string; variant: string; title: string; words: Resolved[]; needs: Need[]; spots: { name: string; spot: { page: string; block: number } }[] }
   | { do: "section"; page: string; where: string; key: string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "design" | "duplicate"; next?: Beside<string>; design?: string }
   | { do: "item-add"; list: ListTarget; words: Resolved[]; needs: Need[] }
   | { do: "item"; list: ListTarget; ref: number | string; says: string; act: "move" | "hide" | "show" | "remove" | "put_back" | "duplicate"; next?: Beside<number | string> }
@@ -244,6 +244,13 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
   const page = map.pages.get(pagePath);
   const where = onNew(pagePath) ? "the new page" : (page?.name ?? pagePath);
   const sectionAt = (number: number): SectionRef | undefined => (onNew(pagePath) ? { number, key: `${NEW_PAGE}${number}`, type: "", says: "", out: false, hidden: false, isNew: true, designs: [], design: "" } : page?.sections.find((section) => section.number === number));
+  /** Where a section is asked to go, by a number that may not be there: 0 is above the top one, one past the end is the last, and beside a section that was taken out is under the one before it. */
+  const under = (number: number): { key: string | null; says: string } | undefined => {
+    const there = sectionAt(number);
+    if (there && !there.out) return there;
+    const near = page?.sections.filter((section) => !section.out && section.number < number).at(-1);
+    return near ?? (page && Number.isFinite(number) ? { key: null, says: "" } : undefined);
+  };
   /** The owner's photo a new thing brings; null for none, and why when it is not one of theirs. */
   const photoOf = (): NewPhoto | null | string => {
     if (s("photo") === "") return null;
@@ -282,9 +289,9 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
     case "add_section": {
       const [type, variant] = s("design").split("/");
       const choice = map.choices.find((entry) => entry.type === type && entry.variant === variant);
-      const after = sectionAt(n("after"));
+      const after = under(n("after"));
       if (!choice) return "a new part of a kind this site does not have";
-      if (!after || after.out) return `a new part on ${where} that did not say where it goes`;
+      if (!after) return `a new part on ${where} that did not say where it goes`;
       // A sentence of the design's example is nobody's words: it counts as not written.
       const made = wordsFor((input.words as NewWord[]).map((word) => (choice.examples.includes(word.text.trim()) ? { ...word, text: "" } : word)), choice.takes, map);
       if (failed(made)) return `a new part on ${where}: ${made}`;
@@ -297,9 +304,11 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       const base = { do: "section" as const, page: pagePath, where, key: section.key, says: section.says, act };
       if (act === "design") return section.designs.includes(s("design")) ? [{ ...base, design: s("design") }] : `a design ${quote(section.says)} does not have`;
       if (act !== "move") return [base];
-      const next = sectionAt(n("to"));
+      // Above the top or past the end: beside the first or the last, and the layout's own rule says how far it could go.
+      const shown = page?.sections.filter((one) => !one.out) ?? [];
+      const [next, side] = n("to") < 1 ? [shown[0], "before" as const] : n("to") > (page?.sections.length ?? 0) ? [shown.at(-1), "after" as const] : [sectionAt(n("to")), sided()];
       if (!next || next.out || next.key === section.key) return `moving ${quote(section.says)}, which did not say where to`;
-      return [{ ...base, next: { to: next.key, says: next.says, side: sided() } }];
+      return [{ ...base, next: { to: next.key, says: next.says, side } }];
     }
     case "add_item":
     case "item": {
@@ -995,7 +1004,7 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
         const mine = onNew(step.page) ? fresh : null;
         if (onNew(step.page) && !mine) { refuse(step, "its page was not made"); break; }
         const page = mine ? mine.path : step.page;
-        const after = mine ? mine.keys[Math.min(Math.max(Number(step.after.key.slice(NEW_PAGE.length)), 1), mine.keys.length) - 1] : step.after.key;
+        const after = mine ? mine.keys[Math.min(Math.max(Number((step.after.key ?? "").slice(NEW_PAGE.length)), 1), mine.keys.length) - 1] : step.after.key;
         const saved: Saved = await ops.layoutSave(owner, { page, action: "add", after, type: step.type, variant: step.variant, words: step.words.map(beforeSpot) });
         const id = isObject(saved.data) && typeof saved.data.id === "string" ? saved.data.id : null;
         if (saved.isError || id === null) { refuse(step, why(saved), saved); break; }
