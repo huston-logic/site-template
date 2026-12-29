@@ -545,7 +545,10 @@ export function applyListAction(current: ListDraft | undefined, action: ListActi
     if (shown.length >= spec.field.max) return full();
     const id = draft.added.reduce((top, item) => Math.max(top, item.id), 0) + 1;
     const order = draft.order ? [...draft.order] : naturalOrder(live.length, draft);
-    draft.added.push({ id, content: structuredClone(from.content) });
+    // The copy of a hidden one shows: until it is published there is no way to show it.
+    const content = structuredClone(from.content);
+    if (isObject(content)) delete content.hidden;
+    draft.added.push({ id, content });
     order.splice(order.indexOf(action.index) + 1, 0, `@${id}`);
     draft.order = order;
     return finish(`@${id}`);

@@ -5,7 +5,7 @@ import { CANT, bentLine, designLine, designThatHolds, fewLine, itemsFullLine, pu
 import { ACTION_STYLES, IMAGE_FOCUS, PAGE_PATH_RE, designsBeside, unheld, type AnyBlockDefinition, type BodyPart, fileForPath } from "../../../src/blocks/schema.ts";
 import { askStepLabel, stepSentence } from "../../../src/edit-mode/step-words.ts";
 import { CONTACT_PATH } from "../../../src/blocks/schema.ts";
-import { MENU_LABEL_MAX, vagueLinkProblem, validateFields } from "../../../src/blocks/validate.ts";
+import { MENU_LABEL_MAX, seoKey, vagueLinkProblem, validateFields } from "../../../src/blocks/validate.ts";
 import { aiFacts, aiVoice } from "../../../src/edit-mode/ai-context.ts";
 import { blocksShowHours, businessState, drawsHours, googleProfile, type BusinessState } from "../../../src/edit-mode/business-state.ts";
 import { quickJobs, quickOrder, siteViewOf, type QuickJob } from "../../../src/edit-mode/capabilities.ts";
@@ -1830,6 +1830,14 @@ function endMovedWith(page: string, start: unknown, doc: unknown, edits: readonl
   return edits.some((edit) => edit.page === page && edit.pointer === "/end") ? null : movedEnd(doc.start, start, doc.end);
 }
 
+/** A live item with the draft's edits: an event whose start was changed has the end that moves along with it, as the publish makes it. */
+function itemNow(key: string, live: unknown, edits: readonly Edit[]): unknown {
+  const now = withDraftEdits(live, key, [...edits]);
+  if (!isObject(now) || !isObject(live) || now.start === live.start) return now;
+  const end = endMovedWith(key, now.start, live, edits);
+  return end === null ? now : { ...now, end };
+}
+
 /** Whether an event, with the draft's edits and this one, would end before it starts. */
 function endsTooSoon(page: string, pointer: string, value: unknown, doc: unknown, edits: readonly Edit[]): boolean {
   if (pointer !== "/start" && pointer !== "/end") return false;
@@ -2980,8 +2988,7 @@ function build(deps: DraftDeps): Built {
     const after = (all: number, seen = all): { all: number; shown: number } => ({ all: now.all + all, shown: now.shown + seen });
     const hides = (item: ShownItem | undefined): number => (item && showing([item]) === 0 ? 0 : -1);
     if (action.action === "add-item") return Array.isArray(action.items) ? Array.from({ length: Math.min(action.items.length, BATCH_MAX) }, (_, at, most = Math.min((action.items as unknown[]).length, BATCH_MAX)) => after(most - at)) : [after(1)];
-    if (action.action === "restore-item") return [after(1)];
-    if (action.action === "duplicate-item") return [after(1, -hides(shown.find((item) => item.ref === action.index)))];
+    if (action.action === "restore-item" || action.action === "duplicate-item") return [after(1)];
     if (action.action === "remove-item") return [after(-1, hides(shown.find((item) => item.ref === action.index)))];
     if (action.action === "remove-batch") {
       const gone = shown.filter((item) => current?.added.some((entry) => entry.batch === action.batch && `@${entry.id}` === item.ref));
@@ -4406,8 +4413,10 @@ function build(deps: DraftDeps): Built {
           if (ITEM_WORD[from.kind] === undefined || (was && !isAdded(was)) || (!was && !(isObject(live) && live.status === "live"))) return problemsOf([`That ${word} isn't on the site.`]);
           if (touched.size >= MAX_ITEMS) return problemsOf(capped(word, "duplicate this"));
           const taken = new Set([...snapshot.items.keys(), ...Object.keys(items)].filter((name) => name.startsWith(`${from.kind}/`)).map((name) => name.slice(from.kind.length + 1)));
-          const now = was && isAdded(was) ? was.added : withDraftEdits(live, `item:${from.kind}/${from.slug}`, heldAndDraft(draft));
-          const made = copyItem(from.kind, now, todayNow(), taken);
+          const now = was && isAdded(was) ? was.added : itemNow(`item:${from.kind}/${from.slug}`, live, heldAndDraft(draft));
+          const others = from.kind === "posts" ? (await ruleSite(snapshot, draft, "", null)).seo() : [];
+          const isUsed = (text: string, field: "title" | "description"): boolean => others.some((entry) => typeof entry[field] === "string" && seoKey(entry[field]) === seoKey(text));
+          const made = copyItem(from.kind, now, todayNow(), taken, isUsed);
           key = `${from.kind}/${made.slug}`;
           items[key] = { added: made.item };
         } else {
@@ -4802,7 +4811,7 @@ function build(deps: DraftDeps): Built {
       const live = held && isStatusChange(held) ? held.status === "live" : held ? false : json.status === "live";
       // A made-up example was never on the site, and a review taken out in an earlier publish goes back only with the owner's own tick.
       if (!live && held === undefined && (isShippedExample(key) || named.kind === "testimonials")) continue;
-      const doc = withDraftEdits(json, `item:${key}`, edits);
+      const doc = itemNow(`item:${key}`, json, edits);
       const fields: OutlineDoc["fields"] = [];
       if (live && named.kind !== "testimonials") {
         const offered = docFieldsAndBody(`item:${key}`, json);
@@ -4962,11 +4971,8 @@ function build(deps: DraftDeps): Built {
     if (listedOn === undefined) return [];
     const over = [...snapshot.items].flatMap(([key, data]) => {
       if (!key.startsWith("events/") || !isObject(data) || data.status !== "live" || has(draft.items, key)) return [];
-      const now = withDraftEdits(data, `item:${key}`, heldAndDraft(draft)) as Record<string, unknown>;
-      // An end the owner did not set alone moves along with the start, as the publish does it.
-      const moved = endMovedWith(`item:${key}`, now.start, data, heldAndDraft(draft));
-      const last = typeof moved === "string" && moved !== "" ? moved : now.end;
-      const end = typeof last === "string" && last !== "" ? last : now.start;
+      const now = itemNow(`item:${key}`, data, heldAndDraft(draft)) as Record<string, unknown>;
+      const end = typeof now.end === "string" && now.end !== "" ? now.end : now.start;
       if (typeof end !== "string" || end.slice(0, 10) >= today) return [];
       return [{ data, event: { name: String(now.name ?? ""), end, item: key, page: listedOn } }];
     });

@@ -203,19 +203,28 @@ export function newItemFor(kind: string, values: unknown, today: string, nextOrd
 
 /** A review is somebody's own words about the shop: there is no second one of it. */
 export const NO_REVIEW_COPY = "A review is somebody's own words, so it isn't duplicated. Add another review with its own words instead.";
-const COPY = " (copy)";
-const copied = (text: unknown, max: number): string => { const said = typed(text); return `${said.length + COPY.length > max ? said.slice(0, max - COPY.length).trimEnd() : said}${COPY}`; };
+const copied = (text: unknown, max: number, mark: string): string => { const said = typed(text); return `${said.length + mark.length > max ? said.slice(0, max - mark.length).trimEnd() : said}${mark}`; };
+const MOST_COPIES = 200;
 /**
  * A second one of an item as it is now, with an address of its own. It carries what its own screen can change before it is published, so nobody's
  * photo or story is left on somebody else: a person's name, role and place in the order, all of an event, all of a post. What goes by the day it was
- * added starts today, and a post's title and summary say "(copy)", because no two pages of a site may have the same ones.
+ * added starts today, and a post's title and summary say "(copy)", then "(copy 2)" and
+ * so on, because no two pages of a site may have the same ones: `isUsed` says whether a page or a post of the site has this one.
  */
-export function copyItem(kind: string, was: unknown, today: string, taken: ReadonlySet<string>): { slug: string; item: Record<string, unknown> } {
+export function copyItem(kind: string, was: unknown, today: string, taken: ReadonlySet<string>, isUsed: (text: string, field: "title" | "description") => boolean = () => false): { slug: string; item: Record<string, unknown> } {
   const own = new Set(["order", "image", ...(ITEM_ADD[kind]?.fields ?? []).map((field) => (field.name === "day" || field.name === "time" ? "start" : field.name))]);
   const item: Record<string, unknown> = { status: "live" };
   for (const [name, value] of Object.entries(isRecord(was) ? structuredClone(was) : {})) if (own.has(name) && value !== null && value !== "") item[name] = value;
   if (isRecord(was) && was.date !== undefined) item.date = today;
-  if (kind === "posts") Object.assign(item, { title: copied(item.title, 90) }, item.description === undefined ? {} : { description: copied(item.description, 170) });
+  if (kind === "posts") {
+    const { title, description } = item;
+    for (let n = 1; n <= MOST_COPIES; n++) {
+      const mark = n === 1 ? " (copy)" : ` (copy ${n})`;
+      item.title = copied(title, 90, mark);
+      if (description !== undefined) item.description = copied(description, 170, mark);
+      if (!isUsed(String(item.title), "title") && (description === undefined || !isUsed(String(item.description), "description"))) break;
+    }
+  }
   return { slug: slugFrom(typed(item[nameFieldOf(kind)]), kind, taken), item };
 }
 
