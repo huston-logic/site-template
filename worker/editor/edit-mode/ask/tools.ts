@@ -185,7 +185,7 @@ export function askTools(offer: Offer, plan = false): unknown[] {
           ...PHOTO(offer.files, "a photo in its top section, where <section_choices> shows one there. Else add_section puts it under the top"),
         })]
       : []),
-    ...(plan ? [] : [tool("take_back", "Take back the change your last answer made, when the owner says it was wrong or not what they meant (\"no, the other one\", \"put it back\"). Then call the tools for what they want instead, if they said. Not when the owner only wants more on top of it.", {})]),
+    ...(plan ? [] : [tool("take_back", "Take back the newest change, when the owner says it was wrong or not what they meant (\"no, the other one\", \"put it back\") or wants the last thing undone (\"undo that\"). Then call the tools for what they want instead, if they said. Not when the owner only wants more on top of it.", {})]),
     tool(LEAVE_TOOL, "Say one part of the ask that no other tool can do. Do every other part.", {
       what: text("The part, as one plain sentence that says what it needs."),
       kind: one(["build", "person"], "build: something new has to be built for the site. person: it needs a person, an account, a payment or an outside service."),

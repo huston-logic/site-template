@@ -117,8 +117,8 @@ export interface AskMap {
   shows: Map<string, string>;
   /** What the owner tapped: the section, and the thing in it, as a target a step can be compared with and by its id. */
   tapped: { section: string | null; target: string | null; id: string | null };
-  /** The newest message whose change is still the newest step of the draft, which `take_back` puts back: its stamp and what it did. Null when there is none. */
-  last: { step: string; says: string } | null;
+  /** The newest step of the draft, which `take_back` puts back: its stamp and, for a message's change, how things are without it. `label`: what it did in Undo's words, where no message made it. Null when there is none. */
+  last: { step: string; says: string; label?: string } | null;
 }
 
 export interface BuiltContext {

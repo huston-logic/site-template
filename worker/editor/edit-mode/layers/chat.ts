@@ -338,7 +338,7 @@ export const CHAT_SCRIPT = String.raw`
     if (chatCanUndo(t) && !chatAsks(t)) {
       ui.chat.appendChild(button("Undo", "", function () {
         chatLine(null);
-        stepHistory("undo");
+        stepInTurn("undo", t.step);
       }));
     }
     var see = button("See chat", "", chatSee);
@@ -545,9 +545,9 @@ export const CHAT_SCRIPT = String.raw`
     if (!chatCanUndo(t)) return;
     var row = el("div", "lesser");
     var back = button("Undo", "linkbtn", function () {
-      if (session || lay.busy || ui.stepping) { announce(BUSY_WORDS); return; }
+      if (session) { announce(BUSY_WORDS); return; }
       back.setAttribute("aria-disabled", "true");
-      stepHistory("undo").then(function (r) {
+      stepInTurn("undo", t.step).then(function (r) {
         if (!r.ok) { back.removeAttribute("aria-disabled"); if (r.message) { t.trouble = r.message; chatDraw(false); announce(r.message); } return; }
         /* Under a phone's sheet the bar's own line cannot be heard. */
         if (sh.open && !panelMode()) chatSpeak(r.text);
@@ -795,6 +795,7 @@ export const CHAT_SCRIPT = String.raw`
   }
   function chatPress(t, b, btn) {
     if (b.go === "add-photo") { linePick(); return; }
+    if (b.go === "changes") { closeSheet({ noFocus: true }); openChanges(); return; }
     if (b.go === "publish") { closeSheet({ noFocus: true }); reviewDraft(); return; }
     if (b.go === "open-page") { chatThere(b.page, { ask: b.ask || t.ask, photos: t.photos.map(function (p) { return { id: p.id, name: p.name }; }) }); return; }
     if (b.go === "new-page") { if (st && st.layout) newPageView(); else newView(sh.ctx || lineCtx()); return; }

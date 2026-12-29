@@ -25,8 +25,10 @@ export const FREE_SCRIPT = String.raw`  /* ---------- free commands: plain words
   function freeMatch(text, pages) {
     var t = freeWords(text);
     if (t === "") return null;
-    if (/^undo(?: that| it| this| the last change| last change| the last one)?$/.test(t)) return { cmd: "undo" };
-    if (/^redo(?: that| it| this| the last change| last change| the last one)?$/.test(t)) return { cmd: "redo" };
+    /* "Actually undo that", "oh no, can you undo it": what a person says around it is nothing of the command. */
+    var bare = t.replace(/^(?:(?:actually|oh|ok|okay|no|nah|hmm|um|uh|wait|sorry|well|just|please|(?:can|could|would) you) )+/, "");
+    if (/^(?:undo(?: that| it| this| the last (?:change|thing|one)| last change| what (?:i|you|we) just did)?|take (?:that|it) back)(?: again| now| please)?$/.test(bare)) return { cmd: "undo" };
+    if (/^redo(?: that| it| this| the last (?:change|thing|one)| last change)?$/.test(bare)) return { cmd: "redo" };
     /* Said of the conversation, never of the page: a person who means the page says so ("start the page over"), and that is an ask. */
     if (/^(?:(?:can|could|may) (?:we|i|you) |lets |i want to |id like to )?(?:start (?:over|again|fresh)|start (?:this|the|our) (?:conversation|chat) (?:over|again)|(?:start )?(?:a )?new (?:conversation|chat)|clear (?:this|the|our) (?:conversation|chat))$/.test(t)) return { cmd: "start-over" };
     if (/^(?:hide|unpublish)(?: this| that| it)?(?: section| item)?$/.test(t)) return { cmd: "hide" };

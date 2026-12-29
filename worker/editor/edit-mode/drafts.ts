@@ -849,7 +849,7 @@ export interface PlanOutline {
 
 /** The draft methods a plan's steps go through: the ones every tap uses. */
 export type PlanOps = Pick<DraftMethods, "editSave" | "layoutSave" | "pageSave" | "pageDrop" | "itemSave" | "saveClosure" | "editSavePost" | "planOutline"> & {
-  /** Puts back the newest ask's change, while it is still the newest step (`step` is its stamp). */
+  /** Puts back the newest change, an ask's or the owner's own, while it is still the newest step (`step` is its stamp). */
   takeBack(step: string): Promise<{ isError?: boolean; text: string; data: unknown; /** What that change was about, for the message that takes it back. */ about?: About[] }>;
   /** Several saves that are one change: when the last answer is a refusal, the draft is as it was before the first. */
   whole<T extends { isError?: boolean } | null>(run: () => Promise<T>): Promise<T>;
@@ -4948,9 +4948,12 @@ function build(deps: DraftDeps): Built {
       return saved;
     };
     const takeBack: PlanOps["takeBack"] = async (step) => {
-      const { lastAsk, top, asked } = await scoped.load(owner);
-      if (lastAsk?.plan?.step !== step || top?.undo?.at !== step) return fail(CANT.back, null);
-      return { ...(await scoped.methods.editDropAsk(owner)), about: asked?.find((ask) => ask.step === step)?.did.flatMap((done) => done.about) ?? [] };
+      const now = await scoped.load(owner);
+      const { lastAsk, top, asked } = now;
+      if (step === "" || top?.undo?.at !== step) return fail(countOf(now) === 0 ? CANT.noBack : CANT.back, null);
+      // The newest change may be the owner's own tap, or one the ask line made with no AI: it goes back as Undo takes it.
+      const undone = lastAsk?.plan?.step === step ? await scoped.methods.editDropAsk(owner) : await scoped.methods.editHistory(owner, "undo", step);
+      return { ...undone, about: asked?.find((ask) => ask.step === step)?.did.flatMap((done) => done.about) ?? [] };
     };
     const done = await run({ ...scoped.methods, whole, takeBack });
     const after = await scoped.load(owner);
@@ -5167,7 +5170,9 @@ function build(deps: DraftDeps): Built {
     async askMarks(owner) {
       const draft = await load(owner);
       const { asked = [], trimmed } = draft;
-      return { last: asked.at(-1) ?? null, ...(asked.length > 1 ? { before: asked.slice(0, -1) } : {}), ...(trimmed === undefined ? {} : { trimmed }), steps: (await loadHistory(owner, draft)).undo.map((step) => step.at), published: draft.publishedAt ?? null };
+      const { undo } = await loadHistory(owner, draft);
+      const newest = undo.at(-1)?.label;
+      return { last: asked.at(-1) ?? null, ...(asked.length > 1 ? { before: asked.slice(0, -1) } : {}), ...(trimmed === undefined ? {} : { trimmed }), steps: undo.map((step) => step.at), ...(newest === undefined ? {} : { newest }), published: draft.publishedAt ?? null };
     },
     planTry: async (owner, run) => {
       const tried = await applyAsOne(owner, null, async (ops) => ({ landed: 0, value: await run(ops) }), true);

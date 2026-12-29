@@ -479,7 +479,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if ("status" in built) return built;
     const { outline, map, tools, system } = built;
     const last = newestStep(before, marks);
-    if (last?.step !== undefined) map.last = { step: last.step, says: last.undone ?? "" };
+    const newestAt = marks.steps.at(-1);
+    if (newestAt !== undefined) map.last = { step: newestAt, says: last?.undone ?? "", ...(last === undefined ? { label: marks.newest ?? "" } : {}) };
     trace.about = aboutTap(map);
     // The browser names what was tapped with every message, so one tap may stand behind several: then the newest message says what "it" is.
     const newest = before.findLast((turn) => turn.free !== true);
@@ -488,7 +489,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const said = [...chain.map((turn) => turn.ask), body.ask].filter((words) => words !== "");
     const shown = await picturesFor(body, before, chain, outline, map, said.length === 0 && !asksForPhoto(newest));
     if (!("photos" in shown)) return shown;
-    const user = built.message({ photos: shown.photos, conversation: conversation(before, map, marks, now()), answers: question !== undefined, tappedEarlier: stale });
+    const user = built.message({ photos: shown.photos, conversation: conversation(before, map, marks, now()), answers: question !== undefined, tappedEarlier: stale, ...(map.last?.label ? { ownChange: map.last.label } : {}) });
     const asked = said.join("\n");
 
     const paidBefore = trace.paid !== null;

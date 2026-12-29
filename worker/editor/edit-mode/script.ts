@@ -1434,14 +1434,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     });
     ui.discard = button("Discard all changes", "act", function () { closeSheet({}); askDiscard(); });
     ui.undo = button("Undo last change", "act", function () { closeSheet({}); undoLast(); });
-    ui.hundo = button("Undo", "hbtn", function () { stepHistory("undo"); });
-    ui.hredo = button("Redo", "act", function () { stepHistory("redo").then(redone); });
+    ui.hundo = button("Undo", "hbtn", function () { stepInTurn("undo"); });
+    ui.hredo = button("Redo", "act", function () { stepInTurn("redo").then(redone); });
     ui.hundo.hidden = true;
     ui.hredo.hidden = true;
     ui.exit = button("Exit", "last", exitEdit);
     ui.exit2 = button("Exit", "act", exitEdit);
     /* With no change left the bar has no Undo, but the last step (a Take back, say) can still be undone from Your changes. */
-    ui.hundo2 = button("Undo", "act", function () { closeSheet({}); stepHistory("undo"); });
+    ui.hundo2 = button("Undo", "act", function () { closeSheet({}); stepInTurn("undo"); });
     /* The page's own jobs (Business, Style, another page) without tapping a thing first. */
     ui.more = button("Quick changes", "", function () {
       if (!st || dead) return;
@@ -1600,7 +1600,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (!ui.hundo.hidden || !st || !st.history || !st.history.undo) return;
     ui.undoLine = { at: st.history.undoAt };
     ui.good.appendChild(document.createTextNode(" "));
-    var b = button("Undo", "", function () { stepHistory("undo"); });
+    var b = button("Undo", "", function () { stepInTurn("undo"); });
     b.setAttribute("aria-label", "Undo: " + st.history.undo);
     ui.good.appendChild(b);
     fitBody();
@@ -1649,7 +1649,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     ui.changesBtn.textContent = waiting ? countWords : "";
     ui.changesBtn.hidden = !waiting;
     ui.hundo.hidden = n === 0;
-    ui.hundo.disabled = !hist.undo || busy;
+    /* While a change is being saved a press waits its turn (stepInTurn). */
+    ui.hundo.disabled = !hist.undo || !!session;
     tourPaint();
     [["hundo", "Undo", hist.undo], ["hundo2", "Undo", hist.undo], ["hredo", "Redo", hist.redo]].forEach(function (p) {
       var full = p[2] ? p[1] + ": " + p[2] : p[1];
@@ -2652,6 +2653,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     if (m && m.btn.isConnected) { m.btn.focus({ preventScroll: true }); return; }
     toBar();
   }
+  /* The bar's button at a point. Everything behind an open dialog is out of reach of a hit test, so it is measured. */
+  function barButtonAt(x, y) {
+    if (ui.bar.contains(sh.dlg) || sh.dlg.contains(ui.bar)) return null;
+    return Array.prototype.filter.call(ui.bar.querySelectorAll("button"), function (b) {
+      var r = b.getBoundingClientRect();
+      return !b.disabled && r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    })[0] || null;
+  }
   /* A tap behind the sheet closes it and opens it again for what is under the finger, so there is never a second sheet. */
   function retarget(x, y) {
     /* A form with something typed in it is saved first, when the tap goes on to another thing. */
@@ -2659,11 +2668,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       var go = underPoint(x, y, sh.dlg);
       if (go) { sh.finish.save(go); return; }
     }
+    /* One press is enough for the bar's own buttons too. Which one is read before the sheet closes: the ask line goes back to the bar then, and its buttons move. */
+    var press = barButtonAt(x, y);
     closeSheet({ keepHistory: true, noFocus: true, keepRoom: true });
-    var t = document.elementFromPoint(x, y);
-    /* One press is enough for the bar's own buttons too. */
-    var own = t === ui.host ? ui.root.elementFromPoint(x, y) : null;
-    var press = own && ui.bar.contains(own) ? own.closest("button") : null;
+    var t = press ? null : document.elementFromPoint(x, y);
     var ctx = t && t !== ui.host ? ctxFor(t) : null;
     if (ctx && !typedKind(ctx)) { openSheet(ctx); return; }
     panelRoom(false);
@@ -7024,6 +7032,29 @@ export const RAW_SCRIPT = String.raw`"use strict";
         afterStep(pressed);
       });
     }).catch(function (err) { if (!isSignin(err)) result.message = lostWords(err); failed(err); }).then(function () { ui.stepping = false; tourPaint(); return result; });
+  }
+  /* A press on Undo or Redo is never lost: while a change is being saved, or another step is being taken, it waits its turn. at: the step it is about, when it is about one. */
+  function stepInTurn(action, at) {
+    var turn = function () {
+      return new Promise(function (resolve) {
+        var tries = 0;
+        var look = function () {
+          tries += 1;
+          if (tries < 200 && !session && (lay.busy || ui.stepping)) { window.setTimeout(look, 60); return; }
+          resolve();
+        };
+        look();
+      }).then(function () {
+        var hist = st && st.history ? st.history : {};
+        var now = action === "undo" ? hist.undoAt : hist.redoAt;
+        var why = !(action === "undo" ? hist.undo : hist.redo) ? "There is nothing to " + action + "." : at && now !== at ? "Something else changed meanwhile, so that wasn't undone. Your changes has Take back beside each one." : "";
+        if (!why) return stepHistory(action);
+        say(why);
+        return { ok: false, message: why };
+      });
+    };
+    ui.turns = (ui.turns || Promise.resolve()).then(turn, turn);
+    return ui.turns;
   }
   /* Redo is pressed in Your changes: the list is drawn again there, and what happened is said there too, where the owner is looking. */
   function redone(result) {

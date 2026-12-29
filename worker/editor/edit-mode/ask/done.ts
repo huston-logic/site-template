@@ -6,6 +6,7 @@ import { clockWords, formatHours } from "../../../../src/settings/business-facts
 import { formatDates, isDay } from "../../../../src/settings/special-hours.ts";
 import type { PlanOutline } from "../drafts.ts";
 import { called } from "../../../../src/edit-mode/thing-names.ts";
+import { stepSentence } from "../../../../src/edit-mode/step-words.ts";
 import type { About } from "./about.ts";
 import { insteadLine } from "./instead.ts";
 import type { Stands } from "./landed.ts";
@@ -76,7 +77,7 @@ export function doneLine(step: Step, now: Stands, today: string, short = false):
       const it = quote(step.name);
       return step.act === "add" ? `${it} is in the menu now${step.label === step.name ? "" : ` as ${quote(step.label)}`}` : step.act === "take_out" ? `${it} is out of the menu` : step.act === "rename" ? `${it} is called ${quote(step.label)} in the menu now` : `${it} is now ${step.next?.side ?? "after"} ${quote(step.next?.says ?? "")} in the menu`;
     }
-    case "take_back": return `Taken back. ${step.says === "" ? "It is as it was before" : upper(step.says)}`;
+    case "take_back": return step.label !== undefined ? stepSentence("Undid", step.label).replace(/\.$/, "") : `Taken back. ${step.says === "" ? "It is as it was before" : upper(step.says)}`;
     // Something new, a look, a color or a font is said as a thing, not as a thing to do.
     case "item-add":
     case "button-add":

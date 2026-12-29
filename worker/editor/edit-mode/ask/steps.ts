@@ -71,7 +71,7 @@ export type Step =
   | { do: "style"; pointer: string; value: string; line: string }
   | { do: "page"; name: string; title: string; description: string; menu: boolean; words: NewWord[]; photo?: NewPhoto }
   /** The newest ask's change put back. It stands first, and what follows is made on the page as it then is. */
-  | { do: "take_back"; step: string; says: string };
+  | { do: "take_back"; step: string; says: string; label?: string };
 
 /** Steps on the page the plan's own `new_page` makes: its address is not known until it is made. */
 const onNew = (page: string): boolean => page === NEW_PAGE;
@@ -364,7 +364,7 @@ function readStep(name: string, input: Record<string, unknown>, map: AskMap, ask
       return s("words") === "" && goes === null && s("look") === "same" ? "a button change that did not say what to change" : [{ do: "button", ref, words: fitting(s("words"), undefined), goes, look: s("look") }];
     }
     // With nothing to take back, the draft says why.
-    case "take_back": return [{ do: "take_back", step: map.last?.step ?? "", says: map.last?.says ?? "" }];
+    case "take_back": return [{ do: "take_back", step: map.last?.step ?? "", says: map.last?.says ?? "", ...(map.last?.label === undefined ? {} : { label: map.last.label }) }];
     case "add_doc": {
       const kind = s("kind");
       if (!(ASK_DOC_KINDS as readonly string[]).includes(kind)) return "an item I could not make";
@@ -688,7 +688,7 @@ export function stepLine(step: Step, today: string): string {
     case "menu": return step.act === "add" ? `Put ${quote(step.name)} in the menu${step.label === step.name ? "" : ` as ${quote(step.label)}`}` : step.act === "take_out" ? `Take ${quote(step.name)} out of the menu` : step.act === "rename" ? `Call ${quote(step.name)} ${quote(step.label)} in the menu` : `Move ${quote(step.name)} ${step.next?.side ?? "after"} ${quote(step.next?.says ?? "")} in the menu`;
     case "style": return step.line;
     case "page": return `A new page: ${quote(step.name)}${step.menu ? ", in the menu" : ""}${withPhoto(step.photo)}`;
-    case "take_back": return `Take back the last change${step.says === "" ? "" : `: ${step.says}`}`;
+    case "take_back": return `Take back the last change${(step.label ?? step.says) === "" ? "" : `: ${step.label ?? step.says}`}`;
   }
 }
 
@@ -990,6 +990,8 @@ export async function runSteps(ops: PlanOps, owner: Owner, written: readonly Ste
   const refuse = (step: Step, reason: string, saved?: Saved | null): void => {
     run.refused.push(steps.indexOf(step));
     if (reason in over) { over[reason] += 1; return; }
+    // Nobody but the owner can take a change back, so this never goes to a person.
+    if (step.do === "take_back") { run.left.push({ what: reason, button: { label: "See your changes", go: "changes" } }); return; }
     const limit = isObject(saved?.data) && typeof saved.data.limit === "string" && saved.data.limit in LIMITS ? (saved.data.limit as LimitName) : null;
     if (limit !== null) {
       const button = buttonFor(step, limit);

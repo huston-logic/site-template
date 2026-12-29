@@ -123,7 +123,7 @@ export interface LeftPart {
 /** What a button beside a part that was not done does. The screens have one handler for each `go`. */
 export interface LeftButton {
   label: string;
-  go: "publish" | "new-page" | "duplicate" | "build" | "add-photo" | "open-page";
+  go: "publish" | "new-page" | "duplicate" | "build" | "add-photo" | "open-page" | "changes";
   /** What it is about: the page, the section's key and the list's pointer, where the handler needs them. */
   page?: string;
   section?: string;

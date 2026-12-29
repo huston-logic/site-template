@@ -66,7 +66,7 @@ const talking = (takesBack: boolean): string => `How to read <conversation>, the
 - What was tapped before this ask comes first for "this", "it" and "here". What was tapped before an earlier message does not: the newest message does.
 - "The other one" is the thing of the same kind beside the one you changed: the other photo, the section next to it, the second of two.
 - ${takesBack
-    ? `"No", "not that one" or "I meant the other" after a change: call take_back first, then do what they meant, all in one reply. "Put it back", "the old one was better" and "the other one was better" after you changed words are take_back alone. take_back puts back the message marked "newest_change" and nothing else. When they name what to put back, look for it in "did": if an older message changed it, leave take_back alone and write its words from before the → again.`
+    ? `"No", "not that one" or "I meant the other" after a change: call take_back first, then do what they meant, all in one reply. "Put it back", "the old one was better" and "the other one was better" after you changed words are take_back alone. take_back puts back the message marked "newest_change" and nothing else. When <own_change> is there, the owner made the newest change themselves, after your messages: "undo that" or "take that back" is then take_back, which puts that one back, and for anything else leave take_back alone. When they name what to put back, look for it in "did": if an older message changed it, leave take_back alone and write its words from before the → again.`
     : `"No", "not that one" or "I meant the other" after a change: put back what that message changed, then do what they meant, all in one reply. "Put it back", "the old one was better" and "the other one was better" after you changed words mean the words from before the →: write them again, exactly.`}
 - "taken_back" was undone by the owner: the site is as it was before it. When it says "only this", only those lines were undone.
 - "waiting" is not done yet, and this ask takes its place. "Yes, but only the first", "make that Friday" or "and hide the menu too" is about it: make the calls for everything they still want of it, with the change.
@@ -119,7 +119,7 @@ ${PARTS}
 - Call ${SIZE_TOOL} only for a job on several pages, a new page, more than ${ASK_LIMITS.maxSteps} calls, or a section the owner chose to have made because a full one has no second of its kind. Everything on this page, and any setting of the site, you do now.
 
 ${talking(tools.some((entry) => (entry as { name: string }).name === "take_back"))}${input.offer.files ? `\n\n${PHOTOS}` : ""}`;
-  return assembled(how, tools, input.context, [...input.tags, "conversation", ...(input.offer.files ? ["photos"] : [])], input.voice);
+  return assembled(how, tools, input.context, [...input.tags, "conversation", "own_change", ...(input.offer.files ? ["photos"] : [])], input.voice);
 }
 
 /** The plan call's system text: the same tools, each with its page, after the owner said Build. */
@@ -152,13 +152,14 @@ export interface SentPhoto {
 }
 
 /** The first call's message: the data, then the conversation so far, then the ask. */
-export function askMessage(input: { ask: string; conversation?: string; answers?: boolean; tapped: string | null; tappedEarlier?: boolean; photos?: readonly SentPhoto[]; parts: readonly string[]; context: AskContext | undefined; room: number }): string {
+export function askMessage(input: { ask: string; conversation?: string; ownChange?: string; answers?: boolean; tapped: string | null; tappedEarlier?: boolean; photos?: readonly SentPhoto[]; parts: readonly string[]; context: AskContext | undefined; room: number }): string {
   const photos = input.photos ?? [];
   return [
     // A mark on a thing says "now"; one from before an earlier message is only told below. The quotes of words are escaped, so this is never one of them.
     ...(input.tappedEarlier ? input.parts.map((part) => part.replaceAll(',"tapped":true', "")) : input.parts),
     ...contextParts(input.context),
     ...(input.conversation ? [`<conversation>${input.conversation}</conversation>`] : []),
+    ...(input.ownChange ? [`<own_change>${safe(input.ownChange)}</own_change>`] : []),
     ...(input.answers ? ["The owner's ask below answers your last question. Do what that question was about, with this answer."] : []),
     ...(photos.length > 0 ? [`<photos>${safe(photos)}</photos>`, photos.length === 1 ? "The picture follows this message." : "The pictures follow this message, in that order."] : []),
     ...(input.ask === "" && photos.length > 0 ? [`The owner sent ${photos.length === 1 ? "this photo" : "these photos"} and typed nothing: do what your last message asked for ${photos.length === 1 ? "it" : "them"} for.`] : []),

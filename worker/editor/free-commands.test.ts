@@ -14,9 +14,10 @@ const PAGES = [
 ];
 
 test("undo and redo, in the ways an owner says them", () => {
-  for (const words of ["undo", "Undo.", "  UNDO  ", "undo that", "Undo it!", "please undo", "undo please", "Undo the last change", "undo last change"]) {
+  for (const words of ["undo", "Undo.", "  UNDO  ", "undo that", "Undo it!", "please undo", "undo please", "Undo the last change", "undo last change", "actually undo that", "Oh no, can you undo it?", "ok undo that please", "take that back", "undo what you just did"]) {
     assert.deepEqual(freeMatch(words, PAGES), { cmd: "undo" }, words);
   }
+  for (const words of ["undo the closing", "undo that and hide the menu", "no"]) assert.equal(freeMatch(words, PAGES), null, words);
   for (const words of ["redo", "Redo that", "redo it please", "Redo the last change"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "redo" }, words);
 });
 
