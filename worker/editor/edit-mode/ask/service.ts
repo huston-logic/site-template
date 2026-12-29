@@ -295,7 +295,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   }
 
   /** The first call's request, from one read of the site; or the refusal, before anything is spent. */
-  async function buildAsk(owner: Owner, body: Pick<Body, "page" | "block" | "ask" | "tapped">): Promise<(Omit<BuiltAsk, "user"> & { message: (told: Pick<Parameters<typeof askMessage>[0], "conversation" | "answers">) => string; catalog: AskCatalog | undefined }) | { status: number; body: AskAnswer }> {
+  async function buildAsk(owner: Owner, body: Pick<Body, "page" | "block" | "ask" | "tapped">): Promise<(Omit<BuiltAsk, "user"> & { message: (told: Pick<Parameters<typeof askMessage>[0], "conversation" | "answers" | "tappedEarlier">) => string; catalog: AskCatalog | undefined }) | { status: number; body: AskAnswer }> {
     const read = await editor.planOutline(owner);
     if (read.isError || !read.data) return reply(502, { ok: false, outcome: "unavailable", message: read.isError ? read.text : GITHUB_DOWN });
     const outline = read.data;
@@ -375,7 +375,10 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const last = newestStep(before, marks);
     if (last?.step !== undefined) map.last = { step: last.step, says: last.did.join(" ") };
     trace.about = aboutTap(map);
-    const user = built.message({ conversation: conversation(before, map, marks, now()), answers: question !== undefined });
+    // The browser names what was tapped with every message, so one tap may stand behind several: then the newest message says what "it" is.
+    const newest = before.findLast((turn) => turn.free !== true);
+    const stale = newest !== undefined && (body.block !== null || body.tapped !== undefined) && newest.page === body.page && newest.block === body.block && newest.tapped === (body.tapped ?? null);
+    const user = built.message({ conversation: conversation(before, map, marks, now()), answers: question !== undefined, tappedEarlier: stale });
     const asked = [...answeredBy(before, question).map((turn) => turn.ask), body.ask].join("\n");
 
     const taken: Taken = trace.paid ? { ok: true, charged: trace.paid } : await meter.take(key);
@@ -415,7 +418,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         log("ask_unusable");
         return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
       }
-      return await outcome(owner, key, body, asked, result.calls, { outline, map, tools }, built.catalog);
+      return await outcome(owner, key, body, { asked, said: [...before.map((turn) => turn.ask), body.ask].join("\n"), stale }, result.calls, { outline, map, tools }, built.catalog);
     } catch {
       if (!answered) await giveBack();
       log("ask_failed");
@@ -614,7 +617,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     return section ? [{ kind: "section", page: map.page, key: section.key, was: { type: section.type, says: section.says } }] : [];
   }
 
-  async function outcome(owner: Owner, key: string, body: Body, words: string, calls: readonly Call[], made: Pick<BuiltAsk, "outline" | "map" | "tools">, catalog: AskCatalog | undefined): Promise<{ status: number; body: AskAnswer }> {
+  async function outcome(owner: Owner, key: string, body: Body, { asked: words, said: given, stale }: { asked: string; said: string; stale: boolean }, calls: readonly Call[], made: Pick<BuiltAsk, "outline" | "map" | "tools">, catalog: AskCatalog | undefined): Promise<{ status: number; body: AskAnswer }> {
     const { outline, map, tools } = made;
     const unusable = async () => {
       log("ask_unusable");
@@ -637,14 +640,14 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const steps = calls.filter((call) => call.name !== LEAVE_TOOL);
     const written = steps.reduce((sum, call) => sum + (isObject(call.input) && Array.isArray(call.input.changes) ? call.input.changes.length : 0), 0);
     if (steps.length > ASK_LIMITS.maxSteps || written > ASK_LIMITS.maxChanges) return unusable();
-    const read = readCalls(calls, tools, map, asked.ask);
+    const read = readCalls(calls, tools, map, asked.ask, given);
     if (read.question !== undefined) return askBack(read.question, read.choices ?? []);
     if (read.steps.length === 0) {
       // Nothing it named was there, and it did not say anything was left: that is no answer.
       if (steps.length === calls.length && read.left.every((part) => part.kind !== undefined)) return unusable();
       return leftOnly(key, asked, outline, read.left);
     }
-    return decide(owner, key, asked, outline, read.steps, read.left, saidBack(read.steps, map));
+    return decide(owner, key, asked, outline, read.steps, read.left, saidBack(read.steps, map) && (!stale || saidBack(read.steps, { ...map, tapped: { section: null, target: null, id: null } })));
   }
 
   /** What landed, step by step. Until the steps say it themselves it is put together from what they were. */
@@ -1124,7 +1127,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         log("plan_unusable");
         return reply(200, { ok: false, outcome: "unusable", message: PLAN_UNUSABLE });
       }
-      const planned = readPlan(readCalls(calls, plan.tools, plan.map, asked));
+      const planned = readPlan(readCalls(calls, plan.tools, plan.map, asked, [...(await thread(key).turns()).map((turn) => turn.ask), asked].join("\n")));
       const nothing = async (left: readonly LeftPart[], count?: number) => {
         await failed(true);
         return reply(200, { ok: false, outcome: "refused", message: NOTHING_LANDED, ...(left.length > 0 ? { problems: left.map((part) => part.what) } : {}), ...(count === undefined ? {} : { count }) });

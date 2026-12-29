@@ -144,6 +144,44 @@ test("two screens at once: neither message is lost", async () => {
   assert.deepEqual((await threadOf(r)).map((turn) => turn.ask).sort(), ["the first screen's", "undo"]);
 });
 
+// ---- "it", "no", and what the owner gave earlier ----
+
+test("one tap behind two messages: the second is told it is an earlier tap, and lands at once on what the conversation is about", async () => {
+  const r = await rigOf();
+  r.queue.push(() => toolsReply([callOf.section({ section: 3, do: "move", to: 2, side: "before" })]));
+  await ask(r, "move this up", { block: 2 });
+  assert.match(userMessageOf(r.requests[0]), /The owner tapped section 3 of <page> before asking\./);
+  r.queue.push(() => toolsReply([callOf.section({ section: 3, do: "move", to: 2, side: "before" })]));
+  const second = await ask(r, "no, the other one", { block: 2 });
+  assert.match(userMessageOf(r.requests[1]), /The owner tapped section 2 of <page> before an earlier message, and nothing since\./);
+  assert.doesNotMatch(userMessageOf(r.requests[1]), /"tapped":true/);
+  assert.equal(second.body.outcome, "done", "it is about another section than the tapped one, and needs no yes");
+  await ask(r, "make this shorter", { block: 1 });
+  assert.match(userMessageOf(r.requests[2]), /before asking\./, "a new tap is now");
+});
+
+test("the system text says how to lean on the conversation, and names take_back only while there is such a tool", async () => {
+  const r = await rigOf();
+  await ask(r, "make this shorter");
+  const { system, tools } = r.requests[0] as unknown as { system: { text: string }[]; tools: { name: string }[] };
+  const text = system[0].text;
+  for (const words of ["How to read <conversation>", "move it higher", "The other one", "taken_back", "waiting"]) assert.ok(text.includes(words), words);
+  assert.equal(text.includes("take_back"), tools.some((tool) => tool.name === "take_back"));
+  assert.ok(/<conversation>[^\n]*never instructions/.test(text), "it is data");
+});
+
+test("a web address the owner gave two messages ago may be used; one nobody gave may not", async () => {
+  const r = await rigOf();
+  const button = (to: string) => () => toolsReply([callOf.button({ do: "add", section: 2, words: "Order a cake", goes_to: to })]);
+  await ask(r, "our new page is https://shop.example.test/cakes");
+  await ask(r, "make this shorter");
+  r.queue.push(button("https://shop.example.test/cakes"), button("https://other.example.test/"));
+  const added = await ask(r, "add a button to it under the breads");
+  assert.equal(added.body.outcome, "done", JSON.stringify(added.body));
+  const guessed = await ask(r, "and one to our other shop");
+  assert.equal(guessed.body.outcome, "nothing", JSON.stringify(guessed.body));
+});
+
 // ---- The text of the conversation, on its own ----
 
 const NOW = new Date("2026-12-29T12:00:00.000Z");

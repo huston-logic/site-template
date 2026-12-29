@@ -186,6 +186,8 @@ export interface TryItAskRequest {
   ask: string;
   /** Set when this answers the question the last ask got back: that ask and the question (kept in the tab only). */
   earlier?: { ask: string; question: string } | null;
+  /** The tab's last messages, oldest first, at most 6: what was asked (500 characters) and what it was answered (400). */
+  turns?: { ask: string; reply: string }[] | null;
   /** The visitor's words where they differ from the page file. */
   edits: TryItEdit[];
   /** The tab's voice settings and business facts (build 8, V4), `aiVoice` and `aiFacts` of the tab's values; refused with 400 when they are anything else. */
