@@ -10,7 +10,7 @@ import { siteConfig } from "../site.config.ts";
 import { SITE_SPECS, SITE_SPEC_RE, groupOf } from "../tests/a11y/groups.ts";
 import { cleanEnv, makeCopy } from "./site-copy.mjs";
 import { SNAPSHOT_DIR, SNAPSHOT_PLACES, writeSnapshot } from "./site-snapshot.mjs";
-import { argsIn, choosesTests, copiesToScan, hasSnapshot, readList, runParts, secondsForScans, withoutShard } from "./test-a11y.mjs";
+import { argsIn, choosesTests, copiesToScan, hasSnapshot, readList, runParts, secondsForScans, shardEnv, withoutShard } from "./test-a11y.mjs";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const work = mkdtempSync(join(tmpdir(), "test-a11y-test-"));
@@ -173,5 +173,38 @@ describe("the snapshot", () => {
 
   test("a client site has one; the template, whose content is no owner's, has none", () => {
     assert.equal(hasSnapshot(repo), siteConfig.domain.url !== "https://example.com", "run `npm run snapshot:site` and commit tests/site-snapshot/");
+  });
+});
+
+describe("the shards", () => {
+  test("share the tests as the file says, for the number of shards it names, and evenly for any other", () => {
+    const env = { A: "1" };
+    assert.deepEqual(shardEnv(["--shard=2/3"], env, { 3: [2, 1, 1] }), { A: "1", PWTEST_SHARD_WEIGHTS: "2:1:1" });
+    assert.deepEqual(shardEnv(["--shard", "2/3"], env, { 3: [2, 1, 1] }), { A: "1", PWTEST_SHARD_WEIGHTS: "2:1:1" });
+    for (const args of [["--shard=2/6"], [], ["--grep", "x"]]) assert.deepEqual(shardEnv(args, env, { 3: [2, 1, 1] }), env, args.join(" "));
+  });
+
+  test("name as many shares as shards", () => {
+    for (const [total, share] of Object.entries(JSON.parse(readFileSync(join(repo, "tests", "a11y", "shards.json"), "utf8")))) {
+      assert.equal(share.length, Number(total));
+      assert.ok(share.every((n) => Number.isInteger(n) && n > 0));
+    }
+  });
+
+  // Playwright does not document the variable, so a version that no longer reads it is found here and not by a job that runs late.
+  test("Playwright still shares by them, and every test is in exactly one shard", (t) => {
+    const folder = mkdtempSync(join(tmpdir(), "shards-"));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    symlinkSync(join(repo, "node_modules"), join(folder, "node_modules"));
+    writeFileSync(join(folder, "package.json"), "{}");
+    writeFileSync(join(folder, "playwright.config.cjs"), "module.exports = { fullyParallel: true };");
+    writeFileSync(join(folder, "a.spec.cjs"), 'const { test } = require("@playwright/test"); for (let n = 0; n < 8; n += 1) test(`number ${n}`, () => {});');
+    const listed = [1, 2, 3].map((n) => {
+      const args = [`--shard=${n}/3`];
+      const said = spawnSync("npx", ["--no-install", "playwright", "test", "--list", ...args], { cwd: folder, env: shardEnv(args, process.env, { 3: [4, 1, 3] }), encoding: "utf8" });
+      return [...said.stdout.matchAll(/number (\d)/g)].map((m) => Number(m[1]));
+    });
+    assert.deepEqual(listed.map((all) => all.length), [4, 1, 3]);
+    assert.deepEqual(listed.flat().sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
   });
 });

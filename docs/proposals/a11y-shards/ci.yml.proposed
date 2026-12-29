@@ -55,17 +55,17 @@ jobs:
         run: npm run check:placeholders
         continue-on-error: true
 
-  # Accessibility scan (Playwright + axe) of the built site, in three parallel shards: on one runner the suite passed
+  # Accessibility scan (Playwright + axe) of the built site, in five parallel shards: on one runner the suite passed
   # Playwright's 10 minute cap (site-template PR #92: 666 passed, 14 did not run; build 10 added about 160 tests). Every test still runs, each in
   # exactly one shard (`--shard`). No `paths:` filter.
   a11y-shard:
-    name: a11y shard ${{ matrix.shard }} of 3
+    name: a11y shard ${{ matrix.shard }} of 5
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,8 +85,8 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Accessibility scan (shard ${{ matrix.shard }} of 3)
-        run: npm run test:a11y -- --shard=${{ matrix.shard }}/3
+      - name: Accessibility scan (shard ${{ matrix.shard }} of 5)
+        run: npm run test:a11y -- --shard=${{ matrix.shard }}/5
 
       - name: Upload Playwright report (failures only)
         if: failure()
