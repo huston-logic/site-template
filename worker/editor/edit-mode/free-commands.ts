@@ -6,6 +6,8 @@
 export type FreeCommand =
   | { cmd: "start-over" }
   | { cmd: "undo" | "redo" | "hide" | "show" | "up" | "down" | "duplicate" }
+  /** A part of the open page, said by its name: `key` is the one part it fits. */
+  | { cmd: "hide" | "show"; key: string }
   /** `section`: the owner said "section", so a tapped button is not what they mean. */
   | { cmd: "remove"; section?: true }
   /** `name`: what the button says, in plain words; "" for the one that was tapped. */
@@ -21,8 +23,22 @@ export const FREE_SCRIPT = String.raw`  /* ---------- free commands: plain words
     t = t.replace(/^(?:please|pls|kindly)\s+/, "").replace(/\s+(?:please|pls|thanks|thank you)$/, "");
     return t.trim();
   }
-  /* A command, or null when the words are for the AI. pages is [{ path, name }]: a page is switched to only by a name this site has. */
-  function freeMatch(text, pages) {
+  /* A part's name and the words said for it, in one shape: no articles, and nothing that only says it is a part of the page. */
+  function freePartWords(text) {
+    return (" " + freeWords(text) + " ").replace(/ (?:part|section|bit)(?= )(?: of (?:the|this|my|our) page(?= ))?/g, "").replace(/ (?:the|a|an|my|our)(?= )/g, "").trim();
+  }
+  /* The one part these words name, or null: by its whole name, or by some of its words where they are said of a part (loose). parts is [{ key, hidden, names }]. */
+  function freePart(said, parts, hidden, loose) {
+    var want = freePartWords(said);
+    if (want === "") return null;
+    var fits = function (test) { return (parts || []).filter(function (p) { return p.names.some(function (n) { var name = freePartWords(n); return name !== "" && test(name); }); }); };
+    var now = function (p) { return p.hidden === hidden; };
+    var whole = fits(function (name) { return name === want; });
+    var found = whole.length > 0 || !loose ? whole.filter(now) : fits(function (name) { return (" " + name + " ").indexOf(" " + want + " ") >= 0; }).filter(now);
+    return found.length === 1 ? found[0].key : null;
+  }
+  /* A command, or null when the words are for the AI. pages is [{ path, name }]: a page is switched to only by a name this site has. parts are those of the open page. */
+  function freeMatch(text, pages, parts) {
     var t = freeWords(text);
     if (t === "") return null;
     /* "Actually undo that", "oh no, can you undo it": what a person says around it is nothing of the command. */
@@ -33,6 +49,12 @@ export const FREE_SCRIPT = String.raw`  /* ---------- free commands: plain words
     if (/^(?:(?:can|could|may) (?:we|i|you) |lets |i want to |id like to )?(?:start (?:over|again|fresh)|start (?:this|the|our) (?:conversation|chat) (?:over|again)|(?:start )?(?:a )?new (?:conversation|chat)|clear (?:this|the|our) (?:conversation|chat))$/.test(t)) return { cmd: "start-over" };
     if (/^(?:hide|unpublish)(?: this| that| it)?(?: section| item)?$/.test(t)) return { cmd: "hide" };
     if (/^(?:show|unhide)(?: this| that| it)?(?: section| item)?(?: again| back)?$/.test(t) && t !== "show") return { cmd: "show" };
+    var byName = /^(?:hide|unpublish) (.+?)(?: for now)?$/.exec(t);
+    var hides = byName ? freePart(byName[1], parts, false, / (?:part|section|bit)(?: |$)/.test(t)) : null;
+    if (hides !== null) return { cmd: "hide", key: hides };
+    byName = /^(?:(?:show|bring) (.+?) (?:again|back)|bring back (.+)|(?:show|unhide) (.+))$/.exec(t);
+    var shows = byName ? freePart(byName[1] || byName[2] || byName[3], parts, true, byName[3] === undefined || / (?:part|section|bit)(?: |$)/.test(t)) : null;
+    if (shows !== null) return { cmd: "show", key: shows };
     if (/^(?:duplicate|copy)(?: this| that| it)?(?: section| part| item)?$/.test(t)) return { cmd: "duplicate" };
     if (/^move(?: this| that| it)?(?: section| item)? up$/.test(t) || /^move up$/.test(t)) return { cmd: "up" };
     if (/^move(?: this| that| it)?(?: section| item)? down$/.test(t) || /^move down$/.test(t)) return { cmd: "down" };

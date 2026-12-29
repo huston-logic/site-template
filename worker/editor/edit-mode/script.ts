@@ -4225,7 +4225,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   function lineGo(text, aim) {
     /* A step back is a step back, whatever waits; other plain words may be the answer to a question. */
-    var cmd = line.photos.length === 0 ? freeMatch(text, pageList()) : null;
+    var cmd = line.photos.length === 0 ? freeMatch(text, pageList(), freeParts()) : null;
     if (cmd && (!line.answering || cmd.cmd === "undo" || cmd.cmd === "redo" || cmd.cmd === "start-over") && freeRun(cmd)) return;
     var why = askWhy();
     if (why !== null) {
@@ -4257,6 +4257,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var e = ctx.sectionKey !== null && ctx.sectionKey !== undefined ? entryByKey(ctx.sectionKey) : null;
     if (e && !e.removed && st && st.layout) return { section: e };
     return null;
+  }
+  /* The open page's parts by the names an owner has for them: the heading that shows, and what its kind is called. */
+  function freeParts() {
+    return st && st.layout ? liveEntries().map(function (e) {
+      var says = slots.filter(function (s) { return s.target === pagePath && (s.full === "/blocks/" + e.key + "/content/heading" || s.full === "/blocks/" + e.key + "/content/title"); }).map(function (s) { return visible(s, shown(s)); });
+      return { key: e.key, hidden: !!e.hidden, names: says.concat(says.length > 0 ? [] : [e.heading || ""], [e.title || ""]) };
+    }) : [];
   }
   /* Said after what plain words did, only once asks are running low: before that an owner has no reason to count them. */
   function freeNote() {
@@ -4328,12 +4335,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
       if (target.isNew) gotoNewPage(target.path); else leaveTo(pageHref(target.path));
       return true;
     }
-    if (name === "show") return freeShow();
+    if (name === "show") return freeShow(cmd.key);
     if (name === "button-out" || (name === "remove" && !cmd.section)) {
       var gone = freeButton(cmd.name || "", name === "button-out");
       if (gone !== null) return gone;
     }
-    var t = freeTarget();
+    var t = cmd.key !== undefined ? { section: entryByKey(cmd.key) } : freeTarget();
     if (!t) return false;
     if (t.item) {
       var list = t.item.list;
@@ -4378,9 +4385,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
   /* A button by its words, or the tapped one, taken out as its own Remove does it (layers/buttons.ts). null: these words are not about one of its buttons. */
   function freeButton() { return null; }
   /* Show again: the tapped thing when it is hidden; with the chip cleared (the whole page), the last thing hidden on this page. */
-  function freeShow() {
+  function freeShow(key) {
     var found = null;
-    if (line.chip.on) {
+    if (key !== undefined) found = { section: entryByKey(key) };
+    else if (line.chip.on) {
       var t = freeTarget();
       if (t && t.section && t.section.hidden) found = { section: t.section };
       if (t && t.item && typeof t.item.ref === "number" && (t.item.list.hidden || []).indexOf(t.item.ref) >= 0) found = { list: t.item.list, ref: t.item.ref };

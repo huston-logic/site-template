@@ -162,6 +162,14 @@ test("a free command costs nothing: undo, hide this and show it again call no AI
   await expect(bar.getByText(/^Showed the section: .+ again\.$/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Hidden, not published: / })).toHaveCount(0);
 
+  // The same by the part's own name, with nothing tapped.
+  const strip = page.getByRole("group", { name: /^Hidden, not published: / });
+  const part = await page.locator('[data-hl-page] [data-hl-b]:not([data-hl-b="0"]) :is([data-hl-f="/heading"], [data-hl-f="/title"])').first().innerText();
+  await say(page, `Hide the ${part} section`, touch);
+  await expect(strip).toHaveCount(1);
+  await say(page, `bring ${part} back`, touch);
+  await expect(strip).toHaveCount(0);
+
   // Each is a message of the conversation, with what it did.
   await seeChat(page, touch);
   for (const words of ["undo", "Please hide this.", "show it again"]) await expect(chat(page).getByText(words, { exact: true })).toBeVisible();
