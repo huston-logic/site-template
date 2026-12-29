@@ -589,6 +589,14 @@ test("a repository with no required checks is never merged by the editor", async
   assert.equal(t.github.pulls[0].state, "open");
   assert.equal(t.github.pulls[0].merged, false);
   assert.match(t.github.filesOn("main")["src/content/pages/hours.json"] ?? "", /Friday: 9 to 5/);
+  const id = t.github.pulls[0].headRef.slice("change/owner-".length);
+  const again = await t.editor.publish(id, "Yes", OWNER);
+  assert.deepEqual([again.isError, again.text, again.data], [true, result.text, result.data], "sent again, it is still not published");
+  t.github.autoMergeClean = false;
+  assert.match((await t.editor.publish(id, "Yes", OWNER)).text, /^Published as change 1\./, "and it is once the checks are set up");
+  t.github.merge(1);
+  t.github.autoMergeClean = true;
+  assert.match((await t.editor.publish(id, "Yes", OWNER)).text, /^Published as change 1\./, "and when it is live");
 });
 
 test("a repository with auto-merge switched off has its pull request stopped", async () => {

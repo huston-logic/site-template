@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskAnswer } from "./edit-mode/ask/contract.ts";
 import type { TurnView } from "./edit-mode/ask/thread.ts";
-import { accessToken, callOf, makeOwnerRig, RIG_SITE, toolsReply, type OwnerRig } from "./edit-mode-rig.ts";
+import { accessToken, callOf, makeOwnerRig, RIG_SITE, scripted, toolsReply, type OwnerRig } from "./edit-mode-rig.ts";
 import { seedFiles } from "./test-support.ts";
 
 const prose = (heading: string) => ({ type: "prose", content: { heading, paragraphs: [{ text: `All about ${heading.toLowerCase()}.` }] } });
@@ -62,6 +62,74 @@ test("a yes while a time is missing asks for the time again, for nothing", async
   const yes = await ask(r, "yes");
   assert.deepEqual([yes.body.outcome, yes.body.held, yes.body.blank, yes.body.lines, r.requests.length], ["say-back", said.body.held, said.body.blank, said.body.lines, 1]);
   assert.equal((await send(r, "ask/do", { held: yes.body.held, answer: "14:00" })).body.outcome, "done");
+});
+
+test("a yes that was asked for a time holds no words of its own: ask again sends the ask it said yes to", async () => {
+  const r = await rigOf();
+  r.queue.push(() => toolsReply([callOf.closure({ from: "2026-01-03", to: "2026-01-03", closed: false, opens: "09:00", closes: "" })]));
+  await ask(r, "we close early on Saturday");
+  const yes = await ask(r, "yes");
+  forget(r);
+  const late = await send(r, "ask/do", { held: yes.body.held, answer: "14:00" });
+  assert.deepEqual([late.status, late.body.again], [400, "we close early on Saturday"]);
+});
+
+/** `then` runs while the Build is waiting for its plan. */
+async function whileBuilding(then: (r: OwnerRig, held: string) => Promise<void>): Promise<{ r: OwnerRig; built: AskAnswer }> {
+  const r = await rigOf();
+  const said = await ask(r, "make over the home page");
+  r.queue.push(async (body) => {
+    r.t.kv.resetRequest();
+    await then(r, String(said.body.held));
+    r.t.kv.resetRequest();
+    return scripted(body);
+  });
+  return { r, built: (await send(r, "ask/build", { held: said.body.held })).body };
+}
+
+test("stop, or Cancel, while a Build is going on: it says that it can't be stopped, and the Build ends as it would have", async () => {
+  const stays = "Your changes are still being built, so this can't be stopped. When they are in, Undo takes them back.";
+  const { r, built } = await whileBuilding(async (rig, held) => {
+    const stop = await ask(rig, "stop");
+    assert.deepEqual([stop.status, stop.body.outcome, stop.body.message], [200, "nothing", stays]);
+    for (const body of [{ held }, {}]) {
+      const cancel = await send(rig, "ask/cancel", body);
+      assert.deepEqual([cancel.status, cancel.body.ok, cancel.body.message], [409, false, stays]);
+    }
+    assert.equal((await threadOf(rig))[0].waiting, true);
+  });
+  assert.deepEqual([built.outcome, built.credits?.left], ["done", 95], JSON.stringify(built));
+  assert.deepEqual((await threadOf(r)).map((turn) => [turn.state, turn.waiting]), [["done", false], ["nothing", false]]);
+});
+
+test("a yes typed while a Build is going on is answered and kept: sent again after it, it asks no AI", async () => {
+  const yes = { id: "message-yes-00001", page: "/", block: null, ask: "yes" };
+  const { r, built } = await whileBuilding(async (rig) => {
+    const said = await send(rig, "ask", yes);
+    assert.deepEqual([said.status, said.body.message], [200, "Your changes are still being built."]);
+  });
+  assert.equal(built.outcome, "done");
+  const calls = r.requests.length;
+  const again = await send(r, "ask", yes);
+  assert.deepEqual([again.status, again.body.message, again.body.credits?.left, r.requests.length], [200, "Your changes are still being built.", 95, calls]);
+});
+
+test("the yes that started a Build, sent again while it goes on, is still running; then it is answered with what was built", async () => {
+  const r = await rigOf();
+  await ask(r, "make over the home page");
+  const yes = { id: "message-yes-00002", page: "/", block: null, ask: "yes" };
+  let during: { status: number; body: AskAnswer } | null = null;
+  r.queue.push(async (body) => {
+    r.t.kv.resetRequest();
+    during = await send(r, "ask", yes);
+    r.t.kv.resetRequest();
+    return scripted(body);
+  });
+  const built = await send(r, "ask", yes);
+  const said = during as { status: number; body: AskAnswer } | null;
+  assert.deepEqual([said?.status, said?.body.outcome, built.body.outcome], [202, "running", "done"]);
+  assert.equal((await send(r, "ask", yes)).body.message, built.body.message);
+  assert.equal(r.requests.length, 2);
 });
 
 test("a typed no is Cancel; a no with more in it is a message", async () => {

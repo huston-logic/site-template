@@ -502,6 +502,16 @@ export function createEditor(deps: EditorDeps): Editor {
     data: { change },
   });
 
+  const NO_CHECKS = `This site's required checks aren't set up, so the change was not published. It is waiting for ${AGENCY_NAME}.`;
+  const AUTO_MERGE_OFF = `Auto-merge is turned off for this site's repository, so nothing was published. ${AGENCY_NAME} needs to turn it on.`;
+  /** GitHub may refuse to queue what it has queued. If it is not queued after all, the watch says so (watch.ts). */
+  const queueAgain = (pull: Pull): ReturnType<typeof github.enableAutoMerge> =>
+    github.enableAutoMerge(pull.nodeId).catch((caught: unknown) => {
+      if (!(caught instanceof GitHubError)) throw caught;
+      log("editor_queue_again_failed", { change: pull.number });
+      return "queued" as const;
+    });
+
   /**
    * From here a pull request exists: every way out either leaves it queued or stops it, never half open. `again` is a publish that was
    * stopped and sent again: its pull request may be queued or merged already.
@@ -521,21 +531,16 @@ export function createEditor(deps: EditorDeps): Editor {
       if (open.some((other) => other.number < pull.number)) {
         return await stopped("Another change was published at the same moment. This one was stopped; try again when that one is live.", "editor_race_stopped");
       }
-      const queued = pull.merged ? "queued" : await github.enableAutoMerge(pull.nodeId).catch((caught: unknown) => {
-        // GitHub may refuse to queue what it has queued. If it is not queued after all, the watch says so (watch.ts).
-        if (!again || !(caught instanceof GitHubError)) throw caught;
-        log("editor_queue_again_failed", { change: pull.number });
-        return "queued" as const;
-      });
+      const queued = pull.merged ? "queued" : await (again ? queueAgain(pull) : github.enableAutoMerge(pull.nodeId));
       if (queued === "not_allowed") {
-        return await stopped(`Auto-merge is turned off for this site's repository, so nothing was published. ${AGENCY_NAME} needs to turn it on.`, "editor_auto_merge_off");
+        return await stopped(AUTO_MERGE_OFF, "editor_auto_merge_off");
       }
       if (queued === "clean") {
         // Merging by hand here would skip the checks, so the pull request stays open for the owner of the repository.
         await kv.delete(`proposal:${proposal.id}`);
         await inFlightNow(pull.number, pulls);
         log("editor_no_required_checks", { change: pull.number });
-        return error(`This site's required checks aren't set up, so the change was not published. It is waiting for ${AGENCY_NAME}.`, { change: pull.number });
+        return error(NO_CHECKS, { change: pull.number });
       }
     } catch (caught) {
       await stopPull(pull);
@@ -813,7 +818,11 @@ export function createEditor(deps: EditorDeps): Editor {
         if (typeof id !== "string" || !ID_RE.test(id)) return error(EXPIRED);
         return guarded(async () => {
           const opened = openedFor(id, await editorPulls(github, config, "all"));
-          return opened ? published(opened.number) : error(EXPIRED);
+          if (!opened) return error(EXPIRED);
+          const queued = opened.merged ? "queued" : await queueAgain(opened);
+          if (queued === "clean") return error(NO_CHECKS, { change: opened.number });
+          if (queued === "not_allowed") return error(AUTO_MERGE_OFF, { change: opened.number });
+          return published(opened.number);
         });
       }
       const words = typeof confirmation === "string" ? confirmation.trim() : "";

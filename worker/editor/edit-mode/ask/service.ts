@@ -50,14 +50,15 @@ import { createBigDesk, type BigBuildRunner, type BigDesk } from "./big-build.ts
 import { askKey } from "./key.ts";
 import { buildDescribePrompt, describeTools, readDescriptions } from "./describe.ts";
 import { createMeter, monthStamp, type Charged, type Taken } from "./meter.ts";
-import type { About, AskMarks, LandedStep } from "./about.ts";
+import { madeBefore, type About, type AskMarks, type LandedAsk, type LandedStep } from "./about.ts";
 import { aboutOf } from "./about-steps.ts";
 import { Thread, answerOf, answeredBy, conversation, cut, isWaiting, lastDone, newestStep, saidIn, stateOf, type Turn, type TurnPhoto, type TurnView } from "./thread.ts";
+import { onlyGiven } from "./given-links.ts";
 import { RequestKv } from "./request-kv.ts";
 import { buildContext, offerOf, type AskMap } from "./context.ts";
 import { askMessage, askSystem, planMessage, planSystem, type AskContext, type SentPhoto } from "./prompt.ts";
 import { callAsk, type ProviderInput } from "./provider.ts";
-import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
+import { blankOf, empties, filled, listed, pageOfStep, timeProblem, touchedBy, readCalls, noRoom, firstGap, restOf, runSteps, withAnswer, type Gap, saidBack, stepLine, type Call, type Run, type Step } from "./steps.ts";
 import { buildSuggestPrompt, checkedOptions, suggestTools, typedWords, type SuggestField } from "./suggest.ts";
 import { buildTidyPrompt, readPost, tidyTools } from "./tidy.ts";
 import { LEAVE_TOOL, QUESTION_TOOL, askTools, inputOf, schemaOf, wholeInput } from "./tools.ts";
@@ -145,6 +146,7 @@ const KEPT = "The assistant did answer, so the extra asks are spent.";
 const PLAN_UNUSABLE = `I couldn't make a plan for that, so nothing changed. ${KEPT} Ask again from the start (that takes 1 ask).`;
 const UNAVAILABLE_BUILD = "The assistant could not be reached, so nothing changed and the extra asks were given back.";
 const BUILD_RUNNING = "Your changes are still being built.";
+const BUILD_STAYS = "Your changes are still being built, so this can't be stopped. When they are in, Undo takes them back.";
 const NOTHING_LANDED = `None of those changes could be made, so nothing changed. ${KEPT} This plan is gone: ask again from the start (that takes 1 ask).`;
 
 const PRICE_REFUSED = "That price change can't be made as asked, so nothing changed. The extra asks are spent. This change is gone: ask again from the start (that takes 1 ask).";
@@ -198,6 +200,8 @@ interface Body {
   held?: string;
   /** A string the owner's tap named; whether it is an offered field is decided where the prompt is built. */
   tapped?: string;
+  /** The tap was made for this message; false when the browser only names it again, absent from one that does not say. */
+  tappedNow?: boolean;
   photos: string[];
 }
 
@@ -209,17 +213,18 @@ const MESSAGE_ID = /^[A-Za-z0-9-]{12,64}$/;
 
 function parseBody(raw: unknown): Body | string {
   if (!isObject(raw)) return CANT.old;
-  const { id, page, block, ask, answering, tapped, held, photos } = raw;
+  const { id, page, block, ask, answering, tapped, tappedNow, held, photos } = raw;
   if (id !== undefined && !(typeof id === "string" && MESSAGE_ID.test(id))) return CANT.old;
   if (typeof page !== "string" || !PAGE_PATH_RE.test(page)) return "Say which page the ask is about.";
   const section = (typeof block === "number" && Number.isInteger(block) && block >= 0) || (typeof block === "string" && /^@[a-z0-9]{6}$/.test(block));
   if (block !== null && block !== undefined && !section) return "Say which section the ask is about.";
   if (typeof ask !== "string") return "Type what you want changed.";
   if (answering !== undefined && typeof answering !== "boolean") return CANT.old;
+  if (tappedNow !== undefined && typeof tappedNow !== "boolean") return CANT.old;
   const sent = photos ?? [];
   if (!Array.isArray(sent) || !sent.every((entry): entry is string => typeof entry === "string" && /^[a-z0-9]{8}$/.test(entry))) return CANT.old;
   if (sent.length > ASK_LIMITS.maxPhotos) return TOO_MANY_SENT;
-  return { photos: [...new Set(sent)], id: id ?? crypto.randomUUID(), page, block: block ?? null, ask: ask.trim(), answering: answering === true, ...(typeof tapped === "string" ? { tapped } : {}), ...(typeof held === "string" ? { held } : {}) };
+  return { photos: [...new Set(sent)], id: id ?? crypto.randomUUID(), page, block: block ?? null, ask: ask.trim(), answering: answering === true, ...(typeof tapped === "string" ? { tapped } : {}), ...(tappedNow === undefined ? {} : { tappedNow }), ...(typeof held === "string" ? { held } : {}) };
 }
 
 const oneLine = (text: unknown, max: number): string | null => {
@@ -287,8 +292,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   let threadOf: Thread | null = null;
   const thread = (key: string): Thread => (threadOf ??= new Thread(real, key, now));
-  /** What this request did, for its turn of the conversation (`id`): the steps that landed and their stamp, or what a question or a say-back is about; which try it was, and the ask it took; its photos by name, and the ones the AI was shown as this ask's own. */
-  const trace: { landed: LandedStep[]; about: About[]; step: string | null; takes: string | null; back: string | null; ended: boolean; id: string | null; tries: number; paid: Charged | null; photos: TurnPhoto[] | null; pictures: string[] } = { landed: [], about: [], step: null, takes: null, back: null, ended: false, id: null, tries: 1, paid: null, photos: null, pictures: [] };
+  /** What this request did, for its turn of the conversation (`id`): the steps that landed and their stamp (`after`: the part of it that was made by an earlier press), or what a question or a say-back is about; which try it was, and the ask it took; whether it only said how things stand, so what waits goes on (`free`); what was said when its change was made before (`made`); its photos by name, and the ones the AI was shown as this ask's own. */
+  const trace: { landed: LandedStep[]; about: About[]; step: string | null; after: string | null; takes: string | null; back: string | null; ended: boolean; id: string | null; tries: number; paid: Charged | null; free: boolean; made: string | null; photos: TurnPhoto[] | null; pictures: string[] } = { landed: [], about: [], step: null, after: null, takes: null, back: null, ended: false, id: null, tries: 1, paid: null, free: false, made: null, photos: null, pictures: [] };
 
   /** Nothing asked before this waits any more. */
   async function endWaiting(key: string): Promise<void> {
@@ -307,7 +312,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const [did, lines] = [turn.did, trace.landed.map((step) => step.line)];
     return {
       ...turn, ...(trace.photos ? { photos: trace.photos } : {}), state, said: saidIn(answer), did: [...did, ...lines], about: [...new Map([...about, ...(did.length > 0 ? turn.about : [])].map((entry) => [JSON.stringify(entry), entry])).values()],
-      held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }), ...(trace.takes === null ? {} : { takes: trace.takes }), ...(did.length > 0 && lines.length > 0 ? { first: did.length } : {}),
+      held: answer.held ?? turn.held, waiting: answer.held !== undefined, answer: body, ...(trace.step === null ? {} : { step: trace.step }), ...(trace.takes === null ? {} : { takes: trace.takes }), ...(trace.free ? { free: true as const } : {}), ...(did.length > 0 && lines.length > 0 ? { first: did.length } : {}),
       ...(state === "failed" ? { tries: trace.tries, ...(trace.paid ? { paid: trace.paid } : {}) } : {}),
     };
   }
@@ -316,7 +321,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
   const repeat = async (turn: Turn): Promise<{ status: number; body: AskAnswer }> => ({ status: 200, body: { ...answerOf(turn), credits: await meter.credits() } });
 
   /** A change that was saved while its reply was lost: the draft kept what it said, in the same write. */
-  function saved(turn: Turn, last: NonNullable<AskMarks["last"]>): Turn {
+  function saved(turn: Turn, last: LandedAsk): Turn {
     trace.landed = last.did;
     trace.step = last.step;
     return told(turn, { ok: true, outcome: "done", message: last.said, count: last.count, did: last.did.map((step) => step.line) });
@@ -382,8 +387,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       ...(question ? { answers: question.id } : {}),
     };
     const marks = await editor.askMarks(owner);
-    if (marks.last?.id === body.id) {
-      const kept = saved(turn, marks.last);
+    const landed = madeBefore(marks, body.id, null);
+    if (landed) {
+      const kept = saved(turn, landed);
       await thread(key).put(kept, true);
       return repeat(kept);
     }
@@ -406,6 +412,10 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (body.photos.length > 0 || newest === undefined || !newest.waiting || (newest.state !== "say-back" && newest.state !== "question")) return null;
     // "No" may be the answer to a question; "never mind" is not.
     if (waiting !== undefined && NO.test(words) && (newest.state === "say-back" || !/^(?:no|nope|don't)\b/.test(words))) {
+      if (await liveBuild(key, newest.held)) {
+        trace.free = true;
+        return reply(200, { ok: true, outcome: "nothing", message: BUILD_STAYS });
+      }
       await endWaiting(key);
       return reply(200, { ok: true, outcome: "nothing", message: cancelledLine(newest) });
     }
@@ -415,13 +425,36 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       return reply(200, { ...answerOf(newest), ok: true, held: held.id, ...(held.blank ? { blank: held.blank } : {}) });
     }
     if (newest.state === "question") return null;
+    const build = await liveBuild(key, newest.held);
+    if (build) {
+      if (build.id === body.id) return running();
+      trace.free = true;
+      return reply(200, { ok: true, outcome: "nothing", message: BUILD_RUNNING });
+    }
     const answer = held && held.id === newest.held ? await doIt(owner, key, { held: held.id }) : await buildHeld(owner, key, await kv.get(`asksize:${key}`, "json"), { held: newest.held });
     return offered(answer, await thread(key).turns(), newest);
   }
 
+  /** The Build of a say-back that is still going on, and the message it was pressed with. */
+  async function liveBuild(key: string, sid: unknown): Promise<{ attempt: number; id: unknown } | null> {
+    const size = await kv.get(`asksize:${key}`, "json");
+    return isObject(size) && size.sid === sid ? (await buildClaim(key, sid)).live : null;
+  }
+
+  /** The Builds tried of a say-back: how many, and the one going on. */
+  async function buildClaim(key: string, sid: unknown): Promise<{ attempts: number; live: { attempt: number; id: unknown } | null }> {
+    const claim = await real.get(`askbuild:${key}`, "json");
+    if (!isObject(claim) || claim.sid !== sid || typeof claim.attempt !== "number" || typeof claim.until !== "number") return { attempts: 0, live: null };
+    const released = await kv.get(`askbuilt:${key}`, "json");
+    const over = claim.until <= now().getTime() || (isObject(released) && released.sid === sid && released.attempt === claim.attempt);
+    return { attempts: claim.attempt, live: over ? null : { attempt: claim.attempt, id: claim.id } };
+  }
+
   /** A refusal of what waited too long, or was overtaken, with the words that ask for it again. */
-  function offered(answer: { status: number; body: AskAnswer }, turns: readonly Turn[], turn: Turn): { status: number; body: AskAnswer } {
+  function offered(answer: { status: number; body: AskAnswer }, turns: readonly Turn[], waited: Turn): { status: number; body: AskAnswer } {
     if (!([HELD_GONE, HELD_OTHER, HELD_MOVED] as string[]).includes(answer.body.message)) return answer;
+    // A typed yes that was asked for a time holds the same ask as the message it said yes to: that one has the words.
+    const turn = turns.find((entry) => entry.held === waited.held) ?? waited;
     // Of an ask that was made in part, only the rest is asked for again.
     const rest = turn.did.length > 0 ? (turn.answer?.lines ?? turn.said.split("\n").slice(1)) : [];
     const whole = rest.length > 0 ? cut(rest.map((line) => line.replace(/[.]?$/, ".")).join(" "), ASK_LIMITS.maxAskChars) : answeredBy(turns, turn).map((entry) => entry.ask).filter((words) => words !== "").join(" ");
@@ -430,8 +463,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /** The last run of this message, while it is kept: `until` is when it can no longer be going on. */
   async function lastRun(key: string, id: string): Promise<{ attempt: number; until: number; charged: Charged } | null> {
-    const run = await real.get(`askrun:${key}`, "json");
-    if (!isObject(run) || run.id !== id || typeof run.attempt !== "number" || typeof run.until !== "number" || !isObject(run.charged)) return null;
+    const run = await real.get(`askrun:${key}:${id}`, "json");
+    if (!isObject(run) || typeof run.attempt !== "number" || typeof run.until !== "number" || !isObject(run.charged)) return null;
     return { attempt: run.attempt, until: run.until, charged: run.charged as unknown as Charged };
   }
 
@@ -451,7 +484,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     trace.about = aboutTap(map);
     // The browser names what was tapped with every message, so one tap may stand behind several: then the newest message says what "it" is.
     const newest = before.findLast((turn) => turn.free !== true);
-    const stale = newest !== undefined && (body.block !== null || body.tapped !== undefined) && newest.page === body.page && newest.block === body.block && newest.tapped === (body.tapped ?? null);
+    const stale = body.tappedNow !== true && newest !== undefined && (body.block !== null || body.tapped !== undefined) && newest.page === body.page && newest.block === body.block && newest.tapped === (body.tapped ?? null);
     const chain = answeredBy(before, question);
     const said = [...chain.map((turn) => turn.ask), body.ask].filter((words) => words !== "");
     const shown = await picturesFor(body, before, chain, outline, map, said.length === 0 && !asksForPhoto(newest));
@@ -459,6 +492,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const user = built.message({ photos: shown.photos, conversation: conversation(before, map, marks, now()), answers: question !== undefined, tappedEarlier: stale });
     const asked = said.join("\n");
 
+    const paidBefore = trace.paid !== null;
     const taken: Taken = trace.paid ? { ok: true, charged: trace.paid } : await meter.take(key);
     if (!taken.ok) {
       const credits = await meter.credits();
@@ -475,7 +509,12 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       await meter.refund(taken.charged);
     };
     // Written once and left to run out: the same message sent meanwhile is told it is still going. Without it the ask is only less sure of that.
-    await real.put(`askrun:${key}`, JSON.stringify({ id: body.id, at: now().toISOString(), ask: body.ask, page: body.page, photos: body.photos, attempt: trace.tries, until: now().getTime() + ASK_LIMITS.timeoutMs + 15_000, charged: taken.charged }), { expirationTtl: 600 }).catch(() => log("ask_run_unsaved"));
+    // Each message has its own, whatever another screen sends after it; the newest one is also kept with its words, for a page opened meanwhile.
+    const run = { attempt: trace.tries, until: now().getTime() + ASK_LIMITS.timeoutMs + 15_000 };
+    await Promise.all([
+      real.put(`askrun:${key}:${body.id}`, JSON.stringify({ ...run, charged: taken.charged }), { expirationTtl: 86_400 }),
+      real.put(`askrun:${key}`, JSON.stringify({ ...run, id: body.id, at: now().toISOString(), ask: body.ask, page: body.page, photos: body.photos }), { expirationTtl: 600 }),
+    ]).catch(() => log("ask_run_unsaved"));
 
     // A credit is given back only while no answer has come back: once the AI has answered, the ask was paid for (design A9).
     let answered = false;
@@ -496,7 +535,11 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
         log("ask_unusable");
         return reply(200, { ok: false, outcome: "unusable", message: UNUSABLE });
       }
-      return await outcome(owner, key, body, { asked, said: [...before.map((turn) => turn.ask), body.ask].join("\n"), stale }, result.calls, { outline, map, tools }, built.catalog);
+      const ended = await outcome(owner, key, body, { asked, said: [...before.map((turn) => turn.ask), body.ask].join("\n"), stale }, result.calls, { outline, map, tools }, built.catalog);
+      // It was made, and paid for, by the same message sent before: this run is not the owner's.
+      if (trace.made === null || paidBefore) return ended;
+      await giveBack();
+      return { ...ended, body: { ...ended.body, credits: await meter.credits() } };
     } catch {
       if (!answered) await giveBack();
       log("ask_failed");
@@ -755,9 +798,10 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /**
    * The calls for this page, and for each other page the reply named what it wanted there: the first call changes only the page it was given,
-   * so that part is one button that goes there with the same words.
+   * so that part is one button that goes there with the same words. Those are sent as the owner's: with an address in them that the owner never
+   * gave, the whole ask goes in their place.
    */
-  function byPage(calls: readonly Call[], tools: readonly unknown[], map: AskMap, asked: string): { here: Call[]; away: LeftPart[] } {
+  function byPage(calls: readonly Call[], tools: readonly unknown[], map: AskMap, asked: string, given: string): { here: Call[]; away: LeftPart[] } {
     const pages = new Map<string, string[]>();
     const pageIn = (call: Call): string | null => {
       if (call.name === QUESTION_TOOL || call.name === SIZE_TOOL || !isObject(call.input) || typeof call.input.page !== "string") return null;
@@ -776,7 +820,8 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     });
     const away = [...pages].map(([path, what]): LeftPart => {
       const name = map.pages.get(path)?.name ?? path;
-      return { what: what.length === 0 ? `A change on your ${name} page.` : [...what, `That is on your ${name} page.`].join(" "), button: { label: `Open ${name} and do it there`, go: "open-page", page: path, ask: here.length > 0 && what.length > 0 ? what.join(" ").slice(0, ASK_LIMITS.maxAskChars) : asked } };
+      const part = what.join(" ").slice(0, ASK_LIMITS.maxAskChars);
+      return { what: what.length === 0 ? `A change on your ${name} page.` : [...what, `That is on your ${name} page.`].join(" "), button: { label: `Open ${name} and do it there`, go: "open-page", page: path, ask: here.length > 0 && part !== "" && onlyGiven(part, given) ? part : asked } };
     });
     return { here, away };
   }
@@ -789,7 +834,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     };
     const asked = { page: body.page, block: body.block, ask: words };
     const flat = words.replace(/\n+/g, " ");
-    const { here: calls, away } = byPage(replied, tools, map, flat.length > ASK_LIMITS.maxAskChars ? body.ask : flat);
+    const { here: calls, away } = byPage(replied, tools, map, flat.length > ASK_LIMITS.maxAskChars ? body.ask : flat, given);
 
     // A question or a size stands alone: with anything beside it, only it counts, and nothing changes.
     const question = calls.find((call) => call.name === QUESTION_TOOL);
@@ -838,7 +883,15 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const applied = await editor.planApply(
       owner,
       async (ops) => { const run = await runSteps(ops, owner, steps, outline, can); return { landed: run.count, value: run }; },
-      ({ value, label }) => ({ id: trace.id ?? "", said: `${changedWords(value, label, outline)}${more ? ` ${REST_LOST}` : ""}`, did: value.landed }),
+      {
+        id: trace.id ?? "",
+        after: trace.after,
+        said: ({ value, label }) => ({ said: `${changedWords(value, label, outline)}${more ? ` ${REST_LOST}` : ""}`, did: value.landed }),
+        again: (made): Run => {
+          trace.made = made.said;
+          return { count: made.did.length, landed: made.did, changed: [], did: made.did.map((step) => step.line), tour: [], left: [], already: 0, refused: [], instead: new Map(), places: new Map() };
+        },
+      },
     );
     if (!applied.isError && applied.data && applied.data.value.count > 0) {
       trace.landed = applied.data.value.landed;
@@ -891,8 +944,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     if (applied.isError || !applied.data) return landed(key, asked, outline, before, applied);
     const run = applied.data.value as Run;
     const read = await editor.planOutline(owner);
-    const more = [...before, ...run.left];
-    const said = read.isError || !read.data ? { failed: read.text } : await sayBack(owner, key, asked, read.data, steps.slice(now), more);
+    const rest = restOf(steps.slice(now), run.places, outline.site.today);
+    const more = [...before, ...run.left, ...rest.left];
+    const said = read.isError || !read.data ? { failed: read.text } : await sayBack(owner, key, asked, read.data, rest.steps, more);
     if ("failed" in said || said.lines === undefined) {
       const left = "failed" in said ? [...more, { what: REST_LOST }] : said.left;
       return finished(key, was, await landed(key, asked, outline, left, { ...applied, data: { ...applied.data, value: { ...run, left: [] } } }));
@@ -934,6 +988,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
   /** What changed, in one line: each field by name when they are few and on one page, one other thing by its own name, more counted. */
   function changedWords(run: Run, label: string | undefined, outline: PlanOutline): string {
+    if (trace.made !== null) return trace.made;
     if (trace.back !== null && run.count === 1 && !run.refused.includes(0)) return takenBackLine(trace.back);
     const pages = [...new Set(run.changed.map((item) => item.page))];
     const fields = run.did.length === 0 && pages.length === 1 && pages[0] !== undefined && run.changed.length > 0;
@@ -1006,22 +1061,23 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
     const turn = typeof held === "string" ? await thread(key).find((entry) => entry.held === held) : undefined;
     if (turn) {
       if (turn.state === "done" || turn.state === "partial") return repeat(turn);
-      const { last } = await editor.askMarks(owner);
       // A first part that was made leaves the same id: only a newer step is the answer to this button.
-      if (last?.id === turn.id && last.step !== turn.step) {
+      const landed = madeBefore(await editor.askMarks(owner), turn.id, turn.step ?? null);
+      if (landed) {
         await endWaiting(key);
-        const kept = saved(turn, last);
+        const kept = saved(turn, landed);
         await thread(key).put(kept, true);
         return repeat(kept);
       }
       trace.id = turn.id;
+      trace.after = turn.step ?? null;
     }
     const plain = await run(key);
     if (!turn) return plain;
     const answer = offered(plain, await thread(key).turns(), turn);
     const over = answer.status === 200 && (trace.ended || (answer.body.held !== undefined && answer.body.held !== held));
     if (over) await thread(key).put(told(turn, answer.body), true);
-    else if (trace.ended || answer.body.again !== undefined) await thread(key).put({ ...turn, waiting: false }, false);
+    else if (trace.ended || answer.body.again !== undefined) thread(key).end(turn.id);
     return answer;
   }
 
@@ -1262,11 +1318,9 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
 
     // One Build at a time for a say-back, and at most `maxBuildAttempts` tries. The claim is written once, before the plan call, straight
     // to KV; a try that ends with a retry left writes `askbuilt` (once) to release it, and one that ends the say-back deletes `asksize`.
-    const claim = await real.get(`askbuild:${key}`, "json");
-    const released = await kv.get(`askbuilt:${key}`, "json");
-    const mine = isObject(claim) && claim.sid === sid && typeof claim.attempt === "number" && typeof claim.until === "number" ? { attempt: claim.attempt, until: claim.until } : null;
-    const attempt = (mine?.attempt ?? 0) + 1;
-    if (mine && !(isObject(released) && released.sid === sid && released.attempt === mine.attempt) && mine.until > now().getTime()) return reply(409, { ok: false, outcome: "running", message: BUILD_RUNNING });
+    const { attempts, live } = await buildClaim(key, sid);
+    const attempt = attempts + 1;
+    if (live) return reply(409, { ok: false, outcome: "running", message: BUILD_RUNNING });
     if (attempt > ASK_LIMITS.maxBuildAttempts) {
       await endWaiting(key);
       return refuse(HELD_GONE);
@@ -1280,7 +1334,7 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       const have = taken.which === "month" ? `You have ${credits.left} left this month, and they renew ${credits.renews}.` : `You have ${credits.dailyLeft} left today, and they renew tomorrow.`;
       return { status: 429, body: { ok: false, outcome: "no-credits", message: `Building this takes ${extra} more asks. ${have} Nothing was spent.`, credits } };
     }
-    await real.put(`askbuild:${key}`, JSON.stringify({ sid, attempt, until: now().getTime() + ASK_LIMITS.planTimeoutMs + 15_000 }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
+    await real.put(`askbuild:${key}`, JSON.stringify({ sid, id: trace.id, attempt, until: now().getTime() + ASK_LIMITS.planTimeoutMs + 15_000 }), { expirationTtl: ASK_LIMITS.sayBackHoldSeconds });
 
     // The extra asks are given back only when the service itself failed (no answer, a timeout, a non-2xx) or our own side did (the outline,
     // GitHub, an exception). A plan the AI answered but we could not use keeps them (build 10, C1).
@@ -1395,12 +1449,13 @@ function createSession(deps: AskDeps & { big?: BigDesk }) {
       const key = await ownerKey(owner.email);
       // A say-back with an id is let go by that id: another screen's stays.
       const named = typeof raw?.held === "string" ? raw.held : null;
-      const [held, size] = named === null ? [null, null] : await Promise.all([heldAsk(key), kv.get(`asksize:${key}`, "json")]);
-      if (!isObject(size) || size.sid === named) await kv.delete(`asksize:${key}`);
+      const [held, size] = await Promise.all([named === null ? null : heldAsk(key), kv.get(`asksize:${key}`, "json")]);
+      if (isObject(size) && (named === null || size.sid === named) && (await buildClaim(key, size.sid)).live) return { status: 409, body: { ok: false, count: 0, message: BUILD_STAYS } };
+      if (named === null || !isObject(size) || size.sid === named) await kv.delete(`asksize:${key}`);
       if (!held || held.id === named) await kv.delete(`askheld:${key}`);
       const turn = await thread(key).find((entry) => entry.waiting && (named === null || entry.held === named));
       const message = cancelledLine(turn);
-      if (turn) await thread(key).put({ ...turn, state: turn.did.length > 0 ? "done" : "nothing", said: message, waiting: false }, false);
+      if (turn) thread(key).end(turn.id, { state: turn.did.length > 0 ? "done" : "nothing", said: message });
       return { status: 200, body: { ok: true, count: 0, message } };
     },
 

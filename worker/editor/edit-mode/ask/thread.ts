@@ -100,6 +100,8 @@ export const isWaiting = (turn: Turn, now: Date): boolean => turn.waiting && tur
 export class Thread {
   private stored: Stored | null = null;
   private readonly changed = new Map<string, Turn>();
+  /** Turns that wait no more, with what is said of them. Only that is written on them: the rest may have changed since they were read here. */
+  private readonly ended = new Map<string, Partial<Turn>>();
   private cleared: string | null = null;
   private readonly kv: KVNamespace;
   private readonly key: string;
@@ -129,12 +131,19 @@ export class Thread {
 
   /** Adds a turn, or takes the place of the one with its id. `ends`: nothing asked before it waits any more. */
   async put(turn: Turn, ends: boolean): Promise<void> {
-    if (ends) for (const other of await this.turns()) if (other.waiting && other.id !== turn.id) this.changed.set(other.id, { ...other, waiting: false });
+    if (ends) for (const other of await this.turns()) if (other.waiting && other.id !== turn.id) this.end(other.id);
+    this.ended.delete(turn.id);
     this.changed.set(turn.id, capped(turn));
+  }
+
+  /** A turn waits no more. One that was carried out meanwhile keeps what it says. */
+  end(id: string, says: Partial<Pick<Turn, "state" | "said">> = {}): void {
+    this.ended.set(id, { ...this.ended.get(id), ...says });
   }
 
   clear(): void {
     this.changed.clear();
+    this.ended.clear();
     this.cleared = this.now().toISOString();
   }
 
@@ -148,7 +157,7 @@ export class Thread {
   }
 
   async flush(): Promise<void> {
-    if (this.changed.size === 0 && this.cleared === null) return;
+    if (this.changed.size === 0 && this.ended.size === 0 && this.cleared === null) return;
     await this.kv.put(this.key, JSON.stringify(this.joined(await this.read())), { expirationTtl: THREAD_LIMITS.days * 86_400 });
   }
 
@@ -160,6 +169,10 @@ export class Thread {
     const clearedAt = this.cleared ?? stored.clearedAt;
     const kept = new Map(stored.turns.map((turn) => [turn.id, turn]));
     for (const [id, turn] of this.changed) kept.set(id, turn);
+    for (const [id, says] of this.ended) {
+      const turn = kept.get(id);
+      if (turn?.waiting) kept.set(id, { ...turn, ...says, waiting: false });
+    }
     const turns = [...kept.values()].filter((turn) => clearedAt === undefined || turn.at > clearedAt).sort((a, b) => a.at.localeCompare(b.at)).slice(-THREAD_LIMITS.maxTurns);
     const newest = turns.findLast((turn) => turn.free !== true);
     return {
@@ -233,6 +246,9 @@ function found(about: About, map: AskMap, trusted: boolean): Found | null {
   const elsewhere = (page: string): Found => ({ id: map.pages.has(page) ? `something on the page ${page}` : "gone", same: false });
   const typed = (was: Was, type: string): boolean => was.type === "" || was.type === type;
   const sections = map.pages.get(map.page)?.sections ?? [];
+  /** An item of a new section is named by its place, which moves: without its words there, only the section is sure. */
+  const moves = (key: string, pointer: string): boolean => key.startsWith("@") && /^\/[A-Za-z][A-Za-z0-9_-]*\/\d+(?:\/|$)/.test(pointer);
+  const inSection = (key: string): Found | null => { const entry = sections.find((at) => at.key === key); return entry ? { id: `something in section ${entry.number}`, same: false } : null; };
   const numberOf = (key: string | undefined): string => { const section = sections.find((entry) => entry.key === key); return section ? ` in section ${section.number}` : ""; };
   switch (about.kind) {
     case "page": return map.pages.has(about.page) ? { id: about.page === map.page ? "this page" : `the page ${about.page}`, same: true } : null;
@@ -254,14 +270,19 @@ function found(about: About, map: AskMap, trusted: boolean): Found | null {
         ...[...map.fields].map(([id, ref]) => ({ id, target: ref.target, pointer: ref.pointer, now: ref.now, section: ref.section })),
         ...[...map.buttons].map(([id, ref]) => ({ id, target: ref.page, pointer: ref.pointer, now: ref.words, section: ref.section })),
       ].filter((entry) => entry.target === about.page);
+      const [, key = "", inside = ""] = /^\/blocks\/([^/]+)\/content(\/.*)$/.exec(about.pointer) ?? [];
+      const loose = moves(key, inside);
       const tail = (pointer: string): string => pointer.replace(/^\/blocks\/[^/]+/, "").replace(/\/(?:label|href|style)$/, "");
-      const at = place(all, (entry) => entry.pointer === about.pointer || (entry.id.startsWith("b") && about.pointer.startsWith(`${entry.pointer}/`)), (entry) => tail(entry.pointer) === tail(about.pointer) && sameWords(about.was.says, entry.now), trusted);
+      const at = place(all, (entry) => entry.pointer === about.pointer || (entry.id.startsWith("b") && about.pointer.startsWith(`${entry.pointer}/`)), (entry) => tail(entry.pointer) === tail(about.pointer) && sameWords(about.was.says, entry.now), trusted && !loose);
+      if (at === null && loose) return inSection(key);
       return at && { id: `${at.entry.id}${numberOf(at.entry.section)}`, same: at.same };
     }
     case "item": {
       if (about.page !== map.page) return elsewhere(about.page);
+      const loose = moves(about.key, `${about.list}/${about.item}`);
       const all = [...map.lists].flatMap(([id, list]) => list.items.map((item, n) => ({ id, list, item, number: n + 1 }))).filter((entry) => entry.list.pointer === about.list);
-      const at = place(all, (entry) => entry.list.section === about.key && String(entry.item.ref) === about.item, (entry) => sameWords(about.was.says, entry.item.says), trusted);
+      const at = place(all, (entry) => entry.list.section === about.key && String(entry.item.ref) === about.item, (entry) => sameWords(about.was.says, entry.item.says), trusted && !loose);
+      if (at === null && loose) return inSection(about.key);
       return at && { id: `item ${at.entry.number} of ${at.entry.id}${numberOf(at.entry.list.section)}`, same: at.same };
     }
   }
@@ -272,12 +293,13 @@ const isSince = (turn: Turn, marks: AskMarks): boolean => marks.published === nu
 
 /**
  * Whether the owner took a turn's change back with Undo. The steps Undo keeps are few, so a stamp that is not among them may only be old: it
- * was taken back when it is newer than the oldest one kept and nothing was published since. With none kept, the page says it: the change was
- * taken back when nothing it left is there any more.
+ * was taken back when it is newer than the newest one that gave way and nothing was published since. With no step to go by, the page says it:
+ * the change was taken back when nothing it left is there any more.
  */
 function takenBack(turn: Turn, marks: AskMarks, map: AskMap): boolean {
   if (turn.step === undefined || marks.steps.includes(turn.step) || (marks.published !== null && turn.step <= marks.published)) return false;
-  if (marks.steps.length > 0) return turn.step > marks.steps[0];
+  if (marks.trimmed !== undefined) return turn.step > marks.trimmed;
+  if (marks.steps.length > 0) return true;
   const told = turn.about.filter((about) => (about.kind === "section" || about.kind === "field" || about.kind === "item") && (!about.page.startsWith("/") || about.page === map.page));
   return told.length > 0 && !told.some((about) => found(about, map, false)?.same === true);
 }

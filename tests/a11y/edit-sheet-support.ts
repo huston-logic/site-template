@@ -7,7 +7,7 @@ import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { CONTACT_PATH } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { ownerWord } from "../../src/edit-mode/owner-words";
-import { tryItPage } from "../../src/edit-mode/try-it-pages";
+import { tryItLists, tryItPage } from "../../src/edit-mode/try-it-pages";
 import { addJobPages, ownPages, type PageFile } from "./page-picks";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type FileChooser, type Locator, type Page, type Request as PwRequest, type TestInfo } from "@playwright/test";
@@ -775,6 +775,15 @@ export async function openTryDemo(page: Page, browserName: string, types: readon
     site.pages.push({ path: "/try-demo", name: "Try demo", title: "Try demo", description: "A page made to try the demo.", menuLabel: null });
     await route.fulfill({ response, json: site });
   });
+  // The sections the tab can add or copy are read from the build: with other designs than the site's own, they are told apart there too.
+  if (sections !== registry) {
+    await page.route("**/_try-it/sections.json", async (route) => {
+      const response = await route.fetch();
+      const file = (await response.json()) as { sections: { type: string; variant: string; lists?: unknown }[] };
+      const pieces = file.sections.map((piece) => { const def = sections.find((one) => one.type === piece.type); return def && piece.lists ? { ...piece, lists: tryItLists(def, def.example, -1, piece.variant) } : piece; });
+      await route.fulfill({ response, json: { ...file, sections: pieces } });
+    });
+  }
   await rearrangeDemo(page, types, "/try-demo");
   await page.addScriptTag({ url: "/_try-it/editor.js" });
 }

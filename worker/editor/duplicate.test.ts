@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { copyItem } from "../../src/edit-mode/item-forms.ts";
 import type { EditStateData, LayoutSaveData } from "./edit-mode/drafts.ts";
-import { idOf, OWNER, publishedPage, runCalls } from "./steps-test-support.ts";
+import { idOf, outlineOf, OWNER, publishedPage, runCalls } from "./steps-test-support.ts";
 import { makeTestEditor, seedSite, type TestEditor } from "./test-support.ts";
 
 type Answer = { isError?: boolean; text: string; data: unknown };
@@ -121,6 +121,48 @@ test("nobody's photo or story is left on somebody else, and what goes by the day
   assert.deepEqual(copyItem("team", { status: "live", name: "Sam Reed", role: "Baker", bio: "Sam bakes.", photo, order: 3 }, "2026-04-01", new Set(["sam-reed"])), { slug: "sam-reed-2", item: { status: "live", name: "Sam Reed", role: "Baker", order: 3 } });
   assert.deepEqual(copyItem("events", { status: "live", name: "Tasting", start: "2026-05-01T18:00", end: "2026-05-01T20:00", place: "The shop", description: "" }, "2026-04-01", new Set(["tasting"])).item, { status: "live", name: "Tasting", start: "2026-05-01T18:00", end: "2026-05-01T20:00", place: "The shop" });
   assert.equal(copyItem("videos", { status: "live", title: "Oven tour", url: "https://youtu.be/abc", date: "2020-01-01" }, "2026-04-01", new Set()).item.date, "2026-04-01");
+});
+
+test("an event whose day was changed: its copy ends when it does, earlier or later", async () => {
+  const tasting = { status: "live", name: "Tasting", start: "2030-05-01T18:00", end: "2030-05-01T20:00", place: "The shop" };
+  for (const day of ["2030-04-01", "2030-06-01"]) {
+    const t = makeTestEditor({ github: seedSite({ "src/content/collections/events/tasting.json": JSON.stringify(tasting) }) });
+    ok(await t.editor.editSave(OWNER, { page: "item:events/tasting", pointer: "/start", value: `${day}T18:00` }));
+    const told = (await outlineOf(t)).docs.find((doc) => doc.key === "events/tasting")?.fields.find((field) => field.pointer === "/end");
+    assert.equal(told?.value, `${day}T20:00`, "an ask is told the same end");
+    const made = ok(await t.editor.itemSave(OWNER, { action: "duplicate-doc", item: "events/tasting" } as never)).data as { item: string };
+    await publishedPage(t, "home.json");
+    const files = t.github.filesOn("main");
+    for (const key of ["events/tasting", made.item]) {
+      const { start, end } = JSON.parse(files[`src/content/collections/${key}.json`]) as { start: string; end: string };
+      assert.deepEqual([start, end], [`${day}T18:00`, `${day}T20:00`], key);
+    }
+  }
+});
+
+test("a post is duplicated as often as the owner likes: each copy has a title and a summary of its own", async () => {
+  const long = "Why we changed it, ".repeat(9).trim().slice(0, 168);
+  const post = { status: "live", title: "Our new oven", description: long, date: "2026-03-27", body: [{ type: "paragraph", text: "It is hotter." }] };
+  const t = makeTestEditor({ github: seedSite({ "src/content/pages/blog.json": JSON.stringify({ path: "/blog", title: "Our blog", description: "What we write.", status: "live", blocks: [{ type: "hero", content: { title: "Our blog" } }, { type: "post-index", content: { emptyText: "Nothing yet." } }] }), "src/content/collections/posts/a-oven.json": JSON.stringify(post) }) });
+  const copy = async (): Promise<string> => (ok(await t.editor.itemSave(OWNER, { action: "duplicate-doc", item: "posts/a-oven" } as never)).data as { item: string }).item;
+  const made = [await copy(), await copy()];
+  await publishedPage(t, "home.json");
+  await t.editor.editDiscard(OWNER);
+  made.push(await copy());
+  await publishedPage(t, "home.json");
+  const files = t.github.filesOn("main");
+  const said = made.map((key) => JSON.parse(files[`src/content/collections/${key}.json`]) as { title: string; description: string });
+  assert.deepEqual(said.map((entry) => entry.title), ["Our new oven (copy)", "Our new oven (copy 2)", "Our new oven (copy 3)"]);
+  assert.deepEqual(said.map((entry) => /\(copy.*\)$/.exec(entry.description)?.[0]), ["(copy)", "(copy 2)", "(copy 3)"]);
+  assert.ok(said.every((entry) => entry.description.length <= 170));
+  assert.equal(copyItem("posts", post, "2026-04-01", new Set()).item.title, "Our new oven (copy)", "with no list of what is used, the first");
+});
+
+test("the copy of a hidden list item shows, because nothing could show it before it is published", async () => {
+  const t = site(steps);
+  ok(await layout(t, { action: "duplicate-item", block: 1, list: "/steps", index: 1 }));
+  const page = await publishedPage(t, "home.json");
+  assert.deepEqual((page.blocks[1].content.steps as Steps).map((step) => [step.lead, step.hidden === true]), [["One", false], ["Two", true], ["Two", false], ["Three", false]]);
 });
 
 test("a move past an end goes as far as it can and says so", async () => {

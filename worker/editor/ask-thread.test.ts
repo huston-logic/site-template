@@ -1,6 +1,7 @@
 // The ask box as one conversation (design 2026-12-29): what is kept of each message, what the next one is sent with it, and what ends it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { HISTORY_CAP } from "./edit-mode/history.ts";
 import type { AskAnswer } from "./edit-mode/ask/contract.ts";
 import type { AskMarks } from "./edit-mode/ask/about.ts";
 import type { AskMap } from "./edit-mode/ask/context.ts";
@@ -144,6 +145,37 @@ test("two screens at once: neither message is lost", async () => {
   assert.deepEqual((await threadOf(r)).map((turn) => turn.ask).sort(), ["the first screen's", "undo"]);
 });
 
+test("Do it pressed while another message is being answered: it stays done, and its change can still be taken back", async () => {
+  const r = await rigOf();
+  r.queue.push(() => toolsReply([callOf.section({ section: 2, do: "hide" }), callOf.section({ section: 3, do: "hide" })]));
+  const said = await ask(r, "hide the breads and the cakes");
+  r.queue.push(async () => {
+    r.t.kv.resetRequest();
+    assert.equal((await send(r, "ask/do", { held: said.body.held })).body.outcome, "done");
+    r.t.kv.resetRequest();
+    return toolsReply([callOf.left("That needs a person.")]);
+  });
+  await ask(r, "take card payments");
+  assert.deepEqual((await threadOf(r)).map((turn) => [turn.state, turn.did.length, turn.waiting]), [["done", 2, false], ["nothing", 0, false]]);
+  await ask(r, "hmm");
+  assert.equal(told(r)[0].newest_change, true);
+});
+
+test("Cancel from a screen that is behind never writes over what was done meanwhile", async () => {
+  const { Thread } = await import("./edit-mode/ask/thread.ts");
+  const r = await rigOf();
+  r.queue.push(() => toolsReply([callOf.section({ section: 2, do: "hide" }), callOf.section({ section: 3, do: "hide" })]));
+  const said = await ask(r, "hide the breads and the cakes");
+  const key = [...r.t.kv.store.keys()].find((name) => name.startsWith("askthread:"))?.slice("askthread:".length) ?? "";
+  const behind = new Thread(r.t.kv.asNamespace(), key, () => NOW);
+  const [old] = await behind.turns();
+  await send(r, "ask/do", { held: said.body.held });
+  behind.end(old.id, { state: "nothing", said: "Cancelled. Nothing was changed." });
+  r.t.kv.resetRequest();
+  await behind.flush();
+  assert.equal((await threadOf(r))[0].state, "done");
+});
+
 // ---- "it", "no", and what the owner gave earlier ----
 
 test("one tap behind two messages: the second is told it is an earlier tap, and lands at once on what the conversation is about", async () => {
@@ -158,6 +190,17 @@ test("one tap behind two messages: the second is told it is an earlier tap, and 
   assert.equal(second.body.outcome, "done", "it is about another section than the tapped one, and needs no yes");
   await ask(r, "make this shorter", { block: 1 });
   assert.match(userMessageOf(r.requests[2]), /before asking\./, "a new tap is now");
+});
+
+test("the same thing tapped again for the next message is a tap of now; one that is not a yes or a no is refused", async () => {
+  const r = await rigOf();
+  await ask(r, "add a line about our cakes", { block: 1 });
+  await ask(r, "make this shorter", { block: 1, tappedNow: true });
+  assert.match(userMessageOf(r.requests[1]), /The owner tapped section 2 of <page> before asking\./);
+  assert.match(userMessageOf(r.requests[1]), /"tapped":true/);
+  await ask(r, "shorter still", { block: 1, tappedNow: false });
+  assert.match(userMessageOf(r.requests[2]), /and nothing since\./);
+  assert.equal((await ask(r, "and again", { block: 1, tappedNow: "yes" })).status, 400);
 });
 
 test("the system text says how to lean on the conversation, and names take_back only while there is such a tool", async () => {
@@ -206,6 +249,54 @@ test("words taken back are told by what stands there again, and a section that w
   if (out.body.outcome === "say-back") await send(r, "ask/do", { held: out.body.held });
   await ask(r, "hmm");
   assert.match(String((told(r)[2].about as string[])[0]), /^section \d+ \(taken out\)$/);
+});
+
+const history = (r: OwnerRig, action: "undo" | "redo") => send(r, "history", { action });
+const breads = (body: unknown) => toolsReply([callOf.words([wordsId(body, "Our breads"), "Breads"])]);
+
+test("undone, then something else changed by hand: the AI is told it was taken back", async () => {
+  const r = await rigOf();
+  r.queue.push(breads);
+  await ask(r, "make the heading shorter");
+  await history(r, "undo");
+  await send(r, "draft", { page: "/", pointer: "/blocks/0/content/title", value: "By hand" });
+  await ask(r, "do it again");
+  assert.deepEqual([told(r)[0].taken_back, told(r)[0].newest_change], [true, undefined]);
+});
+
+test("discarded, then something else changed: it was taken back", async () => {
+  const r = await rigOf();
+  r.queue.push(breads);
+  await ask(r, "make the heading shorter");
+  await send(r, "discard", {});
+  await send(r, "draft", { page: "/", pointer: "/blocks/0/content/title", value: "By hand" });
+  await ask(r, "do it again");
+  assert.equal(told(r)[0].taken_back, true);
+});
+
+test("a change so old that Undo let it go still stands, also after one Undo", async () => {
+  const r = await rigOf();
+  r.queue.push(breads);
+  await ask(r, "make the heading shorter");
+  for (let n = 0; n < HISTORY_CAP; n += 1) await send(r, "draft", { page: "/", pointer: "/blocks/0/content/title", value: `By hand ${n}` });
+  await ask(r, "hmm");
+  assert.equal(told(r)[0].taken_back, undefined);
+  await history(r, "undo");
+  await ask(r, "hmm");
+  assert.equal(told(r)[0].taken_back, undefined);
+});
+
+test("undone and redone, it stands as the newest change, and putting it back takes it back", async () => {
+  const r = await rigOf();
+  await send(r, "draft", { page: "/", pointer: "/blocks/0/content/title", value: "By hand" });
+  r.queue.push(breads, () => toolsReply([["take_back", {}]]));
+  await ask(r, "make the heading shorter");
+  await history(r, "undo");
+  await history(r, "redo");
+  const back = await ask(r, "no, put it back");
+  assert.deepEqual([told(r)[0].taken_back, told(r)[0].newest_change], [undefined, true]);
+  assert.equal(back.body.outcome, "done", JSON.stringify(back.body));
+  assert.deepEqual((await get<{ draft: { edits: { value: unknown }[] } }>(r, "state?path=/")).draft.edits.map((edit) => edit.value), ["By hand"]);
 });
 
 test("taking back what is no longer the newest change says why, and what to do", async () => {
@@ -257,7 +348,9 @@ test("a change is marked taken back only when Undo took it, never because its st
   const back = (given: AskMarks, on = map) => read([one], on, given)[0].taken_back === true;
   assert.equal(back(marks({ steps: [at(5), at(10)] })), false, "it is still there to undo");
   assert.equal(back(marks({ steps: [at(5)] })), true, "newer than the oldest kept, and gone");
-  assert.equal(back(marks({ steps: [at(12)] })), false, "older than the oldest kept: only trimmed");
+  assert.equal(back(marks({ steps: [at(12)], trimmed: at(11) })), false, "it gave way for room");
+  assert.equal(back(marks({ steps: [at(12)], trimmed: at(5) })), true, "undone, and something else changed since");
+  assert.equal(back(marks({ steps: [at(12)] })), true, "nothing ever gave way");
   assert.equal(back(marks({ steps: [at(5)], published: at(11) })), false, "published since");
   assert.equal(back(marks()), false, "no steps kept, and the page still holds it");
   assert.equal(back(marks(), mapOf([section(1, "2", "Our breads")])), true, "no steps kept, and the page does not");

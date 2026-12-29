@@ -206,3 +206,33 @@ test("a person an ask added with a photo is drawn with it, beside people who hav
   await expect(made.getByRole("img", { name: alt })).toBeVisible();
   await expect(made).not.toHaveAttribute("data-hl-nophoto", /.*/);
 });
+
+test("the demo: a copied event ends when the event does now, and a post copied twice has two names", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await openSample(page, browserName);
+  const events = page.locator('[data-block="event-list"]').first();
+  await press(events.locator('[data-hl-doc="item:events/bread-class"] [data-hl-f="/start"]'), touch);
+  const card = page.getByRole("dialog");
+  await card.getByLabel("Day", { exact: true }).fill("2031-06-05");
+  await press(card.getByRole("button", { name: /^(Done|Save)$/ }), touch);
+  await expect(events.locator('[data-hl-doc="item:events/bread-class"]')).toContainText("June 5, 2031");
+  // Only the day in the draft, as an ask leaves it: the end is worked out from it.
+  await page.evaluate(() => {
+    const name = Object.keys(sessionStorage).find((key) => key.startsWith("hl-try-draft"))!;
+    const draft = JSON.parse(sessionStorage.getItem(name)!) as { edits: Record<string, unknown> };
+    for (const key of Object.keys(draft.edits)) if (key.includes("/end")) delete draft.edits[key];
+    sessionStorage.setItem(name, JSON.stringify(draft));
+  });
+  await page.reload();
+  await expect(events.locator('[data-hl-doc="item:events/bread-class"]')).toContainText("June 5, 2031");
+  await press(events.getByRole("button", { name: "Bread class for beginners: options", exact: true }), touch);
+  await press(page.getByRole("dialog").getByRole("button", { name: "Duplicate", exact: true }), touch);
+  await expect(events.locator("[data-hl-newdoc]")).toContainText("June 5, 2031, 6:00 PM to 8:00 PM");
+
+  const posts = page.locator('[data-block="latest-posts"]').first();
+  for (const copies of [["Holiday orders are open (copy)"], ["Holiday orders are open (copy)", "Holiday orders are open (copy 2)"]]) {
+    await press(posts.getByRole("button", { name: "Holiday orders are open: options", exact: true }), touch);
+    await press(page.getByRole("dialog").getByRole("button", { name: "Duplicate", exact: true }), touch);
+    for (const name of copies) await expect(posts.locator("[data-hl-newdoc]").filter({ hasText: name })).toHaveCount(1);
+  }
+});

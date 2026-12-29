@@ -9,6 +9,7 @@ import { askTools, wholeInput } from "./edit-mode/ask/tools.ts";
 import type { PlanOutline } from "./edit-mode/drafts.ts";
 import type { TestEditor } from "./test-support.ts";
 
+let asks = 0;
 export const OWNER = { email: "owner@example.test" };
 
 export interface Ran {
@@ -51,7 +52,7 @@ export async function runCalls(t: TestEditor, calls: (map: AskMap, outline: Plan
       const run = await runSteps(ops, OWNER, read.steps, outline);
       return { landed: run.count, value: run };
     },
-    ({ value, label }) => ({ id: "message-1", said: label, did: value.landed }),
+    { id: `message-${(asks += 1)}`, after: null, said: ({ value, label }) => ({ said: label, did: value.landed }), again: () => assert.fail("made before") },
   );
   assert.ok(applied.data, applied.text);
   return { run: applied.data.value, lines: read.steps.map((step) => stepLine(step, outline.site.today)), left: [...read.left, ...applied.data.value.left], question: read.question, back: saidBack(read.steps, map), step: applied.data.step, map };
@@ -68,8 +69,10 @@ export const idOf = <V extends object>(among: Map<string, V>, is: (value: V) => 
 
 /** What a page's blocks hold once the draft is published: the file as the change writes it. */
 export async function publishedPage(t: TestEditor, file: string): Promise<{ blocks: { type: string; variant?: string; hidden?: boolean; content: Record<string, unknown> }[] }> {
+  t.kv.resetRequest();
   const review = await t.editor.editReview(OWNER);
   assert.ok(!review.isError && review.data && "proposal" in review.data, review.text);
+  t.kv.resetRequest();
   const sent = await t.editor.publish(review.data.proposal, "Yes", OWNER);
   assert.ok(!sent.isError, sent.text);
   const pull = t.github.pulls.at(-1);

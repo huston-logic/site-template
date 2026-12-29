@@ -108,6 +108,66 @@ test("still running: it says so and starts nothing; long after, it runs again on
   assert.equal(cut.requests.length, 2);
 });
 
+test("sent again while it runs, with another message sent in between: it is still running, and is made and charged once", async () => {
+  const r = await rigOf();
+  const copy = () => toolsReply([callOf.section({ section: 3, do: "duplicate" })]);
+  let during: { status: number; body: AskAnswer } | null = null;
+  r.queue.push(async () => {
+    r.t.kv.resetRequest();
+    await send(r, "ask", message("message-000002", "take card payments"));
+    during = await send(r, "ask", message());
+    r.t.kv.resetRequest();
+    return copy();
+  }, () => toolsReply([callOf.left("That needs a person.")]), copy);
+  assert.equal((await send(r, "ask", message())).body.outcome, "done");
+  const said = during as { status: number; body: AskAnswer } | null;
+  assert.deepEqual([said?.status, said?.body.outcome], [202, "running"]);
+  assert.equal(r.requests.length, 2);
+  const later = await send(r, "ask", message());
+  assert.deepEqual([later.body.outcome, later.body.credits?.left], ["done", 98]);
+  assert.equal(await count(r), 1);
+});
+
+test("two runs of one message, where the second could not see the first: its change is made once and paid once", async () => {
+  const r = await rigOf();
+  const copy = () => toolsReply([callOf.section({ section: 3, do: "duplicate" })]);
+  let inner: AskAnswer | null = null;
+  r.queue.push(async () => {
+    r.t.kv.resetRequest();
+    drop(r, "askrun:");
+    inner = (await send(r, "ask", message())).body;
+    r.t.kv.resetRequest();
+    return copy();
+  }, copy);
+  const outer = await send(r, "ask", message());
+  assert.deepEqual([outer.body.outcome, outer.body.message], ["done", (inner as AskAnswer | null)?.message]);
+  assert.equal(await count(r), 1);
+  assert.equal((await threadOf(r)).length, 1);
+  assert.equal(outer.body.credits?.left, 99);
+});
+
+test("the reply was cut off and another message changed the draft since: the first is still told, not made again", async () => {
+  const r = await rigOf();
+  r.queue.push(move, () => toolsReply([callOf.section({ section: 2, do: "duplicate" })]));
+  const first = await send(r, "ask", message());
+  drop(r, "askthread:");
+  await send(r, "ask", message("message-000002", "one more of that"));
+  const again = await send(r, "ask", message());
+  assert.deepEqual([again.body.outcome, again.body.message, again.body.did], ["done", first.body.message, [LINE]]);
+  assert.equal(r.requests.length, 2);
+});
+
+test("cut off, and tried again a quarter of an hour later: it runs on the ask it took", async () => {
+  const r = await rigOf();
+  r.queue.push(move, move);
+  await send(r, "ask", message());
+  for (const kind of ["askthread:", "editdraft:", "edithist:"]) drop(r, kind);
+  const kept = r.t.kv.puts.filter((put) => put.key.startsWith("askrun:") && put.key.endsWith(ID));
+  assert.deepEqual(kept.map((put) => put.ttl), [86_400]);
+  r.clock.advance(15 * 60_000);
+  assert.deepEqual((await send(r, "ask", message())).body.credits?.left, 99);
+});
+
 test("a failed message runs again under its own id, stays one turn, and costs one ask when it works", async () => {
   const r = await rigOf();
   r.queue.push(() => new Response("", { status: 529 }), move);

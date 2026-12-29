@@ -434,13 +434,26 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     doc.fields.concat(doc.body ? [Object.assign({ pointer: "/body" }, doc.body)] : [], doc.link ? [doc.link] : []).forEach(function (f) { if (/^\/[a-zA-Z]+$/.test(String(f.pointer))) out[f.pointer.slice(1)] = now(f.pointer, f.value); });
     if (typeof doc.order === "number") out.order = doc.order;
     if (/^item:(videos|episodes|posts)\//.test(doc.key)) out.date = tryToday();
+    /* An event whose day was changed ends when it does now, as the page shows it, unless its end was changed too. */
+    var began = doc.fields.filter(function (f) { return f.pointer === "/start"; })[0];
+    if (began && out.end && !T.edits[tryEditKey("/end", doc.key)]) out.end = HLWhen.movedEnd(String(began.value), String(out.start), String(out.end)) || out.end;
     return out;
+  }
+  /* Whether a page or a post of the site, or a post added in this tab, already has this title or summary: no two may share one. */
+  function tryUsed(site, docs) {
+    var plain = function (text) { return HLMarks.plainText(String(text || "")).replace(/\s+/g, " ").trim().toLowerCase(); };
+    var used = { title: new Set(), description: new Set() };
+    var add = function (one) { ["title", "description"].forEach(function (k) { if (one[k]) used[k].add(plain(one[k])); }); };
+    site.forEach(function (p) { add({ title: p.title, description: p.description }); add(["title", "description"].reduce(function (o, k) { var e = T.edits[tryEditKey("/" + k, p.path)]; if (e) o[k] = e.value; return o; }, {})); });
+    docs.forEach(function (d) { if (d && String(d.key).indexOf("item:posts/") === 0) add(tryDocWhole(d)); });
+    Object.keys(T.dx).forEach(function (k) { if (k.indexOf("posts/") === 0 && T.dx[k].added) add(T.dx[k].added); });
+    return function (text, field) { return used[field].has(plain(text)); };
   }
   /* Add, take out and take back a collection item in this tab only (build 9, T1): the same short forms and words the Worker uses (window.HLItems). */
   function tryDocAction(body) {
     var H = window.HLItems;
     if (!H) return Promise.resolve(tryRefuse("That can't be changed in the demo."));
-    return Promise.all([tryPage(), tryDocs()]).then(function (got) {
+    return Promise.all([tryPage(), tryDocs(), trySite()]).then(function (got) {
       var page = got[0];
       var docs = got[1];
       var cols = (page && page.collections ? page.collections.map(function (c) { return tryCollection(page, c); }) : []).concat(tryAddedCollections(pagePath));
@@ -469,12 +482,12 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
       if (body.action === "duplicate-doc") {
         var from = String(body.item || "");
         var type = from.split("/")[0];
-        if (type === "testimonials") return tryRefuse(H.noReviewCopy);
+        if (type === "testimonials") return tryRefuse(HLLimits.NO_REVIEW_COPY);
         var doc = tryDocFor(docs, "item:" + from);
         var held = T.dx[from];
         if (!H.words[type] || (held ? !held.added : !doc)) return tryRefuse("That " + (H.words[type] || "item") + " isn't on the site.");
         if (Object.keys(touched).length >= 10) return tryRefuse(cap(H.words[type], "duplicate this"));
-        var copy = H.copyItem(type, held ? held.added : tryDocWhole(doc), tryToday(), tryTakenSlugs(docs, type));
+        var copy = H.copyItem(type, held ? held.added : tryDocWhole(doc), tryToday(), tryTakenSlugs(docs, type), tryUsed(got[2], docs));
         T.dx[type + "/" + copy.slug] = { added: copy.item };
         return answer(type + "/" + copy.slug, H.words[type]);
       }

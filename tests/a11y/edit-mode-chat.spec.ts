@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { askAbout, askBox, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, newestTurn, openOwnerDemo, press, rigs, say, seeChat, SITE, type OwnerRig } from "./edit-sheet-support";
+import { askAbout, askBox, assets, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, headline, newestTurn, openOwnerDemo, ownerSession, press, rigs, say, seeChat, SITE, type OwnerRig } from "./edit-sheet-support";
 
 // The ask box and its answers as one conversation (docs/superpowers/specs/2026-12-29-ask-conversation-design.md), in the owner's
 // editor against the real Worker routes with the rig's scripted fake AI. The demo's twin is try-it-chat.spec.ts.
@@ -120,7 +120,7 @@ test("five messages, each leaning on the one before, with a photo in the third: 
   await shot(page, "chat-end");
 });
 
-test("a page loaded while a message is on its way asks for it again by its id, and it is made once", async ({ page, browserName }, testInfo) => {
+test("an answer lost on its way back is asked for again by the message's id, and it is made once", async ({ page, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   const rig = await open(page, browserName);
   const asked = sent(page, "ask");
@@ -262,4 +262,56 @@ test("the phone's keyboard: the box stands on top of it, the bar's own buttons w
   await keys(0);
   await expect(button(page, "Quick changes")).toBeVisible();
   await expect.poll(bottom).toBeLessThan(120);
+});
+
+/** The owner's editor on the site's own Home page, where a page can really be loaded again. */
+async function onHome(page: Page, context: Parameters<typeof ownerSession>[1], browserName: string): Promise<OwnerRig> {
+  const rig = await ownerSession(page, context, browserName, undefined, { ai: {}, assets });
+  await page.goto("/");
+  await expect(bar(page).getByText("No changes yet")).toBeVisible();
+  return rig;
+}
+
+test("a page left while a message is being answered: the next one asks for the answer by the same id, and shows it", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  const rig = await onHome(page, context, browserName);
+  const asked = sent(page, "ask");
+  // The first request never comes back to this page: the tab goes away first.
+  let held = true;
+  await page.route("**/owner/edit/ask", async (route) => {
+    if (!held) return route.fallback();
+    held = false;
+  });
+  await askAbout(page, headline(page), touch, "make this shorter");
+  await expect(newestTurn(page)).toContainText("Asking the AI");
+  await page.reload();
+  await expect(headline(page)).toHaveText("A shorter headline", { timeout: 20_000 });
+  expect(asked.length).toBeGreaterThan(1);
+  expect(new Set(asked.map((body) => body.id)).size).toBe(1);
+  expect((rig as unknown as Requests).requests).toHaveLength(1);
+  await seeChat(page, touch);
+  await expect(chat(page).getByText("make this shorter", { exact: true })).toHaveCount(1);
+});
+
+test("Cancel while a Build goes on: it says why it can't be stopped, and the answer stays", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await onHome(page, context, browserName);
+  const why = "Your changes are still being built, so this can't be stopped. When they are in, Undo takes them back.";
+  await page.route("**/owner/edit/ask/cancel", (route) => route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ ok: false, count: 0, message: why }) }));
+  await say(page, "make over the home page", touch);
+  await expect(button(page, "Build")).toBeVisible();
+  await press(button(page, "Cancel"), touch);
+  await expect(newestTurn(page).getByText(why)).toBeVisible();
+  await expect(button(page, "Build")).toBeVisible();
+  await axeClean(page);
+});
+
+test("a typed stop is an answer like any other, and the ask it stopped has no buttons left", async ({ page, context, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await onHome(page, context, browserName);
+  await say(page, "make over the home page", touch);
+  await expect(button(page, "Build")).toBeVisible();
+  await say(page, "stop", touch);
+  await expect(newestTurn(page)).toContainText("Nothing was changed");
+  await expect(button(page, "Build")).toHaveCount(0);
 });
