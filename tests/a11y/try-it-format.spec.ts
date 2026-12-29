@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 async function startWords(page: Page, field: Locator, touch: boolean): Promise<Locator> {
   await field.scrollIntoViewIfNeeded();
   await press(field, touch);
-  const editor = touch ? page.getByRole("dialog").getByRole("textbox") : page.locator("[data-hl-editing][contenteditable]");
+  const editor = touch ? page.getByRole("dialog").getByRole("textbox").first() : page.locator("[data-hl-editing][contenteditable]");
   await expect(editor).toBeFocused();
   return editor;
 }

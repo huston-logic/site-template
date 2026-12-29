@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, headline, HEADLINE_LABEL, openAsk, ownerSession, sheet } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE_LABEL, openAsk, ownerSession, askBox, editorHost, chat, holdBack, openOwnerDemo, sheet } from "./edit-sheet-support";
 
 // Build it for me (docs/EDITING.md, that part) in a real browser at 390 wide, signed in as the owner. The Worker runs with
 // the rig's scripted fake AI ("calculator" needs something new built) and a mock runner; the real one is worker/editor/big-runner.test.ts.
@@ -21,9 +21,9 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
 
 async function bigAsk(page: Page, touch: boolean): Promise<Locator> {
   await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-  const view = sheet(page);
-  await view.getByLabel("Ask for a change").fill(WORDS);
-  await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
+  const view = chat(page);
+  await askBox(page).fill(WORDS);
+  await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
   await expect(view.locator(".sayhead")).toBeFocused();
   return view;
 }
@@ -112,7 +112,7 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
     await axeClean(page);
     await activate(page, button(panel, "Done"), touch);
     await expect(panel).toHaveCount(0);
-    await expect(view.getByLabel("Ask for a change")).toBeFocused();
+    await expect(askBox(page)).toBeFocused();
     await activate(page, button(view, "Close"), touch);
     await expect(barLine(page)).toHaveCount(0);
   });
@@ -136,8 +136,8 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
     await expect(panel.getByRole("status")).toHaveText("Dropped. Nothing changed on your site.");
     await activate(page, button(panel, "Done"), touch);
     await expect(headline(page)).toHaveText(original);
-    await view.getByLabel("Ask for a change").fill(WORDS);
-    await activate(page, button(view, "Ask AI"), touch);
+    await askBox(page).fill(WORDS);
+    await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
     await expect(view.getByText(/^You have used this month's build\. It renews on [A-Z][a-z]+ 1\.$/)).toBeVisible();
     await expect(button(view, "Build it for me")).toHaveAttribute("aria-disabled", "true");
   });
@@ -255,4 +255,48 @@ test.describe("Build it for me, signed in, at 390 wide", () => {
     await activate(page, button(view, "Close"), touch);
     await expect(barLine(page)).toHaveCount(0);
   });
+
+  for (const there of [true, false]) {
+    test(`a full list: nothing moves under the finger when the answer comes that a build ${there ? "could" : "could not"} start`, async ({ page, browserName }, testInfo) => {
+      const touch = touchOf(testInfo);
+      const { mockRunner } = (await import(RUNNER_PATH)) as { mockRunner(options?: { script?: unknown[] }): Runner };
+      const runner = mockRunner({});
+      runner.setup.there = there;
+      await page.setViewportSize(touch ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+      await openOwnerDemo(page, browserName, ["highlights", "faq"], { ai: { bigAsks: { perMonth: 2 } }, bigRunner: runner } as Parameters<typeof openOwnerDemo>[3]);
+      const part = page.locator('[data-block="highlights"]');
+      await expect(page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet")).toBeVisible();
+      const items = await part.getByRole("button", { name: /: options$/ }).count();
+      // Copies until nothing holds more.
+      for (let n = 0; n < 6 && (await part.getByRole("button", { name: /^Need more / }).count()) === 0; n += 1) {
+        await activate(page, part.getByRole("button", { name: /: options$/ }).first(), touch);
+        await activate(page, sheet(page).getByRole("button", { name: "Duplicate", exact: true }), touch);
+        await expect(part.getByRole("button", { name: /: options$/ })).toHaveCount(items + n + 1);
+      }
+      const held = await holdBack(page, "**/owner/edit/ask/offer");
+      await activate(page, part.getByRole("button", { name: /^Need more / }), touch);
+      const full = sheet(page, "Room for more");
+      const person = button(full, "Send to a person");
+      await expect(person).toBeVisible();
+      // The sheet has stopped moving.
+      await expect.poll(async () => { const a = (await full.boundingBox())!.y; await page.waitForTimeout(120); return (await full.boundingBox())!.y - a; }).toBe(0);
+      const at = async (): Promise<number[]> => [(await full.boundingBox())!.y, (await button(full, "Duplicate this part").boundingBox())!.y, (await person.boundingBox())!.y];
+      const before = await at();
+      await expect(button(full, "Build it for me")).toHaveCount(0);
+      if (there) await axeClean(page);
+      const heard = page.waitForResponse("**/owner/edit/ask/offer");
+      held.letGo();
+      await heard;
+      await expect(button(full, "Build it for me")).toHaveCount(there ? 1 : 0);
+      await page.waitForTimeout(400);
+      expect(await at()).toEqual(before);
+      if (there) {
+        const build = button(full, "Build it for me");
+        expect((await build.boundingBox())!.y).toBeGreaterThan((await person.boundingBox())!.y);
+        await build.scrollIntoViewIfNeeded();
+        await expect(build).toBeInViewport({ ratio: 1 });
+      }
+      await axeClean(page);
+    });
+  }
 });

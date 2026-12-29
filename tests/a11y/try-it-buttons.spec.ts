@@ -24,10 +24,10 @@ test("a button is added, goes to a spot or a number, and comes out again, kept i
   await activate(page, where.getByRole("button", { name: /^Call (?:a|another) number$/ }), touch);
   const call = sheet(page, /^Call (?:a|another) number$/);
   await axeClean(page);
-  await call.getByRole("textbox").fill("12");
+  await call.getByRole("textbox").first().fill("12");
   await activate(page, call.getByRole("button", { name: "Use this number", exact: true }), touch);
   await expect(call.getByRole("alert").filter({ hasText: /\S/ })).toHaveText("That doesn't look like a phone number. Use numbers, like 555 0142.");
-  await call.getByRole("textbox").fill("(555) 014-2000");
+  await call.getByRole("textbox").first().fill("(555) 014-2000");
   await activate(page, call.getByRole("button", { name: "Use this number", exact: true }), touch);
   await activate(page, sheet(page, "New button").getByRole("button", { name: "Save", exact: true }), touch);
   const strip = page.getByRole("button", { name: "New button, not published: Call the shop" });
@@ -132,7 +132,7 @@ test("a page this tab put in the demo's menu can be renamed there, and its chang
   const menu = sheet(page, "Your menu");
   await activate(page, menu.getByRole("switch", { name: /^In the menu: (?:Yes|No), Try demo$/ }), touch);
   await activate(page, menu.getByRole("button", { name: "Change its name: Try demo", exact: true }), touch);
-  await sheet(page, "Name in the menu").getByRole("textbox").fill("Try me");
+  await sheet(page, "Name in the menu").getByRole("textbox").first().fill("Try me");
   await activate(page, sheet(page, "Name in the menu").getByRole("button", { name: "Save", exact: true }), touch);
   await expect(menu.getByRole("heading", { name: "Try me", exact: true })).toBeVisible();
   await activate(page, menu.getByRole("button", { name: "Move earlier: Try me", exact: true }), touch);

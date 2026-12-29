@@ -463,6 +463,12 @@ export const editorHost = (page: Page): Locator => page.locator("#hl-edit-host")
 export const askBox = (page: Page): Locator => page.locator("#hl-line-box");
 /** The conversation, while it is open. */
 export const chat = (page: Page): Locator => sheet(page, "Ask");
+/** Where the answer to plain words stands: the line over the bar when nothing is open, else the newest message of the conversation. */
+export const answered = (page: Page): Locator => editorHost(page).locator('.chatline, [data-turn]').filter({ visible: true }).last();
+/** What a screen's own part offers, without the box under it. */
+export const actions = (dlg: Locator): Locator => dlg.locator(".sbody [data-act]").filter({ visible: true });
+/** The tallest a phone's sheet may be: half the screen (the share), and the box's own 60 px under it. */
+export const halfSheet = (height: number, share = 0.52): number => height * share + 60 + 1;
 /** The newest message with its answer. */
 export const newestTurn = (page: Page): Locator => chat(page).locator("[data-turn]").last();
 /** Types `words` in the ask box and sends them: the Send button on a touch screen, Enter with a keyboard. */

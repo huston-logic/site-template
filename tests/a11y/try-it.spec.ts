@@ -4,7 +4,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
-import { activate, axeClean, demoHeadline, expectNoWrites, headline as heroHeadline, HEADLINE_LABEL, isTouch, openScreen, OTHER_PAGE, otherPageUrl, press, sheet, startWords, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser, fromChanges, makePng } from "./edit-sheet-support";
+import { activate, axeClean, demoHeadline, expectNoWrites, HEADLINE_LABEL, isTouch, openScreen, OTHER_PAGE, otherPageUrl, press, sheet, startWords, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser, fromChanges, makePng, askBox, editorHost, openMore, newestTurn, headline as heroHeadline } from "./edit-sheet-support";
 
 // Try-it mode in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T12): the built site, opened the
 // way a visitor opens it. Nothing here is signed in, and no request may go to the owner's routes or write anything.
@@ -222,12 +222,12 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await page.goto("/?try-it");
   const bar = page.getByRole("region", { name: "Edit mode demo" });
   await expect(bar).toBeVisible();
-  // The bar has no Ask button and no credits line any more: asking is the Ask screen of whatever was tapped.
+  // The bar has no Ask button and no credits line any more: the ask box is there, and Quick changes has none of its own.
   await expect(bar.getByRole("button", { name: "Ask", exact: true })).toHaveCount(0);
   const headline = heroHeadline(page);
   await expect.poll(async () => {
-    // Once the demo's status has come back, Ask has the suggestions under its line.
-    const dlg = await openAsk(page, headline, touch, HEADLINE_LABEL);
+    // Once the demo's status has come back, More has the suggestions.
+    const dlg = await openMore(page, headline, touch, HEADLINE_LABEL);
     const there = await dlg.getByRole("group", { name: "Or pick one (each uses 1 ask):" }).count();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
@@ -237,15 +237,12 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await axeClean(page);
 
   await openAsk(page, headline, touch, HEADLINE_LABEL);
-  const dialog = sheet(page);
-  await expect(dialog).toBeVisible();
   await axeClean(page);
-  await dialog.getByLabel("Ask for a change").fill("Make the headline different");
-  await activate(page, dialog.getByRole("button", { name: "Ask AI", exact: true }), touch);
-  await expect(dialog.locator("slot[name=hl-try-ts]")).toHaveCount(1);
+  await askBox(page).fill("Make the headline different");
+  await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
+  await expect(editorHost(page).locator("slot[name=hl-try-ts]")).toHaveCount(1);
   await axeClean(page);
   release();
-  await expect(dialog).toBeHidden();
 
   expect(sent).toHaveLength(1);
   // Aimed at the section that was tapped (block 0), where the old bar's Ask aimed at the whole page.
@@ -255,7 +252,7 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await axeClean(page);
 
   // The demo's asks are used up for today: the sheet says when they are back and offers none.
-  const again = await openAsk(page, headline, touch, HEADLINE_LABEL);
+  const again = await openMore(page, headline, touch, HEADLINE_LABEL);
   await expect(again.getByText("Asks are back tomorrow.")).toBeVisible();
   await expect(again.getByRole("group", { name: /^Or pick one/ })).toHaveCount(0);
   await axeClean(page);
@@ -282,11 +279,11 @@ test("the demo ask says what its small AI leaves out is done on a real site", as
   }));
   await page.goto("/?try-it");
   await expect(page.getByRole("region", { name: "Edit mode demo" })).toBeVisible();
-  const view = await openAsk(page, heroHeadline(page), touch, HEADLINE_LABEL);
-  await view.getByLabel("Ask for a change").fill("add a button under this");
-  await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
-  await expect(sheet(page).getByText(reason)).toBeVisible();
-  await expect(sheet(page).getByText("On your own site, the AI does this too.")).toBeVisible();
+  await openAsk(page, heroHeadline(page), touch, HEADLINE_LABEL);
+  await askBox(page).fill("add a button under this");
+  await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
+  await expect(newestTurn(page).getByText(reason)).toBeVisible();
+  await expect(newestTurn(page).getByText("On your own site, the AI does this too.")).toBeVisible();
 });
 
 test("a same-site ?try-it link loads the next page whole, so the demo starts on it", async ({ page, browserName }, testInfo) => {

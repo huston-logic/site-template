@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, assets, axeClean, changeWords, holdBack, SECOND_TEXT, headline, HEADLINE, HEADLINE_LABEL, ownerSession, sheet, openAsk, press } from "./edit-sheet-support";
+import { activate, assets, axeClean, changeWords, holdBack, SECOND_TEXT, headline, HEADLINE, HEADLINE_LABEL, ownerSession, sheet, openAsk, press, askBox, editorHost, newestTurn } from "./edit-sheet-support";
 
 // Edit mode build 10, PR D at 390 wide, signed in as the owner, with the rig's scripted fake AI: the events page ask (V3) with its
 // two-part say-back and three choices, and the show-what-changed tour (A1) for an ask whose changes are far apart. Nothing is
@@ -15,9 +15,9 @@ async function start(page: Page, context: Parameters<typeof ownerSession>[1], br
 
 async function send(page: Page, words: string, touch: boolean): Promise<Locator> {
   await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-  const view = sheet(page);
-  await view.getByLabel("Ask for a change").fill(words);
-  await activate(page, view.getByRole("button", { name: "Ask AI", exact: true }), touch);
+  const view = newestTurn(page);
+  await askBox(page).fill(words);
+  await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
   return view;
 }
 

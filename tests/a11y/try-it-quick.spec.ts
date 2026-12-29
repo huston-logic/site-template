@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, ADD_JOB, axeClean, comesBack, expectNoWrites, isTouch, sheet, SITE, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, ADD_JOB, axeClean, comesBack, expectNoWrites, isTouch, sheet, SITE, watch, webkitHeaders, editorHost, askBox } from "./edit-sheet-support";
 
 // Edit mode build 12, PR 3, in try-it mode: Quick changes on the sample business page. Nothing is sent, and no job is a dead end.
 const TITLE = "What do you want to do?";
@@ -145,8 +145,8 @@ test("a typed sentence the demo cannot run offers the job it names, or says plai
   const seen = watch(page);
   await open(page, "/blocks/sample?try-it");
   await openList(page, touch);
-  const box = list(page).getByRole("textbox", { name: "Say it in a sentence", exact: true });
-  const send = list(page).getByRole("button", { name: "Ask AI", exact: true });
+  const box = askBox(page);
+  const send = editorHost(page).getByRole("button", { name: "Send", exact: true });
   // Nothing matches: no samples are on this screen, so none are promised.
   await box.fill("make everything feel like spring");
   await activate(page, send, touch);

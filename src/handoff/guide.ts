@@ -191,7 +191,7 @@ ${ul(["iPhone: tap Share, then Add to Home Screen.", "Android: open the browser 
 
 function tapping(data: GuideData, o: GuideOptions): string {
   const parts: string[] = [];
-  const intro = "Tap anything on your site while you are signed in. Words are ready to type at once. Anything else opens a panel from the bottom, named for what you tapped. Ask and More are there for the rest. Nothing goes public until you publish.";
+  const intro = "Tap anything on your site while you are signed in. Words are ready to type at once. Anything else opens a panel from the bottom, named for what you tapped. More has the rest, and the ask box is on every screen. Nothing goes public until you publish.";
   parts.push(`<p>${esc(intro)}</p>`);
   parts.push(`<h3>Change words</h3>${ol(["Tap the words.", "Type your new words.", "Press Done."])}${shot(o, "text", "The card that opens when the headline is tapped, with the words ready to change.", "Tap words, then type.")}`);
   if (data.on.uploads || editingState(data) !== "on") {
@@ -221,7 +221,7 @@ function asking(data: GuideData): string {
   const quiet = editingState(data) !== "on";
   const lead =
     data.on.askBox || quiet
-      ? "The ask box lets you say what you want in plain words. Tap anything, then press Ask. It shows what it will do before it changes anything, and nothing goes public until you publish."
+      ? `The ask box lets you say what you want in plain words. It is on every screen: tap the thing you mean, type or speak${data.on.uploads ? ", add a photo if you like" : ""}, and press Send. It remembers what you said, so you can go on from there. A small change is made at once, with Undo. Anything bigger is read back to you first. Nothing goes public until you publish.`
       : "The ask box is not switched on for your site yet, so asks go to Huston Logic (section 6). Here is what you can ask once it is on.";
   const credits =
     data.credits !== null

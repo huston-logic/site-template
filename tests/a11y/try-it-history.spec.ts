@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activate, axeClean, changeWords, expectNoWrites, headline, HEADLINE_LABEL, isTouch, OTHER_PAGE, press, SECOND_LABEL, SECOND_TEXT, sheet, watch, webkitHeaders, fromChanges, closeChanges } from "./edit-sheet-support";
+import { activate, axeClean, changeWords, expectNoWrites, headline, HEADLINE_LABEL, isTouch, OTHER_PAGE, press, SECOND_LABEL, SECOND_TEXT, sheet, watch, webkitHeaders, fromChanges, closeChanges, halfSheet } from "./edit-sheet-support";
 
 // Try-it mode, build 9 (F1 and F2) at 390 wide, no sign-in: the same Undo, Redo and change list as the owner's, kept in the tab.
 // Nothing is sent to the owner's routes and nothing is written.
@@ -36,7 +36,7 @@ test.describe("the demo's Undo, Redo and change list, at 390 wide", () => {
     await expect(list.getByRole("listitem").first()).toContainText(`${SECOND_LABEL}: Another demo heading`);
     await expect(list.getByRole("listitem").first()).toContainText("Home");
     const sheetBox = await page.locator("dialog.sheet").boundingBox();
-    expect(sheetBox!.height).toBeLessThanOrEqual(844 * 0.56);
+    expect(sheetBox!.height).toBeLessThanOrEqual(halfSheet(844, 0.56));
     await axeClean(page);
 
     // A row is a link: on this page it outlines the thing.

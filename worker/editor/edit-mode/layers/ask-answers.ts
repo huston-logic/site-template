@@ -188,7 +188,8 @@ export const ASK_ANSWERS_SCRIPT = String.raw`  /* ---------- what comes back fro
   }
   /* What an ask brought besides its changes: the part left for a person, kept with the tour as data. */
   function askExtra(res) {
-    return res.hustonPart ? { chat: true, choices: "huston", events: !!res.addedEvents, part: res.hustonPart } : { chat: true };
+    var said = String(chatSaid(res) || "").split("\n")[0];
+    return res.hustonPart ? { chat: true, said: said, choices: "huston", events: !!res.addedEvents, part: res.hustonPart } : { chat: true, said: said };
   }
   /* The ask's changes shown one by one: scroll to the first and outline it, change, then the note. drawn: run once the page holds them. */
   function askTour(res, then, drawn, lost) {

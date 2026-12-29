@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { HAS_SECOND_VOICE } from "../../src/brand/second-voice";
-import { axeClean, CARD_PARTS, HEADLINE, HEADLINE_LABEL, isTouch, openSheet, ownerSession, press, sheet, startWords, tile, typingBox } from "./edit-sheet-support";
+import { axeClean, CARD_PARTS, HEADLINE, HEADLINE_LABEL, isTouch, openSheet, ownerSession, press, sheet, startWords, tile, typingBox, halfSheet } from "./edit-sheet-support";
 
 // Edit mode build 10, PR A (T1 to T4, T6): tapping what was meant, "Something else here?", a button's look, and Bold in the typing
 // card, by tapping at 390 wide. Owner and demo run the same checks. Nothing is published; the demo writes nothing anywhere.
@@ -66,7 +66,7 @@ export function registerCases(mode: Mode): void {
     const bar = (page: Page): Locator => page.getByRole("region", { name: mode.bar });
     const within = async (page: Page): Promise<void> => {
       const box = await page.locator("dialog.sheet").boundingBox();
-      expect(box!.height).toBeLessThanOrEqual(844 * 0.56);
+      expect(box!.height).toBeLessThanOrEqual(halfSheet(844, 0.56));
     };
     /** A tap or click on something the page does not make focusable (words that no field marks). */
     const tapOpen = async (page: Page, thing: Locator, touch: boolean, name: string): Promise<Locator> => {
@@ -169,7 +169,7 @@ export function registerCases(mode: Mode): void {
       if (touch) {
         const card = page.getByRole("dialog", { name: HEADLINE_LABEL });
         await expect(editor).toBeFocused();
-        await expect(card.getByRole("button")).toHaveText(["Done", "Cancel", HAS_SECOND_VOICE ? "Format" : "Bold", "Ask", "More"]);
+        await expect(card.getByRole("button")).toHaveText(["Done", "Cancel", HAS_SECOND_VOICE ? "Format" : "Bold", "More"]);
         await editor.fill("Hello brave new world");
         // Select "brave" by keyboard, then Bold.
         await page.keyboard.press("Control+Home"); // the field's start, not the line's: the words may wrap
@@ -225,7 +225,7 @@ export function registerCases(mode: Mode): void {
       const box = await startWords(page, hero(page, "/action/label"), touch);
       const card = page.getByRole("dialog").filter({ has: page.locator("[contenteditable]") });
       await expect(box).toBeFocused();
-      await expect(card.getByRole("button")).toHaveText(["Done", "Cancel", /^Where it goes: \S/, "Remove this button", "Ask", "More"]);
+      await expect(card.getByRole("button")).toHaveText(["Done", "Cancel", /^Where it goes: \S/, "Remove this button", "More"]);
       await expect(card.getByRole("button", { name: "Done" })).toBeVisible();
     });
   });

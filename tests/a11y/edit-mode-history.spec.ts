@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, holdBack, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_LINKED, SECOND_TEXT, sheet, openMore, fromChanges, closeChanges } from "./edit-sheet-support";
+import { activate, holdBack, assets, axeClean, changeWords, headline, HEADLINE_LABEL, isTouch, ownerSession, otherPageUrl, OTHER_PAGE, press, SECOND_LABEL, SECOND_LINKED, SECOND_TEXT, sheet, openMore, fromChanges, closeChanges, halfSheet } from "./edit-sheet-support";
 
 // Edit mode, build 9 (F1 and F2) in a real browser at 390 wide, signed in as the owner: Undo and Redo for unpublished changes, named
 // by their step, and the bar's count as a button that opens the change list in the sheet (newest first, a link per row that outlines
@@ -56,7 +56,7 @@ test.describe("Undo, Redo and the change list, signed in, at 390 wide", () => {
     await expect(rows.nth(1)).toContainText(`${HEADLINE_LABEL}: ${NEW_HEADLINE}`);
     // Small enough to leave the page in view: at most about half the screen.
     const sheetBox = await page.locator("dialog.sheet").boundingBox();
-    expect(sheetBox!.height).toBeLessThanOrEqual(844 * 0.56);
+    expect(sheetBox!.height).toBeLessThanOrEqual(halfSheet(844, 0.56));
     for (const target of await list.getByRole("button", { name: /^Take back/ }).all()) {
       const b = await target.boundingBox();
       expect(b!.height).toBeGreaterThanOrEqual(44);

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { exampleCatalog } from "../../src/catalog/example";
 import { scaleChoice } from "../../src/catalog/scale";
 import { shownPrice } from "../../src/catalog/shown-price";
-import { activate, axeClean, chooseFile, isTouch, PNG, press, sheet, tile, webkitHeaders } from "./edit-sheet-support";
+import { activate, axeClean, chooseFile, isTouch, PNG, press, sheet, tile, webkitHeaders, newestTurn, editorHost } from "./edit-sheet-support";
 
 // Catalog editing in try-it mode (docs/superpowers/specs/2026-12-20-catalog-editing-design.md, K4): the showcase's example catalog on
 // /blocks?try-it, with no sign-in. The changes stay in this tab (sessionStorage), and nothing is asked of /owner.
@@ -153,12 +153,13 @@ test.describe("catalog editing in try-it mode, at 390 wide", () => {
     await page.goto("/blocks?try-it");
     const bar = page.getByRole("region", { name: "Edit mode demo" });
     await expect(bar.getByText("No changes yet")).toBeVisible();
+    await openAt(page, card(page, piece.slug), touch);
+    await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
     const dlg = sheet(page, "Ask");
-    await activate(page, tile(await openAt(page, card(page, piece.slug), touch), "Ask"), touch);
     await expect(dlg.getByRole("group", { name: "Try a sample:" }).getByRole("button", { name: new RegExp("^" + asked + " ?Sample$") })).toBeVisible();
     await activate(page, dlg.getByRole("button", { name: new RegExp("^" + asked + " ?Sample$") }), touch);
 
-    const say = sheet(page, "Sample answer");
+    const say = newestTurn(page);
     await expect(say.getByText("Here is what I think you want:")).toBeVisible();
     await expect(say.getByRole("listitem").filter({ hasText: "Small: up 5%, on its multiplier, added amounts and exact prices" })).toBeVisible();
     const count = say.getByText(/^This changes the price of \d+ pieces\.$/);

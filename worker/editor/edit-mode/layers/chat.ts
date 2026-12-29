@@ -45,7 +45,20 @@ export const CHAT_SCRIPT = String.raw`
     var t = chatNewest();
     return t && t.waiting && t.state === "question" && !(t.answer && t.answer.photoWords) ? t : null;
   }
+  /* See chat, in the bar while there is a conversation, unless a line over the bar has it. With nothing in the box there is nothing to send, so it stands in Send's place;
+     the first letter or photo brings Send back beside it. */
+  function chatWay() {
+    var on = chat.turns.length > 0 && !dead && !!st && line.wrap.parentNode === ui.bar && !ui.root.querySelector("[data-act=see-chat]");
+    var bare = on && line.box.value.trim() === "" && line.photos.length === 0 && !line.listening;
+    var held = ui.root.activeElement;
+    line.wrap.classList.toggle("talk", on);
+    line.see.hidden = !on;
+    line.send.hidden = bare;
+    if (bare && held === line.send) line.see.focus({ preventScroll: true });
+    else if (!on && held === line.see) line.box.focus({ preventScroll: true });
+  }
   function chatPaintBox() {
+    chatWay();
     lineAnswers(!!chatQuestion());
     if (!line.sendAfter) lineBusy(chatSending());
   }
@@ -53,6 +66,7 @@ export const CHAT_SCRIPT = String.raw`
   /* ---------- kept in this tab, beside the Worker's own ---------- */
 
   function chatSave() {
+    chatWay();
     try {
       if (chat.turns.length === 0) { window.sessionStorage.removeItem(CHAT_KEY); return; }
       window.sessionStorage.setItem(CHAT_KEY, JSON.stringify(chat.turns.slice(-CHAT_KEPT).map(function (t) {
@@ -331,10 +345,11 @@ export const CHAT_SCRIPT = String.raw`
       sh.over.hidden = true;
       chat.box = null;
       chat.foot = null;
+      window.setTimeout(chatWay, 0);
     } });
     sh.err = err;
     sh.dlg.classList.add("chatting");
-    if (sh.alone) sh.back.hidden = true;
+    if (sh.alone && sh.quickChild !== "ask") sh.back.hidden = true;
     lineChipShow();
     chatDraw(true);
   }
@@ -767,7 +782,7 @@ export const CHAT_SCRIPT = String.raw`
     lineSay("");
     chatPaintBox();
     chatDraw(true);
-    announce("Started over. The page keeps your changes.");
+    if (chatOpen()) announce("Started over. The page keeps your changes."); else lineSay("Started over. The page keeps your changes.");
     line.box.focus({ preventScroll: true });
   }
 

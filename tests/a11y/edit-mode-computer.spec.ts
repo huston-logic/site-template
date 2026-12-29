@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { assets, axeClean, brandFixedRefusal, expectNoWrites, expectShortened, headline, HEADLINE_RAW, OTHER_PAGE, otherPageUrl, ownerSession, SECOND_TEXT, sheet, tile, watch, webkitHeaders, fromChanges, closeChanges } from "./edit-sheet-support";
+import { assets, axeClean, brandFixedRefusal, expectNoWrites, expectShortened, headline, HEADLINE_RAW, OTHER_PAGE, otherPageUrl, ownerSession, SECOND_TEXT, sheet, tile, watch, webkitHeaders, fromChanges, closeChanges, askBox, editorHost, newestTurn, openSamples } from "./edit-sheet-support";
 
 // Edit mode build 10, add-on C: the editor on a computer, at 1280 wide with a mouse and a keyboard (no touch). The sheet is a side
 // panel on the right (24rem, full height), the page keeps its width minus the panel, a hover outlines what a click would pick, and
@@ -239,12 +239,10 @@ test.describe("Edit mode on a computer, signed in, at 1280 wide", () => {
     const bar = await ready(page);
     const hero = headline(page);
     await hero.click();
-    await page.getByRole("button", { name: "Ask", exact: true }).click();
-    const view = sheet(page);
-    await expect(view).toBeVisible();
+    await askBox(page).fill("make the headline shorter");
+    await editorHost(page).getByRole("button", { name: "Send", exact: true }).click();
+    await expect(newestTurn(page)).toBeVisible();
     await expectPanel(page, hero);
-    await view.getByLabel("Ask for a change").fill("make the headline shorter");
-    await view.getByRole("button", { name: "Ask AI", exact: true }).click();
     await expect(hero).toHaveText("A shorter headline");
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
     await axeClean(page);
@@ -327,9 +325,7 @@ test.describe("the demo on a computer, at 1280 wide", () => {
     await page.keyboard.press("Escape");
 
     // A sample ask.
-    await headline(page).click();
-    await page.getByRole("button", { name: "Ask", exact: true }).click();
-    const ask = sheet(page);
+    const ask = await openSamples(page, headline(page), false);
     await ask.getByRole("button", { name: /^Make this headline shorter/ }).click();
     await expectShortened(headline(page), HEADLINE_RAW);
     await axeClean(page);

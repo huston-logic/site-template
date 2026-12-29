@@ -244,7 +244,7 @@ test("the demo's tiles and screens, light and dark", async ({ page, browserName 
   await expect(page.getByRole("region", { name: "Edit mode demo" }).getByText("No changes yet")).toBeVisible();
   // The ask box shows once the demo's status has come back.
   await expect.poll(async () => {
-    const dlg = await openAsk(page, targets(page, "light").words, true);
+    const dlg = await openSheet(page, targets(page, "light").words, true);
     const there = await dlg.getByRole("group", { name: /^Or pick one/ }).count();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet")).toBeHidden();
@@ -269,7 +269,7 @@ test("the owner's hint, the top card and the live celebration", async ({ page, c
   await shot(page, "00-hint.png");
   const hero = headline(page);
   await hero.tap();
-  const box = page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox");
+  const box = page.getByRole("dialog", { name: HEADLINE_LABEL }).getByRole("textbox").first();
   await expect(box).toBeFocused();
   await box.fill("Warm bread, every morning");
   await shot(page, "18-top-card-typing.png");

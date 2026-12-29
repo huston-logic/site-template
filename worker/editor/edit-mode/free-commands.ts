@@ -4,6 +4,7 @@
 // Same rules as script.ts: plain ES2020, no backticks or dollar-brace.
 
 export type FreeCommand =
+  | { cmd: "start-over" }
   | { cmd: "undo" | "redo" | "hide" | "show" | "up" | "down" | "duplicate" }
   /** `section`: the owner said "section", so a tapped button is not what they mean. */
   | { cmd: "remove"; section?: true }
@@ -26,6 +27,8 @@ export const FREE_SCRIPT = String.raw`  /* ---------- free commands: plain words
     if (t === "") return null;
     if (/^undo(?: that| it| this| the last change| last change| the last one)?$/.test(t)) return { cmd: "undo" };
     if (/^redo(?: that| it| this| the last change| last change| the last one)?$/.test(t)) return { cmd: "redo" };
+    /* Said of the conversation, never of the page: a person who means the page says so ("start the page over"), and that is an ask. */
+    if (/^(?:(?:can|could|may) (?:we|i|you) |lets |i want to |id like to )?(?:start (?:over|again|fresh)|start (?:this|the|our) (?:conversation|chat) (?:over|again)|(?:start )?(?:a )?new (?:conversation|chat)|clear (?:this|the|our) (?:conversation|chat))$/.test(t)) return { cmd: "start-over" };
     if (/^(?:hide|unpublish)(?: this| that| it)?(?: section| item)?$/.test(t)) return { cmd: "hide" };
     if (/^(?:show|unhide)(?: this| that| it)?(?: section| item)?(?: again| back)?$/.test(t) && t !== "show") return { cmd: "show" };
     if (/^(?:duplicate|copy)(?: this| that| it)?(?: section| part| item)?$/.test(t)) return { cmd: "duplicate" };

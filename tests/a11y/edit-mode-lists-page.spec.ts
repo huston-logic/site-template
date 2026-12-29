@@ -34,8 +34,8 @@ test("a question and its answer: one Add, Next, Done, saved in one request and o
   await activate(page, add(page, "Add a question"), touch);
   await expect(card(page).locator("#hl-card-label")).toHaveText("Question");
   await expect(card(page)).toHaveAccessibleName("New question, step 1 of 2: Question");
-  await expect(card(page).getByRole("textbox")).toHaveAccessibleName("Question");
-  await expect(card(page).getByRole("textbox")).toBeFocused();
+  await expect(card(page).getByRole("textbox").first()).toHaveAccessibleName("Question");
+  await expect(card(page).getByRole("textbox").first()).toBeFocused();
   // The design's example words stand in until something is typed.
   await expect(page.locator("[data-hl-standin]")).toHaveCount(2);
   await axeClean(page);
@@ -77,7 +77,7 @@ test("Cancel takes the drawn item away, and a tap outside keeps an unfinished on
   if (touch) await page.touchscreen.tap(200, 700);
   else await page.mouse.click(200, 700);
   await expect(card(page).getByRole("alert")).toHaveText("Finish this question, or tap Cancel.");
-  await expect(card(page).getByRole("textbox")).toHaveText("Do you deliver?");
+  await expect(card(page).getByRole("textbox").first()).toHaveText("Do you deliver?");
   await activate(page, cardButton(page, "Cancel"), touch);
   await closed(page);
   await expect(page.locator('[data-hl-item="new"]')).toHaveCount(0);
@@ -304,7 +304,7 @@ test("a price: only its number is typed, a big change asks once, and words are r
   await expect(price).toHaveText("from $48.50");
   await expect(bar(page).getByText("1 change", { exact: true })).toBeVisible();
   await activate(page, price, touch);
-  await card(page).getByRole("textbox").fill("450");
+  await card(page).getByRole("textbox").first().fill("450");
   await press(cardButton(page, "Done"), touch);
   await activate(page, cardButton(page, "Yes, $450.00"), touch);
   await closed(page);

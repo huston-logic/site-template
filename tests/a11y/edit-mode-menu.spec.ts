@@ -26,7 +26,7 @@ test("a renamed menu link of another page keeps its new name on screen right aft
   await link.scrollIntoViewIfNeeded();
   await activate(page, link, touch);
   await activate(page, sheet(page).getByRole("button", { name: "Change its name in the menu" }), touch);
-  await sheet(page, "Name in the menu").getByRole("textbox").fill("What we do");
+  await sheet(page, "Name in the menu").getByRole("textbox").first().fill("What we do");
   await activate(page, sheet(page).getByRole("button", { name: "Save", exact: true }), touch);
   await expect(link).toHaveText("What we do");
   const ready = await toReview(page, touch);

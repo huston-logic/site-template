@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { exampleCardPaths, exampleCatalog } from "../../src/catalog/example";
-import { activate, assets, axeClean, chooseFile, isTouch, JPEG, ownerSession, pageFiles, press, SITE, sheet, tile } from "./edit-sheet-support";
+import { activate, assets, axeClean, chooseFile, isTouch, JPEG, ownerSession, pageFiles, press, SITE, sheet, tile, askBox, editorHost, newestTurn, halfSheet } from "./edit-sheet-support";
 
 // Catalog editing in Edit mode, PR 1 (docs/superpowers/specs/2026-12-20-catalog-editing-design.md: E1 to E3, P1, P2, P4, Q7) as the owner
 // sees it, on the showcase's example catalog (/blocks and /blocks/catalog/<piece>): tap a piece, the Piece tile first, its screen, a new
@@ -85,7 +85,7 @@ test("a card opens its Piece screen; it is axe-clean with big targets, and the n
   await expect(view.getByRole("button", { name: "Hide from the site" })).toBeVisible();
   await axeClean(page);
   await expectTargets(view);
-  if (touch) expect((await sheet(page).boundingBox())!.height).toBeLessThanOrEqual(844 * 0.55);
+  if (touch) expect((await sheet(page).boundingBox())!.height).toBeLessThanOrEqual(halfSheet(844, 0.55));
 
   await activate(page, view.getByRole("button", { name: /^Name:/ }), touch);
   const words = sheet(page, "Name");
@@ -256,7 +256,7 @@ test("a piece's amount shows the new visitor price and saves as one step with Un
   await expect(was).toHaveText(/\(.+\): was .+, now .+/);
   await axeClean(page);
   await expectTargets(view);
-  if (touch) expect((await sheet(page).boundingBox())!.height).toBeLessThanOrEqual(844 * 0.55);
+  if (touch) expect((await sheet(page).boundingBox())!.height).toBeLessThanOrEqual(halfSheet(844, 0.55));
   await press(save, touch);
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await expect(view.getByLabel("Adds with Ash")).toHaveValue("10");
@@ -356,11 +356,10 @@ test("a bulk price ask is said back with the Worker's lines and a warning, and B
   // Asking is offered only on a page the site holds as a file; the showcase is code, so its HTML is served at the catalog page's address.
   await page.route("**/catalog", async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/blocks", route.request().url()).href }) }));
   const { bar, touch } = await start(page, context, browserName, testInfo, "/catalog", {});
-  const dlg = sheet(page, "Ask");
-  await activate(page, tile(await openAt(page, card(page, FIRST.slug), touch), "Ask"), touch);
-  await dlg.getByRole("textbox", { name: "Ask for a change" }).fill("raise every small size price by 5%");
-  await activate(page, dlg.getByRole("button", { name: "Ask AI", exact: true }), touch);
-  const say = sheet(page);
+  await openAt(page, card(page, FIRST.slug), touch);
+  await askBox(page).fill("raise every small size price by 5%");
+  await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
+  const say = newestTurn(page);
   await expect(say.getByText("Here is what I think you want:")).toBeVisible();
   // Only the Worker's lines: what changes, how many prices, and a warning from ten on (the AI's own line is not shown).
   await expect(say.getByText("You want the Small size to cost more.")).toHaveCount(0);

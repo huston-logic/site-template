@@ -3,7 +3,7 @@
 // after that. Every check is on the thing's box before anything is tapped. The demo's twin is try-it-quick-sight.spec.ts.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { registry } from "../../src/blocks/definitions";
-import { activate, assets, backFromForm, comesIntoSight, isTouch, markInSight, midwayDownATallPart, openOwnerDemo, ownerSession, pageFiles, sheet, tile, watchMoves, whollySeen } from "./edit-sheet-support";
+import { activate, assets, backFromForm, comesIntoSight, isTouch, markInSight, midwayDownATallPart, openOwnerDemo, ownerSession, pageFiles, sheet, tile, watchMoves, whollySeen, askBox } from "./edit-sheet-support";
 
 const bar = (page: Page): Locator => page.getByRole("region", { name: "Edit mode" });
 const list = (page: Page): Locator => sheet(page, "What do you want to do?");
@@ -75,8 +75,7 @@ test("an item moved from the ask line is in sight where it went", async ({ page,
   // The item stands just above the bar, so one place down is out of sight.
   await question.evaluate((n, edge) => window.scrollBy({ top: n.getBoundingClientRect().bottom + 24 - edge, behavior: "instant" }), (await bar(page).boundingBox())!.y);
   await activate(page, page.getByRole("button", { name: `${words}: options`, exact: true }), touch);
-  await activate(page, sheet(page).getByRole("button", { name: "Ask", exact: true }), touch);
-  await sheet(page, "Ask").getByRole("textbox").first().fill("move this down");
+  await askBox(page).fill("move this down");
   await page.keyboard.press("Enter");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await comesIntoSight(page, page.locator('[data-block="faq"] [data-hl-f$="/question"]').filter({ hasText: words }), bar(page));

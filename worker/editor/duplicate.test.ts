@@ -27,6 +27,8 @@ test("a section's copy stands right after it, as it looks now, with no address o
   const made = ok(await layout(t, { action: "duplicate", block: "1" })).data as LayoutSaveData;
   assert.deepEqual(await keys(t), ["0", "1", made.id, "2", "3"]);
   assert.equal(made.position, 3);
+  // Your changes tells the copy from a section that is new.
+  assert.ok((await stateOf(t)).draft.changes?.some((row) => row.text === "Added a copy of this part of the page: “How we work”"));
   assert.match(String((await stateOf(t)).history?.undo), /^duplicated this part of the page: “How we work” on Home$/);
   ok(await t.editor.editSave(OWNER, { page: "/", pointer: `/blocks/${made.id}/content/heading`, value: "How they work" }));
   const page = await publishedPage(t, "home.json");

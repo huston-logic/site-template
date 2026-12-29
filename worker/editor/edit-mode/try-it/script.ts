@@ -1937,7 +1937,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
         var here = path === pagePath;
         var base = { id: "s:" + path + "|" + e.key, where: tryWhere(path), href: path };
         if (v.isNew) {
-          if (!v.removed) add(Object.assign(base, { text: "Added " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
+          if (!v.removed) add(Object.assign(base, { text: "Added " + (e.copyOf ? "a copy of " : "") + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "remove", block: e.key } } : null }));
         } else if (v.removed) add(Object.assign(base, { text: "Removed " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "restore", block: e.key } } : null }));
         else if (v.moved) add(Object.assign(base, { text: "Moved " + partWords(v.heading), target: "section:" + e.key, back: here ? { route: "layout", body: { page: path, action: "move", block: e.key, to: tryBackPlace(list, e) } } : null }));
       });

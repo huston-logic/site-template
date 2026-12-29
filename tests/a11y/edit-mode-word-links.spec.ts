@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 async function linkWords(page: Page, touch: boolean, title: string, write: boolean): Promise<Locator> {
   await paragraph(page).scrollIntoViewIfNeeded();
   await press(paragraph(page), touch);
-  const box = touch ? page.getByRole("dialog").getByRole("textbox") : page.locator("[data-hl-editing][contenteditable]");
+  const box = touch ? page.getByRole("dialog").getByRole("textbox").first() : page.locator("[data-hl-editing][contenteditable]");
   await expect(box).toBeFocused();
   if (write) {
     await box.press("ControlOrMeta+a");
@@ -109,7 +109,7 @@ for (const demo of [false, true]) {
     const faq = page.locator('[data-block="faq"]');
     await activate(page, page.getByRole("button", { name: /^Add a question to / }), touch);
     const card = page.locator("dialog.card[open]");
-    const box = card.getByRole("textbox");
+    const box = card.getByRole("textbox").first();
     const format = card.getByRole("group", { name: "Format" });
     const open = async (): Promise<void> => press(card.getByRole("button", { name: "Format", exact: true }), touch);
     const choose = async (name: string): Promise<void> => press(format.getByRole("button", { name, exact: true }), touch);

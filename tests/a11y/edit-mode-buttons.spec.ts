@@ -194,7 +194,7 @@ test("Your menu stays where it is after a tap, and after a page is renamed", asy
   await activate(page, menu.getByRole("button", { name: "Change its name: Charlie", exact: true }), touch);
   await activate(page, sheet(page, "Name in the menu").getByRole("button", { name: "Back", exact: true }), touch);
   await activate(page, menu.getByRole("button", { name: "Change its name: Charlie", exact: true }), touch);
-  await sheet(page, "Name in the menu").getByRole("textbox").fill("Charles");
+  await sheet(page, "Name in the menu").getByRole("textbox").first().fill("Charles");
   await activate(page, sheet(page, "Name in the menu").getByRole("button", { name: "Save", exact: true }), touch);
   await expect(menu.getByRole("button", { name: "Change its name: Charles", exact: true })).toBeFocused();
   await expect(menu.getByRole("button", { name: "Change its name: Charles", exact: true })).toBeInViewport();

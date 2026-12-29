@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
 import { moments } from "../../src/timed/moments";
-import { activate, assets, axeClean, headline, HEADLINE, HEADLINE_LABEL, holdBack, isTouch, openAsk, openOwnerDemo, ownerSession, pageFiles, press, sheet, subjectAtTop, support, webkitHeaders, withHeadline, type OwnerRig } from "./edit-sheet-support";
+import { activate, assets, axeClean, headline, HEADLINE, HEADLINE_LABEL, holdBack, isTouch, openAsk, openOwnerDemo, ownerSession, pageFiles, press, sheet, subjectAtTop, support, webkitHeaders, withHeadline, type OwnerRig, askBox, editorHost, newestTurn } from "./edit-sheet-support";
 import { announcement, openClosure, SAMPLE, save, says, special } from "./hours-support";
 import { answer, expectLineFits, question, shot, SMALL, undoButton } from "./nudges-support";
 
@@ -232,9 +232,9 @@ test("the note after an ask takes its place, and gives it back", async ({ page, 
   await page.goto("/");
   await expect(question(page)).toBeVisible();
   await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-  await sheet(page).getByLabel("Ask for a change").fill("Make me a tour of fresh words");
-  await activate(page, sheet(page).getByRole("button", { name: "Ask AI", exact: true }), touch);
-  await activate(page, sheet(page).getByRole("button", { name: "Build", exact: true }), touch);
+  await askBox(page).fill("Make me a tour of fresh words");
+  await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
+  await activate(page, newestTurn(page).getByRole("button", { name: "Build", exact: true }), touch);
   const note = page.getByRole("region", { name: "What changed" });
   await expect(note).toBeVisible();
   await page.waitForTimeout(1500);
@@ -293,7 +293,7 @@ test("it is reached by Tab before the bar, and never shows with a sheet, the typ
   await start(page, context, browserName, touch, DECEMBER);
   await answer(page, "Not now").focus();
   await page.keyboard.press("Tab");
-  await expect(bar(page).getByRole("button", { name: "Quick changes" })).toBeFocused();
+  await expect(bar(page).getByRole("button", { name: "Add photo" })).toBeFocused();
   await activate(page, bar(page).getByRole("button", { name: "Quick changes" }), touch);
   await expect(sheet(page, "What do you want to do?")).toBeVisible();
   await expect(question(page)).toBeHidden();

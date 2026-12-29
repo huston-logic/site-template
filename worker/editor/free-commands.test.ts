@@ -20,6 +20,13 @@ test("undo and redo, in the ways an owner says them", () => {
   for (const words of ["redo", "Redo that", "redo it please", "Redo the last change"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "redo" }, words);
 });
 
+test("a new conversation, in the ways an owner says it, and never a page to do over", () => {
+  for (const words of ["start over", "Start over please", "start again", "Start a new conversation", "new chat", "can we start this conversation over?", "Could we start over?", "let's start again", "clear the chat"]) {
+    assert.deepEqual(freeMatch(words, PAGES), { cmd: "start-over" }, words);
+  }
+  for (const words of ["start the page over", "start this page over", "start over with the headline", "start a conversation with our customers", "add a chat"]) assert.equal(freeMatch(words, PAGES), null, words);
+});
+
 test("hide, show again, move up, move down and take out", () => {
   for (const words of ["hide", "hide this", "Hide this section", "hide it", "hide that, please"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "hide" }, words);
   for (const words of ["show it again", "Show this again", "show again", "show this section again", "unhide this"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "show" }, words);

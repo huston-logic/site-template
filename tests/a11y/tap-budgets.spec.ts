@@ -5,7 +5,7 @@ import { appendFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { JOBS } from "../../src/edit-mode/jobs";
 import { readCount } from "../../scripts/tap-surface.mjs";
-import { openTryDemo } from "./edit-sheet-support";
+import { openTryDemo, askBox, editorHost } from "./edit-sheet-support";
 import { CEILINGS } from "./taps/ceilings";
 import { openSample, SAMPLE_PAGE, samplePhoto, TapDriver, type TapResult } from "./taps/driver";
 import { jobProblem, needsReason, requireSamplePage, wantsSentence } from "./taps/judge";
@@ -24,11 +24,10 @@ const report = (id: string, result: TapResult): void => {
 async function trySentence(page: Page, sentence: string): Promise<boolean> {
   const start = (await page.evaluate(readCount)) ?? 0;
   await page.locator("main [data-hl-f]").first().tap();
-  await page.getByRole("dialog").getByRole("button", { name: "Ask", exact: true }).tap();
-  const box = page.getByRole("dialog").getByRole("textbox", { name: "Ask for a change" });
+  const box = askBox(page);
   await expect(box).toBeVisible();
   await box.fill(sentence);
-  await page.getByRole("dialog").getByRole("button", { name: "Ask AI", exact: true }).tap();
+  await editorHost(page).getByRole("button", { name: "Send", exact: true }).tap();
   return expect
     .poll(async () => (await page.evaluate(readCount)) ?? start, { timeout: 8_000 })
     .toBeGreaterThan(start)

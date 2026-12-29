@@ -709,15 +709,19 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       await page.locator("dialog.sheet").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
       await pause(300);
     };
-    /** The headline's More or Ask: the quiet buttons that go with its words. */
-    const openSheet = async (which = "more") => {
+    /** The headline's More, the quiet button that goes with its words. */
+    const openSheet = async () => {
       await toTop();
       await tapQuiet(headline);
-      await tapQuiet(page.locator(`[data-act="${which}"]`).filter({ visible: true }).last());
+      await tapQuiet(page.locator('[data-act="more"]').filter({ visible: true }).last());
       await page.locator("dialog.sheet[open]").waitFor({ timeout: 8000 });
       await settle(800);
     };
-    const askLine = page.getByLabel("Ask for a change", { exact: false });
+    /** The one ask box, in the bar under the page while nothing is open. */
+    const askLine = page.locator("#hl-line-box");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    /** Undo beside what an ask changed: in the note on the page, or in the chat's newest answer. */
+    const undoOf = () => note.or(page.locator("[data-turn]").last()).getByRole("button", { name: "Undo", exact: true }).first();
 
     for (let i = 0; i < beats.length; i += 1) {
       beatIndex = i;
@@ -763,7 +767,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
         await showResult({ avoid: headline, card: second });
       } else if (beat.action === "ask") {
         await closeSheet();
-        await openSheet("ask");
+        await toTop();
         if (args.live) {
           const line = askLine.first();
           await shoot({ zoomOn: line, card: first }, async () => {
@@ -790,7 +794,14 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
           await pause(Math.max(0, holdMs(second) - 500));
         });
       } else if (beat.action === "plan") {
-        const events = args.live ? sheet().getByRole("button", { name: /^(Send|Ask)/ }).first() : sheet().locator('[data-act="sample-events"]');
+        // The demo without a live ask shows its samples when Send is pressed with nothing in the box.
+        if (!args.live) {
+          await askLine.first().fill("");
+          await tapQuiet(send);
+          await sheet().locator('[data-act="sample-events"]').waitFor({ timeout: 8000 });
+          await settle(700);
+        }
+        const events = args.live ? send : sheet().locator('[data-act="sample-events"]');
         await shoot({ zoomOn: events }, () => tapOn(events, { ms: POINT_MS }));
         const build = page.getByRole("dialog").getByRole("button", { name: "Build", exact: true });
         await build.waitFor({ timeout: args.live ? 120_000 : 15_000 });
@@ -804,8 +815,8 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
           await holdPoint(build, 1000, () => {});
           await tapNow(build);
         });
-        await page.locator("dialog.sheet").waitFor({ state: "hidden", timeout: args.live ? 120_000 : 15_000 });
-        await note.waitFor({ timeout: 8000 }).catch(() => {});
+        // On a phone the chat closes and the note says what changed; beside a side panel the chat stays, and its answer says it.
+        await undoOf().waitFor({ timeout: args.live ? 120_000 : 15_000 });
         await settle(800);
         // The new page, scrolled to the sample events themselves (not the section's intro words).
         await page.evaluate(() => {
@@ -815,7 +826,7 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
         await settle(700);
         await shoot({}, () => pause(1300));
       } else if (beat.action === "undo") {
-        const undo = note.getByRole("button", { name: "Undo", exact: true });
+        const undo = undoOf();
         await undo.waitFor({ timeout: 8000 });
         await shoot({ card: first, avoid: undo }, async (mark) => {
           await holdPoint(undo, Math.max(holdMs(first) - TAP_AFTER_MS, POINT_MS), mark);
@@ -827,19 +838,19 @@ async function record({ name, spec, beats, args, baseUrl, tmp, browser }) {
       } else if (beat.action === "send") {
         await closeSheet();
         await openSheet();
-        let send = sheet().getByRole("button", { name: "Send to a person", exact: true }).first();
-        if (!(await send.count())) {
+        let person = sheet().getByRole("button", { name: "Send to a person", exact: true }).first();
+        if (!(await person.count())) {
           // The headline can change, so its sheet has no Send; something the editor cannot change does.
           await closeSheet();
           const fixed = page.locator("footer").first();
           await tapQuiet(fixed);
           await sheet().waitFor({ timeout: 8000 }).catch(() => {});
           await settle(800);
-          send = sheet().getByRole("button", { name: "Send to a person", exact: true }).first();
+          person = sheet().getByRole("button", { name: "Send to a person", exact: true }).first();
         }
-        if (await send.count()) {
-          await shoot({ zoomOn: send, card: first, still: true }, async (mark) => {
-            await holdPoint(send, holdMs(first), mark);
+        if (await person.count()) {
+          await shoot({ zoomOn: person, card: first, still: true }, async (mark) => {
+            await holdPoint(person, holdMs(first), mark);
           });
         } else {
           console.log(`${name}: the Send to a person button was not found, so the send beat shows its card over the sheet.`);

@@ -3483,7 +3483,7 @@ function build(deps: DraftDeps): Built {
         const part = partOfPage(view?.entries.find((item) => item.key === key)?.heading ?? "");
         const base = { id: `s:${page}|${key}`, where: where(page), href: page };
         if (isNewEntry(entry)) {
-          if (entry.removed !== true) add({ ...base, text: `Added ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "remove", block: key } } });
+          if (entry.removed !== true) add({ ...base, text: `Added ${entry.copyOf === undefined ? "" : "a copy of "}${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "remove", block: key } } });
         } else if (entry.removed === true) add({ ...base, text: `Removed ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "restore", block: key } } });
         else if (moved.has(entry.from)) add({ ...base, text: `Moved ${part}`, target: `section:${key}`, back: { route: "layout", body: { page, action: "move", block: key, to: backPlace(entries, entry) } } });
       }

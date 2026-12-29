@@ -50,6 +50,12 @@ export const QUICK_SCRIPT = `
       host.appendChild(b);
       if (job.id === sh.lastJob) chosen = b;
     };
+    /* The conversation goes on from here too, once there is one. */
+    if (chat.turns.length > 0) {
+      var see = button("See chat", "act", function () { sh.lastJob = ""; quick.tile = "see-chat"; askScreen(sh.ctx || lineCtx()); });
+      see.setAttribute("data-act", "see-chat");
+      body.appendChild(see);
+    }
     list.slice(0, QUICK_SHOWN).forEach(function (job) { add(body, job); });
     list.slice(QUICK_SHOWN).forEach(function (job) { add(rest, job); });
     if (chosen && rest.contains(chosen)) quick.all = true;
@@ -92,7 +98,7 @@ export const QUICK_SCRIPT = `
     foot.appendChild(says);
     other.appendChild(foot);
     body.appendChild(other);
-    if (!chosen && quick.tile) chosen = other.querySelector('[data-act="' + quick.tile + '"]');
+    if (!chosen && quick.tile) chosen = body.querySelector('[data-act="' + quick.tile + '"]');
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     /* On a touch screen the box is not focused for the owner: the keyboard would cover the list. */

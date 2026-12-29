@@ -687,7 +687,10 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ui.root.appendChild(tour.note);
     }
     clear(tour.acts);
-    var says = "Changed: " + t.label + (many ? " (" + (tour.i + 1) + " of " + tour.targets.length + ")" : "") + (t.also ? ". " + t.also : "");
+    /* The answer's own first line, as the chat has it; with several stops, which one this is. */
+    var stop = many ? tour.i + 1 + " of " + tour.targets.length + ": " + t.label : "";
+    var own = tour.extra && tour.extra.said && tour.i === 0 ? tour.extra.said : "";
+    var says = [own, stop || (own ? "" : "Changed: " + t.label), t.also || ""].filter(Boolean).map(function (x) { return /[.!?]$/.test(x) ? x : x + "."; }).join(" ");
     if (!fresh) tourSays(says);
     /* A line that arrives with its words in it is not read out: a new note's words come a moment after it. */
     else window.setTimeout(function () { if (tour && tour.targets[tour.i] === t && tour.line && tour.line.textContent === "") { tourSays(says); fitBody(); } }, 50);
@@ -1098,7 +1101,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button.mic:hover{background:" + C.soft + "}",
       "button.mic[aria-pressed=true]{background:" + C.ink + ";color:" + C.white + ";border-color:" + C.ink + "}",
       ".linerow button.primary{flex:none;height:46px;border-radius:23px}",
-      "@container (max-width:560px){.open .linerow{flex-wrap:wrap}.open textarea{order:-1;flex:1 1 100%}.open .linerow button.primary{margin-left:auto;padding-inline:22px}}",
+      "@container (max-width:560px){.open .linerow{flex-wrap:wrap}.open textarea{order:-1;flex:1 1 100%}.open .linerow button.seechat,.open .linerow button.primary{margin-left:auto}.open .linerow button.seechat:not([hidden])+button.primary{margin-left:0}.open .linerow button.primary{padding-inline:22px}}",
       "@container (max-width:310px){.linerow{gap:2px}.askline textarea{padding-inline:10px}.askline textarea::placeholder{font-size:.8125rem}.linerow button.primary{padding-inline:10px}}",
       ".linestatus{margin:0 0 6px;color:" + C.ink + "}",
       ".linenote:empty{display:none}",
@@ -1119,7 +1122,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button.lineout:focus-visible{outline-offset:-3px}",
       /* The keyboard is up for the box: what else its home holds waits until it is down. */
       ".bar.typing .row,dialog.sheet.typing .savebar,dialog.sheet.typing .lfoot,dialog.sheet.typing .ptools{display:none}",
-      "@media (max-width:480px){.bar .row{gap:6px}.bar .row button{padding-inline:9px}.bar .row button.linkbtn{padding-inline:2px}}",
+      "button.seechat{flex:none;height:46px;border-radius:23px;padding-inline:12px;white-space:nowrap}",
+      "@media (max-width:480px){.bar .row{gap:6px}.bar .row button{padding-inline:9px}.bar .row button.linkbtn{padding-inline:2px}.bar .row.full{gap:4px}.bar .row.full button{padding-inline:6px;font-size:.875rem}.bar .row.full button.linkbtn{padding-inline:2px}.askline.talk .seechat{padding-inline:9px;font-size:.9375rem}.askline.talk:not(.open) textarea{padding-inline:11px}.askline.talk:not(.open) textarea::placeholder{font-size:.875rem}}",
       "@media (min-width:900px){.bar{display:flex;align-items:flex-end;gap:16px}.bar .askline{flex:1 1 26rem;max-width:44rem;padding:0}.bar .row{flex:1 0 auto;min-height:46px}}",
       ".samples{margin:0 0 8px}",
       ".samples .cl{margin:0 0 4px}",
@@ -1131,7 +1135,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       /* The screen a tap opens is as tall as what it holds, in whatever font the owner's device has: only one taller than the screen scrolls. */
       "dialog.sheet.own{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}",
       ".pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}",
-      ".roomfor:not(:empty){margin-bottom:12px}",
+      ".roomfor:not(:empty){margin-top:12px}",
+      ".roomfor .waits{visibility:hidden}",
       ".pair .act:only-child{grid-column:1/-1}",
       ".pair button.act,.pair~button.act[data-act=add-buttons]{justify-content:center;text-align:center;margin:0}",
       "button.act.mid{justify-content:center;text-align:center}",
@@ -1448,7 +1453,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       return function () {
         if (!ui.pressed) return;
         window.clearTimeout(ui.lifting);
-        ui.lifting = window.setTimeout(function () { ui.pressed = false; fitBody(); }, ms);
+        ui.lifting = window.setTimeout(function () { ui.pressed = false; lineFold(); fitBody(); }, ms);
       };
     };
     window.addEventListener("click", lifted(0), true);
@@ -1456,6 +1461,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* Only the window losing the focus: a press takes it from a thing of the page, and that is heard here too. */
     var gone = lifted(400);
     window.addEventListener("blur", function (e) { if (e.target === window) gone(); }, true);
+    new MutationObserver(function () { chatWay(); }).observe(ui.root, { childList: true, subtree: true });
     new MutationObserver(clearFocus).observe(ui.over, { childList: true, characterData: true, subtree: true });
     /* Space presses a button; on the site's own buttons, which are links, it does so here. */
     document.addEventListener("keydown", function (e) {
@@ -1583,9 +1589,13 @@ export const RAW_SCRIPT = String.raw`"use strict";
       ui[p[0]].setAttribute("title", full);
     });
     ui.review.hidden = n === 0;
+    ui.row.classList.toggle("full", n > 0);
+    /* The first change is kept, by a tap or by an ask: the first visit's ring has done its work. */
+    if (n > 0 && ui.hint) hintDone();
     ui.review.disabled = !!session;
     ui.exit.hidden = n > 0;
     ui.more.hidden = !st || dead;
+    chatWay();
     /* With changes of their own waiting, the line about the one going live stands above the bar. */
     /* The long line about a stopped change stands there too. */
     var above = n > 0 || stopped;
@@ -3041,10 +3051,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var words1 = slots.filter(function (s) { return s.stop === link && s.node.isConnected; })[0];
     return ctxFor(words1 ? words1.node : link);
   }
+  /* The editor's own part of the page: its bar, its sheets and what it draws beside things. */
+  function ours(t) { return t === ui.host || (!!t.closest && !!t.closest("#hl-edit-host,[data-hl-strip]")); }
   function onTap(e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    if (t === ui.host || t.closest("#hl-edit-host") || t.hasAttribute("data-hl-strip")) return;
+    if (ours(t)) return;
+    /* The finger went down on the editor, and what it was on has moved since: the click the browser gives the page instead is nobody's tap. */
+    if (e.detail > 0 && lastDown && ours(lastDown)) { e.preventDefault(); e.stopPropagation(); return; }
     var link = t.closest("a[href]");
     if (dead || !st) { fullNavigation(e, link); return; }
     if (session) {
@@ -3571,7 +3585,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.mic.appendChild(icon("mic"));
     line.send = button("Send", "primary", function () { lineSend(); });
     line.send.setAttribute("data-act", "line-send");
-    [line.add, line.label, line.box, line.mic, line.send].forEach(function (n) { row.appendChild(n); });
+    /* The way back to the conversation, in the bar once there is one. With nothing in the box it stands in Send's place (chatWay). */
+    line.see = button("See chat", "seechat", function () { chatSee(); });
+    line.see.setAttribute("data-act", "line-chat");
+    line.see.setAttribute("aria-haspopup", "dialog");
+    line.see.hidden = true;
+    [line.add, line.label, line.box, line.mic, line.see, line.send].forEach(function (n) { row.appendChild(n); });
     line.strip = el("ul", "linephotos");
     line.strip.setAttribute("aria-label", "Photos to send");
     line.strip.hidden = true;
@@ -3664,24 +3683,23 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function lineOpen() {
     return line.box === ui.root.activeElement || line.box.value !== "" || line.photos.length > 0 || line.listening;
   }
-  /* A press that takes the focus from the box is let through before the box folds, so what was pressed stays where it was. */
+  /* While a finger or a button is down nothing opens or folds: on a phone the box has the focus before the tap is over, and the browser
+     looks again at what is under the finger, which would be the page. The press's end calls this again. */
   function lineFold() {
-    if (!line.wrap) return;
-    window.clearTimeout(line.folding);
+    if (!line.wrap || ui.pressed) return;
     var open = lineOpen();
-    if (!open && ui.pressed) { line.folding = window.setTimeout(lineFold, 60); return; }
     if (line.wrap.classList.contains("open") !== open) {
       line.wrap.classList.toggle("open", open);
       lineGrow();
     }
+    chatWay();
     lineLift();
   }
   /* A phone's keyboard lies over the page: while the box has the focus its home stands on top of it, and the bar's own buttons (or a form's Save) wait below. */
   function lineLift() {
-    if (!line.wrap || !ui.bar) return;
+    if (!line.wrap || !ui.bar || ui.pressed) return;
     var vv = window.visualViewport;
     var typing = line.box === ui.root.activeElement;
-    if (!typing && ui.pressed) { window.clearTimeout(line.folding); line.folding = window.setTimeout(lineFold, 60); return; }
     var touch = typing && !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
     var up = vv && typing && vv.scale <= 1.01 ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
     var inBar = line.wrap.parentNode === ui.bar;
@@ -3744,6 +3762,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   }
   /* What is typed, and the photos that are up, outlive a change of page in this tab. */
   function lineKeep() {
+    chatWay();
     var up = line.photos.filter(function (p) { return p.state === "ready"; }).map(function (p) { return { id: p.id, name: p.name }; });
     try {
       if (line.box.value === "" && up.length === 0) sessionStorage.removeItem(LINE_KEY);
@@ -4033,6 +4052,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var text = line.box.value.trim();
     lineSay("");
     if (text.length < 2 && line.photos.length === 0) {
+      /* Nothing to send: the conversation is what is looked for, while it is not on the screen. */
+      if (text === "" && chat.turns.length > 0 && !chatOpen()) { chatSee(); return; }
       lineSay("Type what you would like to change first.");
       line.box.setAttribute("aria-invalid", "true");
       line.box.focus({ preventScroll: true });
@@ -4050,7 +4071,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   function lineGo(text) {
     /* A step back is a step back, whatever waits; other plain words may be the answer to a question. */
     var cmd = line.photos.length === 0 ? freeMatch(text, pageList()) : null;
-    if (cmd && (!line.answering || cmd.cmd === "undo" || cmd.cmd === "redo") && freeRun(cmd)) return;
+    if (cmd && (!line.answering || cmd.cmd === "undo" || cmd.cmd === "redo" || cmd.cmd === "start-over") && freeRun(cmd)) return;
     var why = askWhy();
     if (why !== null) {
       lineSay(why);
@@ -4133,6 +4154,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
           freeDone(r.text || "Done.", name === "undo");
         } else if (r && r.message) lineSay(r.message);
       });
+      return true;
+    }
+    if (name === "start-over") {
+      if (chatSending()) return freeWhy(BUSY_WORDS);
+      lineClear();
+      chatClear();
       return true;
     }
     if (name === "page") {
@@ -7656,13 +7683,14 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var host = el("div", "");
     var line1 = HLLimits.fullLine(mostOf(list), listWord(list));
     host.appendChild(el("p", "snote", line1));
-    var place = el("div", "roomfor");
-    host.appendChild(place);
     if (e && !e.removed && !e.dup) {
       addAct(host, "Duplicate this part", function () { duplicateSection(e); }, lay.frozen ? FROZEN : "", "part-copy");
       host.appendChild(el("p", "help", "A second one goes right under it. Take out what you don't want in each."));
     }
     host.appendChild(personButton("act", function () { sendView(ctx, null, "I need room for more " + itemMany(list) + " here. " + line1); }));
+    /* Last, because it is known a moment later: nothing above it moves under a finger. */
+    var place = el("div", "roomfor");
+    host.appendChild(place);
     var err = el("p", "err");
     err.setAttribute("role", "alert");
     showView({ id: "full", title: "Room for more", sub: wrap ? sectionName(wrap, key) : "", tall: true, nodes: [host, err] });

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { askAbout, askBox, assets, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, headline, newestTurn, openOwnerDemo, ownerSession, press, rigs, say, seeChat, SITE, type OwnerRig } from "./edit-sheet-support";
+import { askAbout, askBox, assets, axeClean, chat, chooseFile, demoHeadline, editorHost, isTouch, headline, newestTurn, openOwnerDemo, ownerSession, press, rigs, say, seeChat, sheet, SITE, type OwnerRig } from "./edit-sheet-support";
 
 // The ask box and its answers as one conversation (docs/superpowers/specs/2026-12-29-ask-conversation-design.md), in the owner's
 // editor against the real Worker routes with the rig's scripted fake AI. The demo's twin is try-it-chat.spec.ts.
@@ -36,21 +36,6 @@ async function replies(rig: OwnerRig, ...answers: ((body: unknown) => readonly (
   const { toolsReply } = (await rigs()) as unknown as { toolsReply(calls: readonly (readonly [string, unknown])[]): Response };
   const queue = (rig as unknown as { queue: ((body: unknown) => Response)[] }).queue;
   for (const answer of answers) queue.push((body) => toolsReply(answer(body)));
-}
-type Field = { id: string; label: string; words: string };
-async function fieldsOf(body: unknown): Promise<Field[]> {
-  const { pageOf } = (await rigs()) as unknown as { pageOf(body: unknown): { sections: { words?: Field[] }[] } };
-  const all: Field[] = [];
-  const walk = (value: unknown): void => {
-    if (Array.isArray(value)) value.forEach(walk);
-    else if (value && typeof value === "object") {
-      const one = value as Record<string, unknown>;
-      if (typeof one.id === "string" && typeof one.words === "string") all.push(one as unknown as Field);
-      Object.values(one).forEach(walk);
-    }
-  };
-  walk(pageOf(body).sections);
-  return all;
 }
 
 test("five messages, each leaning on the one before, with a photo in the third: every change is seen, and nothing typed is lost", async ({ page, browserName }, testInfo) => {
@@ -314,4 +299,145 @@ test("a typed stop is an answer like any other, and the ask it stopped has no bu
   await say(page, "stop", touch);
   await expect(newestTurn(page)).toContainText("Nothing was changed");
   await expect(button(page, "Build")).toHaveCount(0);
+});
+
+test("the way back to the conversation: See chat first in Quick changes, and Send with an empty box", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const quick = async () => {
+    await press(button(page, "Quick changes"), touch);
+    const dlg = sheet(page, "What do you want to do?");
+    await expect(dlg).toBeVisible();
+    return dlg;
+  };
+  // Nothing said yet: there is no chat to see, and an empty Send says what to do.
+  await expect((await quick()).getByRole("button", { name: "See chat" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await press(button(page, "Send"), touch);
+  await expect(editorHost(page).getByText("Type what you would like to change first.")).toBeVisible();
+  await expect(chat(page)).toHaveCount(0);
+
+  await askAbout(page, demoHeadline(page), touch, "make this shorter");
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  if (touch) await press(button(page, "Done"), touch);
+  else await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+  const list = await quick();
+  await expect(list.locator(".sbody").getByRole("button").first()).toHaveText("See chat");
+  await press(list.getByRole("button", { name: "See chat" }), touch);
+  await expect(newestTurn(page)).toContainText("make this shorter");
+  await press(chat(page).getByRole("button", { name: "Back", exact: true }), touch);
+  await expect(sheet(page, "What do you want to do?")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+  await press(button(page, "Send"), touch);
+  await expect(newestTurn(page)).toContainText("make this shorter");
+  // In the chat itself there is nothing to open: it says what to do.
+  await press(button(page, "Send"), touch);
+  await expect(editorHost(page).getByText("Type what you would like to change first.")).toBeVisible();
+});
+
+test("a tap on the box is a tap on the box: it never moves out from under the finger, and a press in the editor is never a tap on the page", async ({ page, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "a finger");
+  await open(page, browserName);
+  await askAbout(page, demoHeadline(page), true, "make this shorter");
+  await press(button(page, "Done"), true);
+  await expect(bar(page).getByRole("button", { name: "Publish" })).toBeVisible();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const away of [0.5, 0.15, 0.85]) {
+      const box = (await askBox(page).boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * away);
+      await page.waitForTimeout(500);
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      await expect(askBox(page)).toBeFocused();
+      await askBox(page).evaluate((node) => (node as HTMLElement).blur());
+      await expect(bar(page).getByRole("button", { name: "Publish" })).toBeVisible();
+      await page.waitForTimeout(500);
+    }
+  }
+  // The finger went down in the editor and the browser, having looked again, gives its click to the page: it is nobody's tap.
+  await page.evaluate(() => {
+    const at = { bubbles: true, composed: true, cancelable: true, detail: 1 };
+    document.getElementById("hl-edit-host")!.dispatchEvent(new PointerEvent("pointerdown", { ...at, pointerType: "touch" }));
+    document.querySelector("header")!.dispatchEvent(new MouseEvent("click", at));
+  });
+  await page.waitForTimeout(300);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
+test("See chat is always there once something was said: in the bar at rest and while the box has the focus", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  await expect(button(page, "See chat")).toHaveCount(0);
+  await askAbout(page, demoHeadline(page), touch, "make this shorter");
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  if (touch) await press(button(page, "Done"), touch);
+  else await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const see = bar(page).getByRole("button", { name: "See chat", exact: true });
+  await expect(see).toHaveCount(1);
+  const size = (await see.boundingBox())!;
+  expect(size.height).toBeGreaterThanOrEqual(44);
+  expect(size.width).toBeGreaterThanOrEqual(44);
+  await axeClean(page);
+  await shot(page, `bar-see-chat-${testInfo.project.name}`);
+  // The bar keeps to two rows at 390 with a change waiting: nothing is typed, so See chat stands where Send does.
+  const own = await bar(page).evaluate((node) => [...new Set([...node.querySelectorAll<HTMLElement>("button")].filter((b) => b.getClientRects().length > 0).map((b) => Math.round(b.getBoundingClientRect().bottom)))].length);
+  expect(own).toBeLessThanOrEqual(2);
+  // While the box has the focus the bar's own buttons wait below the keyboard; this one does not.
+  await press(askBox(page), touch);
+  await expect(see).toBeVisible();
+  await shot(page, `bar-see-chat-focus-${testInfo.project.name}`);
+  await expect(button(page, "Send")).toHaveCount(0);
+  await askBox(page).fill("and then");
+  await expect(button(page, "Send")).toBeVisible();
+  await press(see, touch);
+  await expect(newestTurn(page)).toContainText("make this shorter");
+  await expect(askBox(page)).toHaveValue("and then");
+  // In the chat it is not offered.
+  await expect(button(page, "See chat").filter({ visible: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // With a key.
+  await see.focus();
+  await page.keyboard.press("Enter");
+  await expect(chat(page)).toBeVisible();
+  // Start over: there is nothing to see any more.
+  await press(chat(page).getByRole("button", { name: "Start over" }), touch);
+  await page.keyboard.press("Escape");
+  await expect(button(page, "See chat")).toHaveCount(0);
+});
+
+test("start over, said in the box, does what Start over does and is free", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  const asked = sent(page, "ask");
+  await askAbout(page, demoHeadline(page), touch, "make this shorter");
+  if (touch) await press(button(page, "Done"), touch);
+  else await page.keyboard.press("Escape");
+  await askBox(page).fill("can we start this conversation over?");
+  await press(button(page, "Send"), touch);
+  await expect(editorHost(page).getByText("Started over. The page keeps your changes.").filter({ visible: true }).first()).toBeVisible();
+  await expect(askBox(page)).toHaveValue("");
+  await expect(button(page, "See chat")).toHaveCount(0);
+  await expect(demoHeadline(page)).toHaveText("A shorter headline");
+  expect(asked).toHaveLength(1);
+});
+
+test("the note on the page says what the answer says, and the first visit's ring goes with the first change", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  await open(page, browserName);
+  await expect(editorHost(page).getByText("Tap to change")).toBeVisible();
+  await askAbout(page, demoHeadline(page), touch, "make this shorter");
+  if (touch) {
+    const note = page.getByRole("region", { name: "What changed" });
+    await expect(note).toContainText("not yet published.");
+    const said = await note.getByRole("status").textContent();
+    await press(note.getByRole("button", { name: "See chat" }), touch);
+    await expect(newestTurn(page)).toContainText(said!.trim());
+  }
+  await page.keyboard.press("Escape");
+  await expect(editorHost(page).getByText("Tap to change")).toHaveCount(0);
 });

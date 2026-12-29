@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activate, assets, axeClean, expectNoWrites, headline, HEADLINE_LABEL, isTouch, openAsk, openMore, openOwnerDemo, ownerSession, pageFiles, sheet, SITE, watch } from "./edit-sheet-support";
+import { activate, assets, axeClean, expectNoWrites, headline, HEADLINE_LABEL, isTouch, openAsk, openMore, openOwnerDemo, ownerSession, pageFiles, sheet, SITE, watch, askBox, editorHost } from "./edit-sheet-support";
 import { firstOwnerCases } from "./first-owners-cases";
 
 // What first-time owners tripped over, signed in over the Worker's real route code with the rig's scripted fake AI. A tap never asks the AI.
@@ -17,8 +17,8 @@ firstOwnerCases({
       await page.getByRole("region", { name: "Edit mode" }).getByText("No changes yet").waitFor();
     }
     await openAsk(page, headline(page), touch, HEADLINE_LABEL);
-    await sheet(page).getByLabel("Ask for a change").fill("make the headline shorter");
-    await activate(page, sheet(page).getByRole("button", { name: "Ask AI", exact: true }), touch);
+    await askBox(page).fill("make the headline shorter");
+    await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
   },
   after: (page) => expectNoWrites((seen.get(page) ?? []).filter((request) => request.url().includes("/owner/edit/ask"))),
 });
@@ -72,7 +72,7 @@ test("a menu of one page says so in place of two dead Move buttons, and a name t
   await axeClean(page);
   await activate(page, menu.getByRole("switch", { name: /^In the menu: No, Everything we bake/ }), touch);
   const name = sheet(page, "Name in the menu");
-  const box = name.getByRole("textbox");
+  const box = name.getByRole("textbox").first();
   await box.fill("");
   await activate(page, name.getByRole("button", { name: "Save", exact: true }), touch);
   await expect(box).toBeFocused();
