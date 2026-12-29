@@ -9,7 +9,7 @@ import { ADD_MORE, newFiles, NEW_FILES_PER_PUBLISH } from "./edit-mode/files-cap
 import type { LayoutInput, LayoutSaveData } from "./edit-mode/drafts.ts";
 import { isCommittablePath } from "./site-reader.ts";
 import { registry, seedSite } from "./test-support.ts";
-import { phonePhotosOn } from "./uploads.ts";
+import { asksForPhoneCopies, phonePhotosOn } from "./uploads.ts";
 import { aiApp, JPEG, makeUploadsEditor, OWNER, phoneSections, type UploadsEditor } from "./uploads-test-support.ts";
 
 const owner = { email: OWNER };
@@ -270,7 +270,8 @@ test("the count: exact where the site is known, two for every photo where it is 
   assert.deepEqual(count([inGallery, inOpening], site, sections), ["aaaaaaaa", "bbbbbbbb", "bbbbbbbb-small"]);
   assert.deepEqual(count([inGallery], null, sections), ["aaaaaaaa", "aaaaaaaa-small"]);
   assert.deepEqual(count([inGallery, { op: "set", page: "/gone", pointer: "/title", value: "x" }], site, sections), ["aaaaaaaa", "aaaaaaaa-small"], "operations that do not apply");
-  assert.deepEqual(count([inGallery, inOpening], null, [...registry]), ["aaaaaaaa", "bbbbbbbb"]);
+  // A client site may ask for phone copies in sections of its own, so the site that asks for none is the registry without those.
+  assert.deepEqual(count([inGallery, inOpening], null, registry.filter((def) => !asksForPhoneCopies([def]))), ["aaaaaaaa", "bbbbbbbb"]);
   // Only a section's own field counts, wherever it stands on the page: here the opening moved after the photo was set.
   assert.deepEqual(count([inOpening, { op: "move_block", page: "/help", from: 2, to: 4 }], site, sections), ["bbbbbbbb", "bbbbbbbb-small"]);
   assert.deepEqual([...phonePhotosOn(pages, ["/help", "/gone"], sections)], [own.src]);

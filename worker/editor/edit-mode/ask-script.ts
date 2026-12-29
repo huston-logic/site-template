@@ -112,15 +112,25 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       return api("POST", "/owner/edit/ask/send", { words: words, page: pagePath, what: sh.ctx ? whatOf(sh.ctx) : "", at: sh.ctx ? atOf(sh.ctx) : "" });
     }
     var sayUp = false;
-    /* A held answer has the sheet to itself: the line is put away and the sheet is tall, so what is asked is on the screen. Its
-       words stay in the box for Change my ask. */
+    /* An answer that waits for a yes or a word has the sheet to itself: the line is put away. Its words stay in the box for Change my ask. */
     var held = false;
     function holding(on) {
       if (held === !!on) return;
       held = !!on;
       lineHide(held);
-      sh.dlg.classList.toggle("tall", held);
+      room();
+    }
+    /* What came back has room to be read on the smallest phone: from Ask AI on the sheet is tall, and where the line stays up it
+       gives way (the .answer rules). Only the sheet's own scroller moves, so its title stays where it is. */
+    function room() {
+      var up = !sayBox.hidden || !!status.firstChild;
+      sh.dlg.classList.toggle("tall", up);
+      sh.dlg.classList.toggle("answer", up && !held);
       grabState();
+    }
+    function sayShow(on) {
+      sayBox.hidden = !on;
+      room();
     }
     var buildShort = false;
     var sayReach = "page";
@@ -137,10 +147,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         problems.forEach(function (p) { ul.appendChild(el("li", "", p)); });
         status.appendChild(ul);
       }
-    }
-    /* While a say-back is shown the words are read-only, and the line says what to do. */
-    function lock(on) {
-      lineLock(on);
+      room();
     }
 
     function letGo(id) {
@@ -165,9 +172,8 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
     }
     function showActs() {
       holding(false);
-      lock(false);
       sayUp = false;
-      sayBox.hidden = true;
+      sayShow(false);
       lineBoth();
       box.focus({ preventScroll: true });
     }
@@ -193,7 +199,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         change: changeAsk,
         cancel: function () { if (busy) return; forget(); closeSheet({}); }
       });
-      sayBox.hidden = false;
+      sayShow(true);
       sayUp = true;
       holding(true);
       askFocus(head);
@@ -221,7 +227,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
             if (!next.ok && next.outcome !== "unusable") { show([next.message || "That did not work. Try again."]); control.focus({ preventScroll: true }); return; }
             holding(false);
             sayUp = false;
-            sayBox.hidden = true;
+            sayShow(false);
             onAnswer(next, true);
           }).catch(function (err) {
             back();
@@ -231,7 +237,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         change: changeAsk,
         cancel: function () { if (busy) return; forget(); closeSheet({}); }
       });
-      sayBox.hidden = false;
+      sayShow(true);
       sayUp = true;
       holding(true);
       askFocus(head);
@@ -305,19 +311,15 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
             if (targets.length > 0) tourPlay(targets, function () { return Promise.resolve(); }, askExtra(res));
           } : null
         });
-        sayBox.hidden = false;
+        sayShow(true);
         lineBoth();
-        /* With something to build there are two buttons and their lines, and after a part that landed one more line above them: the sheet
-           is made tall, so all of it is on the screen. */
-        if (landed || (res.bigBuild && BIGHOOK)) { sh.dlg.classList.add("tall"); grabState(); }
         askFocus(head, sayBox);
       };
       ask.answering = false;
       lineLabel(null);
       holding(false);
-      lineLock(false);
       sayUp = false;
-      sayBox.hidden = true;
+      sayShow(false);
       show([]);
       if (!landed) { draw(); return; }
       /* The words did what they could: the box is emptied, so Ask AI cannot make the same changes twice. */
@@ -366,10 +368,10 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
         buildBtn.setAttribute("aria-describedby", "hl-ask-short");
       }
       sayBox.appendChild(row);
-      sayBox.hidden = false;
+      sayShow(true);
       sayUp = true;
-      lock(true);
-      head.focus();
+      holding(true);
+      askFocus(head);
     }
     function doBuild(buildBtn) {
       if (busy || buildShort) return;
@@ -413,7 +415,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       if (res.outcome === "partial") {
         ask.last = { count: res.count || landed || 1 };
         askRender();
-        sayBox.hidden = true;
+        sayShow(false);
         sayUp = false;
         askRefresh(function () {
           if (!alive()) return;
@@ -425,7 +427,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
           });
           clear(sayBox);
           sayBox.appendChild(fin);
-          sayBox.hidden = false;
+          sayShow(true);
           fin.focus();
         });
         return;
@@ -458,10 +460,10 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       sayBox.appendChild(row);
       /* The offer draws this line under the button itself. */
       if (!res.bigBuild || !BIGHOOK) sayBox.appendChild(el("p", "help", PERSON_LINE));
-      sayBox.hidden = false;
+      sayShow(true);
       sayUp = true;
-      lock(true);
-      head.focus();
+      holding(true);
+      askFocus(head);
     }
     /* current: this answer is for the newest request of this screen. An older one still lands a change that was made (the draft has it), but never touches the screen or the question back of a newer ask. */
     function onAnswer(res, current) {
@@ -516,7 +518,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
             status.focus({ preventScroll: true });
             send();
           });
-          sayBox.hidden = false;
+          sayShow(true);
           box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status hl-ask-status hl-ask-question");
           askFocus(head);
           return;
@@ -540,7 +542,7 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       }
       if (text.length < 2) { show(["Type what you would like to change first."]); box.setAttribute("aria-invalid", "true"); box.focus({ preventScroll: true }); return; }
       clear(sayBox);
-      sayBox.hidden = true;
+      sayShow(false);
       lineBoth();
       box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status hl-ask-status");
       myWords = ask.answering && askedWords ? askedWords + " " + text : text;
@@ -575,14 +577,13 @@ export const ASK_SCRIPT = ASK_ANSWERS_SCRIPT + String.raw`  /* ---------- the as
       onLeave: function () {
         if (sayUp) forget();
         held = false;
-        sh.dlg.classList.remove("tall");
+        sh.dlg.classList.remove("tall", "answer");
         reqNow = null;
         if (ask.cur === token) { ask.cur = null; ask.go = null; }
         ask.answering = false;
         ask.spent = false;
         lineSpent(false);
         lineLabel(null);
-        lineLock(false);
         lineBusy(false);
         box.setAttribute("aria-describedby", "hl-line-chip hl-line-hint hl-line-status");
       }

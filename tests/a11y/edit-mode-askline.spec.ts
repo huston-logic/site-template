@@ -136,7 +136,7 @@ test("a small ask applies at once with the note, and Undo takes it back", async 
   await axeClean(page);
 });
 
-test("a medium ask is said back first, the line waits read-only, and nothing changes until Build", async ({ page, context, browserName }, testInfo) => {
+test("a medium ask is said back first with the line put away, and nothing changes until Build", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await start(page, context, browserName, touch);
   const original = await headline(page).innerText();
@@ -146,8 +146,8 @@ test("a medium ask is said back first, the line waits read-only, and nothing cha
   const view = sheet(page);
   await expect(view.getByText("Here is what I think you want:")).toBeVisible();
   await expect(view.getByText("This uses 5 of your asks. Build it?")).toBeVisible();
-  await expect(line(page).box).toHaveAttribute("readonly", "");
-  await expect(line(page).status).toHaveText("Build, change or cancel this ask first.");
+  await expect(line(page).box).toBeHidden();
+  await expect(line(page).send).toBeHidden();
   await expect(headline(page)).toHaveText(original);
   await axeClean(page);
   await activate(page, view.getByRole("button", { name: "Cancel", exact: true }), touch);

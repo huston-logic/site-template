@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { sampleSite } from "../../src/content/sample-site";
-import { activate, axeClean, expectNoWrites, headline, isTouch, openAsk, openMore, openTryDemo, ringWhole, sheet, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, answerRoom, axeClean, expectNoWrites, headline, isTouch, openAsk, openMore, openTryDemo, ringWhole, sheet, watch, webkitHeaders } from "./edit-sheet-support";
 import { firstOwnerCases } from "./first-owners-cases";
 import { openSample } from "./taps/driver";
 import { swipe } from "../../scripts/finger.mjs";
@@ -91,6 +91,10 @@ test("the sample's say-back has the keyboard on its heading, read with what will
   await ringWhole(heading);
   await expect(heading).toHaveAccessibleDescription(/\S This uses \d+ of your asks\. Build it\?$/);
   await axeClean(page);
+  // As in the owner's editor, the answer has room to be read on the smallest phone.
+  await page.setViewportSize({ width: 320, height: 480 });
+  await answerRoom(sheet(page, "Sample answer"), heading);
+  await ringWhole(heading);
 });
 
 // What the simulated owners could not do with a wheel: a finger scrolls the list, and the page behind stays.
