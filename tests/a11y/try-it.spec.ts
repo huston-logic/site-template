@@ -4,7 +4,7 @@ import { registry } from "../../src/blocks/definitions";
 import type { AnyBlockDefinition } from "../../src/blocks/schema";
 import { showcase } from "../../src/content/showcase";
 import { tryItPage } from "../../src/edit-mode/try-it-pages";
-import { activate, axeClean, demoHeadline, expectNoWrites, HEADLINE_LABEL, isTouch, openScreen, OTHER_PAGE, otherPageUrl, press, sheet, startWords, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser, fromChanges, makePng, askBox, editorHost, openMore, newestTurn, headline as heroHeadline } from "./edit-sheet-support";
+import { activate, axeClean, demoHeadline, expectNoWrites, HEADLINE_LABEL, isTouch, openScreen, OTHER_PAGE, otherPageUrl, press, sheet, startWords, watch, webkitHeaders, blocksHydrated, openAsk, openThing, openChooser, fromChanges, makePng, askBox, editorHost, openMore, newestTurn, headline as heroHeadline, leaveChat } from "./edit-sheet-support";
 
 // Try-it mode in a real browser (docs/superpowers/specs/2026-12-10-edit-mode-build-3-design.md, T12): the built site, opened the
 // way a visitor opens it. Nothing here is signed in, and no request may go to the owner's routes or write anything.
@@ -250,6 +250,7 @@ test("the demo ask box: a stubbed Turnstile, a fixed answer and the used-up shee
   await expect(headline).toHaveText("Asked headline");
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
   await axeClean(page);
+  await leaveChat(page, touch);
 
   // The demo's asks are used up for today: More offers none, and Send says when they are back and keeps the words.
   const again = await openMore(page, headline, touch, HEADLINE_LABEL);

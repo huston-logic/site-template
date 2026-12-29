@@ -225,7 +225,8 @@ test("it never appears under a finger: only after the tap that cleared the way",
   await expect(question(page)).toBeVisible();
 });
 
-test("the note after an ask takes its place, and gives it back", async ({ page, context, browserName }, testInfo) => {
+// On a phone that is the note on the page; on a computer the conversation beside it.
+test("what an ask changed takes its place, and gives it back", async ({ page, context, browserName }, testInfo) => {
   const touch = isTouch(testInfo);
   await page.setViewportSize(touch ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await ownerSession(page, context, browserName, files(), { nudges: {}, now: DECEMBER, ai: {}, assets });
@@ -235,12 +236,13 @@ test("the note after an ask takes its place, and gives it back", async ({ page, 
   await askBox(page).fill("Make me a tour of fresh words");
   await activate(page, editorHost(page).getByRole("button", { name: "Send", exact: true }), touch);
   await activate(page, newestTurn(page).getByRole("button", { name: "Build", exact: true }), touch);
-  const note = page.getByRole("region", { name: "What changed" });
-  await expect(note).toBeVisible();
+  const note = touch ? page.getByRole("region", { name: "What changed" }) : newestTurn(page);
+  await expect(note.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(question(page)).toBeHidden();
   await activate(page, note.getByRole("button", { name: "Undo", exact: true }), touch);
-  await expect(note).toHaveCount(0);
+  if (touch) await expect(note).toHaveCount(0);
+  else await expect(note.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
   await page.locator("footer").first().click({ position: { x: 1, y: 1 }, force: true });
   await page.keyboard.press("Escape");
   await expect(question(page)).toBeVisible({ timeout: 15_000 });

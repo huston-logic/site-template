@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { activate, axeClean, headline, HEADLINE, isTouch, openAsk, openMore, sheet, askBox } from "./edit-sheet-support";
+import { activate, axeClean, headline, HEADLINE, isTouch, openAsk, openMore, sheet, askBox, newestTurn, leaveChat, seeChat } from "./edit-sheet-support";
 
 // What three simulated first-time owners and one accessibility review tripped over (build 13, the proof round), as the same cases in the
 // owner's editor (edit-mode-first-owners.spec.ts) and in the demo (try-it-first-owners.spec.ts), on a phone and at 1280 wide.
@@ -42,6 +42,18 @@ export function firstOwnerCases(mode: FirstOwners): void {
   test("the note about an ask goes when the ask is taken back anywhere else, and Done leaves the keyboard on the change", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await mode.asked(page, browserName, touch);
+    if (!touch) {
+      // On a computer the conversation stays beside the page and says it, so there is no note.
+      await expect(button(newestTurn(page), "Undo")).toBeVisible();
+      await leaveChat(page, touch);
+      expect(await page.evaluate(() => document.activeElement !== document.body), "the keyboard is somewhere").toBe(true);
+      await activate(page, button(bar(page).locator(".row"), /^Undo/), touch);
+      await expect(count(page, "No changes yet")).toBeVisible();
+      await seeChat(page, touch);
+      await expect(button(newestTurn(page), "Undo")).toHaveCount(0);
+      mode.after(page);
+      return;
+    }
     await expect(note(page)).toContainText("Changed: ");
     await activate(page, button(note(page), "Done"), touch);
     await expect(note(page)).toHaveCount(0);
@@ -61,7 +73,8 @@ export function firstOwnerCases(mode: FirstOwners): void {
   test("a note that goes on on the next page has the keyboard, and is read out there", async ({ page, browserName }, testInfo) => {
     const touch = isTouch(testInfo);
     await mode.asked(page, browserName, touch);
-    await expect(note(page)).toContainText("Changed: ");
+    if (touch) await expect(note(page)).toContainText("Changed: ");
+    else await expect(button(newestTurn(page), "Undo")).toBeVisible();
     await page.evaluate((pointer) => {
       const here = { page: "/", pointer, label: "the headline" };
       sessionStorage.setItem("hl-edit-tour", JSON.stringify({ targets: [here, here], i: 0, extra: null, at: "" }));

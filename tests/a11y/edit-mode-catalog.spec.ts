@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { exampleCardPaths, exampleCatalog } from "../../src/catalog/example";
-import { activate, assets, axeClean, chooseFile, isTouch, JPEG, ownerSession, pageFiles, press, SITE, sheet, tile, askBox, editorHost, newestTurn, halfSheet } from "./edit-sheet-support";
+import { activate, assets, axeClean, chooseFile, isTouch, JPEG, ownerSession, pageFiles, press, SITE, sheet, tile, askBox, editorHost, newestTurn, halfSheet, leaveChat } from "./edit-sheet-support";
 
 // Catalog editing in Edit mode, PR 1 (docs/superpowers/specs/2026-12-20-catalog-editing-design.md: E1 to E3, P1, P2, P4, Q7) as the owner
 // sees it, on the showcase's example catalog (/blocks and /blocks/catalog/<piece>): tap a piece, the Piece tile first, its screen, a new
@@ -371,8 +371,10 @@ test("a bulk price ask is said back with the Worker's lines and a warning, and B
   await axeClean(page);
   await activate(page, say.getByRole("button", { name: "Build", exact: true }), touch);
   await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
-  // The show-what-changed tour names the change, and the history step is the one change.
-  await expect(page.getByRole("status").filter({ hasText: "Changed: Small prices up 5%" })).toBeVisible();
+  // The change is named (by the note on the page, or in the conversation beside it on a computer), and the history step is the one change.
+  if (touch) await expect(page.getByRole("status").filter({ hasText: "Changed: Small prices up 5%" })).toBeVisible();
+  else await expect(newestTurn(page)).toContainText("Small prices up 5%");
+  await leaveChat(page, touch);
   const undo = bar.getByRole("button", { name: /^Undo: Small prices up 5%/ });
   await expect(undo).toBeVisible();
   await axeClean(page);

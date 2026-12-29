@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activate, askAbout, askBox, axeClean, chat, editorHost, expectNoWrites, expectShortened, headline, isTouch, newestTurn, openSamples, openSheet, SECOND_TEXT, sheet, tile, watch, webkitHeaders } from "./edit-sheet-support";
+import { activate, askAbout, askBox, axeClean, chat, editorHost, expectNoWrites, expectShortened, headline, isTouch, newestTurn, openSamples, openSheet, SECOND_TEXT, sheet, tile, watch, webkitHeaders, leaveChat } from "./edit-sheet-support";
 
 // The demo's ask box with the demo's AI off: it is live for plain commands, Send with nothing typed opens the conversation with the
 // sample asks that fit what was tapped, and a sample plays in the tab. At 390 wide on a phone and 1280 wide on a desktop.
@@ -19,7 +19,7 @@ test.describe("the demo's ask box", () => {
     const box = askBox(page);
     await expect(box).toBeEditable();
     const fits = dlg.getByRole("group", { name: "Try a sample:" });
-    await expect(fits.getByRole("button")).toHaveText(["Make this headline shorterSample"]);
+    await expect(fits.getByRole("button")).toHaveText(["Make this headline shorter Sample"]);
     const whole = dlg.getByRole("group", { name: "For the whole page:" });
     // Which of the two-job and hidden-section samples show depends on what this page has.
     await expect(whole.getByRole("button", { name: /^Add a countdown clock to the holiday/ })).toBeVisible();
@@ -78,6 +78,7 @@ test.describe("the demo's ask box", () => {
     if (touch) await expect(page.locator("dialog.sheet")).toBeHidden();
     await expectShortened(hero, original);
     await expect(bar.getByText("1 change", { exact: true })).toBeVisible();
+    await leaveChat(page, touch);
     await activate(page, bar.getByRole("button", { name: /^Undo/ }), touch);
     await expect(hero).toHaveText(original);
     expectNoWrites(seen);

@@ -515,3 +515,36 @@ test("a change on another page: one button opens it, and the message goes there 
   await page.waitForTimeout(800);
   expect(asked).toHaveLength(2);
 });
+
+test("a new message takes the note about an earlier change away", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  test.skip(!touch, "on a computer the conversation stays open and there is no note");
+  const rig = await open(page, browserName);
+  const note = page.getByRole("region", { name: "What changed" });
+  await askAbout(page, demoHeadline(page), touch, "make this shorter");
+  await expect(note).toBeVisible();
+  await replies(rig, () => [["ask_owner", { question: "Which days are you closed?", options: [] }]]);
+  await say(page, "say we are closed for the holidays", touch);
+  await expect(newestTurn(page)).toContainText("Which days are you closed?");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+  await expect(note).toHaveCount(0);
+  await expect(editorHost(page).locator(".chatline")).toContainText("Which days are you closed?");
+});
+
+test("at 320 wide the conversation's heading and the box's grey words are whole", async ({ page, browserName }, testInfo) => {
+  const touch = isTouch(testInfo);
+  test.skip(!touch, "a phone's width");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page, browserName);
+  await expect(askBox(page)).toHaveAttribute("placeholder", "Ask…");
+  await askAbout(page, demoHeadline(page), touch, "make this shorter");
+  const note = page.getByRole("region", { name: "What changed" });
+  await expect(note.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+  const bottoms = await note.getByRole("button").evaluateAll((nodes) => new Set(nodes.map((n) => Math.round(n.getBoundingClientRect().bottom))).size);
+  expect(bottoms, "Undo, See chat and Done stand in one row").toBe(1);
+  await press(button(page, "Quick changes"), touch);
+  await press(sheet(page, "What do you want to do?").getByRole("button", { name: "See chat", exact: true }), touch);
+  const title = chat(page).getByRole("heading", { name: "Ask", exact: true });
+  expect((await title.boundingBox())!.height).toBeLessThan(30);
+});

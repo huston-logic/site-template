@@ -2725,6 +2725,8 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
     ui.heading.textContent = "Demo";
     ui.bar.setAttribute("aria-label", "Edit mode demo");
     ui.heading.classList.remove("sr");
+    /* On a phone Reset and Exit stand beside the word Demo; the count is there to see from the first change on, and as a button while there is something to redo. */
+    ui.countText.classList.add("quiet");
     ui.row.insertBefore(ui.heading, ui.row.firstChild);
     ui.discard.textContent = "Reset";
     ui.reset = button("Reset", "", function () { askDiscard(); });
@@ -3330,6 +3332,7 @@ export const TRY_IT_SCRIPT = String.raw`  /* ---------- try-it mode: a demo, not
           var b = button(x.sample.ask, "samplechip", function () { chatSay(x.sample.ask, [], { sample: x.key }); });
           b.setAttribute("data-act", x.key);
           b.setAttribute("data-sample", "1");
+          b.appendChild(document.createTextNode(" "));
           b.appendChild(el("span", "sampletag", "Sample"));
           row.appendChild(b);
         });

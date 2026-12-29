@@ -1102,6 +1102,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       "button.mic[aria-pressed=true]{background:" + C.ink + ";color:" + C.white + ";border-color:" + C.ink + "}",
       ".linerow button.primary{flex:none;height:46px;border-radius:23px}",
       "@container (max-width:560px){.open .linerow{flex-wrap:wrap}.open textarea{order:-1;flex:1 1 100%}.open .linerow button.seechat,.open .linerow button.primary{margin-left:auto}.open .linerow button.seechat:not([hidden])+button.primary{margin-left:0}.open .linerow button.primary{padding-inline:22px}}",
+      "@container (max-width:340px){.askline textarea{padding-inline:11px}.askline textarea::placeholder{font-size:.875rem}}",
       "@container (max-width:310px){.linerow{gap:2px}.askline textarea{padding-inline:10px}.askline textarea::placeholder{font-size:.8125rem}.linerow button.primary{padding-inline:10px}}",
       ".linestatus{margin:0 0 6px;color:" + C.ink + "}",
       ".linenote:empty{display:none}",
@@ -1123,7 +1124,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
       /* The keyboard is up for the box: what else its home holds waits until it is down. */
       ".bar.typing .row,dialog.sheet.typing .savebar,dialog.sheet.typing .lfoot,dialog.sheet.typing .ptools{display:none}",
       "button.seechat{flex:none;height:46px;border-radius:23px;padding-inline:12px;white-space:nowrap}",
-      "@media (max-width:480px){.bar .row{gap:6px}.bar .row button{padding-inline:9px}.bar .row button.linkbtn{padding-inline:2px}.bar .row.full{gap:4px}.bar .row.full button{padding-inline:6px;font-size:.875rem}.bar .row.full button.linkbtn{padding-inline:2px}.bar .row.full .title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.askline.talk .seechat{padding-inline:9px;font-size:.9375rem}.askline.talk:not(.open) textarea{padding-inline:11px}.askline.talk:not(.open) textarea::placeholder{font-size:.875rem}}",
+      "@media (max-width:340px){.tournote button{padding-inline:9px}.shead{gap:0}.shead h2{overflow-wrap:normal}.shead button.backbtn{margin-left:-12px;padding-inline:4px 6px}.shead button.startover{padding-inline:4px}.shead button.sclose{padding-inline:8px}}",
+      "@media (max-width:480px){.bar .row{gap:6px}.bar .row button{padding-inline:9px}.bar .row button.linkbtn{padding-inline:2px}.bar .row.full{gap:4px}.bar .row.full button{padding-inline:6px;font-size:.875rem}.bar .row.full button.linkbtn{padding-inline:2px}.bar .row.full .title,.bar .row:not(.full) .quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.askline.talk .seechat{padding-inline:9px;font-size:.9375rem}.askline.talk:not(.open) textarea{padding-inline:11px}.askline.talk:not(.open) textarea::placeholder{font-size:.875rem}}",
       "@media (min-width:900px){.bar{display:flex;align-items:flex-end;gap:16px}.bar .askline{flex:1 1 26rem;max-width:44rem;padding:0}.bar .row{flex:1 0 auto;min-height:46px}}",
       ".samples{margin:0 0 8px}",
       ".samples .cl{margin:0 0 4px}",
@@ -3532,6 +3534,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var PERSON_LINE = "Goes to Grant at Huston Logic. He replies by email within two business days.";
   var LINE_THIS = "Ask about this…";
   var LINE_PLACE = "Ask for a change…";
+  var LINE_SHORT = "Ask…";
   var LINE_LABEL = "Ask for a change";
   var LINE_ANSWER = "Your answer";
   var LINE_WHOLE = "About the whole page";
@@ -3573,7 +3576,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     line.box = el("textarea", "");
     line.box.id = "hl-line-box";
     line.box.setAttribute("rows", "1");
-    line.box.setAttribute("placeholder", LINE_PLACE);
+    line.box.setAttribute("placeholder", linePlace(false));
     line.box.setAttribute("enterkeyhint", "send");
     line.box.setAttribute("aria-describedby", "hl-line-hint hl-line-status");
     line.hint = el("span", "sr", LINE_HINT);
@@ -3779,12 +3782,16 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   /* ---------- what the ask is about ---------- */
 
+  /* On the narrowest phones the box beside Send holds one word. */
+  function linePlace(about) {
+    return window.matchMedia("(max-width:340px)").matches ? LINE_SHORT : about ? LINE_THIS : LINE_PLACE;
+  }
   /* The box says what an ask would be about: in full in its own name ("Ask about this headline"), and in grey words that fit it folded, under a screen that names the thing. */
   function lineLabel() {
     var ctx = line.chip.on ? line.ctx : null;
     var name = line.answering ? LINE_ANSWER : ctx ? "Ask about " + String(ctx.heading || PART).toLowerCase() : LINE_LABEL;
     line.label.textContent = name;
-    line.box.setAttribute("placeholder", line.answering ? LINE_ANSWER : ctx ? LINE_THIS : LINE_PLACE);
+    line.box.setAttribute("placeholder", line.answering ? LINE_ANSWER : linePlace(!!ctx));
   }
   /* While a question waits for words, the box is for the answer. */
   function lineAnswers(on) {

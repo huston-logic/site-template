@@ -127,6 +127,8 @@ export const CHAT_SCRIPT = String.raw`
   /* One message of the owner's. more: what goes with it in place of what the box is aimed at. */
   function chatSay(text, photos, more) {
     var asked = chatQuestion();
+    /* The note about an earlier change has been read: the newest message is what the owner waits for now. */
+    if (tour) tourEnd();
     var t = chatTurnOf(text, photos, { block: line.chip.on ? line.chip.block : null, tapped: line.chip.tapped, tappedNow: line.tappedNow });
     if (asked) { t.answering = true; t.held = asked.held; t.answers = asked.id; }
     Object.assign(t, more || {});
@@ -246,11 +248,14 @@ export const CHAT_SCRIPT = String.raw`
     var more = tourChoicesFor(askExtra(a)).length > 0;
     if (session || (sh.open && !chatOpen())) { askRefresh(function () { drawn(); chatArrive(t); }, lost); return; }
     if (chatOpen() && (chatAsks(t) || (panelMode() && !more))) {
-      askRefresh(function () {
-        drawn();
-        chatArrive(t);
-        chatShow(targets);
-      }, lost);
+      /* Beside the panel the first change is brought into sight before it is made, so the owner sees it happen. */
+      (chatShow(targets) ? tourWait(reduced() ? 400 : 700) : Promise.resolve()).then(function () {
+        askRefresh(function () {
+          drawn();
+          chatArrive(t);
+          chatShow(targets);
+        }, lost);
+      });
       return;
     }
     /* Closed meanwhile, with a part left: the line says so, and its See chat leads there. */
@@ -262,10 +267,11 @@ export const CHAT_SCRIPT = String.raw`
   /* Beside the panel: the first thing that changed, brought into view and marked. */
   function chatShow(targets) {
     var here = targets.map(function (x) { return tourNode(x); }).filter(function (n) { return !!n && isShowable(n); })[0];
-    if (!here || !panelMode()) return;
+    if (!here || !panelMode()) return false;
     setTarget(here);
     bringIntoView(here);
     pop(here);
+    return true;
   }
   /* The changes one by one, on the page. */
   function chatTour(t) {
@@ -388,6 +394,7 @@ export const CHAT_SCRIPT = String.raw`
   /* The newest message stands right above the box; a reply too tall for the screen is read from its top. */
   function chatDown() {
     var b = sh.body;
+    if (chat.turns.length === 0) { b.scrollTop = 0; return; }
     b.scrollTop = b.scrollHeight;
     var last = chat.box.lastElementChild;
     var reply = last ? last.querySelector(".them") : null;
@@ -890,6 +897,7 @@ export const CHAT_SCRIPT = String.raw`
       ".chatfoot:not(:empty){margin-top:8px}",
       ".chatfoot .linkbtn{padding-inline:2px}",
       ".me .sampletag{margin:4px 0 0}",
+      "button.samplechip .sampletag{margin:2px 0 0 2px}",
       ".chatline:empty{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);border:0}",
       ".chatline p{flex:1 1 10rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}"
     ].join("\n");

@@ -510,6 +510,11 @@ export async function askAbout(page: Page, thing: Locator, touch: boolean, words
   await tapThing(page, thing, touch, name);
   await say(page, words, touch);
 }
+/** Beside the page on a computer the conversation stays open over the bar; Escape closes it. On a phone it closed by itself when the change landed. */
+export async function leaveChat(page: Page, touch: boolean): Promise<void> {
+  if (!touch) await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.sheet")).toBeHidden();
+}
 /** Taps `thing`, so that the ask box is about it, and gives back the editor: its box, its card and its sheets. */
 export async function openAsk(page: Page, thing: Locator, touch: boolean, name?: string): Promise<Locator> {
   await tapThing(page, thing, touch, name);

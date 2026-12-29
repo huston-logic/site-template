@@ -103,15 +103,25 @@ test("with the demo's AI on: the tab sends the visitor's own last messages, and 
   await shot(page, "demo-live");
 });
 
-test("the demo's bar is two rows at 390 with changes waiting", async ({ page, browserName }, testInfo) => {
+test("the demo's bar is two rows at 390, before the first change and with changes waiting", async ({ page, browserName }, testInfo) => {
   test.skip(!isTouch(testInfo), "a phone's width");
   await open(page, browserName);
   await page.setViewportSize({ width: 390, height: 844 });
+  const rows = () => bar(page).getByRole("button").evaluateAll((nodes) => new Set(nodes.filter((n) => n.getClientRects().length > 0 && !n.closest(".over")).map((n) => Math.round(n.getBoundingClientRect().bottom / 10))).size);
+  expect(await rows()).toBeLessThanOrEqual(2);
   for (const [at, pointer] of ["/heading", "/items/0/question", "/items/1/question"].entries()) {
     await changeWords(page, page.locator(`[data-block="faq"] [data-hl-f="${pointer}"]`), true, `New words ${at + 1}`);
     await expect(bar(page).getByText(at === 0 ? "1 change" : `${at + 1} changes`, { exact: true })).toBeVisible();
   }
-  const rows = await bar(page).getByRole("button").evaluateAll((nodes) => new Set(nodes.filter((n) => n.getClientRects().length > 0 && !n.closest(".over")).map((n) => Math.round(n.getBoundingClientRect().bottom / 10))).size);
-  expect(rows).toBeLessThanOrEqual(2);
+  expect(await rows()).toBeLessThanOrEqual(2);
   await expect(button(page, "Publish")).toBeInViewport({ ratio: 1 });
+});
+
+test("the first look at the chat starts at its first words, on a small phone too", async ({ page, browserName }, testInfo) => {
+  test.skip(!isTouch(testInfo), "a phone's width");
+  await page.setViewportSize({ width: 320, height: 480 });
+  await open(page, browserName);
+  await press(button(page, "Send"), true);
+  await expect(chat(page).getByText(/^Say what you want to change, in your own words\./)).toBeInViewport({ ratio: 1 });
+  expect((await chat(page).getByRole("heading", { name: "Ask", exact: true }).boundingBox())!.x).toBeCloseTo((await chat(page).getByText(/^Say what you want/).boundingBox())!.x, 0);
 });
