@@ -9,16 +9,20 @@ threshold, required check or axe rule loosened; every KV key written at most onc
 of `worker/editor/anthropic-rules.ts`; new words in the owner's plain language, no internal names; never a style class name in a doc, a comment or
 a test. Four cores: one heavy command at a time; the full `npm run check` once, at the end.
 
-## Side by side, no shared file
+## First: the split (builder 2, one commit on `claude/b13-cut-off`, no change in behaviour)
 
-Shared contract: `worker/editor/edit-mode/ask/about.ts` (types only; written, nobody changes it alone). Builder 1's `runSteps` answers
-`landed: LandedStep[]` beside what it answers today; builder 2 reads it, and until then uses a stand-in in its own tests.
+The ask routes move from `routes.ts` to `ask/routes.ts`; the list and design part of `context.ts` (`room_for`, `takes`, the section choices) moves to
+`ask/room.ts`; in `contract.ts` `LeftPart` gets `limit?` and `button?`; the step union gets `take_back` and `duplicate` (refused until built);
+`runSteps` answers `landed: LandedStep[]` (empty until built); `about.ts` gets `was`. Tests pass as they are. Both builders go on from it.
 
-### Builder 1, `claude/b13-bend`: stopped saves, limits, Duplicate (design 5, 6, 7)
+## Then side by side, no shared file
 
-Owns: `drafts.ts`, `layout.ts`, `lists.ts`, `items.ts`, `history.ts`, `routes.ts` (all but the ask routes), `ask/steps.ts`, `ask/tools.ts`,
-`ask/new-words.ts`, `script.ts`, `layers/lists.ts`, `layers/buttons.ts` and every other layer's words of failure, `free-commands.ts`,
-`src/edit-mode/{sections,limits,abilities,jobs}.ts`, `src/blocks/*`, the demo twins (`try-it/`), their tests, `docs/EDITING.md` for these parts.
+### Builder 1, `claude/b13-bend`: stopped saves, limits, Duplicate (design 5, 6, 7 and decisions 5, 6, 7, 14)
+
+Owns: `drafts.ts`, `layout.ts`, `lists.ts`, `items.ts`, `history.ts`, `routes.ts`, `ask/{steps,tools,room,new-words}.ts`, `script.ts`, `ask-script.ts`, every
+layer and its demo twin, `free-commands.ts`, the editor's `service.ts`, `request.ts`, `owner-uploads.ts`, `worker/uploads/*`,
+`src/edit-mode/{sections,limits,abilities,jobs}.ts`, `src/blocks/*`, their tests, its own new heading in `docs/EDITING.md`.
+It may start with steps 1 and 2 before the split is there, leaving the ask routes alone.
 
 1. **Stopped saves.** Start from the change already on the branch (a 5xx page is no sign-in page). Request ids on every POST from `api()`, the last 8
    kept with their answers in the draft record, answered again on a repeat; `publish`, `request`, `catalog/new`, `undo` covered as design 7 says; one
@@ -38,11 +42,11 @@ Owns: `drafts.ts`, `layout.ts`, `lists.ts`, `items.ts`, `history.ts`, `routes.ts
    `landed: LandedStep[]` with words before and after.
 8. The full check; hand back.
 
-### Builder 2, `claude/b13-chat-worker`: the thread on the Worker (design 2 and 4)
+### Builder 2, `claude/b13-chat-worker`: the thread on the Worker (design 2 and 4, decisions 1, 2, 3, 8 to 12)
 
-Owns: `ask/{thread.ts (new),service.ts,prompt.ts,context.ts,contract.ts,meter.ts,request-kv.ts,provider.ts}`, the ask routes in `routes.ts` (a new file
-`ask/routes.ts` if that keeps the two apart), `worker/try-it/ask.ts`, `worker/editor/ask-*.test.ts` except those of steps and tools,
-`tests/asks/`, `scripts/asks-*.mjs`.
+Owns: `ask/{thread,service,prompt,context,contract,routes,meter,request-kv,provider,about}.ts`, `worker/index.ts` and `factory.ts` (`waitUntil`),
+`worker/try-it/ask.ts`, `ask-*.test.ts` except those of steps and tools, `tests/asks/`, `scripts/asks-*.mjs`, its own new heading in `docs/EDITING.md`.
+Until builder 1's `landed` is filled it uses a stand-in in its tests. It also writes `POST /owner/edit/ask/offer` and `/ask/note`.
 
 1. `thread.ts`: the record, its caps, reading, writing once per request, `about` turned into this request's ids or "gone", the text of
    `<conversation>`. `GET /owner/edit/ask/thread` and the thread in the state answer; `POST /owner/edit/ask/clear`.

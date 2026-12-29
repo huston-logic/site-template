@@ -149,3 +149,49 @@ closest thing, the button) is the one home of these words, and a test fails a re
 On the bakery sample, five messages, each leaning on the one before: "add a section about our wedding cakes" → "move it higher" → (with a photo)
 "put this in it" → "make the title shorter" → "no, the other one was better, and duplicate the section". And: "add a third photo" to a
 section that holds two; "put the hours at the very top"; closing the sheet and switching the page in the middle; a reply that fails, then **Try again**.
+
+## 10. Decisions after a fresh read (they win over the sections above)
+
+1. **An ask cut off half way.** Before the AI is called the Worker writes `askrun:<ownerKey>` `{id, attempt, until, charged}` once, straight to KV, and
+   lets it expire (never a second write in the same request). A change made by an ask saves the ask's id, its message and its landed lines in the draft
+   in the same put. The ask runs inside `ctx.waitUntil` and the browser sends it with `keepalive`; that covers a small ask, but a Build can still be cut.
+   A repeat looks in the draft, then the thread, then `askrun`: before `until` it answers "still running" and the browser asks again every 5 seconds;
+   after `until` it runs again on the credit already taken.
+2. **What `about` points at after a publish.** An `about` of a section, field or item also keeps `was: { type, says }` (its first words). It is used only
+   when what stands there now still matches, else the one place on that page that matches, else "gone".
+3. **The same id is the same message, never the same words again.** Only the automatic retry, and Try again on a turn with no answer, reuse an id. Ask
+   again, **Open ... and do it there**, and Try again after an answer that couldn't be used are new turns. The newest turn also keeps the whole answer
+   (`answer`), dropped when a newer turn comes; an older id is answered with its `said` and `did`.
+4. **Who owns what**: the plan, corrected.
+5. **Request ids in the draft.** The draft keeps `sent`: the last 8 `{id, count, made?}` (`made`: the new section, item, page or document key), never the
+   whole answer. It is outside Undo's snapshot and the change comparison, survives discard and publish, and keeps the key alive when all else is empty. A
+   repeat rebuilds layout and lists from the draft as it is now. Refusals are not kept; they are judged again.
+6. **Publish and uploads.** A publish whose proposal is gone, or that finds a change open, looks for the pull request on the branch named after that
+   proposal; if it is there, it settles the draft and answers with its number. An upload's id is made from its request id, and adding one that is
+   already there answers it without counting again.
+7. **`take_back`.** Each landed turn keeps its history stamp. It is made only when the draft's `lastAsk.plan.step` is the newest turn's stamp, else refused
+   with the reason. After it, `runSteps` reads the outline again from the buffered draft, and a step whose target is no longer there is refused by name.
+8. **A typed yes** presses the button that is showing: Do it is free, Build costs what the button says; with a detail missing, the question is asked again.
+   Any new message the AI answers ends what was waiting; free commands don't. A reply that never came costs nothing; one that couldn't be used says
+   "That didn't work, and it used one ask."
+9. **Free commands and Undo in the thread.** `POST /owner/edit/ask/note {id, ask, said, page}` adds a free turn after it has run. When `<conversation>` is
+   built, a turn whose history stamp is no longer among the undo steps, and that was not published since, is marked `taken_back`.
+10. **Two writers.** The thread is read again just before it is written, and joined by id. Start over writes `{clearedAt}` instead of deleting, and a turn
+    that began before it is not added. The browser keeps its own `sending` turns the Worker doesn't have, and asks for them by id when the page loads.
+11. **Guards read two texts:** `ask` (this message and the ones it answers) for write-ups, time questions, prices and percents; `said` (every owner message
+    kept) only for web addresses, phone numbers and email addresses.
+12. **Twelve photos.** `maxPlanPhotos` becomes 12, and the turn's own photos always go to the plan, whatever `size_up` names. A place chip sends "Put this
+    in <place>" as the owner's next message with the same photos: one ask, and the AI writes the description from the picture.
+13. **The phone's keyboard.** While the box has the focus, its home is lifted by `innerHeight - visualViewport.height - visualViewport.offsetTop`, and the bar's
+    second row, or a form's Save row, is hidden until it loses it. The box moves only when a screen opens or closes, gets its focus back in the same
+    step if it had it, stops the microphone, and keeps the photo input inside its own node. A real iPhone and Android are Grant's walk: our browser
+    tests show no keyboard.
+14. **Offers by tap, and new sections.** `POST /owner/edit/ask/offer {page, block, list, limit}` writes `askout` with words written in code. It is offered only
+    with the ask box on and big builds available; else the owner gets Duplicate and Send to a person. A list action, Duplicate or a button on a new
+    section first folds that section's edits into its content and removes them, then changes the content itself. Design and hidden are set on the entry and
+    published in `insert_block`. Steps name a list by section key, not by number.
+
+**The chat screen, after the film's notes.** The newest message stands right above the box and older ones move up; two exchanges fit a phone. A reply is one
+heading, one or two short lines, then its one main button; cost, reach, Change my ask and Cancel are smaller and under it. A photo in a message is
+at least 120 px wide. The reply arrives in one piece. After a yes the sheet closes by itself. The names **Microphone**, **Add photo**, **Send**,
+**Build**, **Do it** and the reply's heading do not change from screen to screen.
