@@ -162,7 +162,8 @@ async function clearEdge(page: Page): Promise<number> {
     if (edge < 1) return 0;
     // The editor's own buttons on the page (an item's three dots, Add) stand in hosts of their own.
     const controls = [document, ...[...document.querySelectorAll("[data-hl-strip]")].map((n) => n.shadowRoot!)].flatMap((root) => [...(root?.querySelectorAll("a, button, input, select, textarea, [role=button]") ?? [])]);
-    const boxes = (all: Element[]): DOMRect[] => all.map((n) => n.getBoundingClientRect()).filter((r) => r.height > 0 && r.height < 200);
+    // The links of a closed menu have a box and are not there to press.
+    const boxes = (all: Element[]): DOMRect[] => all.filter((n) => n.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((n) => n.getBoundingClientRect()).filter((r) => r.height > 0 && r.height < 200);
     const held = boxes(controls.filter((n) => n.closest("header")));
     const spans = boxes(controls.filter((n) => !n.closest("header")));
     const cut = (by: number): boolean => spans.some((r) => (r.top - by < edge + 1 && r.bottom - by > edge - 1) || held.some((h) => h.top >= 0 && r.top - by < h.bottom + 13 && r.bottom - by > h.top - 13));
