@@ -762,12 +762,19 @@ export const LOOKS_SCRIPT = String.raw`  /* ---------- Publish: does it look rig
       close: function () { lgHush(); closeSheet({ noFocus: true }); toBar(); }
     };
     acts.appendChild(go);
+    /* An undo's page is not drawn as it will be, so only the owner's own changes are shown that way. */
+    if (opts.every) {
+      var see = button(SEE, "", seeAsVisitors);
+      see.setAttribute("data-act", "visitor");
+      acts.appendChild(see);
+    }
     if (n > 0) acts.appendChild(button("Keep editing", "", function () { closeSheet({}); }));
     [err, el("p", "help", LG_TIME), acts].forEach(function (x) { foot.appendChild(x); });
     var at = n > 0 ? Math.min(opts.at || 0, firsts.length - 1) : 0;
     /* A row further down is brought into sight; the first stands at the top anyway. */
     lgScreen({ id: "ready", title: n > 0 ? "Before you publish" : "Ready to publish", nodes: nodes.concat([foot]), err: err, focus: n > 0 ? firsts[at] : go, at: at > 0 || !!opts.scroll, scroll: opts.scroll });
     LG.list = n > 0 ? { res: res, review: review, wrote: LG.wrote, at: at, scroll: 0 } : null;
+    LG.now = opts.every ? { res: res, review: review, wrote: LG.wrote } : null;
     if (opts.quiet) return;
     if (n > 0) announce(opts.again ? n + " left" : n + (n === 1 ? " thing" : " things") + " to look at before you publish");
     else if (res.good) announce("Looks good.");

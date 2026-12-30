@@ -68,6 +68,9 @@ export const RAW_SCRIPT = String.raw`"use strict";
   var brandEdits = {};
   var brandPubs = {};
   var showBefore = false;
+  /* The page as visitors will see it (layers/visitor.ts): while this is set nothing of the editor draws. */
+  var visitor = null;
+  var SEE = "See it as visitors will";
   var session = null;
   var watching = false;
   var timer = null;
@@ -1440,6 +1443,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     /* The ask box puts Take back the AI's last change here. */
     ui.slot = el("div", "slot2");
     ui.toggle = button("Show before", "act", function () { closeSheet({}); toggleBefore(); });
+    ui.visit = button(SEE, "act", function () { seeAsVisitors(); });
+    ui.visit.setAttribute("data-act", "visitor");
     ui.review = button("Publish", "primary last", function () {
       /* The chat beside the page closes first: the check measures the page at its own width. */
       if (sh.open) { closeSheet({ noFocus: true, quiet: true }); ui.review.focus({ preventScroll: true }); }
@@ -1474,7 +1479,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     row.insertBefore(ui.more, ui.count);
     [ui.hundo, ui.exit, ui.review].forEach(function (b) { row.appendChild(b); });
     ui.acts = el("div", "listacts");
-    [ui.toggle, ui.hundo2, ui.hredo, ui.discard, ui.undo, ui.slot, ui.exit2].forEach(function (b) { ui.acts.appendChild(b); });
+    [ui.toggle, ui.visit, ui.hundo2, ui.hredo, ui.discard, ui.undo, ui.slot, ui.exit2].forEach(function (b) { ui.acts.appendChild(b); });
     ui.row = row;
     bar.appendChild(row);
     ui.over = el("div", "over");
@@ -1652,6 +1657,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
     var busy = !!session || lay.busy;
     if (ui.undoLine && (n > 0 || hist.undoAt !== ui.undoLine.at)) { ui.undoLine = null; say(""); }
     ui.toggle.hidden = Object.keys(edits).length + Object.keys(pubs).length + Object.keys(brandEdits).length === 0;
+    ui.visit.hidden = n === 0 && ui.toggle.hidden;
     ui.hundo2.hidden = n > 0 || !hist.undo;
     ui.hundo2.disabled = busy;
     ui.hredo.hidden = !hist.redo;
@@ -4303,6 +4309,8 @@ export const RAW_SCRIPT = String.raw`"use strict";
     }, function (err) { line.mute = false; if (isSignin(err)) { closeSheet({ noFocus: true }); signedOut(); } else lineSay(lostWords(err)); });
     return true;
   }
+  /* The page as visitors will see it, asked for in words (layers/visitor.ts). */
+  var freeVisitors = function () { return false; };
   /* Runs the editor's own action and answers true; false hands the words on to the ask box. Never an API call of its own beyond what the button makes. */
   function freeRun(cmd) {
     var name = cmd.cmd;
@@ -4325,6 +4333,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
       chatClear();
       return true;
     }
+    if (name === "visitors") return freeVisitors();
     if (name === "page") {
       var target = null;
       pageList().forEach(function (p) { if (p.path === cmd.path) target = p; });
@@ -7018,9 +7027,12 @@ export const RAW_SCRIPT = String.raw`"use strict";
     say("");
     refresh().then(function () {
       if (sh.open && !chatOpen()) return;
-      openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Your changes", note: "", sectionKey: null, sectionName: "", href: "", bare: true, list: true });
-      changesView();
+      showChanges();
     }).catch(function (err) { failed(err); });
+  }
+  function showChanges() {
+    openSheet({ node: ui.changesBtn, mark: null, kind: "page", slot: null, heading: "Your changes", note: "", sectionKey: null, sectionName: "", href: "", bare: true, list: true });
+    changesView();
   }
   /* After Undo or Redo the pressed button may be disabled or gone: focus goes to the other history button, else the count button, else the bar's first. */
   function afterStep(pressed) {
@@ -8890,6 +8902,7 @@ export const RAW_SCRIPT = String.raw`"use strict";
 /*HL_BUTTONS*/
 /*HL_NUDGES*/
 /*HL_LOOKS*/
+/*HL_VISITOR*/
   /* ---------- start ---------- */
 
   function noEdit() {

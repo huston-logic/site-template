@@ -73,7 +73,7 @@ test("all quiet: the check, a small Looks good, the review with one button, and 
   await expect(ready.getByText("It takes about five minutes. You can close this.")).toBeVisible();
   await expect(ready.getByText(/Measured at/)).toHaveCount(0);
   await expect(ready.getByRole("list", { name: "What will change" })).toContainText("Headline: Fresh bread daily");
-  await expect(ready.locator(".lfoot").getByRole("button")).toHaveText(["Publish"]);
+  await expect(ready.locator(".lfoot").getByRole("button")).toHaveText(["Publish", "See it as visitors will"]);
   await expect(ready.getByRole("button", { name: "Publish" })).toBeFocused();
   // The old and new words are folded away until asked for.
   const fold = ready.getByText("See the old and new words");
@@ -102,7 +102,7 @@ test("a headline too long for a phone: one screen with the warning, the changes 
   // One screen: the warnings, then the changes, then one publish button beside Keep editing.
   await expect(before.getByRole("heading", { name: "Your changes" })).toBeVisible();
   await expect(before.getByRole("list", { name: "What will change" })).toContainText("Headline: Slow bread");
-  await expect(before.locator(".lfoot").getByRole("button")).toHaveText(["Publish anyway", "Keep editing"]);
+  await expect(before.locator(".lfoot").getByRole("button")).toHaveText(["Publish anyway", "See it as visitors will", "Keep editing"]);
   // Two presses in all: the bar's Publish, then Publish anyway.
   await activate(page, before.getByRole("button", { name: "Publish anyway" }), touch);
   await expect(page.locator("dialog.sheet")).toBeHidden();
@@ -397,7 +397,7 @@ test("while a fix is saved and looked at again, nothing else can be pressed; the
   const ready = sheet(page, READY);
   await expect(ready.locator(".lgood")).toBeVisible();
   await expect.poll(() => aloud(page)).toBe("Looks good.");
-  await expect(ready.locator(".lfoot").getByRole("button")).toHaveText(["Publish"]);
+  await expect(ready.locator(".lfoot").getByRole("button")).toHaveText(["Publish", "See it as visitors will"]);
   await expect(ready.getByRole("list", { name: "What will change" })).toContainText("What we bake every day");
   await activate(page, ready.getByRole("button", { name: "Publish" }), touch);
   await expect(bar(page).getByText(GOING)).toBeVisible();

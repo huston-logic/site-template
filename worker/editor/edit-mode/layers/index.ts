@@ -12,6 +12,7 @@ import { NUDGES_SCRIPT } from "./nudges.ts";
 import { PHOTOS_SCRIPT } from "./photos.ts";
 import { POST_SCRIPT } from "./post.ts";
 import { QUICK_SCRIPT } from "./quick.ts";
+import { VISITOR_SCRIPT } from "./visitor.ts";
 
 export const LAYERS = [
   ["/*HL_CHAT*/", CHAT_SCRIPT],
@@ -24,6 +25,7 @@ export const LAYERS = [
   ["/*HL_BUTTONS*/", BUTTONS_SCRIPT],
   ["/*HL_NUDGES*/", NUDGES_SCRIPT],
   ["/*HL_LOOKS*/", LOOKS_SCRIPT],
+  ["/*HL_VISITOR*/", VISITOR_SCRIPT],
 ] as const satisfies readonly (readonly [string, string])[];
 
 export type LayerMarker = (typeof LAYERS)[number][0];

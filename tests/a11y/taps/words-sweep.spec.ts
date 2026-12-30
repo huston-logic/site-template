@@ -20,6 +20,7 @@ const EDITOR_WORDS = new Set([
   "Section", "Catalog", "Make this bigger", "Top of every page", "Bottom of every page", "Part of the design", "Switch page", "New", "Files", "Style", "Business", "How it looks", "Go to this page", "Send to a person", "Item in this list", "Phone, email and address", "Social media links", "Towns and areas you serve", "How your site sounds", "Make the page", "Logo",
   "Change its name in the menu", "Name in the menu", "Add a part to this page",
   "A day off or different hours", "Same as the day above", "Closed", "Open different hours", "Closed or different hours", "Save", "Change", "Take it down", "Show until",
+  "See it as visitors will", "Back to editing",
 ]);
 /** Buttons that carry a word of the list, or the owner's own words. */
 const PATTERNS = [/^Menu link: \S/, /^Where it goes: \S/, /^(?:Add an? |New |Take out this )(.+)$/, /^(.+) \u201c.+\u201d$/, /^This card's link$/, /^Need more \S.*\?$/];
@@ -204,6 +205,38 @@ test("a section that is moved, hidden and removed keeps its own words in the row
     const read1 = await page.evaluate(() => [...document.querySelectorAll("[data-hl-strip]")].map((n) => n.shadowRoot?.textContent ?? "").join("|"));
     for (const title of ["Highlights", "Hero"]) expect(read1).not.toContain(title);
     await expect(bar.getByRole("button", { name: /^Undo: .*this part of the page/ })).toBeVisible();
+  }
+});
+
+test("See it as visitors will reads in the owner's words, on one line, on both screens that have it and in the view", async ({ page, browserName }) => {
+  await openSample(page, browserName);
+  const bar = page.getByRole("region", { name: "Edit mode demo" });
+  const wrap = page.locator('main [data-block="highlights"]');
+  await wrap.tap({ position: { x: 3, y: 6 } });
+  await sheet(page, "This part of the page").getByRole("button", { name: "Hide", exact: true }).tap();
+  if (await page.locator("dialog[open]").count()) await close(page);
+  for (const door of [/^\d+ changes?$/, /^Publish$/]) {
+    await bar.getByRole("button", { name: door }).tap();
+    const see = page.locator("dialog[open]").getByRole("button", { name: "See it as visitors will", exact: true });
+    await expect(see).toBeVisible();
+    const screen = (await look(page))!;
+    expect(screen.buttons.filter((name) => name === "See it as visitors will" && known(name))).toHaveLength(1);
+    expect(screen.wrapped.filter((name) => name.startsWith("See it as"))).toEqual([]);
+    await see.tap();
+    const view = page.getByRole("region", { name: "As visitors will see it" });
+    await expect(view.getByRole("button")).toHaveText(["Back to editing"]);
+    expect(known("Back to editing")).toBe(true);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const [words, back] = [(await view.getByText("As visitors will see it", { exact: true }).boundingBox())!, (await view.getByRole("button").boundingBox())!];
+      expect(words.x + words.width, `${width}: words and button side by side`).toBeLessThanOrEqual(back.x);
+      expect(back.x + back.width, `${width}: on the screen`).toBeLessThanOrEqual(width);
+      expect(back.height, `${width}: on one line`).toBeLessThan(60);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await view.getByRole("button").tap();
+    await expect(see).toBeVisible();
+    await close(page);
   }
 });
 

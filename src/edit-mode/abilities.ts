@@ -3,7 +3,7 @@
 // owner (scripts/busy-owner.mjs) does it, and in which of its two copies of the site, or why it does not. `ask` says how the ask box does the
 // same thing: the AI's tool (worker/editor/edit-mode/ask/tools.ts), the plain words it understands without the AI, or why it never does.
 // Tests fail when a tap is on no entry, and when an entry has no recipe, no way to ask or no reason, so a new ability is proved by being on
-// this list. Import-free.
+// this list. What only shows the page and changes nothing (Show before, See it as visitors will) is not on it. Import-free.
 
 /** `busy` is the copy with everything added, `spare` the one with everything taken away. The recipes are in worker/editor/busy-owner/. */
 export type BusyUse = { copy: "busy" | "spare" | "both"; recipe: string } | { none: string };

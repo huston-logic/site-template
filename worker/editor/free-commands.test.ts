@@ -28,6 +28,13 @@ test("a new conversation, in the ways an owner says it, and never a page to do o
   for (const words of ["start the page over", "start this page over", "start over with the headline", "start a conversation with our customers", "add a chat"]) assert.equal(freeMatch(words, PAGES), null, words);
 });
 
+test("the page as visitors will see it, when that is the whole message", () => {
+  for (const words of ["preview", "Preview it", "preview the page", "Preview my changes", "show me a preview", "show it as visitors will see it", "Show it as visitors will see it.", "see it as visitors will", "show me the page as visitors will see it", "Can you show me what visitors will see?", "show me how a visitor sees it", "let me see it like customers do"]) {
+    assert.deepEqual(freeMatch(words, PAGES), { cmd: "visitors" }, words);
+  }
+  for (const words of ["preview the new headline", "add a preview of our menu", "tell visitors what they will see", "show visitors the menu", "show the menu as a list", "show it to visitors again", "see what people say about us", "make a preview"]) assert.equal(freeMatch(words, PAGES), null, words);
+});
+
 test("hide, show again, move up, move down and take out", () => {
   for (const words of ["hide", "hide this", "Hide this section", "hide it", "hide that, please"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "hide" }, words);
   for (const words of ["show it again", "Show this again", "show again", "show this section again", "unhide this"]) assert.deepEqual(freeMatch(words, PAGES), { cmd: "show" }, words);
