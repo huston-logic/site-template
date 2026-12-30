@@ -7472,8 +7472,6 @@ export const RAW_SCRIPT = String.raw`"use strict";
 
   /* ---------- sections: add, move and remove sections, and make a new page (edit mode build 4) ---------- */
 
-  var RHYTHM = { hero: { full: "pt-18 pb-16", bottom: "pb-16" }, section: { full: "py-16 md:py-24", bottom: "pb-16 md:pb-24" }, compact: { full: "py-12 md:py-16", bottom: "pb-12 md:pb-16" } };
-  var PADDING = ["pt-18", "pb-16", "py-16", "md:py-24", "md:pb-24", "py-12", "md:py-16", "pb-12", "md:pb-16"];
   var lay = { pieces: null, loading: null, wraps: {}, sigs: {}, bars: {}, busy: false, frozen: false, published: false, sheet: null, newFocus: null, home: null, shell: null, inPlace: false };
   var LAYOUT_URL = "/owner/edit/layout";
   var NEW_PAGE_PROBLEM = "The new page wasn't made";
@@ -7657,11 +7655,15 @@ export const RAW_SCRIPT = String.raw`"use strict";
     lay.wraps[id] = node;
     return node;
   }
-  /* Spacing is the renderer's rule (src/blocks/rhythm.ts): a section that joins the hero and comes right after it keeps only its bottom padding. */
+  /* Spacing is the renderer's rule (src/blocks/rhythm.ts), and the build says each section's own with its piece: { full, bottom }.
+     A section that joins the hero and comes right after it keeps only its bottom padding. */
   function setSpacing(wrap, info, joins) {
-    var row = RHYTHM[info.rhythm] || RHYTHM.section;
-    var keep = wrap.className.split(/\s+/).filter(function (c) { return c && PADDING.indexOf(c) < 0; });
-    wrap.className = keep.concat((joins ? row.bottom : row.full).split(" ")).join(" ");
+    var own = info.spacing;
+    if (!own) return;
+    var classes = function (text) { return text.split(/\s+/).filter(Boolean); };
+    var known = classes(own.full + " " + own.bottom);
+    var keep = classes(wrap.className).filter(function (c) { return known.indexOf(c) < 0; });
+    wrap.className = keep.concat(classes(joins ? own.bottom : own.full)).join(" ");
   }
 
   function addStyles(root) {

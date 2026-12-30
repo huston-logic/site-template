@@ -444,11 +444,21 @@ test("a build that is not production writes pieces.json, flags first-position bl
   assert.deepEqual(sections.map((s) => [s.type, s.pickable]), [["hero", false], ["faq", true], ["latest-posts", true]]);
   const faq = sections[1];
   assert.equal(faq.title.length > 0, true);
-  assert.deepEqual(Object.keys(faq).sort(), ["description", "html", "joinsHero", "maxPerPage", "pickable", "position", "rhythm", "title", "type", "variant"]);
+  assert.deepEqual(Object.keys(faq).sort(), ["description", "html", "joinsHero", "maxPerPage", "pickable", "position", "rhythm", "spacing", "title", "type", "variant"]);
   assert.equal(faq.position, "any");
   assert.equal(sections[0].position, "first");
   assert.equal(piecesGone(outDir), true);
   assert.equal(existsSync(join(outDir, "_try-it")), false);
+});
+
+test("every section's piece carries the padding the renderer gives it, on its own and right under the hero", async () => {
+  const { pieceSpacing } = await import("./finish-build.mjs");
+  const { registry } = await import("../src/blocks/definitions.ts");
+  const { spacingFor } = await import("../src/blocks/rhythm.ts");
+  const defs = new Map(registry.map((def) => [def.type, def]));
+  const hero = registry.find((def) => def.placement.rhythm === "hero");
+  for (const def of registry) assert.deepEqual(pieceSpacing(def, defs), { full: spacingFor(def, 0, undefined), bottom: spacingFor(def, 1, hero) }, def.type);
+  assert.equal(registry.some((def) => { const own = pieceSpacing(def, defs); return own.full !== own.bottom; }), true);
 });
 
 test("a production build with Edit mode off writes no pieces and ships no pieces page", () => {
