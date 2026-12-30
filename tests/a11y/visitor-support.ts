@@ -132,7 +132,7 @@ export const editorSeen = (page: Page): Promise<string[]> =>
       }
       if (/not published|taken out|tap to |press enter|to change/i.test(`${n.getAttribute("aria-label") ?? ""} ${n.getAttribute("title") ?? ""}`)) found.push(`a name of the editor's: ${name(n)} ${n.getAttribute("aria-label")}`);
       if (n.getAttribute("aria-describedby")?.includes("hl-edit")) found.push(`a hint of the editor's: ${name(n)}`);
-      const control = n.matches("a[href], button, input, select, textarea, summary, iframe, video, audio, [data-visitor-stop]");
+      const control = n.matches("a[href], button, input, select, textarea, summary, iframe, video, audio");
       if (!control && (n.getAttribute("tabindex") === "0" || n.getAttribute("role") === "button")) found.push(`a stop for the keyboard: ${name(n)}`);
       if (n.matches("a[href], button, summary") && style.cursor === "text") found.push(`a cursor of the editor's: ${name(n)}`);
     }
