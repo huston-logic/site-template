@@ -561,7 +561,7 @@ export const VISITOR_SCRIPT = `  var VV_STAYS = ${JSON.stringify(STAYS_EMPTY)};\
     if (demo && flag(url) !== "" && flag(url) === flag(new URL(demo, location.href))) return { line: VV_LINES.demo };
     var bare = function (p) { return p.replace(/(.)\/$/, "$1"); };
     if (bare(url.pathname) === bare(pagePath)) return { here: decodeURIComponent(url.hash.slice(1)) };
-    return { page: url.pathname + url.search + url.hash, path: bare(url.pathname) };
+    return { page: url.href, path: bare(url.pathname) };
   }
   function vvTap(e) {
     var t = e.target;

@@ -51,8 +51,10 @@ test("the box and the conversation are accessible, and the keyboard alone can as
   // Closed, the question waits over the bar, and the way back to it is a button.
   await page.keyboard.press("Escape");
   await expect(chat(page)).toBeHidden();
-  const see = editorHost(page).getByRole("button", { name: "See chat", exact: true });
+  // While the conversation closes the bar's own See chat shows for a moment, until the line over the bar has it: the line's is the one meant.
+  const see = editorHost(page).locator(".chatline").getByRole("button", { name: "See chat", exact: true });
   await see.focus();
+  await expect(see).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(newestTurn(page).getByText("Which days are you closed?")).toBeVisible();
   await expect(askBox(page)).toHaveAccessibleName("Your answer");
