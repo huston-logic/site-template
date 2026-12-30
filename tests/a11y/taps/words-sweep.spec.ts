@@ -228,7 +228,7 @@ test("See it as visitors will reads in the owner's words, on one line, on both s
     expect(known("Back to editing")).toBe(true);
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
-      const [words, back] = [(await view.getByText("As visitors will see it").boundingBox())!, (await view.getByRole("button").boundingBox())!];
+      const [words, back] = [(await view.getByText("As visitors will see it", { exact: true }).boundingBox())!, (await view.getByRole("button").boundingBox())!];
       expect(words.x + words.width, `${width}: words and button side by side`).toBeLessThanOrEqual(back.x);
       expect(back.x + back.width, `${width}: on the screen`).toBeLessThanOrEqual(width);
       expect(back.height, `${width}: on one line`).toBeLessThan(60);
