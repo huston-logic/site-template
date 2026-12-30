@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isProductionBuild } from "../src/lib/build-target.ts";
 import { registry as blockRegistry } from "../src/blocks/definitions.ts";
+import { spacingFor } from "../src/blocks/rhythm.ts";
 import { exampleFor, looksOf } from "../src/blocks/schema.ts";
 import { exampleCatalog } from "../src/catalog/example.ts";
 import { QUICK_CHANGES_PATH, quickJobs, quickOrder, reviewsOn, siteViewOf } from "../src/edit-mode/capabilities.ts";
@@ -208,6 +209,13 @@ export function cutTemplates(html) {
   return found;
 }
 
+/** The padding a section gets, from the renderer's own rule: on its own, and right under the hero (the same unless it joins the hero). The editor holds no list of its own, so a site's rhythms work in it too. */
+export function pieceSpacing(def, defs) {
+  const hero = [...defs.values()].find((entry) => entry.placement.rhythm === "hero");
+  const full = spacingFor(def, 0, undefined);
+  return { full, bottom: hero === undefined ? full : spacingFor(def, 1, hero) };
+}
+
 /**
  * Edit mode's section pieces (docs/superpowers/specs/2026-12-10-edit-mode-build-4-design.md, S2): cuts every template out of
  * <outDir>/blocks/sections.html and writes <outDir>/_sections/pieces.json when `owner`, and <outDir>/_try-it/sections.json
@@ -233,6 +241,7 @@ export function writeSectionPieces(outDir, { owner, tryIt, registry = blockRegis
         description: def.description,
         rhythm: def.placement.rhythm,
         joinsHero: def.placement.joinsHero === true,
+        spacing: pieceSpacing(def, defs),
         position: def.placement.position,
         maxPerPage: def.placement.maxPerPage,
         pickable: def.placement.position !== "first",
